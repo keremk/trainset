@@ -1,4 +1,4 @@
-import { defineConfig } from 'cf/config';
+import { defineConfig, triggers } from 'cf/config';
 
 // Each host has its own static deployment. Only the apex serves the application.
 export default defineConfig(({ mode }) => {
@@ -9,6 +9,11 @@ export default defineConfig(({ mode }) => {
       name: redirect ? 'layoutyard-www' : 'layoutyard',
       compatibilityDate: '2026-12-20',
       domains: [redirect ? 'www.layoutyard.com' : 'layoutyard.com'],
+      // The HTTP-only route takes precedence over the app's custom domain.
+      // This keeps browser saves on the single HTTPS origin.
+      triggers: redirect
+        ? [triggers.fetch({ pattern: 'http://layoutyard.com/*', zone: 'layoutyard.com' })]
+        : [],
       workersDev: false,
       previewUrls: false,
       // The app uses query strings. Missing files must return a real 404.

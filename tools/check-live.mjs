@@ -6,10 +6,16 @@ import { storageKey } from '../src/railway/layout.ts';
 const origin = 'https://layoutyard.com';
 const get = (url) => fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
 const deepLink = '/?place=cottage&view=layout';
-for (const path of [deepLink, '/assets/test.css?version=1']) {
-  const response = await get('https://www.layoutyard.com' + path);
-  assert.equal(response.status, 301, 'Expected a permanent www redirect');
-  assert.equal(response.headers.get('location'), origin + path);
+for (const from of [
+  'https://www.layoutyard.com',
+  'http://www.layoutyard.com',
+  'http://layoutyard.com',
+]) {
+  for (const path of [deepLink, '/assets/test.css?version=1']) {
+    const response = await get(from + path);
+    assert.equal(response.status, 301, 'Expected a permanent redirect from ' + from + path);
+    assert.equal(response.headers.get('location'), origin + path);
+  }
 }
 const home = await get(origin + '/');
 assert.equal(home.status, 200);

@@ -61,6 +61,10 @@ function checkPackage() {
   const config = JSON.parse(read(root + '/worker.config.json'));
   assert.equal(config.name, worker);
   assert.deepEqual(config.domains, [host]);
+  assert.deepEqual(
+    config.triggers ?? [],
+    www ? [{ type: 'fetch', pattern: 'http://' + domain + '/*', zone: domain }] : [],
+  );
   assert.equal(config.workersDev, false);
   assert.equal(config.previewUrls, false);
   const assets = root + '/assets/';

@@ -5,9 +5,11 @@
 | Host | Worker | Purpose |
 | --- | --- | --- |
 | [layoutyard.com](https://layoutyard.com/) | `layoutyard` | Serves the Vite website, third-party notices and an image of the train for link previews. |
-| [www.layoutyard.com](https://www.layoutyard.com/) | `layoutyard-www` | Redirects permanently to the main site, keeping the path and query string. |
+| [www.layoutyard.com](https://www.layoutyard.com/) and HTTP requests to either host | `layoutyard-www` | Redirects permanently to the main HTTPS site, keeping the path and query string. |
 
-The [Cloudflare config](../cloudflare.config.ts) attaches the custom domains with public `workers.dev` and version URLs disabled. The second Worker has only [one redirect rule](../deploy/www/_redirects). The hosts run no custom server code. The app stores layouts in the visitor's browser. A localhost or standalone-file layout stays at its original address. Returning through www lands on the same origin as visiting the main site.
+The [Cloudflare config](../cloudflare.config.ts) attaches the custom domains with public `workers.dev` and version URLs disabled. An [HTTP-only route](https://developers.cloudflare.com/workers/configuration/routing/routes/) sends plain HTTP visits to the main domain through the same [redirect rule](../deploy/www/_redirects) as www. This leaves other subdomains alone. The hosts run no custom server code.
+
+The app stores layouts in the visitor's browser. A localhost or standalone-file layout stays at its original address. All public entry points lead to the same HTTPS origin so the browser uses the same save.
 
 ## Local setup
 
@@ -36,7 +38,7 @@ pnpm check:live
 
 For later app releases, skip `pnpm deploy:www` unless the redirect or its settings changed. Each release starts from a clean working tree and tags the uploaded version with the Git revision. The script repeats the dry run and publishes that checked package. It does not publish a preview or set up automatic deployment.
 
-[The live check](../tools/check-live.mjs) uses local Chrome. It tests HTTPS, www redirects with a query and a path, current JS and CSS, cache headers, the link preview, notices and real 404s. It opens a new disposable browser context, places a cottage, reloads the layout and checks that the locomotive moves. A new hostname can take time to resolve or receive its certificate. Check both hostnames before announcing a release.
+[The live check](../tools/check-live.mjs) uses local Chrome. It tests HTTPS, HTTP and www redirects with a query and a path, current JS and CSS, cache headers, the link preview, notices and real 404s. It opens a new disposable browser context, places a cottage, reloads the layout and checks that the locomotive moves. A new hostname can take time to resolve or receive its certificate. Check both hostnames before announcing a release.
 
 ## Roll back a release
 
