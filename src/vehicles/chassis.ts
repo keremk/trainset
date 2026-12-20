@@ -1,6 +1,7 @@
+import { catalog } from '../railway/catalog.ts';
 import * as T from 'three';
 import { Batch, PI } from '../render/kit.ts';
-import { drivingAxles, pilot, pilotPose, stock, type Frame } from '../railway/line.ts';
+import { drivingAxles, pilot, pilotPose, type Frame } from '../railway/line.ts';
 import { crank, pistonY, rodLength } from '../railway/gear.ts';
 import {
   iron,
@@ -223,7 +224,7 @@ function valveGear(root: T.Group, s: number) {
 
 export function runningGear(root: T.Group, body: Batch) {
   frame(body);
-  const r = stock[0].wheelRadius;
+  const r = catalog.engine.wheelRadius;
   const axles = drivingAxles.map((x) => wheels(root, x, r, true));
   const truck = new T.Group();
   root.add(truck);

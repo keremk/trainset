@@ -136,7 +136,7 @@ export function wheels(root: T.Group, x: number, r: number, driver = false, pony
     b.cyl(black, [0, 0, 0], 0.083, railSpacing, 'z', blued, 12);
     for (const s of sides) wheel(b, r, s, driver, pony);
     group = b.build(root, driver ? 'Driving wheels' : pony ? 'Leading truck' : 'Wagon wheels');
-    axleModels.set(name, group);
+    axleModels.set(name, group.clone());
   } else {
     group = group.clone();
     root.add(group);

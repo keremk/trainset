@@ -195,9 +195,16 @@ export class Batch {
 
 const texts = new Map<string, T.Material>();
 // Printed signs and transfers are painted at startup. No external fonts/images.
-export function lettering(text: string, ink = '#fff2ca', bg = '', weight = 'bold', serif = false) {
+export function lettering(
+  text: string,
+  ink = '#fff2ca',
+  bg = '',
+  weight = 'bold',
+  serif = false,
+  cache = true,
+) {
   const key = [text, ink, bg, weight, serif].join('|');
-  let material = texts.get(key);
+  let material = cache ? texts.get(key) : undefined;
   if (!material) {
     const tex = texture(512, 128, (c) => {
       if (bg) {
@@ -224,9 +231,16 @@ export function lettering(text: string, ink = '#fff2ca', bg = '', weight = 'bold
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
-    texts.set(key, material);
+    if (cache) texts.set(key, material);
   }
   return material;
+}
+
+// Only these decals can be renumbered. Fixed weights and destination boards stay intact.
+export function numberPlate(text: string, ink: string, bg = '') {
+  const plate = lettering(text, ink, bg);
+  plate.userData.numberPlate = { text, ink, bg };
+  return plate;
 }
 
 export function radialShade() {

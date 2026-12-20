@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { Batch, PI, lettering, random, texture, type V } from '../render/kit.ts';
+import { catalog } from '../railway/catalog.ts';
+import { Batch, PI, lettering, numberPlate, random, texture, type V } from '../render/kit.ts';
 import { roof, roofEnd, rivets } from './parts.ts';
 import { brass, black, blued, bright, casting, iron, sides, steel } from './finishes.ts';
 
@@ -38,7 +39,7 @@ function planks() {
 }
 
 export function boxcar(b: Batch) {
-  const boards = [0x94492f, 0x964b31, 0x8c462d, 0x87432c, 0x82412c],
+  const boards = [0x94492f, 0x964b31, catalog.van.color, 0x87432c, 0x82412c],
     rib = 0x43312b;
   b.box(0x261d17, [0, 2.597, 0], [8.216, 2.574, 2.603], casting);
   const rng = random(803),
@@ -124,13 +125,20 @@ export function boxcar(b: Batch) {
     const turn: V = [0, s < 0 ? PI : 0, 0];
     for (const [text, x, y, w, h] of [
       ['MÜNCHEN', -2, 2.738, 0.952, 0.198],
-      ['G  4021', -2, 2.417, 0.79, 0.263],
+      [catalog.van.number, -2, 2.417, 0.79, 0.263],
       ['K.Bay.Sts.B.', -2, 2.138, 0.855, 0.147],
       ['Ladegew.  15 000 kg', 2, 2.201, 1.029, 0.132],
       ['Bodenfl.   21,3 m²', 2, 1.976, 0.934, 0.131],
       ['Tara    8 930 kg', 2, 1.767, 0.869, 0.126],
     ] as const)
-      b.plane(0xffffff, [x, y, s * 1.361], w, h, lettering(text, '#fae2ba'), turn);
+      b.plane(
+        0xffffff,
+        [x, y, s * 1.361],
+        w,
+        h,
+        text === catalog.van.number ? numberPlate(text, '#fae2ba') : lettering(text, '#fae2ba'),
+        turn,
+      );
     b.box(black, [-1.98, 1.699, s * 1.37], [0.732, 0.385, 0.039], casting);
     b.plane(
       0xffffff,

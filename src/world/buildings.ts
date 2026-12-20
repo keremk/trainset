@@ -1,3 +1,4 @@
+import { site } from './sites.ts';
 import * as T from 'three';
 import {
   Batch,
@@ -375,6 +376,7 @@ export function buildings(scene: T.Scene) {
     scene,
     'Falkenried station',
   );
+  const sites = [site(depot, 'station-1', 'station')];
   depot.position.set(6, 1.018, 20.78);
   const b = new Batch(),
     rn = random(336);
@@ -414,7 +416,7 @@ export function buildings(scene: T.Scene) {
         b.box(0x948872, [6, 0.41 - i * 0.118, 16.08 - 0.42 * i], [4.4, 1.094 - i * 0.232, 0.418]);
   }
   b.build(scene, 'Platform');
-  for (const item of cottages) {
+  for (const [i, item] of cottages.entries()) {
     const { x, z, w, d, yaw, h, wall, tile } = item;
     const y = height(x, z);
     const cottage = build(w, d, h, wall, tile, 0x405336);
@@ -422,6 +424,7 @@ export function buildings(scene: T.Scene) {
     const house = cottage.build(scene, 'Hillside cottage');
     house.position.set(x, y + 0.31, z);
     house.rotation.y = yaw;
+    sites.push(site(house, 'house-' + (i + 1), h === 1 ? 'cottage' : 'house', wall));
   }
   const store = new Batch();
   store.box(0xb6ab8e, [15, 0.513, -20.777], [19, 1.345, 8.084], brick);
@@ -455,4 +458,5 @@ export function buildings(scene: T.Scene) {
   roof(top, 12, 6, 5.31, 0x6d6456);
   top.build(scene, 'Mill roof').position.set(15, 0, -19.94);
   store.build(scene, 'Timber mill');
+  return sites;
 }

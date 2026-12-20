@@ -34,6 +34,7 @@ export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lam
     worldFromCamera: { value: camera.matrixWorld },
     lamps: { value: lamps },
     engine: { value: new T.Vector4() },
+    headlight: { value: 4.42 },
     image: { value: rt.texture },
     depthMap: { value: rt.depthTexture },
     shadowing: { value: shade.texture },
@@ -105,7 +106,11 @@ export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lam
     paused: boolean,
     index: number,
     engine: Frame,
+    headlight = 4.42,
+    activeCamera = camera,
   ) => {
+    uniforms.worldFromCamera.value = activeCamera.matrixWorld;
+    uniforms.clipZ.value.set(activeCamera.near, activeCamera.far);
     const w = renderer.domElement.width,
       h = renderer.domElement.height;
     if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
@@ -115,7 +120,8 @@ export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lam
     uniforms.lightLevel.value = dusk ? 0.39 : 1;
     uniforms.exposure.value = dusk ? 1.79 : 1.069;
     uniforms.engine.value.set(engine.x, engine.z, engine.dx, engine.dz);
-    uniforms.projection.value = h * camera.projectionMatrix.elements[5] * 0.5;
+    uniforms.headlight.value = headlight;
+    uniforms.projection.value = h * activeCamera.projectionMatrix.elements[5] * 0.5;
     // The light direction, scenery and shadow frustum are fixed. Reuse the
     // shadow until movement is visible at this scale. Always catch up on pause.
     const pixelsPerMetre = uniforms.projection.value / Math.max(1, focus);
@@ -130,7 +136,7 @@ export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lam
       previousShadow = distance;
     }
     const refine = hdr && index >= 0;
-    const proj = camera.projectionMatrix.elements;
+    const proj = activeCamera.projectionMatrix.elements;
     const x = proj[8],
       y = proj[9];
     uniforms.frameIndex.value = refine ? index : 0;
@@ -139,7 +145,7 @@ export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lam
       proj[9] += jitter[index][1] / (8 * h);
     }
     renderer.setRenderTarget(rt);
-    renderer.render(scene, camera);
+    renderer.render(scene, activeCamera);
     proj[8] = x;
     proj[9] = y;
     const sw = Math.ceil(w / 2),

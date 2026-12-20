@@ -1,54 +1,93 @@
 import * as T from 'three';
-import { consist, stock, railTop, type Frame } from '../railway/line.ts';
-import { Batch, PI, shadow } from '../render/kit.ts';
+import { consist, offsets, railTop, type Frame } from '../railway/line.ts';
+import { catalog, type Car } from '../railway/catalog.ts';
+import { initialLayout, type Vehicle } from '../railway/layout.ts';
+import { Batch } from '../render/kit.ts';
 import { Exhaust } from './exhaust.ts';
 import { blued } from './finishes.ts';
-import { locomotive } from './locomotive.ts';
-import { wagon } from './wagons.ts';
+import { ModelLibrary, type RunningModel } from './library.ts';
+
+function drawbar() {
+  const b = new Batch();
+  b.box(0x28251e, [0, 0, 0], [1, 0.071, 0.085], blued);
+  for (const s of [-1, 1]) {
+    b.box(0x514839, [s * 0.377, 0, 0], [0.212, 0.079, 0.119], blued);
+    b.cyl(0x806143, [s * 0.426, 0, 0], 0.056, 0.13, 'y', blued, 8);
+  }
+
+  return b.build(new T.Group(), 'Drawbar');
+}
 
 export class Train {
+  private scene: T.Scene;
+  private library: ModelLibrary;
+  private models: RunningModel[] = [];
+  private template = drawbar();
   cars: T.Group[] = [];
-  spin: ((s: number, frame: Frame) => void)[] = [];
+  stock: Car[] = [];
+  offsets: number[] = [];
+  items: Vehicle[] = [];
   frames: Frame[] = [];
   steam: Exhaust;
-  couplers: T.Group[] = [];
-  constructor(scene: T.Scene) {
-    stock.forEach((car, i) => {
-      const root = new T.Group();
-      root.name = car.id;
-      root.userData.vehicle = i;
-      scene.add(root);
-      this.cars.push(root);
-      this.spin.push(i === 0 ? locomotive(root) : wagon(root, car, i));
-      const b = new Batch();
-      b.plane(0x000000, [0, -0.045, 0], car.length * 1.35, 4.7, shadow, [-PI / 2, 0, 0]);
-      b.build(root, 'Contact', false, false);
-    });
-    for (let i = 1; i < stock.length; i++) {
-      const b = new Batch();
-      b.box(0x28251e, [0, 0, 0], [1, 0.071, 0.085], blued);
-      for (const s of [-1, 1]) {
-        b.box(0x514839, [s * 0.377, 0, 0], [0.212, 0.079, 0.119], blued);
-        b.cyl(0x806143, [s * 0.426, 0, 0], 0.056, 0.13, 'y', blued, 8);
-      }
-      this.couplers.push(b.build(scene, 'Drawbar'));
-    }
+  private couplers: T.Group[] = [];
+
+  constructor(scene: T.Scene, library = new ModelLibrary([]), items = initialLayout().train) {
+    this.scene = scene;
+    this.library = library;
     this.steam = new Exhaust(scene);
+    this.configure(items);
   }
+
+  get engine() {
+    const first = this.stock[0];
+    if (first.kind !== 'Locomotives') throw Error('Missing locomotive');
+    return first;
+  }
+
+  configure(items: Vehicle[]) {
+    if (this.items[0]?.model !== items[0].model) this.steam.reset();
+    // Release customized paint before reusing a rig or removing a copy.
+    const reuse = new Map<string, RunningModel>();
+    this.models.forEach((m, i) => {
+      const item = this.items[i];
+      if (items.includes(item)) reuse.set(item.id, m);
+      else {
+        this.scene.remove(m.root);
+        m.finish.dispose();
+      }
+    });
+    this.items = items;
+    this.stock = items.map((item) => catalog[item.model]);
+    this.offsets = offsets(this.stock);
+    this.models = items.map((item, i) => {
+      const m = reuse.get(item.id) ?? this.library.running(item);
+      m.root.userData.vehicle = i;
+      if (!m.root.parent) this.scene.add(m.root);
+      return m;
+    });
+    this.cars = this.models.map((m) => m.root);
+    while (this.couplers.length > items.length - 1) this.scene.remove(this.couplers.pop()!);
+    while (this.couplers.length < items.length - 1) {
+      const bar = this.template.clone();
+      this.couplers.push(bar);
+      this.scene.add(bar);
+    }
+  }
+
   update(s: number, time: number, dt: number) {
-    this.frames = consist(s);
+    this.frames = consist(s, this.stock, this.offsets);
     this.frames.forEach(({ x, z, dx, dz }, i) => {
       const root = this.cars[i];
       root.position.set(x, railTop, z);
       root.rotation.y = -Math.atan2(dz, dx);
-      this.spin[i](s, this.frames[i]);
+      this.models[i].spin(s, this.frames[i]);
     });
     // Each end stays pinned to its own chassis as the cars turn through different angles.
     this.couplers.forEach((bar, i) => {
       const a = this.frames[i],
         b = this.frames[i + 1];
-      const u = stock[i].length / 2 - 0.181,
-        v = stock[i + 1].length / 2 - 0.181;
+      const u = this.stock[i].length / 2 - 0.181,
+        v = this.stock[i + 1].length / 2 - 0.181;
       const x = a.x - u * a.dx,
         z = a.z - u * a.dz;
       const dx = b.x + v * b.dx - x,
@@ -57,6 +96,6 @@ export class Train {
       bar.scale.x = Math.hypot(dx, dz);
       bar.rotation.y = -Math.atan2(dz, dx);
     });
-    this.steam.update(this.frames[0], time, dt);
+    if ('chimney' in this.engine) this.steam.update(this.frames[0], time, dt, this.engine.chimney);
   }
 }

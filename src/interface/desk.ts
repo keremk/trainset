@@ -1,4 +1,4 @@
-import { Movement, length, stationStart, track, stock, type Frame } from '../railway/line.ts';
+import { Movement, length, stationStart, track, type Car, type Frame } from '../railway/line.ts';
 import { views, type View } from '../render/navigation.ts';
 import { icon, type Icon } from './icons.ts';
 import './style.css';
@@ -28,6 +28,7 @@ const help = [
   ['Pan the board', 'Right drag or two fingers'],
   ['Inspect a detail', 'Double click or tap twice'],
   ['Move freely', 'W A S D'],
+  ['Build and edit models', 'B'],
   ['Change camera', '1 – 6'],
   ['Follow another car', '←   →'],
   ['Pause / resume', 'Space'],
@@ -41,12 +42,14 @@ const help = [
 
 export function desk(
   motion: Movement,
+  stock: Car[],
   hooks: {
     change: (v: View, car?: number) => void;
     light: (dusk: boolean) => void;
     lens: (on: boolean) => void;
     key: (code: string, down: boolean) => void;
     seek: (s: number) => void;
+    build: () => void;
   },
   initial = { dusk: false, clean: false },
 ) {
@@ -61,6 +64,7 @@ export function desk(
    </div>
    <button id="bring" hidden></button>
    <div class="tools">
+     <button id="enter-build" aria-label="Build" title="Build (B)">${icon('build')}<span>Build</span></button>
      ${button('daylight', 'sun', 'Switch to dusk (L)')}
      ${button('aperture', 'focus', 'Turn off miniature focus (F)')}
      ${button('help', 'help', 'Controls (?)')}
@@ -86,7 +90,7 @@ export function desk(
       <rect x="-72" y="-33" width="144" height="66" rx="33" fill="none" stroke="#fffa" stroke-width="2.5"/>
       <rect x="-3" y="21" width="18" height="5" rx="1" fill="#fffa"/>
       <path d="M-27 21v19m-4-19v19" stroke="#fffa" stroke-width="2"/>
-      ${stock.map((_, i) => '<circle id="dot' + i + '" r="' + (i === 0 ? 5.3 : 2.7) + '" fill="' + (i === 0 ? '#ffbf57' : '#fff3d4') + '" />').join('')}
+      <g id="dots"></g>
     </svg>
     <button id="restart" title="Return train to station (Home)" aria-label="Return train to station (Home)">${icon('reset')}</button>
    </div>
@@ -102,7 +106,21 @@ export function desk(
   const slider = $<HTMLInputElement>('slider'),
     guide = $<HTMLDialogElement>('guide');
   const cams = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-cam]'));
-  const dots = stock.map((_, i) => document.getElementById('dot' + i)!);
+  const dots: SVGCircleElement[] = [];
+  function setStock(cars: Car[]) {
+    stock = cars;
+    while (dots.length > stock.length) dots.pop()!.remove();
+    while (dots.length < stock.length) {
+      const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      dot.id = 'dot' + dots.length;
+      dot.setAttribute('r', dots.length ? '2.7' : '5.3');
+      dot.setAttribute('fill', dots.length ? '#fff3d4' : '#ffbf57');
+      document.getElementById('dots')!.append(dot);
+      dots.push(dot);
+    }
+  }
+  setStock(stock);
+  $('enter-build').onclick = hooks.build;
   let dusk = initial.dusk,
     focus = true,
     timer = 0,
@@ -243,7 +261,7 @@ export function desk(
   });
   svg.parentElement!.title = 'Click the loop to move the train';
   window.addEventListener('keydown', (e) => {
-    if (guide.open || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.defaultPrevented || root.hidden || guide.open || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.target === slider && e.key.startsWith('Arrow')) return;
     if (
       e.code === 'Space' &&
@@ -275,6 +293,7 @@ export function desk(
     const id = (
       {
         Space: 'play',
+        KeyB: 'enter-build',
         KeyR: 'reverse',
         KeyH: 'hide',
         KeyL: 'daylight',
@@ -292,13 +311,15 @@ export function desk(
   window.addEventListener('keyup', (e) => hooks.key(e.code, false));
   sync();
   return {
+    setStock,
+    sync,
     view(v: View, car: number) {
       subject = car;
       current = v;
       $('bring').hidden = v !== 'bridge' && v !== 'platform';
       $('bring').textContent = v === 'bridge' ? 'Place train on bridge' : 'Place train at station';
       $('subject').hidden = v !== 'follow';
-      $('carname').textContent = stock[car].name;
+      $('carname').textContent = stock[car].name === 'Tank engine' ? 'Locomotive' : stock[car].name;
       for (const c of cams) c.setAttribute('aria-pressed', String(c.dataset.cam === v));
     },
     update(frames: Frame[]) {

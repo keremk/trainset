@@ -28,7 +28,7 @@ try {
   const capture = async (name) => {
     if (shots) await p.screenshot({ path: dir + '/' + name + '.png' });
   };
-  async function load(params = '') {
+  async function load(params = 'run') {
     await p.goto(url + '?' + params);
     await p.waitForSelector('#boot.ready', { state: 'attached', timeout: 15000 });
     await p.waitForFunction(() => getComputedStyle(document.getElementById('boot')).opacity === '0');

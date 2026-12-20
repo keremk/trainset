@@ -1,3 +1,6 @@
+import { stock, pilot, type Car } from './catalog.ts';
+export { stock, pilot, drivingAxles, type Car } from './catalog.ts';
+
 /** Distances are full-sized metres, times in seconds. X and Z span the board. */
 export const scale = 87;
 // Gauge is the distance between the inner faces of the rail heads.
@@ -44,22 +47,6 @@ export function siding(t: number): Frame {
   return { x: -14 + t, z: -radius + 5.8 * u * u * (3 - 2 * u), dx, dz: slope * dx };
 }
 
-export const drivingAxles = [-2.22, -0.49, 1.24] as const;
-export const pilot = { x: 3.88, radius: 0.389 };
-export const stock = [
-  {
-    id: '98 307',
-    name: 'Locomotive',
-    length: 10,
-    wheelbase: drivingAxles[2] - drivingAxles[0],
-    wheelRadius: 0.76,
-  },
-  { id: 'Oel', name: 'Tank wagon', length: 9.5, wheelbase: 5.2, wheelRadius: 0.49 },
-  { id: 'Güter', name: 'Goods van', length: 9.5, wheelbase: 5.0, wheelRadius: 0.49 },
-  { id: 'Personen', name: 'Coach', length: 12.0, wheelbase: 7.5, wheelRadius: 0.49 },
-] as const;
-export type Car = (typeof stock)[number];
-
 // Solve for a rigid chassis spanning two points of the line, even across a tangent/arc join.
 export function pose(s: number, wheelbase: number): Frame {
   let half = wheelbase / 2;
@@ -74,16 +61,41 @@ export function pose(s: number, wheelbase: number): Frame {
   return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, dx: (a.x - b.x) / span, dz: (a.z - b.z) / span };
 }
 
-// Distance behind the driving engine, measured along the track centreline.
-export const carOffsets = stock.map((car, i) => {
-  const preceding = stock.slice(0, i).reduce((sum, item) => sum + item.length + 0.54, 0);
-  return preceding + (car.length - stock[0].length) / 2;
-});
+// Buffer-to-buffer distance along the track centreline. Recompute only on a formation change.
+export const gap = 0.54;
+export function offsets(cars: readonly Car[]) {
+  let start = -cars[0].length / 2;
+  return cars.map((car) => {
+    const center = start + car.length / 2;
+    start += car.length + gap;
+    return center;
+  });
+}
+export const carOffsets = offsets(stock);
 
-export function consist(s: number) {
-  return stock.map((car, i) => {
-    const axleCenter = car === stock[0] ? drivingAxles[1] : 0;
-    const p = pose(s - carOffsets[i] + axleCenter, car.wheelbase);
+// Each truck has its own rigid chord. Express both wheelsets in the body frame.
+export function truckPose(s: number, frame: Frame, center: number, span: number) {
+  const truck = pose(s + center, span);
+  const x = truck.x - frame.x,
+    z = truck.z - frame.z;
+  return {
+    x: x * frame.dx + z * frame.dz,
+    z: z * frame.dx - x * frame.dz,
+    yaw: -Math.atan2(
+      truck.dz * frame.dx - truck.dx * frame.dz,
+      truck.dx * frame.dx + truck.dz * frame.dz,
+    ),
+  };
+}
+
+export function consist(
+  s: number,
+  cars: readonly Car[] = stock,
+  distances = cars === stock ? carOffsets : offsets(cars),
+) {
+  return cars.map((car, i) => {
+    const axleCenter = 'axleCenter' in car ? car.axleCenter : 0;
+    const p = pose(s - distances[i] + axleCenter, car.wheelbase);
     p.x -= p.dx * axleCenter;
     p.z -= p.dz * axleCenter;
     return p;

@@ -13,7 +13,8 @@ import {
   shadow,
   warm,
 } from '../render/kit.ts';
-import { logs } from '../vehicles/wagons.ts';
+import { site } from './sites.ts';
+import { wagon } from '../vehicles/wagons.ts';
 import { height } from './fields.ts';
 import { track, offset, length, railTop } from '../railway/line.ts';
 
@@ -167,6 +168,7 @@ function person(
   a.position.set(x, y, z);
   a.rotation.y = yaw;
   a.scale.setScalar(heightScale);
+  return a;
 }
 
 function crates(b: Batch, x: number, y: number, z: number, n: number) {
@@ -214,7 +216,8 @@ export function platformProps(scene: T.Scene) {
   const freight = new T.Group();
   scene.add(freight);
   freight.position.set(17, railTop, -27.2);
-  logs(freight);
+  wagon(freight, 'timber');
+  const sites = [site(freight, 'siding-1', 'timber')];
   crates(b, 7, 1.187, -23, 5);
   crates(b, 19, 1.187, -23, 4);
   crates(b, -12.1, platform, 23.591, 4);
@@ -282,11 +285,31 @@ export function platformProps(scene: T.Scene) {
     }
   }
   b.build(scene, 'Platform furniture');
-  person(scene, 2.77, 29.051, 0.613, 0x233d57, 0x1d2c3b, 0);
-  person(scene, 14.33, 27.296, -0.743, 0xb06831, 0x39362b, 1);
-  person(scene, 13.512, 27.764, 2.09, 0xb4321d, 0x6a2f1e, 2);
-  person(scene, -1.558, 28.878, 0.42, 0x426058, 0x30373f, 4);
-  person(scene, -8.066, 26.511, -0.43, 0x29466a, 0x262933, 3);
-  person(scene, 18.336, 28.931, -0.9, 0xc3aa73, 0x534539, 1);
-  person(scene, 19.614, -23.829, -2.548, 0x424e60, 0x472d23, 3, 1.192);
+  function place(
+    x: number,
+    z: number,
+    yaw: number,
+    shirt: number,
+    pants: number,
+    style: number,
+    y = platform,
+  ) {
+    const group = person(scene, x, z, yaw, shirt, pants, style, y);
+    sites.push(
+      site(
+        group,
+        'person-' + sites.length,
+        style === 0 ? 'master' : style === 3 ? 'porter' : 'passenger',
+        shirt,
+      ),
+    );
+  }
+  place(2.77, 29.051, 0.613, 0x233d57, 0x1d2c3b, 0);
+  place(14.33, 27.296, -0.743, 0xb06831, 0x39362b, 1);
+  place(13.512, 27.764, 2.09, 0xb4321d, 0x6a2f1e, 2);
+  place(-1.558, 28.878, 0.42, 0x426058, 0x30373f, 4);
+  place(-8.066, 26.511, -0.43, 0x29466a, 0x262933, 3);
+  place(18.336, 28.931, -0.9, 0xc3aa73, 0x534539, 1);
+  place(19.614, -23.829, -2.548, 0x424e60, 0x472d23, 3, 1.192);
+  return sites;
 }

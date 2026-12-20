@@ -96,16 +96,16 @@ export class Exhaust {
     this.timer = 0;
   }
 
-  update(engine: Frame, time: number, dt: number) {
+  update(engine: Frame, time: number, dt: number, chimney: readonly [number, number]) {
     if (dt <= 0) return;
     this.timer -= dt;
     if (this.timer <= 0) {
       const p = this.puffs[this.next++ % count];
       this.timer += 0.061 + 0.009 * Math.sin(time * 16);
       p.age = 0;
-      p.x = engine.x + 3.23 * engine.dx;
-      p.y = railTop + 4.347;
-      p.z = engine.z + 3.23 * engine.dz;
+      p.x = engine.x + chimney[0] * engine.dx;
+      p.y = railTop + chimney[1];
+      p.z = engine.z + chimney[0] * engine.dz;
     }
     let i = 0;
     for (const p of this.puffs) {

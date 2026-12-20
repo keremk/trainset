@@ -1,4 +1,5 @@
-import { Batch, PI, lettering, random } from '../render/kit.ts';
+import { catalog } from '../railway/catalog.ts';
+import { Batch, PI, lettering, numberPlate, random } from '../render/kit.ts';
 import { rivets, roof, windowPanel, roofEnd } from './parts.ts';
 import {
   brass,
@@ -69,7 +70,7 @@ function waterTanks(b: Batch) {
   }
 }
 
-function bunker(b: Batch) {
+function bunker(b: Batch, number: string) {
   b.round(pine, [-3.934, 2.208, 0], [1.18, 1.106, 2.773], 0.041, paint);
   b.box(black, [-3.944, 2.764, 0], [1.133, 0.049, 2.717], casting);
   for (const s of sides) {
@@ -87,7 +88,7 @@ function bunker(b: Batch) {
   }
   b.box(pine, [-4.501, 2.839, 0], [0.042, 0.177, 2.758], paint);
   b.box(iron, [-4.513, 2.928, 0], [0.071, 0.046, 2.789], blued);
-  b.plane(0xffffff, [-4.534, 2.243, 0], 0.71, 0.204, lettering('98 307', '#f6dfb1', '#171713'), [
+  b.plane(0xffffff, [-4.534, 2.243, 0], 0.71, 0.204, numberPlate(number, '#f6dfb1', '#171713'), [
     0,
     -PI / 2,
     0,
@@ -126,9 +127,10 @@ function controls(b: Batch) {
   b.ring(brass, [-2.716, 2.938, 0.965], 0.197, 0.02, 'y', bright, 24);
 }
 
-export function cab(b: Batch) {
-  waterTanks(b);
-  bunker(b);
+export function cab(b: Batch, engine: 'engine' | 'branch' = 'engine') {
+  const number = catalog[engine].number;
+  if (engine === 'engine') waterTanks(b);
+  bunker(b, number);
   controls(b);
   const x = -2.459,
     y = 3.361;
@@ -165,7 +167,7 @@ export function cab(b: Batch) {
       [-2.014, 2.327, s * 1.423],
       0.626,
       0.216,
-      lettering('98 307', '#f6dfb1', '#171713'),
+      numberPlate(number, '#f6dfb1', '#171713'),
       [0, s < 0 ? PI : 0, 0],
     );
     b.plane(

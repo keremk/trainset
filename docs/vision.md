@@ -32,10 +32,16 @@ Falkenried is a visual and motion study. Its locomotive, wagons and scenery are 
 
 ## Next decisions
 
+The [first builder](builder.md) now supports catalog browsing, individual finishes, one editable train and browser-local saves. Scenery placement is the next proposed step.
+
 1. Review visual quality with a fixed set of close-ups and a lap on actual target devices. Pick a level of detail for the moving view and the model inspector.
 2. Build the first verified track family with straight pieces, curves and one turnout. Test closure, clearances and an invalid placement before a large catalogue.
 3. Compare a second procedural locomotive against a compact, separately authored GLB at equal scale, lighting and fidelity. Measure download size, build time, memory, accuracy and effort per variation.
-4. Add reusable layout commands, saved revisions and undo. Then connect a conversational assistant to those commands.
+4. Extend the existing train and finish commands to movable scenery and saved revisions. Then connect a conversational assistant to those commands.
 5. Introduce live supplier data and ordering only after compatibility, provenance and review flows are credible.
 
 Figures are painted static miniatures for the current study. Walking cycles, multiple independently routed trains, operational signals, purchases and generated scene edits are separate experiments.
+
+## Parked for later
+
+**Foliage and landscape realism** is on hold while we explore the builder. Keep the current scenery as the baseline. When we return to it, check close-up spruce needles, repeated branch shapes, fine grass shimmer in motion and the soft shadows where trees, rocks and building foundations meet the ground. Use the [same six cameras](comparison.html#meadow) and [matched lap tests](vertical-slice.md#performance-record). Preserve the train detail, rendering resolution and moving frame rate.

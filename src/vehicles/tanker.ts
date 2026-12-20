@@ -1,4 +1,5 @@
-import { Batch, PI, TAU, lettering, type V } from '../render/kit.ts';
+import { catalog } from '../railway/catalog.ts';
+import { Batch, PI, TAU, lettering, numberPlate, type V } from '../render/kit.ts';
 import {
   brass,
   black,
@@ -16,7 +17,7 @@ import {
 } from './finishes.ts';
 import { turned, rivets } from './parts.ts';
 
-const vermilion = 0xa23d21,
+const vermilion = catalog.tank.color,
   straps = 0x43332a,
   cap = 0x8c321f,
   axis = 2.649,
@@ -186,7 +187,7 @@ function discharge(b: Batch) {
       [-3.453, 1.797, 1.432 * s],
       1.006,
       0.637,
-      lettering('24 136', '#efddba', '#211f1a'),
+      numberPlate(catalog.tank.number, '#efddba', '#211f1a'),
       turn,
     );
     b.plane(

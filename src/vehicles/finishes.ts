@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { catalog } from '../railway/catalog.ts';
 import { random } from '../render/kit.ts';
 import finishShader from '../shaders/lacquer.glsl?raw';
 
@@ -16,7 +17,7 @@ function microtexture() {
   return tex;
 }
 
-const grain = microtexture();
+export const grain = microtexture();
 function coating(roughness: number, metalness: number) {
   const mat = new T.MeshStandardMaterial({ roughness, metalness, vertexColors: true });
   mat.onBeforeCompile = (shader) => {
@@ -63,7 +64,7 @@ export const iron = 0x292928,
   red = 0xa9321a,
   oxblood = 0x6a140c,
   brass = 0xd09c4d,
-  pine = 0x21432d,
+  pine = catalog.engine.color,
   trim = 0xe7d498,
   copper = 0xbf6d36;
 export const sides = [-1, 1];

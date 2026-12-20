@@ -1,0 +1,423 @@
+// Run after pnpm build. Exercises the shipped UI via real pointer, keyboard and touch events.
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright-core';
+import { preview } from 'vite';
+import { catalog, modelIds, isEngine, isVehicle, originalTrain } from '../src/railway/catalog.ts';
+import { storageKey } from '../src/railway/layout.ts';
+
+const dir = '.local/builder';
+const shots = process.argv.includes('--shots');
+const allModels = process.argv.includes('--models');
+const lap = process.argv.includes('--lap');
+if (shots) await mkdir(dir, { recursive: true });
+const server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } });
+const url = server.resolvedUrls.local[0];
+let browser, p;
+const failures = [];
+const entry = (id) => '.tile[data-entry="' + id + '"]';
+const car = (id) => '.side-view[data-id="' + id + '"]';
+const models = () =>
+  p.locator('.side-view').evaluateAll((elements) => elements.map((n) => n.dataset.model));
+const state = () => p.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+const motion = () => p.getAttribute('#dot0', 'transform');
+const click = (selector) => p.locator(selector).click();
+const clickMenu = async (label) => {
+  await click('#more-actions');
+  await p.locator('#car-menu').getByRole('button', { name: label }).click();
+};
+async function ready() {
+  await p.waitForSelector('#boot.ready', { state: 'attached', timeout: 20000 });
+  await p.waitForFunction(() => getComputedStyle(document.getElementById('boot')).opacity === '0');
+}
+async function settle() {
+  // Give the scene a frame to invalidate the previous camera's still.
+  await p.evaluate(() => new Promise(requestAnimationFrame));
+  await p.waitForFunction(() => document.querySelector('#railway').dataset.settled === 'true');
+  await p.waitForFunction(() =>
+    [...document.querySelectorAll('#workshop img')].every((i) => {
+      if (!i.getClientRects().length) return true;
+      if (i.closest('#collection')) {
+        const box = i.getBoundingClientRect(),
+          clip = i.closest('#collection').getBoundingClientRect();
+        if (box.bottom <= clip.top || box.top >= clip.bottom) return true;
+      }
+      return i.naturalWidth && i.complete;
+    }),
+  );
+  assert.deepEqual(failures, []);
+}
+async function shot(name) {
+  if (!shots) return;
+  await p.mouse.move(1, 1);
+  await p.screenshot({ path: dir + '/' + name + '.png' });
+}
+function monitor(page) {
+  page.setDefaultTimeout(13000);
+  page.on('pageerror', (err) => failures.push(err.stack));
+  page.on('console', (message) => {
+    if (message.type() === 'error' || /GL_INVALID|GL_OUT_OF_MEMORY|shader error/i.test(message.text()))
+      failures.push(message.text());
+  });
+  page.on('requestfailed', (request) => failures.push(request.url()));
+}
+async function checkModels() {
+  // Require a visible response from paint on each type, including every fixed scenery family.
+  for (const id of modelIds) {
+    await click(entry(id));
+    await settle();
+    assert.equal(await p.textContent('#model-name'), catalog[id].name);
+    assert.equal(await p.isVisible('#number-control'), isVehicle(id));
+    const surface = await p.locator('#railway').boundingBox();
+    const photo = () =>
+      p.screenshot({
+        clip: {
+          x: surface.x + 8,
+          y: surface.y + 56,
+          width: surface.width - 16,
+          height: surface.height - 133,
+        },
+      });
+    const before = await photo();
+    await shot('asset-' + id);
+    await click('#colors button:nth-child(3)');
+    await settle();
+    assert(!before.equals(await photo()), id + ' did not respond to paint');
+    await click('#undo');
+    if (isVehicle(id)) {
+      await p.fill('#model-number', '99 888');
+      await settle();
+      assert(!before.equals(await photo()), id + ' has no visible number plate');
+      await click('#undo');
+    }
+    await p.fill('#weather', '85');
+    await settle();
+    assert(!before.equals(await photo()), id + ' did not respond to weathering');
+    await click('#undo');
+    await settle();
+    const restored = await photo();
+    if (shots && !before.equals(restored)) {
+      await writeFile(dir + '/expected-' + id + '.png', before);
+      await writeFile(dir + '/actual-' + id + '.png', restored);
+    }
+    assert(before.equals(restored), id + ' failed to restore the original appearance');
+    await click('#back-to-layout');
+    console.log('Model checked', id);
+  }
+  await click('#catalog-tab');
+}
+
+try {
+  browser = await chromium.launch({ channel: 'chrome', headless: true });
+  p = await browser.newPage({ viewport: { width: 1487, height: 1058 } });
+  monitor(p);
+  await p.goto(url);
+  await ready();
+  await settle();
+  console.log(
+    'Ready, ms',
+    await p.evaluate(() => Math.round(performance.getEntriesByName('railway-ready')[0].startTime)),
+  );
+  assert.deepEqual(await models(), originalTrain);
+  assert.equal(await p.locator('.tile').count(), modelIds.length);
+  assert.equal(await p.textContent('#car-tools strong'), 'Tank wagon');
+  await shot('desk-train');
+  // Select the engine on the canvas itself. The train strip follows the same selection.
+  const rect = await p.locator('#railway').boundingBox();
+  await p.mouse.click(rect.x + rect.width * 0.31, rect.y + rect.height * 0.56);
+  assert.equal(await p.getAttribute(car('car-1'), 'aria-pressed'), 'true');
+  await click('#edit');
+  await settle();
+  await shot('edit-engine');
+  assert.equal(await p.textContent('#apply-model'), 'Apply to this engine');
+  await click('#back-to-layout');
+  await click(entry('engine'));
+  await settle();
+  await shot('desk-model');
+  await click('#details-tab');
+  assert.match(await p.textContent('#details-pane'), /115 mm/);
+  await click('#finish-tab');
+  const studio = p.locator('#railway');
+  const front = await studio.screenshot();
+  const window = await p.locator('#model-window').boundingBox();
+  await p.mouse.move(window.x + window.width * 0.4, window.y + window.height * 0.55);
+  await p.mouse.down();
+  await p.mouse.move(window.x + window.width * 0.66, window.y + window.height * 0.43, { steps: 10 });
+  await p.mouse.up();
+  await settle();
+  assert(!front.equals(await studio.screenshot()), 'Dragging should rotate the model');
+  await click('#spin-model');
+  assert.equal(await p.getAttribute('#spin-model', 'aria-pressed'), 'true');
+  await click('#frame-model');
+  await click('#zoom-in');
+  await settle();
+  assert(!front.equals(await studio.screenshot()), 'Zoom should change the view');
+  await click('#frame-model');
+  await click('#more-models');
+  assert.equal(await p.textContent('#model-name'), 'Shunter');
+  await p.locator('#other-models [data-entry="engine"]').click();
+  assert.equal(await p.textContent('#model-name'), 'Tank engine');
+  await click('#back-to-layout');
+  await click(entry('coach'));
+  await click('#colors button:nth-child(2)');
+  await click('#run-tab');
+  await click('#discard');
+  assert.deepEqual(await models(), originalTrain);
+  assert.equal(await state(), null);
+  await p.keyboard.press('b');
+  await p.fill('#find-model', 'no models match');
+  await click('#collection .empty button');
+  await p.fill('#find-model', '24 136');
+  assert.equal(await p.locator('.tile').count(), 1);
+  await p.fill('#find-model', '');
+  await p.selectOption('#category', 'Locomotives');
+  assert.equal(await p.locator('.tile').count(), modelIds.filter(isEngine).length);
+  await p.selectOption('#category', 'All models');
+  if (allModels) await checkModels();
+  console.log('Catalog, canvas selection and inspection passed');
+
+  // Inspect and cancel an engine, then switch from a preview. Neither action resets the route.
+  const start = await motion();
+  await click(car('car-1'));
+  await click('#replace');
+  await click(entry('branch'));
+  assert.equal((await models())[0], 'branch');
+  await click('#cancel-edit');
+  assert.deepEqual(await models(), originalTrain);
+  await click('#replace');
+  await click(entry('shunter'));
+  await settle();
+  await shot('shunter-preview');
+  await click('#accept');
+  assert.equal((await state()).train[0].model, 'shunter');
+  assert.equal(await motion(), start);
+  await click(car('car-2'));
+  await click('#replace');
+  await click(entry('timber'));
+  await click('#accept');
+  assert.equal((await models())[1], 'timber');
+  await click('#undo');
+  assert.equal((await models())[1], 'tank');
+  await click('#append');
+  await click(entry('tank'));
+  await click('#preview-edit');
+  assert.equal(await p.textContent('#apply-model'), 'Add to train');
+  await click('#colors button:nth-child(2)');
+  await p.fill('#weather', '42');
+  await p.fill('#model-number', '42 001');
+  await click('#back-to-layout');
+  await click('#stay');
+  await click('#undo');
+  assert.equal(await p.inputValue('#model-number'), '24 136');
+  await click('#redo');
+  assert.equal(await p.inputValue('#model-number'), '42 001');
+  await settle();
+  await shot('custom-tank');
+  await click('#save-variant');
+  await p.fill('#variant-name', 'Dairy wagon');
+  await click('#save-dialog [type=submit]');
+  assert.equal((await state()).train.length, 4, 'saving a variant must leave the train alone');
+  await click('#apply-model');
+  assert.deepEqual(await models(), ['shunter', 'tank', 'van', 'coach', 'tank']);
+  const edited = await state();
+  const second = edited.train[4];
+  assert.equal(second.number, '42 001');
+  assert.equal(second.weather, 42);
+  assert.equal(second.color, 0xe6d6ad);
+  assert.equal(edited.train[1].number, '24 136');
+  assert.equal(edited.train[1].color, catalog.tank.color);
+  assert.notEqual(edited.train[1].id, second.id);
+  await settle();
+  await shot('assembled');
+  await p.selectOption('#category', 'My variants');
+  await click(entry(edited.variants[0].id));
+  assert.equal(await p.inputValue('#model-number'), '42 001');
+  await click('#back-to-layout');
+  await p.selectOption('#category', 'All models');
+  await click('#layout-tab');
+  await click(entry(second.id));
+  await click('#edit');
+  await p.fill('#model-number', '42 002');
+  await click('#apply-model');
+  assert.equal((await state()).train[4].number, '42 002');
+  assert.equal((await state()).variants[0].number, '42 001');
+  console.log('Replacements, preview, variant and independent numbering passed');
+  await click('#catalog-tab');
+
+  await p.locator(car(second.id)).dragTo(p.locator(car('car-2')), { targetPosition: { x: 12, y: 30 } });
+  assert.equal((await state()).train[1].id, second.id);
+  await clickMenu('Move later');
+  assert.equal((await state()).train[2].id, second.id);
+  await p.locator(car(second.id)).press('Alt+ArrowLeft');
+  assert.equal((await state()).train[1].id, second.id);
+  await clickMenu('Remove from train');
+  assert.equal((await models()).length, 4);
+  await click('#undo');
+  assert.equal((await state()).train[1].number, '42 002');
+  await click('#redo');
+  assert.equal((await models()).length, 4);
+  await click('#undo');
+  await p.locator(entry('timber')).dragTo(p.locator(car('car-3')), { targetPosition: { x: 15, y: 25 } });
+  assert.deepEqual(await models(), ['shunter', 'tank', 'tank', 'timber', 'van', 'coach']);
+  await clickMenu('Insert wagon after');
+  await click(entry('coach'));
+  await click('#accept');
+  assert.equal((await models())[4], 'coach');
+  await clickMenu('Duplicate wagon');
+  assert.equal((await models())[5], 'coach');
+  for (let i = 0; i < 2; ++i) await click('#undo');
+  await click('#layout-tab');
+  await click(entry('person-1'));
+  await click('#edit');
+  await click('#colors button:nth-child(2)');
+  await click('#apply-model');
+  assert.equal((await state()).scenery.find((s) => s.id === 'person-1').color, 0xcc9034);
+  await click('#catalog-tab');
+  await click(entry('branch'));
+  await click('#apply-model');
+  assert.equal((await models())[0], 'branch');
+  const saved = await state();
+  await p.reload();
+  await ready();
+  assert.deepEqual(await state(), saved);
+  assert.deepEqual(
+    await models(),
+    saved.train.map((c) => c.model),
+  );
+  await settle();
+  await shot('restored');
+  console.log('Reordering, inserting, removing, scenery and reload passed');
+  await p.keyboard.press('b');
+  assert.equal(await p.getAttribute('[data-cam][aria-pressed=true]', 'data-cam'), 'follow');
+  assert.equal(await p.locator('#dots circle').count(), saved.train.length);
+  const position = await motion();
+  await p.waitForFunction(
+    (value) => document.getElementById('dot0').getAttribute('transform') !== value,
+    position,
+  );
+  await p.keyboard.press('ArrowRight');
+  await p.keyboard.press('Space');
+  await settle();
+  const stopped = await motion();
+  await p.keyboard.press('b');
+  assert.equal(await p.getAttribute(car(second.id), 'aria-pressed'), 'true');
+  await clickMenu('Move later');
+  await click(entry('electric'));
+  await click('#apply-model');
+  await click('#run-tab');
+  await settle();
+  assert.equal(await motion(), stopped);
+  assert.equal(await p.textContent('#direction'), 'Paused');
+  assert.equal(await p.textContent('#carname'), 'Tank wagon');
+  await p.keyboard.press('ArrowLeft');
+  assert.equal(await p.textContent('#carname'), 'Tank wagon');
+  await p.keyboard.press('ArrowLeft');
+  assert.equal(await p.textContent('#carname'), 'Electric');
+  await settle();
+  await shot('electric-follow');
+  await click('[data-cam=cab]');
+  await settle();
+  await shot('electric-cab');
+  await click('[data-cam=follow]');
+  await click('#play');
+  if (lap) {
+    await p.fill('#slider', '60');
+    const data = await p.evaluate(async () => {
+      const read = () =>
+        Array.from(document.querySelectorAll('#dots circle'), (n) =>
+          n.getAttribute('transform').slice(10, -1).trim().split(' ').map(Number),
+        );
+      const distance = ([x, z], [a, b]) => Math.hypot(x - a, z - b);
+      let prev = read(),
+        total = 0,
+        steps = 0,
+        maxGap = 0,
+        minGap = Infinity;
+      const start = performance.now();
+      while (total < 364 && performance.now() - start < 55000) {
+        await new Promise(requestAnimationFrame);
+        const cars = read();
+        total += distance(cars[0], prev[0]);
+        for (let i = 1; i < cars.length; i++) {
+          const gap = distance(cars[i], cars[i - 1]);
+          maxGap = Math.max(maxGap, gap);
+          minGap = Math.min(minGap, gap);
+        }
+        prev = cars;
+        steps++;
+      }
+      const { width, height } = document.getElementById('railway');
+      return {
+        total,
+        steps,
+        cars: prev.length,
+        maxGap,
+        minGap,
+        width,
+        height,
+        fps: Math.round((steps * 1000) / (performance.now() - start)),
+      };
+    });
+    console.log('Edited train lap', data);
+    assert(data.total >= 364 && data.minGap > 8 && data.maxGap < 13 && data.cars === 6);
+  }
+  await click('#enter-build');
+  await click('#build-help');
+  await click('#reset-layout');
+  assert.deepEqual(await models(), originalTrain);
+  assert.equal((await state()).variants[0].name, 'Dairy wagon');
+  await click('#undo');
+  assert.equal((await models())[0], 'electric');
+  console.log('Run controls, pause and restore passed');
+  await p.close();
+
+  p = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  monitor(p);
+  const tap = (selector) => p.locator(selector).tap();
+  await p.goto(url + '?build');
+  await ready();
+  await settle();
+  await shot('phone-train');
+  await tap(car('car-1'));
+  await tap('#edit');
+  await settle();
+  await shot('phone-model');
+  await p.locator('#other-models button').filter({ hasText: 'Shunter' }).tap();
+  await tap('#apply-model');
+  assert.equal((await models())[0], 'shunter');
+  await tap('#append');
+  await tap(entry('timber'));
+  await tap('#accept');
+  await tap('#more-actions');
+  await p.getByRole('button', { name: 'Move earlier' }).tap();
+  assert.equal((await models())[3], 'timber');
+  await tap('#more-actions');
+  await p.getByRole('button', { name: 'Remove from train' }).tap();
+  assert.equal((await models()).length, 4);
+  await tap('#run-tab');
+  await tap('#enter-build');
+  await settle();
+  await p.close();
+  p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  monitor(p);
+  await p.route(/^https?:/, (request) => request.abort());
+  await p.goto(pathToFileURL('dist/falkenried.html').href + '?model=engine');
+  await ready();
+  await settle();
+  assert.equal(await p.textContent('#model-name'), 'Tank engine');
+  await click('#back-to-layout');
+  await click('#append');
+  await click(entry('coach'));
+  await click('#accept');
+  assert.equal((await models()).length, 5);
+  assert.deepEqual(failures, []);
+  console.log('Touch and standalone HTML passed. No failed requests or WebGL errors.');
+} catch (e) {
+  if (p && !p.isClosed() && shots) await shot('failed').catch(() => {});
+  if (failures.length) console.error(failures);
+  throw e;
+} finally {
+  await browser?.close();
+  await server.close();
+}

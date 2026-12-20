@@ -1,4 +1,5 @@
-import { Batch, PI, lettering, type V } from '../render/kit.ts';
+import { catalog } from '../railway/catalog.ts';
+import { Batch, PI, lettering, numberPlate, type V } from '../render/kit.ts';
 import { roof, roofEnd, rivets, windowPanel } from './parts.ts';
 import {
   black,
@@ -18,7 +19,7 @@ import {
 } from './finishes.ts';
 import { brakeWheel } from './underframe.ts';
 
-const green = 0x203f30;
+const green = catalog.coach.color;
 const windows = Array.from({ length: 8 }, (_, i) => (i - 3.5) * 1.177);
 
 function balcony(b: Batch, s: number) {
@@ -103,7 +104,14 @@ export function coach(b: Batch) {
       lettering('BERGTALBAHN', '#f4dd93', '', 'bold', true),
       turn,
     );
-    b.plane(0xffffff, [0, 1.72, s * 1.455], 0.728, 0.151, lettering('BCi  1127', '#eac080'), turn);
+    b.plane(
+      0xffffff,
+      [0, 1.72, s * 1.455],
+      0.728,
+      0.151,
+      numberPlate(catalog.coach.number, '#eac080'),
+      turn,
+    );
     for (const d of sides) {
       b.plane(
         0xffffff,

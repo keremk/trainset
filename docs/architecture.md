@@ -64,6 +64,24 @@ world/ ──────────→ Three.js scene ←───────
 - **Interface** owns the HTML controls and keyboard bindings. Its callbacks change the simulation and camera. The frame loop advances motion by elapsed seconds and updates the graphics from the resulting poses.
 - **Shaders** extend the Three.js material pipeline where needed. Check material injection points and deterministic screenshots when changing Three.js versions.
 
+### The first editable layout
+
+The [catalog](../src/railway/catalog.ts) defines the reusable models. [Layout data](../src/railway/layout.ts) holds ordered vehicles, scenery copies and saved variants. Two tankers can reference the same catalog key while retaining different IDs, colors, weathering and painted numbers. The leftmost item in the train must be an engine. The remaining items must be wagons. The train and its coupling gaps must fit on the loop.
+
+The editor uses the same validated commands for preview and commit. A preview returns a proposed layout without writing storage. Accepting it adds one entry to the undo history. Cancel restores the committed layout. The [inspector](../src/interface/model-editor.ts) has its own draft and local undo while a model is open. Saving a variant adds a reusable template. Placing or modifying a copy is a separate action. A future assistant could propose these same commands.
+
+The browser stores the last committed data under `falkenried.layout.v1`. The loader checks model keys, IDs, field ranges, the fixed sites and the train before rendering. If it cannot read the saved version, the session starts with the original layout and leaves the unreadable data alone. Undo holds up to 80 revisions in memory. Camera state, speed, unsaved drafts and generated meshes stay out of storage.
+
+The [train](../src/vehicles/train.ts) reuses the unchanged cars. After an edit it recomputes offsets from the vehicle lengths, updates the couplings and uses the same distance along the line. The map and cameras use that same list. A cab viewpoint belongs to a specific locomotive. Steam emission depends on a chimney. The electric engine's trucks have their own poses on curves.
+
+### Rendering a catalog
+
+The [model library](../src/vehicles/library.ts) generates each vehicle's geometry on first use. The original, unanimated sample and the moving rig share mesh data. A [custom finish](../src/vehicles/appearance.ts) owns the materials and number textures it changes. Paintable faces use a cached shade attribute, preserving rivets, darker trim and other material differences. Closing an edit releases its private materials. [Adding a model](assets.md) explains where to register each part.
+
+The [builder](../src/interface/builder.ts) moves a single WebGL canvas between the layout window, [inspection bench](../src/render/studio.ts) and full-window driving view. Only the active view draws. The inspector has its own camera, floor, track and lights. It reuses the renderer, reflection environment and still-image filter. [Thumbnails](../src/render/portraits.ts) use a shared 440 × 288 offscreen target and a bounded cache of 96 images. The catalog requests thumbnails near the visible rows. Run on its own skips the builder and thumbnail work.
+
+Buildings, figures and the parked wagon have individual IDs, so a change of finish keeps the current placement and the fixed shadow depths. Editing the location, shape or height of scenery will need a separate invalidation path. The current [placement study](builder.md#3--place-buildings-and-people--proposed) is a proposal.
+
 ### Landscape generation
 
 [Ground](../src/world/habitat.ts) samples the hills and river on a 0.5 m grid in railway coordinates. Its height query interpolates the same two triangles per cell as the drawn surface. This places each root on the visible ground, even on a steep bank. The main line, siding, cottage footprints and paths define planting exclusions. The planted scene is deterministic.
@@ -86,7 +104,7 @@ The board is 160 × 92 world units, approximately 1,839 × 1,057 mm at model sca
 
 Position is a distance along the line. A vehicle uses a chord between its outer wheelsets. The engine's leading truck samples an independent location, and the two outside cranks differ by a quarter turn. The centre driving axle follows the rigid frame. Rod motion is a visual mechanism, with a fixed-length main rod and an approximated secondary linkage. The scenic siding, signals and switch blades do not route traffic. There is no collision, traction or wheel-contact physics.
 
-## A candidate boundary for the editor
+## Proposed extensions for a physical layout
 
 Keep a versioned domain model with real dimensions and stable IDs. Derive meshes, connection checks, camera targets and the bill of materials from this model. Start with one interoperable track family. Avoid storing an entire Three.js scene as the product's source of truth.
 

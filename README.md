@@ -1,10 +1,10 @@
 # Trainset · Falkenried
 
-A small, navigable H0 railway in a sunlit workshop. Follow the steam engine and its three wagons, zoom down to the moving coupling rods, or ride past the station and across the viaduct. Switch to dusk to see the lamps and the cottage windows.
+A small, navigable H0 railway in a sunlit workshop. Assemble your train, customize individual miniatures, then ride past the station and across the viaduct. Switch to dusk to see the lamps and the cottage windows.
 
 ![Falkenried with the tank engine and its train at the station](docs/images/falkenried.jpg)
 
-This is a visual prototype. The browser builds the models, scenery, lettering and materials from code, with Three.js as the only runtime package. All vehicle designs are original approximations. The train is not a measured model of a particular Märklin item.
+The browser builds the models, scenery, lettering and materials from code, with Three.js as the only runtime package. All vehicle designs are original approximations. Dimensions and compatibility with specific products such as Märklin models remain unverified.
 
 ## Start here
 
@@ -15,7 +15,28 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [the local railway](http://127.0.0.1:5187/). Vite prints a different port if that one is busy. For a still look at the train, start at [the station](http://127.0.0.1:5187/?still). Press Space to start it moving.
+Open [the builder](http://127.0.0.1:5187/), [inspect the tank engine](http://127.0.0.1:5187/?model=engine) or [start the train](http://127.0.0.1:5187/?run). Vite prints a different port if that one is busy. The same query strings work on the portable file.
+
+## Build
+
+Start with the parked train. The catalog holds four locomotives, four types of rolling stock, three buildings and three kinds of figures. **On layout** lists the individual copies. Choose the train, a building or a figure on the table to select it. Drag the railway to orbit and zoom with the wheel or a pinch.
+
+| Action | How to do it |
+| --- | --- |
+| Inspect a miniature | Open a catalog tile. Drag to turn it, zoom, use the turntable or select **Details**. With the viewer focused, use arrow keys, +, − and Home. |
+| Change a specific copy | Pick it in **On layout**, the 3D scene or **My train**, then choose **Edit**. Pick a finish, adjust weathering, and change the number on vehicles. **Apply** changes only that copy. |
+| Keep a favorite finish | **Save as variant** creates a named entry in the **My variants** filter. Use **Apply** or **Add to train** separately. |
+| Switch engines or wagons | Select the current vehicle and choose **Replace**. Preview compatible choices on the rails, then accept the replacement or cancel. |
+| Add a wagon | Choose **+** at the tail or between cars, use **Insert wagon after** in the selected car’s menu, or drag an item from the catalog onto the train strip. |
+| Rearrange or remove | Drag an existing wagon, press Alt + Left or Right on a focused wagon or choose **Move earlier**, **Move later**, **Duplicate wagon** or **Remove from train** from its menu. The locomotive stays first. |
+| Undo and redo | Use the header arrows, Ctrl or ⌘ + Z, and Shift for redo. The inspector has its own draft history. |
+| Return or cancel | Escape leaves the current edit or preview. B switches between **Build** and **Run**. Use **?** for help and **Restore starting layout** to reset the train and scenery while keeping variants. |
+
+Applied edits and saved variants are stored locally for this browser and address. The development server, preview server and standalone file have separate storage. A warning appears if storage fails. Undo history lasts for this session. The builder supports one train on the current loop. Existing figures, buildings and the timber wagon on the siding stay in their fixed positions.
+
+## Run
+
+Run restores the previous speed, direction and play or pause state. For a still look at the train, start at [the station](http://127.0.0.1:5187/?still). Press Space to start it moving.
 
 The normal view keeps a fixed rendering resolution. Try [tracking the tanker](http://127.0.0.1:5187/?car=1&s=36) to inspect the ladder and lettering in motion. [Extra detail](http://127.0.0.1:5187/?fullres&car=1&s=36) raises the pixel budget on capable machines. [Adaptive resolution](http://127.0.0.1:5187/?adaptive) is an optional trade-off on slower devices.
 
@@ -37,11 +58,13 @@ While paused, let the camera settle for a moment. On supported devices the view 
 
 ## Review and design notes
 
+- [Builder guide and design studies](docs/builder.md) cover the two implemented screens and the proposed placement tool.
+- [Adding a model](docs/assets.md) walks through a new wagon, the reusable components, and checks for future assets.
 - [Compare six landscape views](docs/comparison.html#meadow) from the same camera before and after the scenery update. Each pair links to the corresponding spot in the railway. See the [square capture alongside the original artwork](docs/comparison.html#reference).
 - [Compare the first and revised models](docs/comparison.html) with the same camera. The [In motion view](docs/comparison.html#motion) compares the earlier and revised image filters with both trains running. The launch link uses the portable file when opened from disk.
 - [Shader guide](shaders-for-a-model-railway.html) contains the original concept artwork and the educational examples.
 - [Vertical slice review](docs/vertical-slice.md) covers the rendering techniques, repeatable views, speed measurements and current limits.
-- [Architecture under evaluation](docs/architecture.md) explains the separation between railway logic, the 3D scene, and future editor and catalogue data.
+- [Architecture under evaluation](docs/architecture.md) explains how editable layout data, railway logic and the 3D scene fit together.
 - [Product direction](docs/vision.md) describes the potential path from a virtual layout to a checked physical parts list.
 
 ## Build and verify
@@ -57,10 +80,13 @@ The build type-checks the app and creates a cacheable static site in `dist/`, pl
 With Google Chrome installed, run the browser checks against the production build in another terminal.
 
 ```sh
+pnpm check:builder --models --shots --lap
 pnpm check:browser --profile --shots --lap
 ```
 
-The checks start and stop their own private preview server. They use the installed Chrome through `playwright-core`. All three flags are optional. `--profile` measures three moving views, `--shots` saves local PNGs under `.local/review/` including matched moving frames of all four vehicles, and `--lap` checks a full circuit in the standalone file.
+Both checks start and stop a private preview server. They use the installed Chrome through `playwright-core`. All flags are optional. The builder check exercises mouse, keyboard and touch, verifies edits after reloading, and opens the portable inspector offline. Its `--models` flag checks each catalog entry, `--shots` saves PNGs in `.local/builder/`, and `--lap` runs an edited train for a full circuit.
+
+The Run check uses `--profile` to measure three moving views, `--shots` to save local PNGs under `.local/review/` including matched moving frames of all four original vehicles, and `--lap` to check a full circuit in the standalone file.
 
 For a performance comparison, save a copy of the portable file in `.local/` before an edit. Rebuild, then use the following command to alternate the two builds over complete laps. Omit `--before` to measure the current build alone. See the [performance record](docs/vertical-slice.md#performance-record) for the conditions and results.
 
@@ -72,13 +98,13 @@ pnpm check:landscape --before .local/before.html --passes 2 --views follow,cab,l
 
 | Directory | Responsibility |
 | --- | --- |
-| [src/railway](src/railway) | Route, gauge, vehicle poses, crank geometry and motion |
+| [src/railway](src/railway) | Catalog, layout commands, local save format, route, gauge, vehicle poses, crank geometry and motion |
 | [src/vehicles](src/vehicles) | Individual models, common running gear, finishes, coupling and exhaust |
 | [src/world](src/world) | Landscape, water, buildings, track, vegetation, people and workshop |
 | [src/render](src/render) | Camera, lighting, geometry batching, render resolution and photographic effects |
 | [src/shaders](src/shaders) | GLSL for paint, foliage, ground, water, shadows and the lens |
-| [src/interface](src/interface) | Keyboard, touch and pointer controls |
+| [src/interface](src/interface) | Builder, catalog, train strip, model inspector, driver controls, keyboard and touch |
 | [tests](tests) · [tools](tools) | Simulation and landscape tests, browser checks, lap comparisons and offline packaging |
 | [docs](docs) | Product, design and visual review material |
 
-The local shader skill installation is optional for building the project. Its source revision is recorded in [skills-lock.json](skills-lock.json). See [third-party notices](public/third-party.txt) for Three.js and the adapted GLSL functions.
+The local shader skill installation is optional for building the project. Its source revision is recorded in [skills-lock.json](skills-lock.json). See [third-party notices](public/third-party.txt) for Three.js, Tabler Icons and the adapted GLSL functions.

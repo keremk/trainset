@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { clamp, PI, smooth } from './kit.ts';
-import { board, track, stock, railTop, carOffsets, type Frame } from '../railway/line.ts';
+import { board, track, railTop, type Frame } from '../railway/line.ts';
+import type { Train } from '../vehicles/train.ts';
 import { height } from '../world/fields.ts';
 
 export const views = ['free', 'follow', 'cab', 'platform', 'bridge', 'layout'] as const;
@@ -37,15 +38,20 @@ export class Navigation {
   private pointer = new T.Vector2();
   private picker = new T.Raycaster();
   private touched = false;
+  get cameraAdjusted() {
+    return this.touched;
+  }
   private positioned = false;
-  private frames: Frame[] = stock.map(() => track(0));
+  private frames: Frame[] = [track(0)];
+  private train: Train;
+  building = false;
   private routeDistance = 0;
   subject = 0;
   private get position() {
     return this.frames[this.subject];
   }
   private get distance() {
-    return this.routeDistance - carOffsets[this.subject];
+    return this.routeDistance - this.train.offsets[this.subject];
   }
   private canvas: HTMLCanvasElement;
   private scene: T.Scene;
@@ -54,7 +60,13 @@ export class Navigation {
   private lastTap = 0;
   private tapPoint = new T.Vector2();
 
-  constructor(canvas: HTMLCanvasElement, scene: T.Scene, onChange: (v: View, car: number) => void) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    scene: T.Scene,
+    onChange: (v: View, car: number) => void,
+    train: Train,
+  ) {
+    this.train = train;
     this.canvas = canvas;
     this.scene = scene;
     this.onChange = onChange;
@@ -119,6 +131,7 @@ export class Navigation {
       this.mode(this.view, this.subject);
   }
   private inspect(x: number, y: number) {
+    if (this.building) return;
     if (this.view === 'cab') {
       this.cabPan = this.cabTilt = this.cabZoom = 0;
       return;
@@ -159,6 +172,15 @@ export class Navigation {
     this.touched = true;
   }
 
+  frameModel(center: T.Vector3, offset: T.Vector3, fov = 29) {
+    this.mode('free');
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
+    this.controls.target.copy(center);
+    this.camera.position.copy(center).add(offset);
+    this.controls.update();
+  }
+
   key(code: string, down: boolean) {
     if (down) {
       if (this.view !== 'free' && this.view !== 'cab') this.mode('free');
@@ -175,7 +197,7 @@ export class Navigation {
     c.update();
     c.enableDamping = true;
     this.pinned = undefined;
-    this.subject = view === 'follow' ? (subject + stock.length) % stock.length : 0;
+    this.subject = view === 'follow' ? (subject + this.train.stock.length) % this.train.stock.length : 0;
     this.view = view;
     this.touched = false;
     this.drag = undefined;
@@ -192,7 +214,10 @@ export class Navigation {
     if (view === 'follow' || (view === 'free' && was === 'cab')) {
       this.anchor(c.target);
       if (this.subject === 0) v.set(18.96, 4.21, -14.568);
-      else v.set(11.45, 4.12, -19.44).multiplyScalar(this.subject === 3 ? 1.123 : 1);
+      else
+        v.set(11.45, 4.12, -19.44).multiplyScalar(
+          this.train.stock[this.subject].length > 11 ? 1.123 : 1,
+        );
       const widen = portrait ? clamp(0.596 / cam.aspect, 0.82, 1.56) : clamp(1.38 / cam.aspect, 1, 1.4);
       v.multiplyScalar(widen).applyAxisAngle(up, this.previous);
       cam.position.copy(c.target).add(v);
@@ -231,6 +256,7 @@ export class Navigation {
     this.positioned = true;
     this.frames = frames;
     this.routeDistance = s;
+    if (this.subject >= frames.length) this.subject = 0;
     const { position, distance } = this;
     const horiz = (this.panKeys.has('KeyD') ? 1 : 0) - (this.panKeys.has('KeyA') ? 1 : 0);
     const ahead = (this.panKeys.has('KeyW') ? 1 : 0) - (this.panKeys.has('KeyS') ? 1 : 0);
@@ -240,12 +266,13 @@ export class Navigation {
       cam.updateProjectionMatrix();
       this.cabPan = clamp(this.cabPan - horiz * dt, -PI, PI);
       this.cabTilt = clamp(this.cabTilt + ahead * dt, -1.23, 0.84);
-      // Look out along the boiler from the right-hand cab window.
-      cam.position.set(x - 0.639 * dx + dz * 1.572, 4.997, z - 0.639 * dz - dx * 1.572);
+      // Each engine has a seat position and a clear sight line through its own window.
+      const [forward, y, across, yaw] = this.train.engine.cab;
+      cam.position.set(x + forward * dx + dz * across, y, z + forward * dz - dx * across);
       const look = track(distance + 12);
       v.set(look.x - cam.position.x, 0, look.z - cam.position.z)
         .normalize()
-        .applyAxisAngle(up, this.cabPan + 0.23);
+        .applyAxisAngle(up, this.cabPan + yaw);
       v.y = Math.tan(-0.169 + this.cabTilt);
       c.target.copy(cam.position).addScaledVector(v, 15);
       cam.lookAt(c.target);

@@ -67,7 +67,7 @@ export function workshop(scene: T.Scene) {
       rect(x + 15, 177, shelfWidth - 30, 389, '#201e1c');
       for (let j = 0; j < 4; j++) {
         const y = 275 + j * 83;
-        for (let xx = x + 23; xx < x + shelfWidth - 42; ) {
+        for (let xx = x + 23; xx < x + shelfWidth - 42;) {
           const width = 15 + r() * 19,
             height = 18 + r() * 49;
           rect(
@@ -141,6 +141,7 @@ export function workshop(scene: T.Scene) {
     }
   });
   top.repeat.set(3, 3);
+  scene.userData.worktop = top.image;
   const floor = new T.Mesh(
     new T.PlaneGeometry(432, 432),
     new T.MeshStandardMaterial({ map: top, roughness: 0.65 }),

@@ -12,6 +12,7 @@ uniform float projection;
 uniform float frameIndex;
 uniform mat4 worldFromCamera;
 uniform vec4 engine;
+uniform float headlight;
 uniform float lamps[5];
 
 float linearDepth(vec2 uv) {
@@ -73,7 +74,7 @@ vec3 eveningLight(vec3 color,vec2 uv,float depth){
     }
   }
   vec2 rel=p.xz-engine.xy;
-  float along=dot(rel,engine.zw)-4.42;
+  float along=dot(rel,engine.zw)-headlight;
   float side=dot(rel,vec2(-engine.w,engine.z));
   float beam=0.;
   if(along>0. && along<17.){

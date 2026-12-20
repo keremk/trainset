@@ -1,4 +1,7 @@
+import { tabler } from './tabler.ts';
+
 const drawing = {
+  ...tabler,
   prev: '<path d="m15 6-6 6 6 6"/>',
   next: '<path d="m9 6 6 6-6 6"/>',
   free: '<ellipse cx="12" cy="12" rx="10" ry="4.3" transform="rotate(-34 12 12)"/><circle cx="12" cy="12" r="6.8"/><circle cx="19.3" cy="6.9" r="1.6" fill="currentColor"/>',
