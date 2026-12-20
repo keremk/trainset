@@ -1,0 +1,89 @@
+# Architecture under evaluation
+
+**Status — experimental.** These decisions describe the working vertical slice. Revisit them after the visual review, a representative device test and a second model. The long-term boundary is between the railway data and its visual representation.
+
+## Why this stack
+
+| Tool | Job in the prototype | Trade-off |
+| --- | --- | --- |
+| Three.js with WebGL 2 | Camera, scene graph, transforms, lights, shadows, surface materials, picking, instancing, render targets and orbit controls | Adds a library to the first download and makes some shader extensions version-sensitive. It saves writing and maintaining a renderer. |
+| TypeScript and Vite | Types, rapid local iteration, importing shader text, and a static production bundle | Development tools only. Hosting needs a static file server. |
+| Procedural geometry | Turn sections of boilers and wheels on a virtual lathe, sweep rails, build structured cab walls with window openings, and reuse standard parts | Compact input and easy variation. Detailed, unusual shapes still take time to author, and generating the meshes consumes CPU and memory. |
+| Shaders and generated textures | Varnish, printed transfers, crushed stone, masonry, water, depth of field, surface texture and lighting | Reduce image transfers. Noise, transparency, reflection sampling and full-screen effects still cost time per frame. |
+| Blender or another content tool | Optional future source for a complex cab, an identifiable locomotive casting or an animated person | No modelling program is required to run or build this prototype. If adopted, use it offline, export a measured asset, and load it only when needed. |
+
+Three.js is the only package in `dependencies`. The controls and rounded boxes ship with that package. There is no physics engine, UI framework, image service, downloaded mesh, external texture pack or remote font. The historical HTML guide has its own embedded images and scripts. It does not enter the app bundle.
+
+## Why use geometry and shaders together?
+
+A shader is a program the graphics processor runs many times, typically once for each vertex or visible surface sample. A standard material already uses shaders. Write a custom one when the ordinary material lacks an effect the user will actually see.
+
+A wheel flange needs a silhouette and a measurable position. Its steel finish needs a response to light. A train controller needs distance, direction and a clock. Moving these responsibilities independently lets someone switch paint schemes, reverse the engine and inspect an axle without recalculating the route.
+
+| Question | Where to answer it |
+| --- | --- |
+| Will the coach clear the platform? | Physical dimensions, swept envelopes and track geometry. A separate validator is future work. |
+| Where is each end of the wagon? | Railway coordinates sampled along a path with a rigid wheelbase. |
+| Will a handrail show against the sky? | Geometry, down to a distance where a simpler representation suffices. |
+| How does paint glint as the train turns? | Shading, the surrounding light, surface roughness and normal variation. |
+| Does this part go into the shopping list? | Verified catalogue identity on the saved layout. Rendered pixels and decorative lettering cannot determine it. |
+
+### Lessons from the example repositories
+
+- [gokayfem/shader-skills](https://github.com/gokayfem/shader-skills) provides GLSL building blocks, examples, a checker and a bundler. This is authoring assistance. The web page never loads an agent skill.
+- [Winter Mail](https://github.com/gokayfem/winter-mail) demonstrates a carefully directed railway film. Its browser version uses a scene module compiled from C++ for geometry and camera poses alongside the GLSL. One shader file can still be part of a larger rendering system.
+- [Tidal Marsh](https://github.com/gokayfem/tidal-marsh) combines navigable terrain and animated vegetation with WebGL 2. Its [package manifest](https://github.com/gokayfem/tidal-marsh/blob/main/package.json) lists Vite for development and no runtime package. Direct WebGL is viable if we take on that rendering infrastructure.
+- [Waldo Stripes Soft](https://github.com/gokayfem/waldo-stripes-soft) constructs a large miniature town in code. Its [manifest](https://github.com/gokayfem/waldo-stripes-soft/blob/main/package.json) includes Three.js and Zod. A procedurally generated world can use a scene library.
+
+The practical comparison for this project is the cost of our own camera, picking, material, resource and lighting code versus the compressed library cost. Replacing Three.js with direct WebGL makes sense only if measurements and maintenance estimates support that decision.
+
+## The current program
+
+```text
+Browser controls ──→ movement, camera selection, time of day
+                              │
+                       distance along line
+                              │
+            railway/line.ts and railway/gear.ts
+                              │
+                     rigid poses and cranks
+                              │
+world/ ──────────→ Three.js scene ←────────── vehicles/
+                              │
+                 lit colour and depth images
+                              │
+                contact shading and lens simulation
+                              │
+                     final display image
+```
+
+- **Railway** holds the closed path, distances, gauge, vehicle dimensions and motion in plain TypeScript. It imports no rendering code. The same functions feed the track mesh, train, cameras, route map and tests.
+- **Vehicles** generate assemblies from shared parts. The boiler, cab, rods, axles and each wagon are separate where they need to move. A batch groups static parts by material. Repeated wheelsets reuse geometry. The drawbars keep their ends fixed to neighbouring frames.
+- **World** constructs terrain, board edges, workshop, stonework, track, viaducts, vegetation, people and buildings from fixed seeds. Instanced groups share meshes across foliage, small stones and grass.
+- **Render** supplies geometry helpers, reflection lighting, shadow setup, camera movement, picking and the lens pass. The scene uses a procedural reflection environment with bright strips that appear as highlights on boiler and tank. The background workshop is drawn separately. A fixed pixel budget keeps small parts readable as the train travels. A separate low-resolution pass estimates contact shading, then the lens combines it with the scene using depth to keep nearby surfaces apart. The steam accumulates in the scene's alpha channel so distant foliage cannot punch a sharp pattern through it.
+- **Interface** owns the HTML controls and keyboard bindings. Its callbacks change the simulation and camera. The frame loop advances motion by elapsed seconds and updates the graphics from the resulting poses.
+- **Shaders** extend the Three.js material pipeline where needed. Check material injection points and deterministic screenshots when changing Three.js versions.
+
+## Units and assumptions
+
+X and Z span the board, Y is up. One world unit represents one full-sized metre. At 1∶87 that is about 11.49 mm on the board. The 16.5 mm model gauge maps to 1.4355 world units between the inner running faces. The track generator adds the rail head width to get the spacing of the two centrelines. The current rail profile and wheel flanges are illustrative.
+
+The board is 160 × 92 world units, approximately 1,839 × 1,057 mm at model scale. Its running line has two 78 m straights and two semicircles of 33 m radius, equivalent to about 379 mm in the model. A full lap is approximately 363.35 m at full scale, or 4.18 m on the board.
+
+Position is a distance along the line. A vehicle uses a chord between its outer wheelsets. The engine's leading truck samples an independent location, and the two outside cranks differ by a quarter turn. The centre driving axle follows the rigid frame. Rod motion is a visual mechanism, with a fixed-length main rod and an approximated secondary linkage. The scenic siding, signals and switch blades do not route traffic. There is no collision, traction or wheel-contact physics.
+
+## A candidate boundary for the editor
+
+Keep a versioned domain model with real dimensions and stable IDs. Derive meshes, connection checks, camera targets and the bill of materials from this model. Start with one interoperable track family. Avoid storing an entire Three.js scene as the product's source of truth.
+
+| Proposed data | Contents |
+| --- | --- |
+| Layout | Scale, board outline, physical unit convention, terrain seed, edits, placed components and revision |
+| Part | Manufacturer, product ID, measured geometry, connector frames, scale, clearance, provenance and model variants |
+| Placement | Persistent ID, part reference, position, orientation, connection references and appearance overrides |
+| Operation | Route, train composition, distances, speed and switch state |
+| Appearance | Geometry recipe or versioned asset, detail levels, material choices and decals |
+
+A future action such as “move the station 40 mm north” can produce a preview, validate nearby connectors and clearances, then commit a reversible transaction. The UI and an agent should share that path. Validate data before creating geometry. Keep prices, availability and checkout outside the renderer.
+
+See [product direction](vision.md) and [the visual and performance review](vertical-slice.md).
