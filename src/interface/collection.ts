@@ -12,6 +12,7 @@ interface Hooks {
   choose: (choice: Choice) => void;
   quick: (choice: Choice) => void;
   cancel: () => void;
+  drag: (node: HTMLElement, item: Choice) => void;
 }
 
 export class Collection {
@@ -58,11 +59,12 @@ export class Collection {
     $('layout-tab').onclick = () => this.browse(true);
     $('stop-intent').onclick = hooks.cancel;
   }
-  private browse(onLayout: boolean) {
+  browse(onLayout: boolean, kind?: Category) {
     if (this.context) this.hooks.cancel();
     this.onLayout = onLayout;
     this.query.value = '';
     this.filter.selectedIndex = 0;
+    if (kind) this.filter.value = kind;
     this.grid.scrollTop = 0;
     this.draw(this.selected);
   }
@@ -103,7 +105,7 @@ export class Collection {
     this.filter.disabled = !!this.context;
     this.filter.options[5].hidden = this.onLayout;
     this.filter.closest('label')!.hidden = !!this.context;
-    const list = this.onLayout
+    const list: Choice[] = this.onLayout
       ? [...train, ...scenery].map((c) => ({ ...c, name: modelName(c) }))
       : choiceList(this.db);
     const chosen = [...train, ...scenery].find((c) => c.id === selected);
@@ -163,7 +165,11 @@ export class Collection {
             ? (choice.number ? 'No. ' + choice.number + ' · ' : '') + (i === 0 ? 'Lead' : 'Car ' + i)
             : choice.id === 'siding-1'
               ? 'Siding'
-              : (spec.kind === 'People' ? 'Platform' : 'Village') + (same.length > 1 ? ' · ' + num : '');
+              : (choice.pose?.y === 1.026
+                  ? 'Platform'
+                  : choice.pose?.y === 1.186 || choice.pose?.y === 1.192
+                    ? 'Loading dock'
+                    : 'On layout') + (same.length > 1 ? ' · ' + num : '');
         name.append(caption);
       }
       b.title = (this.onLayout ? 'Find ' : this.context ? 'Preview ' : 'Inspect ') + choice.name;
@@ -181,12 +187,16 @@ export class Collection {
       }
       this.thumbnails.set(img, { choice, site: this.onLayout ? choice.id : undefined });
       this.lazy.observe(img);
-      if (isVehicle(choice.model) && !this.onLayout && !this.context) {
-        this.strip.draggable(b, choice);
+      if (!this.onLayout && !this.context) {
+        const scenery = !isVehicle(choice.model);
+        if (scenery) this.hooks.drag(b, choice);
+        else this.strip.draggable(b, choice);
         const quick = document.createElement('button');
         const engine = isEngine(choice.model);
         quick.className = 'quick';
-        quick.title = (engine ? 'Preview replacement · ' : 'Add to train · ') + choice.name;
+        quick.title =
+          (scenery ? 'Place on layout · ' : engine ? 'Preview replacement · ' : 'Add to train · ') +
+          choice.name;
         quick.setAttribute('aria-label', quick.title);
         quick.innerHTML = icon(engine ? 'replace' : 'add');
         quick.onclick = () => this.hooks.quick(choice);

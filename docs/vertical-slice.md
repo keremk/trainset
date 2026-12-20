@@ -156,7 +156,7 @@ Reproduce the measurements with `pnpm build` followed by `pnpm check:browser --p
 
 ## Limits and next tests
 
-The target is the impression of finely finished model railway stock. These vehicles do not reproduce the geometry, product data, or motion of an authenticated vendor model. The printed labels are decorative. No verified track catalogue, operational turnout, layout editor, save format, agent integration or commerce workflow is present.
+The target is the impression of finely finished model railway stock. These vehicles do not reproduce the geometry, product data, or motion of an authenticated vendor model. The printed labels are decorative. The [subsequent builder](builder.md) adds an editable train, scenery placement and browser-local saves. The track remains fixed. A verified track catalogue, an operational turnout, agent integration and ordering are future work.
 
 The most visible gaps against the concept are individual needles and figures at very close range, the workshop background and the way light reaches small surface details. The camera can pass into scenery when deliberately orbiting through it. A moving car can pass out of a fixed shot. Use the placement button or Follow to recover the view.
 

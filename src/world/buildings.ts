@@ -57,6 +57,7 @@ const limestone = new T.MeshStandardMaterial({
   vertexColors: true,
   roughness: 0.964,
 });
+export { pane, plaster, limestone, brick, roofTiles };
 export function interior(dusk: boolean) {
   pane.emissiveIntensity = dusk ? 2.16 : 0.052;
 }
@@ -146,7 +147,7 @@ function door(b: Batch, x: number, z: number, s: number) {
   b.box(0x92755a, [x, 0.077, z + s * 0.407], [1.873, 0.154, 0.803]);
 }
 
-function roof(b: Batch, w: number, d: number, h: number, paint: number) {
+export function roof(b: Batch, w: number, d: number, h: number, paint: number, chimney = true) {
   const pitch = 0.565,
     half = d / 2 + 0.781,
     span = half / Math.cos(pitch),
@@ -227,6 +228,7 @@ function roof(b: Batch, w: number, d: number, h: number, paint: number) {
   }
   for (let i = 0; i < w + 1.3; i += 0.414)
     b.cyl(paint, [i - w / 2 - 0.482, crest + 0.124, 0], 0.173, 0.396, 'x', matte, 10);
+  if (!chimney) return;
   b.box(0xa04d2c, [w * 0.294, crest - 0.149, -0.807], [0.84, 2.7, 0.776]);
   for (let j = 0; j < 8; j++)
     b.box(0xc49276, [w * 0.294, crest - 0.412 + j * 0.213, -0.807], [0.865, 0.031, 0.789]);
@@ -338,7 +340,7 @@ function stationDetails(b: Batch, w: number, d: number) {
   }
 }
 const iron = 0x262721;
-function build(
+export function build(
   w: number,
   d: number,
   storeys: number,
@@ -376,8 +378,8 @@ export function buildings(scene: T.Scene) {
     scene,
     'Falkenried station',
   );
-  const sites = [site(depot, 'station-1', 'station')];
   depot.position.set(6, 1.018, 20.78);
+  const sites = [site(depot, 'station-1', 'station')];
   const b = new Batch(),
     rn = random(336);
   b.box(0xb0a18a, [2, 0.371, 23.41], [39.635, 1.18, 14.272], brick);
@@ -428,6 +430,7 @@ export function buildings(scene: T.Scene) {
   }
   const store = new Batch();
   store.box(0xb6ab8e, [15, 0.513, -20.777], [19, 1.345, 8.084], brick);
+  store.build(scene, 'Loading dock');
   store.box(0x5c3522, [15, 3.238, -19.94], [12, 4.147, 5.916]);
   for (const s of [-1, 1]) {
     for (let i = 0; i < 18; i++)
@@ -456,7 +459,13 @@ export function buildings(scene: T.Scene) {
   }
   const top = new Batch();
   roof(top, 12, 6, 5.31, 0x6d6456);
-  top.build(scene, 'Mill roof').position.set(15, 0, -19.94);
-  store.build(scene, 'Timber mill');
+  const mill = new T.Group();
+  mill.name = 'Timber mill';
+  mill.position.set(15, 1.186, -19.94);
+  top.build(mill, 'Mill roof').position.y = -1.186;
+  const timber = store.build(mill, 'Timber mill');
+  timber.position.set(-15, -1.186, 19.94);
+  scene.add(mill);
+  sites.push(site(mill, 'mill-1', 'mill'));
   return sites;
 }

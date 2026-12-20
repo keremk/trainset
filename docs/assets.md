@@ -8,7 +8,7 @@ A cream tanker, a timber wagon and an electric locomotive are three different am
 | A different two-axle freight body | [Timber wagon](../src/vehicles/timber.ts) and [wagon recipes](../src/vehicles/wagons.ts) | Describe the body, load, fittings and lettering. The recipe supplies the wheels, brakes, springs, cross members, buffers and animation. |
 | A related steam engine | [Branch engine](../src/vehicles/branch.ts) | Start with the tank engine's boiler, motion and cab. Replace the parts that change the silhouette, here the tanks, spark arrestor, coal rails and toolboxes. |
 | A different wheel arrangement or power source | [Shunter](../src/vehicles/shunter.ts) or [Electric](../src/vehicles/electric.ts) | Reuse the [footplate, lamps, vents, steps and plates](../src/vehicles/motor-parts.ts). Build the new body, wheel mounting and moving parts. Test each cab view. |
-| A fixed building or person | [Station and houses](../src/world/buildings.ts) or [platform figures](../src/world/platform.ts) | Register a separate scene group for every site. Include its original wall or clothing color. The viewer can then isolate each one. |
+| A building or person | [Village buildings](../src/world/village.ts) or [platform figures](../src/world/platform.ts) | Build a miniature at ground level, give it a paintable wall or coat and describe the space it occupies. The catalog, inspector and placement tool share that miniature. |
 
 The original catalog models are procedural interpretations. Their names and painted numbers are decorative. A product listing will eventually need a manufacturer, article number, source, permission to use its artwork, measured dimensions, track system, connector positions and a stated degree of confidence in the fit. Keep those records separate from a user's artwork.
 
@@ -46,6 +46,16 @@ Register the engine in [catalog.ts](../src/railway/catalog.ts) and the engine fa
 - Both the station close-up and the shadow cache have framing assumptions. Revisit them for large overhangs or unusually tall stock. The cached shadow region includes an 8 m safety margin around each vehicle center.
 - The current locomotive rig assumes one powered vehicle. A future double-headed train needs two independent animated rigs, even if they share the same geometry.
 
+## When adding scenery
+
+The [garden cottage](../src/world/village.ts) is a useful example. Opening the building shelf creates its model on demand. Removing the last cottage from the table leaves its template available for the next placement.
+
+1. Pick a stable key in [catalog.ts](../src/railway/catalog.ts), set the category, name, description and paint color, and include the key once in `buildingShelf` or `peopleShelf`.
+2. Register a function in [village.ts](../src/world/village.ts) that returns a group centered at ground level. Use full-size metres, Y up, with the entrance or figure facing positive Z. The small triangle on the placement outline marks that direction. Give editable surfaces the exact catalog color. The loaded table, inspector and portraits all use copies of this group.
+3. Give [plots.ts](../src/world/plots.ts) the full width and depth at ground level, including steps. For example, the cottage uses 8.8 × 7.2 m. The checker leaves another 1.35 m between buildings for eaves and allows people under an overhang. Review any unusually wide roof or staircase on the table. These dimensions estimate visual clearance.
+4. To put a model on the starting layout, add a separate [site](../src/world/sites.ts) with a permanent ID, position and rotation. Existing sites such as the station and platform figures can also supply the original model directly. [Settlement](../src/world/settlement.ts) retains the original finish for each style, including after deletion.
+5. Try two copies with different finishes. Turn one, move it across a slope, cancel and check the plants and shadows. Confirm another move, reload and remove both. The model should still be available in the catalog. Check a figure on both raised platforms and a building at the track and river edges.
+
 ## Repeatable checks
 
 From the repository root, using Node 24, pnpm and an installed Chrome, run
@@ -54,10 +64,13 @@ From the repository root, using Node 24, pnpm and an installed Chrome, run
 pnpm test
 pnpm build
 pnpm check:builder --models --shots --lap
+pnpm check:placement --shots --lap
 pnpm check:browser --shots --lap --profile
 ```
 
 The tests cover train order, copy identity, undo, invalid edits, saved layouts, axle placement and spacing. The builder check visits each registered model and verifies visible changes to paint and weathering, plus running numbers on vehicles. After undo, it compares the rendered model with the original capture byte for byte. It also drives a six-vehicle train on a full circuit. Review the saved PNGs in `.local/builder/` and the controlled moving frames in `.local/review/`. A human still needs to judge proportions, unwanted repainting and shimmer.
+
+The [placement check](../tools/placement-check.mjs) exercises both scenery shelves, touch and keyboard controls, drag placement, conflict messages, saved copies, earlier layouts and a full lap with an expanded village. It compares a hillside before placement and after all edited copies have been removed. See the [editor guide](builder.md#3--place-buildings-and-people) for the controls.
 
 For a matched performance comparison, copy the earlier portable file before rebuilding and use the [lap comparison](vertical-slice.md#performance-record). Compare the same camera, speed, resolution and device. Avoid trading away resolution to hide a slower model.
 

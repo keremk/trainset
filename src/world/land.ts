@@ -148,10 +148,10 @@ function stream(scene: T.Scene, grain: T.Texture) {
 }
 
 export function land(scene: T.Scene, ground: Ground) {
-  const grain = terrain(scene, ground);
+  const { grain, grade } = terrain(scene, ground);
   fascia(scene);
   rushes(scene, ground);
   const stone = masonry(14, 9);
   for (const z of [-radius, radius]) viaduct(scene, z, stone);
-  return stream(scene, grain);
+  return { time: stream(scene, grain), grade };
 }

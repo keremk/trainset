@@ -1,6 +1,6 @@
 # Architecture under evaluation
 
-**Status — experimental.** These decisions describe the working vertical slice. Revisit them after the visual review, a representative device test and a second model. The long-term boundary is between the railway data and its visual representation.
+**Status — experimental.** These decisions describe the working vertical slice. Revisit them after the visual review, tests on representative devices and a comparison with a measured manufacturer model. The long-term boundary is between the railway data and its visual representation.
 
 ## Why this stack
 
@@ -70,7 +70,7 @@ The [catalog](../src/railway/catalog.ts) defines the reusable models. [Layout da
 
 The editor uses the same validated commands for preview and commit. A preview returns a proposed layout without writing storage. Accepting it adds one entry to the undo history. Cancel restores the committed layout. The [inspector](../src/interface/model-editor.ts) has its own draft and local undo while a model is open. Saving a variant adds a reusable template. Placing or modifying a copy is a separate action. A future assistant could propose these same commands.
 
-The browser stores the last committed data under `falkenried.layout.v1`. The loader checks model keys, IDs, field ranges, the fixed sites and the train before rendering. If it cannot read the saved version, the session starts with the original layout and leaves the unreadable data alone. Undo holds up to 80 revisions in memory. Camera state, speed, unsaved drafts and generated meshes stay out of storage.
+The browser stores the last committed data under `falkenried.layout.v1`. The key stays stable across versions. The current payload carries `version: 2`. For older saves the loader matches scenery finishes to the original positions by ID, includes the newly editable timber mill and retains the train and variants. It writes the updated format on the next committed change. The loader checks model keys, IDs, field ranges, positions, siding and train before rendering. Unreadable data stays untouched and a warning explains that the fresh layout lasts for this session. Undo holds up to 80 revisions in memory. Camera state, speed, unsaved drafts and generated meshes stay out of storage.
 
 The [train](../src/vehicles/train.ts) reuses the unchanged cars. After an edit it recomputes offsets from the vehicle lengths, updates the couplings and uses the same distance along the line. The map and cameras use that same list. A cab viewpoint belongs to a specific locomotive. Steam emission depends on a chimney. The electric engine's trucks have their own poses on curves.
 
@@ -78,9 +78,18 @@ The [train](../src/vehicles/train.ts) reuses the unchanged cars. After an edit i
 
 The [model library](../src/vehicles/library.ts) generates each vehicle's geometry on first use. The original, unanimated sample and the moving rig share mesh data. A [custom finish](../src/vehicles/appearance.ts) owns the materials and number textures it changes. Paintable faces use a cached shade attribute, preserving rivets, darker trim and other material differences. Closing an edit releases its private materials. [Adding a model](assets.md) explains where to register each part.
 
-The [builder](../src/interface/builder.ts) moves a single WebGL canvas between the layout window, [inspection bench](../src/render/studio.ts) and full-window driving view. Only the active view draws. The inspector has its own camera, floor, track and lights. It reuses the renderer, reflection environment and still-image filter. [Thumbnails](../src/render/portraits.ts) use a shared 440 × 288 offscreen target and a bounded cache of 96 images. The catalog requests thumbnails near the visible rows. Run on its own skips the builder and thumbnail work.
+The [builder](../src/interface/builder.ts) moves a single WebGL canvas between the layout window, [inspection bench](../src/render/studio.ts), full-table placement and driving view. Only the active view draws. The inspector has its own camera, floor, track and lights. It reuses the renderer, reflection environment and still-image filter. [Thumbnails](../src/render/portraits.ts) use a shared 440 × 288 offscreen target and a bounded cache of 96 images. The catalog requests thumbnails near the visible rows. Run on its own skips the builder and thumbnail work.
 
-Buildings, figures and the parked wagon have individual IDs, so a change of finish keeps the current placement and the fixed shadow depths. Editing the location, shape or height of scenery will need a separate invalidation path. The current [placement study](builder.md#3--place-buildings-and-people--proposed) is a proposal.
+### Placing scenery
+
+The [settlement](../src/world/settlement.ts) holds a reusable model and a separate group for each placed copy. Each has a stable ID, model key, finish and a pose with X, Y, Z in railway metres and a turn around Y in radians. A style key preserves the particular geometry of a house or passenger already on the starting table. Templates survive removal of every placed copy. The parked timber wagon remains attached to the siding and has no editable pose.
+
+1. The [placement view](../src/render/placement.ts) casts a ray from the pointer to the terrain, station platform or loading dock. A drag retains the original grab offset so the model stays under the pointer. Orbit, zoom and pan share the driving camera. The overhead view turns lengthwise on narrow screens.
+2. The [plot survey](../src/world/plots.ts) rotates the ground footprint, checks the interior and edges at intervals of at most one metre and compares its axes with neighboring rectangles. It protects track, siding, water, table edges, platform furniture and other models. A margin between buildings leaves space for eaves. The checks are approximate. Checking whether real models fit or a long coach clears a tight curve will require measured dimensions and a separate check along the route.
+3. The [editor](../src/interface/placement.ts) temporarily displays a new or repositioned copy. A [ground marker](../src/shaders/footprint.glsl) shows the outline, facing direction and warning color. **Find space** tests nearby positions at the proposed angle, then tries a wider search. Confirmation validates the same location and records one place or relocate command. Removing a copy and changing its finish use the shared history.
+4. [Terraces](../src/world/terraces.ts) blend the visible ground into a changed building's foundation. The original survey remains available for the next move. Trees and shrubs within the footprint are temporarily hidden and restored after a move or cancellation. The [shadow cache](../src/render/scenery-shadow.ts) rebuilds the scenery depths after a geometry change. Paint changes leave the depths alone. Running the train still updates only the moving region.
+
+The [placement tests](../tests/placement.test.mjs) cover these geometric and save-format rules. The [browser checks](../tools/placement-check.mjs) exercise real placements, including a comparison of the restored hillside against its original pixels.
 
 ### Landscape generation
 
@@ -94,7 +103,7 @@ Build order matters. Trees mark the soil under their crowns and trunks. Stones a
 
 [Scenery shadows](../src/render/scenery-shadow.ts) are captured after construction and before adding the moving stock. Trees behind the camera can still shade the train. Only the part of the sunlight depth image that the train can cross is saved. Each time the train needs a new shadow, restore the rectangle covering both the previous and current consist, then draw the moving parts with the original shadow settings. This also handles a jump across the board. The previous location advances only after an actual shadow pass.
 
-At a 3,072 × 3,072 shadow resolution the saved 2,264 × 2,189 RGBA texture costs about 18.9 MiB in addition to the live shadow map. Day and dusk share the same light direction. Changing the sun angle, moving a building or editing a tree will require rebuilding the static depths and the affected ground data. A larger vehicle or a second route will also require revisiting the 8 m safety margin and the bounds of the saved region. Before upgrading Three.js, recheck packed depth encoding, shadow pass ordering and the map-jump test.
+At a 3,072 × 3,072 shadow resolution the saved 2,264 × 2,189 RGBA texture costs about 18.9 MiB in addition to the live shadow map. Day and dusk share the same light direction. Moving a building updates the affected ground and marks the static shadows for the next frame. Editing a tree or changing the sun angle in a future editor must also refresh the cache. A larger vehicle or a second route will also require revisiting the 8 m safety margin and the bounds of the saved region. Before upgrading Three.js, recheck packed depth encoding, shadow pass ordering and the map-jump test.
 
 ## Units and assumptions
 

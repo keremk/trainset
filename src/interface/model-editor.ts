@@ -8,6 +8,7 @@ import {
   type Edit,
   type Workshop,
 } from '../railway/layout.ts';
+import { dimensions } from '../world/plots.ts';
 import type { Studio } from '../render/studio.ts';
 import type { Portraits } from '../render/portraits.ts';
 import { icon } from './icons.ts';
@@ -36,6 +37,7 @@ interface Callbacks {
   redraw: () => void;
   close: (edit?: Edit) => void;
   toast: (message: string) => void;
+  place: (item: Item) => void;
 }
 
 export class ModelEditor {
@@ -70,7 +72,11 @@ export class ModelEditor {
     $('zoom-out').onclick = () => studio.zoom(1.25);
     $('frame-model').onclick = () => studio.reset();
     $('spin-model').onclick = () => studio.turn();
-    $('apply-model').onclick = () => hooks.close(this.command());
+    $('apply-model').onclick = () => {
+      const command = this.command();
+      if (command) hooks.close(command);
+      else hooks.place(this.draft);
+    };
     $('stay').onclick = () => this.discard.close();
     $('discard').onclick = () => {
       this.discard.close();
@@ -154,7 +160,7 @@ export class ModelEditor {
     $('details-pane').hidden = finish;
   }
 
-  private command(): Edit {
+  private command(): Edit | undefined {
     if (this.target) {
       return {
         type: this.target.model === this.draft.model ? 'finish' : 'replace',
@@ -162,6 +168,7 @@ export class ModelEditor {
         item: this.draft,
       };
     }
+    if (!isVehicle(this.draft.model)) return undefined;
     return { type: 'insert', at: this.at ?? this.db.current.train.length, item: this.draft };
   }
 
@@ -212,7 +219,9 @@ export class ModelEditor {
   private colors() {
     const model = this.draft.model,
       kind = catalog[model].kind;
-    const factory = this.db.base.scenery.find((site) => site.id === this.target?.id);
+    const factory = this.db.base.scenery.find(
+      (site) => site.id === (this.draft.style ?? this.target?.id),
+    );
     const palette: Array<readonly [number, string]> = [
       [factory?.color ?? catalog[model].color, 'Factory color'],
     ];
@@ -284,6 +293,7 @@ export class ModelEditor {
     this.variant = item.id?.startsWith('variant-') ? item.id : undefined;
     this.start = this.draft = {
       model: item.model,
+      ...(item.style ? { style: item.style } : {}),
       color: item.color,
       weather: item.weather,
       number: item.number,
@@ -292,10 +302,8 @@ export class ModelEditor {
     this.past = [];
     this.future = [];
     this.editing = false;
-    const scenery = this.db.current.scenery.filter((s) => s.model === item.model);
     const staticCopy = target && this.db.current.scenery.includes(target);
     if (isEngine(item.model)) target = this.db.current.train[0];
-    else if (!isVehicle(item.model)) target ??= scenery[0];
     this.target = target;
     const kind = spec.kind;
     const noun =
@@ -309,12 +317,14 @@ export class ModelEditor {
               ? 'coach'
               : 'wagon';
     const edit = this.command();
-    const applying = edit.type === 'finish';
-    $('editing').textContent = applying
-      ? 'Editing this ' + noun
-      : edit.type === 'insert'
-        ? 'Add to my train'
-        : 'Replace ' + (isEngine(item.model) ? 'locomotive' : modelName(target!).toLowerCase());
+    const applying = edit?.type === 'finish';
+    $('editing').textContent = !edit
+      ? 'Add to my layout'
+      : applying
+        ? 'Editing this ' + noun
+        : edit.type === 'insert'
+          ? 'Add to my train'
+          : 'Replace ' + (isEngine(item.model) ? 'locomotive' : modelName(target!).toLowerCase());
     $('model-name').textContent = item.name ?? spec.name;
     $('trail').textContent =
       (staticCopy || target === item ? 'On layout' : 'Catalog') + '    /    ' + kind;
@@ -327,22 +337,14 @@ export class ModelEditor {
             ? 'Stake color'
             : 'Body color';
     $('number-control').hidden = !isVehicle(item.model);
-    const select = $<HTMLSelectElement>('choose-site');
-    $('site-control').hidden = staticCopy || isVehicle(item.model) || scenery.length < 2;
-    select.replaceChildren(...scenery.map((c, i) => new Option(spec.name + ' ' + (i + 1), c.id)));
-    select.onchange = () => {
-      this.target = scenery.find((s) => s.id === select.value);
-      this.studio.open(this.draft, select.value);
-      this.colors();
-      this.update();
-      this.hooks.redraw();
-    };
     const apply = $<HTMLButtonElement>('apply-model');
-    apply.textContent = applying
-      ? 'Apply to this ' + noun
-      : edit.type === 'insert'
-        ? 'Add to train'
-        : 'Replace ' + (isEngine(item.model) ? 'locomotive' : modelName(target!).toLowerCase());
+    apply.textContent = !edit
+      ? 'Place on layout'
+      : applying
+        ? 'Apply to this ' + noun
+        : edit.type === 'insert'
+          ? 'Add to train'
+          : 'Replace ' + (isEngine(item.model) ? 'locomotive' : modelName(target!).toLowerCase());
     $('forget-variant').hidden = !this.variant;
     this.studio.open(this.draft, target?.id);
     this.colors();
@@ -358,11 +360,16 @@ export class ModelEditor {
         ['Wheelbase', millimetres(spec.wheelbase)],
         ['Gauge', '16.5 mm'],
       );
+    else {
+      const [width, depth] = dimensions(item.model);
+      rows.splice(1, 0, ['Footprint', millimetres(width) + ' × ' + millimetres(depth)]);
+    }
     apply.disabled = false;
     $('edit-warning').hidden = true;
     try {
-      const changed = this.db.preview(edit);
-      if ('length' in spec) rows.push(['Train after edit', millimetres(trainLength(changed.train))]);
+      const changed = edit && this.db.preview(edit);
+      if (changed && 'length' in spec)
+        rows.push(['Train after edit', millimetres(trainLength(changed.train))]);
     } catch (error) {
       $('edit-warning').hidden = false;
       $('edit-warning').textContent = (error as Error).message;

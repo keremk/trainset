@@ -1,8 +1,8 @@
 import * as T from 'three';
 import { length, track, type Point } from '../railway/line.ts';
 
-// The layout and the direction of the workshop sun are fixed. Cache their
-// packed shadow depths once, before the moving stock joins the scene.
+// The direction of the workshop sun is fixed. Cache the scenery depths
+// before the moving stock joins the scene and on changes to the village.
 // On each shadow update, restore the rectangle under the old and new train,
 // then let Three render all moving parts into it at full resolution.
 export function bakeScenery(scene: T.Scene, renderer: T.WebGLRenderer, sun: T.DirectionalLight) {
@@ -38,8 +38,13 @@ export function bakeScenery(scene: T.Scene, renderer: T.WebGLRenderer, sun: T.Di
   renderer.setRenderTarget(target);
   renderer.copyFramebufferToTexture(depths, crop.min);
   renderer.setRenderTarget(null);
+  const scenery = new WeakSet(scene.children);
+  const casters = new WeakSet<T.Mesh>();
   scene.traverse((o) => {
-    if (o instanceof T.Mesh) o.castShadow = false;
+    if (o instanceof T.Mesh && o.castShadow) {
+      casters.add(o);
+      o.castShadow = false;
+    }
   });
   // No colour or depth writes to the main image, only to the sun's depth pass.
   const quad = new T.Mesh(
@@ -77,7 +82,45 @@ export function bakeScenery(scene: T.Scene, renderer: T.WebGLRenderer, sun: T.Di
     previous.copy(region);
   };
   target.scissorTest = true;
-  return (cars: Point[]) => {
+  let outdated = false;
+  // Many pointer events can arrive before a frame. Rebuild once for the
+  // latest position, with the train and the cached-depth quad excluded.
+  function rebuild() {
+    const hidden: T.Object3D[] = [];
+    const draw: T.Mesh[] = [];
+    for (const root of scene.children) {
+      if (!root.visible) continue;
+      if (!scenery.has(root) && !root.userData.site) {
+        root.visible = false;
+        hidden.push(root);
+      } else
+        root.traverse((o) => {
+          if (o instanceof T.Mesh && (o.castShadow || casters.has(o))) {
+            casters.add(o);
+            o.castShadow = true;
+            draw.push(o);
+          }
+        });
+    }
+    const old = renderer.getRenderTarget();
+    target.scissorTest = false;
+    try {
+      renderer.shadowMap.needsUpdate = true;
+      renderer.render(scene, emptyView);
+      renderer.setRenderTarget(target);
+      renderer.copyFramebufferToTexture(depths, crop.min);
+      previous.makeEmpty();
+      outdated = false;
+    } finally {
+      renderer.setRenderTarget(old);
+      for (const root of hidden) root.visible = true;
+      for (const o of draw) o.castShadow = false;
+      target.scissorTest = true;
+      renderer.shadowMap.needsUpdate = true;
+    }
+  }
+  const update = (cars: Point[]) => {
+    if (outdated) rebuild();
     region.makeEmpty();
     for (const car of cars) region.expandByPoint(project(car));
     region.expandByScalar(margin);
@@ -86,4 +129,9 @@ export function bakeScenery(scene: T.Scene, renderer: T.WebGLRenderer, sun: T.Di
     erase.max.ceil();
     target.scissor.set(erase.min.x, erase.min.y, erase.max.x - erase.min.x, erase.max.y - erase.min.y);
   };
+  return Object.assign(update, {
+    invalidate: () => {
+      outdated = true;
+    },
+  });
 }

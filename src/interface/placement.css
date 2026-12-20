@@ -1,0 +1,795 @@
+/* Placement opens the whole table, retaining the shared Build / Run header. */
+#workshop .edit-tools #enter-placement {
+  border-radius: 2em;
+  background: #28493e;
+  border: 1px solid #fff4d85e;
+  width: auto;
+  padding: 0 1em;
+  aspect-ratio: auto;
+  min-height: 2.56em;
+  font-size: 0.91em;
+  white-space: nowrap;
+}
+#workshop .edit-tools #enter-placement:hover {
+  background: #416456;
+}
+#workshop.viewing #enter-placement,
+#workshop.placing #enter-placement,
+#workshop:not(.placing) #place-light,
+#workshop.placing #build-help,
+#workshop.viewing #place-view {
+  display: none;
+}
+#workshop #car-tools #move-piece {
+  background: #ffb947;
+  color: #241a0e;
+  padding-inline: 0.84em;
+}
+#workshop.placing {
+  --bar: clamp(72px, 6.42vw, 100px);
+  --glass: #17231deb;
+  --hairline: 1px solid #fbe4b7c2;
+  --amber: #ffbc53;
+  --safe: clamp(14px, 1.66vw, 36px);
+  --shelf-height: clamp(158px, 24.8dvh, 294px);
+  --shelf-title: clamp(44px, 5.86dvh, 68px);
+  --columns: 6;
+}
+#railway.positioning {
+  cursor: crosshair;
+}
+#railway.carrying {
+  cursor: grabbing;
+}
+#workshop .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#workshop.placing .build-header {
+  pointer-events: none;
+  grid-area: 1/1;
+  background: linear-gradient(to bottom, #0b0c08a1, #100c0729 78%, transparent);
+  padding-inline: clamp(16px, 2.1vw, 39px);
+  box-shadow: none;
+}
+.placing .build-brand {
+  gap: 1.04em;
+  margin-top: 0.58em;
+  filter: drop-shadow(0 2px 6px #140b00bf);
+}
+#workshop.placing .crest {
+  width: calc(var(--bar) * 0.655);
+  height: calc(var(--bar) * 0.705);
+  background: #122924e6;
+  color: #ffe8b6;
+}
+.placing .build-brand h1 {
+  font-size: clamp(28px, 2.87vw, 46px);
+}
+.placing .build-brand p {
+  font-size: clamp(9px, 1.012vw, 15px);
+}
+#workshop.placing .switch {
+  position: relative;
+  left: 0;
+  pointer-events: auto;
+  height: clamp(45px, 3.98vw, 62px);
+  width: clamp(238px, 22.2vw, 350px);
+  background: #191f17eb;
+  border: var(--hairline);
+  padding: 0.33em;
+  box-shadow: 0 4px 14px #2214045c;
+  backdrop-filter: blur(14px);
+}
+#workshop.placing .switch button {
+  font-size: 1.13em;
+  font-weight: 510;
+}
+#workshop.placing .switch button[aria-pressed='true'] {
+  background: #faf1db;
+  color: #1f241e;
+}
+#workshop.placing .edit-tools {
+  gap: clamp(9px, 1.36vw, 22px);
+}
+#workshop.placing .edit-tools button {
+  pointer-events: auto;
+  background: #151c16d9;
+  width: clamp(41px, 3.89vw, 60px);
+  border: 1px solid #fce3a780;
+  box-shadow: 0 4px 14px #22140447;
+  backdrop-filter: blur(10px);
+}
+#workshop.placing .edit-tools button:disabled {
+  opacity: 1;
+  color: #fffbeb75;
+}
+#workshop.placing .edit-tools button:not(:disabled):hover {
+  background: #242d20;
+}
+#workshop.placing #place-light {
+  color: #ffcb54;
+}
+#workshop.placing #place-light svg {
+  width: 63%;
+  height: 63%;
+  stroke-width: 1.46;
+}
+#place-view {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  color: var(--paper);
+  font-size: clamp(15px, 1.335vw, 22px);
+}
+#plot-toolbar {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  transform: translate(-50%, -100%);
+  border: 1px solid #fbe5be98;
+  border-radius: 4em;
+  min-height: 2.72em;
+  background: #191c15eb;
+  backdrop-filter: blur(13px);
+  box-shadow: 0 3px 15px #27130061;
+  z-index: 2;
+  padding: 0.28em 0.55em 0.28em 1.08em;
+  gap: 0.35em;
+  pointer-events: auto;
+  white-space: nowrap;
+  max-width: calc(100vw - 12px);
+}
+#plot-toolbar.preview {
+  padding-left: 1.76em;
+  gap: 1em;
+}
+#plot-toolbar strong {
+  font-weight: 455;
+  line-height: 1.31;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 1em;
+  border-right: 1px solid #f3e3b78c;
+}
+#workshop #plot-toolbar button {
+  height: 2.03em;
+  min-width: 2.04em;
+  font-weight: 510;
+  border-radius: 2em;
+  flex: none;
+}
+#workshop #plot-toolbar svg {
+  stroke-width: 1.6;
+}
+#workshop #plot-toolbar :is(#move-site, #accept-site) {
+  height: 1.82em;
+  padding: 0 1.12em;
+  background: var(--amber);
+  color: #1e180a;
+  box-shadow: inset 0 0 0 1px #fff3;
+}
+#workshop #plot-toolbar #accept-site {
+  min-width: 5.07em;
+}
+#workshop #plot-toolbar :is(#move-site, #accept-site):enabled:hover {
+  background: #ffd287;
+}
+#workshop #plot-toolbar #remove-site:hover {
+  background: #96392e;
+}
+#plot-warning {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(calc(100vw - 24px), 100%);
+  display: flex;
+  align-items: center;
+  gap: 0.77em;
+  padding: 0.29em 0.42em 0.29em 0.94em;
+  color: #fff9ed;
+  background: #872c20f5;
+  border: 1px solid #ffd2bdcc;
+  border-radius: 2em;
+  font-size: 0.842em;
+  font-weight: 600;
+  box-shadow: 0 3px 9px #28120852;
+  pointer-events: auto;
+}
+#plot-problem {
+  white-space: normal;
+}
+#workshop #plot-toolbar #find-space {
+  padding: 0 0.87em;
+  min-height: 31px;
+  background: #ffeacb;
+  color: #522014;
+}
+#workshop #plot-toolbar #find-space:hover {
+  background: #fffaf0;
+}
+#plot-toolbar.blocked {
+  border-color: #ff9983;
+}
+#plot-toolbar.docked #plot-warning {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+#plot-toolbar.docked:not([hidden]) ~ #scenery-shelf #place-hint {
+  display: none;
+}
+@media (min-width: 656px) and (max-width: 746px) {
+  #plot-toolbar.docked:not([hidden]) ~ #scenery-shelf #exit-placement span {
+    display: none;
+  }
+}
+#workshop #rotation-handle {
+  position: absolute;
+  margin: -1.3em 0 0 -1.3em;
+  width: 2.6em;
+  height: 2.6em;
+  touch-action: none;
+  border-radius: 50%;
+  color: #fff8bc;
+  filter: drop-shadow(0 0 2px #f97d08) drop-shadow(0 0 5px #ff8400) drop-shadow(0 1px 5px #da6400);
+  cursor: grab;
+}
+#workshop #rotation-handle svg {
+  width: 89%;
+  height: 89%;
+  stroke-width: 1.77;
+}
+#workshop #rotation-handle:hover {
+  background: #3c27169c;
+}
+#workshop #rotation-handle:active {
+  cursor: grabbing;
+  transform: scale(1.05);
+}
+#plot-toolbar.blocked + #rotation-handle {
+  color: #ff9782;
+}
+#scenery-shelf {
+  position: absolute;
+  bottom: clamp(10px, 1.94dvh, 28px);
+  left: var(--safe);
+  right: var(--safe);
+  height: var(--shelf-height);
+  border: var(--hairline);
+  border-radius: clamp(16px, 1.59vw, 27px);
+  padding: 0 clamp(14px, 1.53vw, 26px);
+  background: linear-gradient(180deg, #1b281fef, #121f19f2);
+  backdrop-filter: blur(15px) saturate(0.83);
+  box-shadow: 0 7px 38px #2512086e;
+  pointer-events: auto;
+}
+#scenery-shelf.closed {
+  height: calc(var(--shelf-title) + 2px);
+  border-radius: 1.24em;
+}
+#scenery-shelf.closed :is(#place-items, #prev-sites, #next-sites) {
+  display: none;
+}
+#scenery-shelf.closed .shelf-top {
+  border: 0;
+}
+.shelf-top {
+  display: flex;
+  align-items: center;
+  height: var(--shelf-title);
+  border-bottom: 1px solid #ecd7ad8a;
+}
+.shelf-top h2 {
+  padding: 0 1.21em 0 0.35em;
+  border-right: 1px solid #ffdfaabb;
+  font:
+    normal clamp(23px, 2.12vw, 36px)/1.01 Georgia,
+    serif;
+  letter-spacing: -0.032em;
+}
+#shelf-categories {
+  margin-right: auto;
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+  gap: clamp(24px, 3.09vw, 60px);
+  padding-left: clamp(18px, 2.18vw, 39px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#workshop #shelf-categories button {
+  position: relative;
+  font-size: 1.038em;
+  font-weight: 480;
+  padding: 0 0.2em;
+}
+#workshop #shelf-categories button[aria-pressed='true'] {
+  color: var(--amber);
+  font-weight: 690;
+}
+#workshop #shelf-categories button:hover {
+  color: #ffd58b;
+  background: none;
+}
+#shelf-categories button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  left: -0.18em;
+  right: -0.18em;
+  height: 3px;
+  background: var(--amber);
+  border-radius: 2px;
+}
+#workshop .shelf-top :is(#search-shelf, #collapse-shelf) {
+  height: 80%;
+  min-width: 2.33em;
+  border-radius: 9px;
+  position: relative;
+}
+#workshop .shelf-top :is(#search-shelf, #collapse-shelf) svg {
+  width: 1.48em;
+  height: 1.48em;
+  stroke-width: 1.47;
+}
+#workshop .shelf-top #collapse-shelf {
+  margin-left: 2.03em;
+}
+#collapse-shelf::before {
+  content: '';
+  position: absolute;
+  height: 55%;
+  width: 1px;
+  background: #ffeac696;
+  left: -1.01em;
+}
+#plot-filter {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: 0.69em;
+  padding: 0.23em 1em;
+}
+#plot-filter input {
+  cursor: text;
+  flex: 1;
+  min-width: 0;
+  outline-offset: 3px;
+  color-scheme: dark;
+  font-size: max(16px, 1em);
+}
+#plot-filter input::placeholder {
+  color: #ffffffe3;
+}
+#place-items {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc(100% / var(--columns));
+  height: calc(100% - var(--shelf-title));
+  grid-template-rows: 100%;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding-block: clamp(4px, 1.54dvh, 19px);
+  touch-action: pan-x;
+}
+#workshop #place-items button[data-entry] {
+  margin: 0 clamp(3px, 0.55vw, 10px);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  gap: 0.2em;
+  padding: 0.18em 0 0.28em;
+  border: 2px solid transparent;
+  border-radius: clamp(10px, 1.32vw, 23px);
+  font-size: clamp(14px, 1.132vw, 18px);
+  font-weight: 460;
+  cursor: grab;
+  grid-template-columns: 100%;
+}
+#workshop #place-items button[data-entry][aria-pressed='true'] {
+  border-color: var(--amber);
+  background: #05170e33;
+}
+#workshop #place-items button img {
+  height: 100%;
+  width: 100%;
+  object-fit: contain;
+  transform-origin: center bottom;
+  transform: scale(1.025);
+  filter: drop-shadow(0 4px 3px #0005);
+  pointer-events: none;
+}
+#place-items span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  padding-inline: 0.2em;
+}
+#workshop :is(#prev-sites, #next-sites) {
+  position: absolute;
+  top: calc((100% + var(--shelf-title)) / 2);
+  transform: translateY(-50%);
+  width: 1.72em;
+  height: 2.22em;
+  background: #151f18e6;
+  color: var(--paper);
+  border: 1px solid #ffdfa655;
+  border-radius: 1em;
+}
+#next-sites {
+  right: 0.06em;
+}
+#prev-sites {
+  left: 0.06em;
+}
+.no-scenery {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1em;
+  width: calc(100vw - 3em - var(--safe) * 2);
+}
+#workshop .no-scenery button {
+  color: var(--amber);
+  text-decoration: underline;
+}
+.plot-nav {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  bottom: calc(100% + 13px);
+  left: 0;
+  right: 0;
+  gap: 1em;
+  pointer-events: none;
+  font-size: clamp(13px, 1.02vw, 17px);
+}
+#workshop .plot-nav button,
+#place-hint {
+  background: #141c17bf;
+  padding: 0 0.9em;
+  min-height: 2.62em;
+  border-radius: 2em;
+  border: 1px solid #f9ddb285;
+  box-shadow: 0 1px 7px #1f120e54;
+  backdrop-filter: blur(9px);
+  font-weight: 550;
+}
+#workshop .plot-nav button:hover {
+  background: #101f19f5;
+}
+.plot-cameras {
+  margin-left: auto;
+  display: flex;
+  gap: 0.55em;
+}
+#workshop .plot-cameras button {
+  padding: 0;
+  min-width: 2.62em;
+}
+#place-hint {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-weight: 490;
+}
+#workshop.placing #builder-toast {
+  bottom: auto;
+  top: calc(var(--bar) + 9px);
+  left: var(--safe);
+  transform: none;
+  max-width: calc(100vw - 2 * var(--safe));
+}
+@media (max-width: 1070px) {
+  #workshop .edit-tools #enter-placement {
+    width: 38px;
+    min-height: 38px;
+    padding: 0;
+  }
+  #enter-placement span {
+    display: none;
+  }
+  #workshop.placing {
+    --columns: 5;
+  }
+  #shelf-categories {
+    gap: 1.75em;
+  }
+}
+@media (max-width: 900px), (max-height: 590px) {
+  #workshop.placing {
+    --shelf-height: clamp(135px, 24.5dvh, 221px);
+    --columns: 4;
+    --bar: 64px;
+    --shelf-title: 43px;
+    --safe: 10px;
+  }
+  #workshop.placing .build-header {
+    padding-inline: 13px;
+  }
+  #workshop.placing .build-brand {
+    margin-top: 0;
+  }
+  #workshop.placing .build-brand h1 {
+    font-size: 25px;
+  }
+  #workshop.placing .build-brand p {
+    font-size: 8px;
+  }
+  #workshop.placing .switch {
+    height: 40px;
+    width: 210px;
+    padding: 3px;
+  }
+  #workshop.placing .edit-tools {
+    gap: 6px;
+  }
+  #workshop.placing .edit-tools button {
+    width: 37px;
+  }
+  .shelf-top h2 {
+    padding-right: 0.83em;
+  }
+  #shelf-categories {
+    gap: 1.12em;
+    padding-left: 1.1em;
+  }
+  #workshop .shelf-top #collapse-shelf {
+    margin-left: 1em;
+  }
+  #collapse-shelf::before {
+    left: -0.5em;
+  }
+  #place-items {
+    padding-block: 7px;
+  }
+  #workshop #plot-toolbar.preview {
+    padding: 0.32em 0.45em 0.32em 1em;
+    gap: 0.45em;
+  }
+  #workshop #plot-toolbar button {
+    min-width: 34px;
+    height: 34px;
+  }
+  #workshop #plot-toolbar #accept-site {
+    min-height: 32px;
+  }
+}
+@media (max-width: 655px) {
+  #workshop.placing {
+    --shelf-height: clamp(141px, 22dvh, 192px);
+    --columns: 3;
+    --bar: 56px;
+    --safe: 7px;
+  }
+  #workshop.placing .edit-tools {
+    gap: 2px;
+  }
+  #workshop.placing .edit-tools button {
+    width: 33px;
+  }
+  #workshop.placing .switch {
+    width: clamp(104px, 33vw, 163px);
+    height: 34px;
+  }
+  #workshop.placing .switch button {
+    font-size: 14px;
+  }
+  #workshop.placing .build-header {
+    padding-inline: 9px 5px;
+  }
+  #workshop.placing .build-brand h1 {
+    font-size: clamp(16px, 5vw, 25px);
+  }
+  #workshop.placing .build-brand p {
+    font-size: clamp(5.5px, 1.8vw, 8px);
+    gap: 0.5em;
+    letter-spacing: 0.07em;
+  }
+  #workshop.placing .crest,
+  #workshop.placing .switch svg {
+    display: none;
+  }
+  #workshop #scenery-shelf {
+    padding-inline: 7px;
+    bottom: max(7px, env(safe-area-inset-bottom));
+  }
+  #shelf-categories {
+    padding-left: 0.24em;
+    gap: 1.41em;
+  }
+  #shelf-categories [data-kind='Locomotives'],
+  #shelf-categories [data-kind='Wagons'] {
+    display: none;
+  }
+  .shelf-top h2 {
+    font-size: 18px;
+    padding: 0 0.6em 0 0.24em;
+    margin-right: 0.42em;
+  }
+  #workshop #shelf-categories button {
+    font-size: 14px;
+  }
+  #workshop .shelf-top #collapse-shelf {
+    margin-left: 0.5em;
+  }
+  #collapse-shelf::before {
+    left: -0.25em;
+  }
+  #workshop #place-items button[data-entry] {
+    font-size: 13px;
+  }
+  #place-items {
+    padding-block: 6px;
+  }
+  #plot-toolbar strong {
+    padding-right: 0.58em;
+    max-width: 28vw;
+  }
+  #plot-toolbar:not(.preview) {
+    gap: 0.18em;
+    padding-inline: 0.46em;
+  }
+  #plot-toolbar:not(.preview) strong {
+    max-width: 23vw;
+    padding-left: 0.2em;
+  }
+  #workshop #plot-toolbar #move-site {
+    padding-inline: 0.72em;
+    min-height: 32px;
+  }
+  #move-site svg {
+    display: none;
+  }
+  .plot-nav {
+    bottom: calc(100% + 8px);
+    font-size: 13px;
+  }
+  #workshop .plot-nav button {
+    padding: 0;
+    min-width: 2.7em;
+    height: 2.7em;
+  }
+  #exit-placement span {
+    display: none;
+  }
+  #place-hint {
+    left: 45%;
+    font-size: 12px;
+    max-width: calc(100vw - 150px);
+    text-align: center;
+    white-space: normal;
+  }
+  #workshop #car-tools #move-piece svg {
+    display: none;
+  }
+  #workshop.placing #builder-toast {
+    top: calc(var(--bar) + 52px);
+  }
+  #workshop .plot-cameras {
+    gap: 0.22em;
+  }
+}
+@media (max-width: 525px) {
+  #workshop:not(.placing):not(.viewing) .edit-tools #enter-placement {
+    position: fixed;
+    top: calc(100dvh - (100dvh - var(--bar) - var(--strip)) / 2.08 + 4px);
+    right: 10px;
+    background: #15372e;
+    color: var(--paper);
+    width: auto;
+    padding: 0 0.7em;
+    min-height: 34px;
+    font-size: 12px;
+  }
+  #enter-placement span {
+    display: inline;
+  }
+  #workshop .edit-tools #enter-placement svg {
+    width: 1.19em;
+    height: 1.19em;
+  }
+}
+@media (max-width: 370px) {
+  #workshop.placing .edit-tools button {
+    width: 30px;
+  }
+  .shelf-top h2 {
+    display: none;
+  }
+  #plot-toolbar:not(.preview) strong {
+    display: none;
+  }
+  #workshop #shelf-categories {
+    padding-left: 5px;
+  }
+  #workshop #plot-toolbar.preview {
+    gap: 0.28em;
+  }
+  #workshop #plot-toolbar.preview strong {
+    max-width: 38vw;
+  }
+  #workshop #place-items button[data-entry] {
+    font-size: 12px;
+  }
+  #workshop:not(.placing):not(.viewing) .edit-tools #enter-placement {
+    min-height: 31px;
+  }
+}
+@media (max-height: 515px) and (min-width: 536px) {
+  #workshop.placing {
+    --columns: 6;
+    --shelf-title: 34px;
+    --shelf-height: clamp(101px, 28dvh, 131px);
+    --bar: 48px;
+    --safe: 7px;
+  }
+  #workshop.placing .switch {
+    height: 33px;
+    width: 174px;
+  }
+  #workshop.placing .switch button {
+    font-size: 14px;
+  }
+  #workshop.placing .build-brand h1 {
+    font-size: 20px;
+  }
+  #workshop.placing .build-brand p {
+    font-size: 7px;
+  }
+  #workshop.placing .edit-tools button {
+    width: 32px;
+  }
+  #scenery-shelf {
+    bottom: 5px;
+  }
+  #workshop #place-items button[data-entry] {
+    font-size: 12px;
+    padding: 0 0 1px;
+  }
+  #place-items {
+    padding-block: 3px;
+  }
+  #workshop #shelf-categories button {
+    font-size: 13px;
+  }
+  .shelf-top h2 {
+    font-size: 19px;
+  }
+  #plot-toolbar {
+    font-size: 13px;
+  }
+  #plot-toolbar.preview {
+    min-height: 35px;
+  }
+  #workshop #plot-toolbar button {
+    min-width: 30px;
+    min-height: 28px;
+    height: 28px;
+  }
+  #workshop #plot-toolbar #accept-site {
+    min-height: 27px;
+  }
+  #place-hint {
+    display: none;
+  }
+  .plot-nav {
+    bottom: calc(100% + 5px);
+    font-size: 12px;
+  }
+  #workshop #builder-toast {
+    display: none;
+  }
+}

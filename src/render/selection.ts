@@ -7,7 +7,7 @@ import type { ModelLibrary } from '../vehicles/library.ts';
 import type { Navigation } from './navigation.ts';
 
 // Sight lines through existing gaps between the trees and the station furniture.
-// Only the camera moves. Fixed sites keep their original ground and shadow positions.
+// Frame the selected vehicle or the current position of a scenery copy.
 const villageView: Record<string, number> = {
   'house-1': 0.843,
   'house-2': -0.425,
@@ -16,6 +16,7 @@ const villageView: Record<string, number> = {
 };
 
 export class Selection {
+  locked = false;
   private train: Train;
   private nav: Navigation;
   private library: ModelLibrary;
@@ -51,12 +52,13 @@ export class Selection {
     scene.add(this.marker);
     let touch: PointerEvent | undefined;
     canvas.addEventListener('pointerdown', (e) => {
-      touch = nav.building && e.button === 0 && e.isPrimary ? e : undefined;
+      touch = !this.locked && nav.building && e.button === 0 && e.isPrimary ? e : undefined;
     });
     canvas.addEventListener('pointercancel', () => (touch = undefined));
     canvas.addEventListener('pointerup', (e) => {
       if (
         !touch ||
+        this.locked ||
         !nav.building ||
         touch.pointerId !== e.pointerId ||
         Math.hypot(touch.clientX - e.clientX, touch.clientY - e.clientY) > 5
@@ -138,7 +140,21 @@ export class Selection {
       center.y = (group.position.y + box.max.y) * 0.5;
       this.anchor = center.clone();
       this.anchor.y = box.max.y + (isPerson ? 0.1 : 0.51);
-      if (isPerson) {
+      const starter = this.library.village.starters.find((s) => s.id === copy.id)?.pose;
+      const moved =
+        copy.pose &&
+        (!starter ||
+          starter.x !== copy.pose.x ||
+          starter.z !== copy.pose.z ||
+          starter.yaw !== copy.pose.yaw);
+      if (moved) {
+        const size = box.getSize(new T.Vector3());
+        const distance = isPerson ? 5.31 : Math.max(size.x, size.y, size.z) * 2.34;
+        eye
+          .set(0, distance * (isPerson ? 0.51 : 0.61), distance)
+          .applyAxisAngle(new T.Vector3(0, 1, 0), group.rotation.y + 0.38)
+          .multiplyScalar(Math.min(widen, 1.98));
+      } else if (isPerson) {
         // Look towards the figure's face, staying on the platform side of the train.
         const yaw = group.rotation.y + 0.37;
         const range = 4.83;

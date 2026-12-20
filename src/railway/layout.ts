@@ -1,5 +1,5 @@
 import { catalog, isEngine, isVehicle, originalTrain, type ModelId, type VehicleId } from './catalog.ts';
-import { gap, length, scale } from './line.ts';
+import { board, gap, length, scale } from './line.ts';
 
 export interface Finish {
   color: number;
@@ -8,10 +8,24 @@ export interface Finish {
 }
 export interface Item extends Finish {
   model: ModelId;
+  style?: string;
+}
+export interface Pose {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
 }
 export interface Copy extends Item {
   id: string;
+  pose?: Pose;
 }
+export function sameSpot(a: Copy, b: Copy) {
+  const x = a.pose,
+    y = b.pose;
+  return x === y || (!!x && !!y && x.x === y.x && x.z === y.z && x.y === y.y && x.yaw === y.yaw);
+}
+
 export interface Vehicle extends Copy {
   model: VehicleId;
 }
@@ -19,6 +33,7 @@ export interface Variant extends Copy {
   name: string;
 }
 export interface Layout {
+  version: 2;
   train: Vehicle[];
   scenery: Copy[];
   variants: Variant[];
@@ -30,6 +45,7 @@ export function original<K extends ModelId>(model: K): Item & { model: K } {
 }
 export function initialLayout(scenery: Copy[] = []): Layout {
   return {
+    version: 2,
     train: originalTrain.map((model, i) => ({ ...original(model), id: 'car-' + (i + 1) })),
     scenery,
     variants: [],
@@ -48,6 +64,8 @@ export type Edit =
   | { type: 'finish'; id: string; item: Item }
   | { type: 'move'; id: string; to: number }
   | { type: 'remove'; id: string }
+  | { type: 'place'; item: Item; pose: Pose }
+  | { type: 'relocate'; id: string; pose: Pose }
   | { type: 'save'; name: string; item: Item }
   | { type: 'forget'; id: string }
   | { type: 'reset' };
@@ -72,14 +90,46 @@ function validFinish(c: Copy) {
   );
 }
 
+function validPose(p?: Pose) {
+  return (
+    p &&
+    [p.x, p.y, p.z, p.yaw].every(Number.isFinite) &&
+    Math.abs(p.x) < board.x &&
+    Math.abs(p.z) < board.z &&
+    p.y >= -6.5 &&
+    p.y < 45 &&
+    Math.abs(p.yaw) <= Math.PI * 2
+  );
+}
+
+// Before placement, saves held only the finishes of the fixed objects. Join them
+// by ID to the original positions, including any subsequently catalogued model.
+function migrate(saved: Layout, base: Layout): Layout {
+  if (saved?.version !== undefined || !Array.isArray(saved?.scenery)) return saved;
+  const paints = new Map(saved.scenery.map((c) => [c.id, c]));
+  if (
+    paints.size !== saved.scenery.length ||
+    saved.scenery.some((c) => !base.scenery.some((s) => s.id === c.id && s.model === c.model))
+  )
+    throw Error('Invalid original scenery.');
+  return {
+    ...saved,
+    version: 2,
+    scenery: base.scenery.map((site) => {
+      const paint = paints.get(site.id);
+      return paint ? { ...site, ...values(paint) } : site;
+    }),
+  };
+}
+
 function check(data: Layout, base: Layout): void {
   if (
     !data ||
     !Array.isArray(data.train) ||
     !Array.isArray(data.scenery) ||
     !Array.isArray(data.variants) ||
-    !data.train.length ||
-    data.scenery.length !== base.scenery.length
+    data.version !== 2 ||
+    !data.train.length
   )
     throw Error('Invalid layout.');
   const all = [...data.train, ...data.scenery, ...data.variants];
@@ -88,17 +138,34 @@ function check(data: Layout, base: Layout): void {
     new Set(all.map((c) => c.id)).size !== all.length ||
     data.variants.some(
       (c) =>
+        c.pose !== undefined ||
         !c.id.startsWith('variant-') ||
         typeof c.name !== 'string' ||
         !c.name.trim() ||
         c.name.length > 32,
     ) ||
-    data.scenery.some((c, i) => c.id !== base.scenery[i].id || c.model !== base.scenery[i].model)
+    all.some(
+      (c) => c.style !== undefined && !base.scenery.some((s) => s.id === c.style && s.model === c.model),
+    ) ||
+    data.scenery.some((c) => {
+      const fixed = base.scenery.find((s) => s.id === c.id);
+      if (fixed && !fixed.pose) return c.model !== fixed.model || c.pose !== undefined;
+      return (
+        isVehicle(c.model) ||
+        !validPose(c.pose) ||
+        (fixed ? c.model !== fixed.model || c.style !== fixed.style : !c.id.startsWith('piece-'))
+      );
+    }) ||
+    base.scenery.some((c) => !c.pose && !data.scenery.some((s) => s.id === c.id))
   )
     throw Error('Invalid saved model.');
   if (
     data.train.some(
-      (c, i) => !c.id.startsWith('car-') || !isVehicle(c.model) || isEngine(c.model) !== (i === 0),
+      (c, i) =>
+        c.pose !== undefined ||
+        !c.id.startsWith('car-') ||
+        !isVehicle(c.model) ||
+        isEngine(c.model) !== (i === 0),
     )
   )
     throw Error('A locomotive must lead the train, followed only by wagons.');
@@ -113,8 +180,8 @@ function nextId(prefix: string, items: Copy[], first = 1) {
   return prefix + i;
 }
 
-function values({ model, color, number, weather }: Item) {
-  return { model, color, number: number.trim(), weather };
+function values({ model, color, number, weather, style }: Item) {
+  return { model, color, number: number.trim(), weather, ...(style ? { style } : {}) };
 }
 
 // Commands never modify an existing copy. Previews, edits and undo all use the same validation.
@@ -145,7 +212,10 @@ export function preview(layout: Layout, edit: Edit, base: Layout, firstId = 1): 
       const j = scenery.findIndex((c) => c.id === edit.id);
       if ((train[i] ?? scenery[j])?.model !== edit.item.model) throw Error('The model has changed.');
       if (i >= 0) train[i] = { ...values(edit.item), model: train[i].model, id: edit.id };
-      else scenery[j] = { ...values(edit.item), id: edit.id };
+      else {
+        const { color, number, weather } = values(edit.item);
+        scenery[j] = { ...scenery[j], color, number, weather };
+      }
       break;
     }
     case 'move':
@@ -153,10 +223,30 @@ export function preview(layout: Layout, edit: Edit, base: Layout, firstId = 1): 
         throw Error('Keep the locomotive at the front.');
       train.splice(edit.to, 0, train.splice(i, 1)[0]);
       break;
-    case 'remove':
-      if (i < 1) throw Error('Replace the locomotive to change engines.');
-      train.splice(i, 1);
+    case 'place':
+      if (isVehicle(edit.item.model)) throw Error('Choose a building or a person.');
+      scenery.push({
+        ...values(edit.item),
+        id: nextId('piece-', scenery, firstId),
+        pose: { ...edit.pose },
+      });
       break;
+    case 'relocate': {
+      const j = scenery.findIndex((c) => c.id === edit.id);
+      if (!scenery[j]?.pose) throw Error('Choose a movable building or person.');
+      scenery[j] = { ...scenery[j], pose: { ...edit.pose } };
+      break;
+    }
+    case 'remove': {
+      if (i === 0) throw Error('Replace the locomotive to change engines.');
+      if (i > 0) train.splice(i, 1);
+      else {
+        const j = scenery.findIndex((c) => c.id === edit.id);
+        if (!scenery[j]?.pose) throw Error('Choose a vehicle, building or person.');
+        scenery.splice(j, 1);
+      }
+      break;
+    }
     case 'save': {
       const name = edit.name.trim();
       if (!name || name.length > 32) throw Error('Enter a name of up to 32 characters.');
@@ -174,7 +264,14 @@ export function preview(layout: Layout, edit: Edit, base: Layout, firstId = 1): 
     case 'reset':
       return { ...base, variants };
   }
-  const changed = { train, scenery, variants };
+  const same = <C extends Copy>(next: C[], previous: C[]) =>
+    next.length === previous.length && next.every((v, i) => previous[i] === v) ? previous : next;
+  const changed: Layout = {
+    version: 2,
+    train: same(train, layout.train),
+    scenery: same(scenery, layout.scenery),
+    variants: same(variants, layout.variants),
+  };
   check(changed, base);
   return changed;
 }
@@ -187,17 +284,32 @@ export class Workshop {
   // Avoid reassigning the camera target to a different copy after a removal or undo.
   private nextCar = 1;
   private nextVariant = 1;
+  private nextPiece = 1;
+  private validateSite?: (item: Copy, others: Copy[]) => string;
   private storage?: Pick<Storage, 'getItem' | 'setItem'>;
   warning = '';
 
-  constructor(base: Layout, storage?: Pick<Storage, 'getItem' | 'setItem'>) {
+  constructor(
+    base: Layout,
+    storage?: Pick<Storage, 'getItem' | 'setItem'>,
+    validateSite?: (item: Copy, others: Copy[]) => string,
+  ) {
     this.base = this.current = base;
+    this.validateSite = validateSite;
     this.storage = storage;
     try {
       const saved = storage?.getItem(storageKey);
       if (saved) {
-        const data = JSON.parse(saved);
+        const data = migrate(JSON.parse(saved), base);
         check(data, base);
+        // Original scenery has hand-fitted foundations. Validate user placements
+        // against the same survey used for previews, including other saved copies.
+        if (validateSite)
+          for (const item of data.scenery) {
+            if (!item.pose || base.scenery.some((c) => c.id === item.id && sameSpot(c, item))) continue;
+            const issue = validateSite(item, data.scenery);
+            if (issue) throw Error(issue);
+          }
         this.current = data;
       }
     } catch {
@@ -208,6 +320,9 @@ export class Workshop {
       this.nextCar = Math.max(this.nextCar, Number(car.id.slice(4)) + 1);
     for (const variant of this.current.variants)
       this.nextVariant = Math.max(this.nextVariant, Number(variant.id.slice(8)) + 1);
+    for (const item of this.current.scenery)
+      if (item.id.startsWith('piece-'))
+        this.nextPiece = Math.max(this.nextPiece, Number(item.id.slice(6)) + 1);
   }
 
   get canUndo() {
@@ -226,18 +341,30 @@ export class Workshop {
   }
 
   preview(command: Edit) {
-    return preview(
+    const next = preview(
       this.current,
       command,
       this.base,
-      command.type === 'save' ? this.nextVariant : this.nextCar,
+      command.type === 'save'
+        ? this.nextVariant
+        : command.type === 'place'
+          ? this.nextPiece
+          : this.nextCar,
     );
+    if (this.validateSite && (command.type === 'place' || command.type === 'relocate')) {
+      const item =
+        command.type === 'place' ? next.scenery.at(-1)! : next.scenery.find((c) => c.id === command.id)!;
+      const error = this.validateSite(item, this.current.scenery);
+      if (error) throw Error(error);
+    }
+    return next;
   }
   commit(command: Edit) {
     const next = this.preview(command);
     if (JSON.stringify(this.current) === JSON.stringify(next)) return;
     if (command.type === 'insert') this.nextCar = Number(next.train[command.at].id.slice(4)) + 1;
     if (command.type === 'save') this.nextVariant++;
+    if (command.type === 'place') this.nextPiece++;
     this.past.push(this.current);
     if (this.past.length > 80) this.past.shift();
     this.future = [];

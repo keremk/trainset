@@ -72,7 +72,7 @@ export const catalog = {
     kind: 'Buildings',
     name: 'Cottage',
     color: 0xe9bc83,
-    description: 'Single storey · Tiled roof and shutters',
+    description: 'Village cottage · Tiled roof, wooden shutters and stone foundation',
   },
   master: {
     kind: 'People',
@@ -126,6 +126,42 @@ export const catalog = {
     color: 0x29466a,
     description: 'Painted figure · Station staff',
   },
+  shed: {
+    kind: 'Buildings',
+    name: 'Goods shed',
+    color: 0x855033,
+    description: 'Boarded freight depot · Open loading bay with a timber deck',
+  },
+  signal: {
+    kind: 'Buildings',
+    name: 'Signal box',
+    color: 0x556147,
+    description: 'Glazed lever room · Outside staircase and stone base',
+  },
+  tower: {
+    kind: 'Buildings',
+    name: 'Water tower',
+    color: 0x855136,
+    description: 'Timber-clad tank · Octagonal masonry base and filling pipe',
+  },
+  inn: {
+    kind: 'Buildings',
+    name: 'Village inn',
+    color: 0xf1d6a5,
+    description: 'Two storeys · Flowered balcony and striped terrace awnings',
+  },
+  chapel: {
+    kind: 'Buildings',
+    name: 'Chapel',
+    color: 0xf5dfb9,
+    description: 'Country chapel · Arched windows, bell tower and copper spire',
+  },
+  mill: {
+    kind: 'Buildings',
+    name: 'Timber mill',
+    color: 0x74452a,
+    description: 'Sawmill · Sliding doors and horizontal timber cladding',
+  },
 } as const;
 export type ModelId = keyof typeof catalog;
 export type Model = (typeof catalog)[ModelId];
@@ -137,6 +173,22 @@ export type EngineId = {
   [K in VehicleId]: (typeof catalog)[K]['kind'] extends 'Locomotives' ? K : never;
 }[VehicleId];
 export type WagonId = Exclude<VehicleId, EngineId>;
+export type SceneryId = Exclude<ModelId, VehicleId>;
+export const buildingShelf: SceneryId[] = [
+  'cottage',
+  'shed',
+  'signal',
+  'tower',
+  'inn',
+  'chapel',
+  'station',
+  'house',
+  'mill',
+];
+export const peopleShelf: SceneryId[] = ['master', 'passenger', 'porter'];
+export function isScenery(id: ModelId): id is SceneryId {
+  return !isVehicle(id);
+}
 export type Car = (typeof catalog)[VehicleId];
 export const modelIds = Object.keys(catalog) as ModelId[];
 export const originalTrain: VehicleId[] = ['engine', 'tank', 'van', 'coach'];

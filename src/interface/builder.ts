@@ -1,5 +1,7 @@
 import type * as T from 'three';
-import { isEngine } from '../railway/catalog.ts';
+import { isEngine, isScenery } from '../railway/catalog.ts';
+import { Placement } from './placement.ts';
+import type { Plots } from '../world/plots.ts';
 import type { Copy, Edit, Layout, Workshop } from '../railway/layout.ts';
 import type { Navigation } from '../render/navigation.ts';
 import type { Train } from '../vehicles/train.ts';
@@ -15,11 +17,12 @@ import { icon, type Icon } from './icons.ts';
 import './builder.css';
 import './inspector.css';
 import './compact.css';
+import './placement.css';
 
 interface Actions {
   resize: () => void;
   run: (selected: string) => void;
-  show: (layout: Layout) => void;
+  show: (layout: Layout, invalid?: string) => void;
   redraw: () => void;
 }
 type Intent = { replace: string } | { at: number };
@@ -33,6 +36,7 @@ export class Builder {
   private collection: Collection;
   private editor: ModelEditor;
   private sceneSelection: Selection;
+  private placement: Placement;
   private toastTimer = 0;
   private intent?: Intent;
   private proposal?: { edit: Edit; choice: Choice; layout: Layout };
@@ -45,7 +49,7 @@ export class Builder {
     return !this.root.hidden;
   }
   get viewport() {
-    return $(this.inspecting ? 'model-window' : 'board-window');
+    return $(this.inspecting ? 'model-window' : this.placement.active ? 'place-view' : 'board-window');
   }
 
   constructor(
@@ -55,6 +59,7 @@ export class Builder {
     nav: Navigation,
     train: Train,
     library: ModelLibrary,
+    plots: Plots,
     hooks: Actions,
   ) {
     this.db = db;
@@ -69,12 +74,39 @@ export class Builder {
       insert: (at) => this.start({ at }),
       commit: (cmd) => this.commit(cmd),
     });
+    this.placement = new Placement(db, plots, scene, renderer.domElement, nav, library, portraits, {
+      enter: () => {
+        if (this.intent) this.stopPreview();
+        this.menu.hidden = true;
+        this.sceneSelection.clear();
+        this.sceneSelection.locked = true;
+        $('builder-toast').hidden = true;
+        hooks.resize();
+      },
+      exit: (id, kind) => {
+        this.sceneSelection.locked = false;
+        if (id) this.selected = id;
+        hooks.resize();
+        this.refresh(!!id);
+        if (kind) this.collection.browse(false, kind);
+      },
+      commit: (cmd) => this.commit(cmd),
+      edit: (item) => {
+        this.selected = item.id;
+        this.inspect(item, item);
+      },
+      redraw: hooks.redraw,
+      show: (scenery, invalid) => hooks.show({ ...db.current, scenery }, invalid),
+      canDrop: () => this.active && !this.inspecting && !this.intent,
+    });
     this.collection = new Collection(db, portraits, this.strip, {
       select: (id) => this.select(id),
       choose: (c) => this.choose(c),
       cancel: () => this.cancel(),
+      drag: (node, item) => this.placement.draggable(node, item),
       quick: (choice) => {
-        if (isEngine(choice.model)) {
+        if (isScenery(choice.model)) this.placement.add(choice);
+        else if (isEngine(choice.model)) {
           this.selected = db.current.train[0].id;
           this.start({ replace: this.selected });
           this.choose(choice);
@@ -83,11 +115,16 @@ export class Builder {
     });
     this.editor = new ModelEditor(db, this.studio, portraits, {
       close: (edit) => this.exitViewer(edit),
+      place: (item) => {
+        this.exitViewer();
+        this.placement.add(item);
+      },
       redraw: hooks.redraw,
       toast: (s) => this.toast(s),
     });
     $('run-tab').onclick = () => this.leave();
-    $('build-tab').onclick = () => this.back();
+    $('build-tab').onclick = () =>
+      this.placement.active && !this.inspecting ? this.placement.close() : this.back();
     $('undo').onclick = () => this.history(false);
     $('redo').onclick = () => this.history(true);
     $('build-help').onclick = () => {
@@ -121,7 +158,7 @@ export class Builder {
     $('storage-warning').hidden = !this.db.warning;
     $('storage-warning').textContent = this.db.warning;
   }
-  open(id?: string, modelId?: string | null) {
+  open(id?: string, modelId?: string | null, placeId?: string | null) {
     this.root.hidden = false;
     this.selected = id ?? (this.db.current.train[1] ?? this.db.current.train[0]).id;
     this.hooks.resize();
@@ -129,10 +166,15 @@ export class Builder {
     this.refresh();
     const model = modelId && choiceList(this.db).find((c) => c.id === modelId);
     if (model) this.inspect(model);
+    else if (placeId != null) {
+      const entry = choiceList(this.db).find((c) => c.id === (placeId || 'cottage'));
+      if (entry && isScenery(entry.model)) this.placement.add(entry);
+    }
   }
   private leave() {
     const run = () => {
       if (this.inspecting) this.exitViewer();
+      if (this.placement.active) this.placement.close();
       if (this.intent) this.cancel();
       this.root.hidden = true;
       this.sceneSelection.clear();
@@ -144,11 +186,18 @@ export class Builder {
   private back() {
     if (!this.menu.hidden) this.menu.hidden = true;
     else if (this.inspecting) this.editor.leave(() => this.exitViewer());
-    else if (this.intent) this.cancel();
+    else if (this.placement.active) {
+      if (this.placement.previewing) this.placement.cancel();
+      else this.placement.close();
+    } else if (this.intent) this.cancel();
     else this.select(this.selected);
   }
   private hotkeys(e: KeyboardEvent) {
     if (e.defaultPrevented || !this.active || this.root.querySelector('dialog[open]')) return;
+    if (this.placement.active && !this.inspecting && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      this.placement.key(e);
+      if (e.defaultPrevented) return;
+    }
     if (e.key === 'Escape') {
       e.preventDefault();
       this.back();
@@ -169,9 +218,13 @@ export class Builder {
       e.preventDefault();
       this.leave();
     } else if (e.key === '?') $('build-help').click();
-    else if (!this.inspecting && !this.intent) {
+    else if (!this.inspecting && !this.intent && !this.placement.active) {
       const car = this.db.current.train.findIndex((c) => c.id === this.selected);
-      if (e.key === 'Delete' && car > 0 && !e.repeat) this.commit({ type: 'remove', id: this.selected });
+      const site = this.db.current.scenery.find((c) => c.id === this.selected && c.pose);
+      if (e.code === 'KeyP' && !e.repeat) $('enter-placement').click();
+      if (e.code === 'KeyR' && site && !e.repeat) this.placement.start(site, true);
+      if (e.key === 'Delete' && (car > 0 || site) && !e.repeat)
+        this.commit({ type: 'remove', id: this.selected });
       if (e.key === '/' && !e.repeat) {
         e.preventDefault();
         $('find-model').focus();
@@ -233,6 +286,7 @@ export class Builder {
     $('builder-toast').hidden = true;
     this.menu.hidden = true;
     this.inspecting = true;
+    if (this.placement.active) this.root.classList.remove('placing');
     this.root.classList.add('viewing');
     $('model-view').hidden = false;
     $('board-view').hidden = true;
@@ -245,7 +299,8 @@ export class Builder {
     this.inspecting = false;
     this.root.classList.remove('viewing');
     $('model-view').hidden = true;
-    $('board-view').hidden = false;
+    $('board-view').hidden = this.placement.active;
+    if (this.placement.active) this.root.classList.add('placing');
     this.hooks.resize();
     if (cmd) this.commit(cmd);
     else this.refresh(false);
@@ -264,16 +319,21 @@ export class Builder {
     this.proposal = this.intent = undefined;
     this.collection.stop();
     if (cmd.type === 'insert') this.selected = layout.train[cmd.at].id;
+    else if (cmd.type === 'place') this.selected = layout.scenery.at(-1)!.id;
     else if (cmd.type === 'remove') {
       const i = before.train.findIndex((c) => c.id === cmd.id);
-      this.selected = layout.train[Math.min(i, layout.train.length - 1)].id;
+      this.selected = layout.train[Math.max(0, Math.min(i, layout.train.length - 1))].id;
     } else if (cmd.type === 'reset') this.selected = layout.train[0].id;
     else if ('id' in cmd && cmd.type !== 'forget') this.selected = cmd.id;
     this.hooks.show(layout);
     this.refresh(cmd.type !== 'finish' || this.selected !== this.lastFocus);
     const message = {
       move: 'Wagon moved',
-      remove: 'Wagon removed',
+      remove: before.scenery.some((s) => cmd.type === 'remove' && s.id === cmd.id)
+        ? 'Removed from layout'
+        : 'Wagon removed',
+      place: 'Placed on layout',
+      relocate: 'Position saved',
       insert: 'Wagon added',
       replace: 'Vehicle replaced',
       finish: 'Finish applied',
@@ -289,9 +349,21 @@ export class Builder {
       return;
     }
     this.stopPreview();
+    if (redo ? !this.db.canRedo : !this.db.canUndo) return;
+    const before = this.db.current.scenery;
     if (redo) this.db.redo();
     else this.db.undo();
-    this.hooks.show(this.db.current);
+    const layout = this.db.current;
+    this.hooks.show(layout);
+    // Keep an undone move or restored piece selected, even after a deletion.
+    const changed = layout.scenery.filter((s) => s.pose && !before.includes(s));
+    if (changed.length === 1) this.selected = changed[0].id;
+    else if (this.placement.active) this.selected = this.placement.selectedId ?? this.selected;
+    if (
+      !layout.scenery.some((s) => s.id === this.selected) &&
+      !layout.train.some((c) => c.id === this.selected)
+    )
+      this.selected = layout.train[0].id;
     this.refresh();
     this.toast(redo ? 'Change redone' : 'Change undone');
   }
@@ -299,6 +371,13 @@ export class Builder {
   private lastFocus = '';
   private refresh(reframe = true) {
     this.menu.hidden = true;
+    if (this.placement.active) {
+      this.placement.sync(this.selected);
+      $<HTMLButtonElement>('undo').disabled = !this.db.canUndo;
+      $<HTMLButtonElement>('redo').disabled = !this.db.canRedo;
+      this.hooks.redraw();
+      return;
+    }
     const layout = this.proposal?.layout ?? this.db.current;
     const target = this.proposal?.edit;
     const id = target?.type === 'insert' ? layout.train[target.at].id : this.selected;
@@ -344,12 +423,17 @@ export class Builder {
     } else {
       bar.innerHTML =
         title +
-        (index >= 0 ? button('replace', 'replace', 'Replace', 'Replace') : '') +
+        (index >= 0
+          ? button('replace', 'replace', 'Replace', 'Replace')
+          : item.pose
+            ? button('move-piece', 'move', 'Move', 'Move')
+            : '') +
         button('edit', 'edit', 'Edit', 'Edit') +
-        (index >= 0 ? button('more-actions', 'more', 'More actions') : '');
+        (index >= 0 || item.pose ? button('more-actions', 'more', 'More actions') : '');
       $('edit').onclick = () => this.inspect(item, item);
-      if (index < 0) return;
-      $('replace').onclick = () => this.start({ replace: item.id });
+      if (index < 0 && !item.pose) return;
+      if (item.pose) $('move-piece').onclick = () => this.placement.start(item);
+      else $('replace').onclick = () => this.start({ replace: item.id });
       $('more-actions').onclick = () => {
         if (!this.menu.hidden) {
           this.menu.hidden = true;
@@ -363,7 +447,11 @@ export class Builder {
           b.disabled = disabled;
           this.menu.append(b);
         };
-        option('Insert wagon after', 'add', () => this.start({ at: index + 1 }));
+        if (item.pose) {
+          option('Rotate', 'rotate', () => this.placement.start(item, true));
+          option('Duplicate', 'copy', () => this.placement.duplicate(item));
+          option('Remove from layout', 'delete', () => this.commit({ type: 'remove', id: item.id }));
+        } else option('Insert wagon after', 'add', () => this.start({ at: index + 1 }));
         if (index > 0) {
           option('Duplicate wagon', 'copy', () => this.commit({ type: 'insert', item, at: index + 1 }));
           option(
@@ -395,13 +483,15 @@ export class Builder {
   }
   update() {
     if (this.inspecting) return;
-    this.sceneSelection.place(this.toolbar);
+    if (this.placement.active) this.placement.update();
+    else this.sceneSelection.place(this.toolbar);
   }
   resize(w: number, h: number) {
     if (this.inspecting) {
       this.studio.resize(w, h);
       this.editor.resize();
-    } else {
+    } else if (this.placement.active) this.placement.resize();
+    else {
       this.sceneSelection.resize();
       if (!this.menu.hidden) this.positionMenu();
     }

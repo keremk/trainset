@@ -27,7 +27,7 @@ export function workspace() {
         <button id="run-tab" aria-pressed="false" title="Run the train (B)">${icon('run')}Run</button>
       </div>
       <div class="edit-tools">
-        ${button('undo', 'undo', 'Undo')}${button('redo', 'redo', 'Redo')}${button('build-help', 'help', 'Builder controls')}
+        ${button('enter-placement', 'addScenery', 'Place scenery', 'Place scenery')}${button('place-light', 'sun', 'Switch to dusk')}${button('undo', 'undo', 'Undo')}${button('redo', 'redo', 'Redo')}${button('build-help', 'help', 'Builder controls')}
       </div>
     </div>
     <div id="board-view">
@@ -55,6 +55,45 @@ export function workspace() {
         ${button('append', 'add', 'Add a wagon')}
       </div>
     </div>
+    <div id="place-view" hidden>
+      <div id="plot-toolbar" role="group" aria-label="Scenery actions" hidden>
+        <strong id="plot-name"></strong>
+        ${button('move-site', 'move', 'Move', 'Move')}
+        ${button('turn-site', 'rotate', 'Rotate')}
+        ${button('accept-site', 'done', 'Place', 'Place')}
+        ${button('edit-site', 'edit', 'Edit')}
+        ${button('duplicate-site', 'copy', 'Duplicate')}
+        ${button('remove-site', 'delete', 'Remove from layout')}
+        ${button('cancel-site', 'close', 'Cancel placement')}
+        <div id="plot-warning" hidden><span id="plot-problem" role="status"></span><button id="find-space">Find space</button></div>
+      </div>
+      ${button('rotation-handle', 'handle', 'Drag to rotate')}
+      <section id="scenery-shelf" aria-label="Scenery catalog">
+        <div class="plot-nav">
+          ${button('exit-placement', 'back', 'Back to layout', 'Back to layout')}
+          <span id="place-hint"></span>
+          <div class="plot-cameras">
+            ${button('overview', 'overview', 'View whole layout')}
+            ${button('focus-site', 'target', 'Focus on selection')}
+          </div>
+        </div>
+        <div class="shelf-top">
+          <h2>Catalog</h2>
+          <div id="shelf-categories" role="group" aria-label="Catalog categories">
+            <button data-kind="Locomotives">Locomotives</button>
+            <button data-kind="Wagons">Wagons</button>
+            <button data-kind="Buildings">Buildings</button>
+            <button data-kind="People">People</button>
+          </div>
+          <label id="plot-filter" hidden>${icon('search')}<input type="search" id="find-scenery" aria-label="Find scenery" placeholder="Find a model" autocomplete="off"></label>
+          ${button('search-shelf', 'search', 'Search catalog')}
+          ${button('collapse-shelf', 'down', 'Collapse catalog')}
+        </div>
+        <div id="place-items"></div>
+        ${button('prev-sites', 'prev', 'Previous models')}${button('next-sites', 'next', 'More models')}
+      </section>
+      <span class="sr-only" role="status" id="place-status"></span>
+    </div>
     <div id="model-view" hidden>
       <div id="model-window">
         <div id="orbit-surface" tabindex="0" role="region" aria-label="Model viewer. Drag to turn, scroll to zoom, or use arrow keys."></div>
@@ -78,7 +117,6 @@ export function workspace() {
           <label id="number-control" class="control">Number
             <input id="model-number" type="text" maxlength="12" spellcheck="false" autocomplete="off">
           </label>
-          <label id="site-control" class="control" hidden>On layout<select id="choose-site"></select></label>
         </div>
         <div id="details-pane" hidden></div>
         <p id="edit-warning" role="alert" hidden></p>
@@ -105,17 +143,22 @@ export function workspace() {
       <div class="dialog-row"><button id="discard">Discard changes</button><button id="stay" class="primary" autofocus>Keep editing</button></div>
     </dialog>
     <dialog id="build-guide" aria-labelledby="guide-title">
-      <div class="dialog-row"><h2 id="guide-title">Build your train</h2>${button('close-guide', 'close', 'Close help')}</div>
+      <div class="dialog-row"><h2 id="guide-title">Build your layout</h2>${button('close-guide', 'close', 'Close help')}</div>
       <p>Pick a model in the catalog to turn it around and customize its finish. Choose <b>On layout</b> to find a specific copy.</p>
       <dl>
         <div><dt>Select a car</dt><dd>Click the scene or train strip</dd></div>
         <div><dt>Insert a wagon</dt><dd>+ or drag from the catalog</dd></div>
         <div><dt>Reorder a wagon</dt><dd>Drag it or use its menu</dd></div>
+        <div><dt>Place scenery</dt><dd>P or Place on layout</dd></div>
+        <div><dt>Move a model</dt><dd>Drag it or tap a spot</dd></div>
+        <div><dt>Turn / nudge</dt><dd>R or Shift + R / arrow keys</dd></div>
+        <div><dt>Place a preview</dt><dd>Place or Enter</dd></div>
+        <div><dt>Whole table / focus</dt><dd>0 / Home</dd></div>
         <div><dt>Undo / redo</dt><dd>⌘ or Ctrl + Z<br>Add Shift to redo</dd></div>
         <div><dt>Return / cancel</dt><dd>Escape</dd></div>
         <div><dt>Build / Run</dt><dd>B</dd></div>
       </dl>
-      <p>Edits and variants save in this browser. Buildings, figures and the parked timber wagon have fixed positions.</p>
+      <p>Select a building or person to move, rotate, duplicate, edit or remove it. Changes save in this browser.</p>
       <p>H0 models are visual approximations. Dimensions and fit are unverified.</p>
       <button id="reset-layout" class="under">Restore starting layout</button>
     </dialog>`;

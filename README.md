@@ -1,6 +1,6 @@
 # Trainset · Falkenried
 
-A small, navigable H0 railway in a sunlit workshop. Assemble your train, customize individual miniatures, then ride past the station and across the viaduct. Switch to dusk to see the lamps and the cottage windows.
+A small, navigable H0 railway in a sunlit workshop. Assemble your train, place houses and figures, then ride past the station and across the viaduct. Switch to dusk to see the lamps and the cottage windows.
 
 ![Falkenried with the tank engine and its train at the station](docs/images/falkenried.jpg)
 
@@ -15,11 +15,11 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [the builder](http://127.0.0.1:5187/), [inspect the tank engine](http://127.0.0.1:5187/?model=engine) or [start the train](http://127.0.0.1:5187/?run). Vite prints a different port if that one is busy. The same query strings work on the portable file.
+Open [the builder](http://127.0.0.1:5187/), [place a cottage](http://127.0.0.1:5187/?place=cottage), [inspect the tank engine](http://127.0.0.1:5187/?model=engine) or [start the train](http://127.0.0.1:5187/?run). Vite prints a different port if that one is busy. The same query strings work on the portable file.
 
 ## Build
 
-Start with the parked train. The catalog holds four locomotives, four types of rolling stock, three buildings and three kinds of figures. **On layout** lists the individual copies. Choose the train, a building or a figure on the table to select it. Drag the railway to orbit and zoom with the wheel or a pinch.
+Start with the parked train. The catalog holds four locomotives, four types of rolling stock, nine buildings and three kinds of figures. **On layout** lists the individual copies. Choose the train, a building or a figure on the table to select it. Drag the railway to orbit and zoom with the wheel or a pinch.
 
 | Action | How to do it |
 | --- | --- |
@@ -29,10 +29,15 @@ Start with the parked train. The catalog holds four locomotives, four types of r
 | Switch engines or wagons | Select the current vehicle and choose **Replace**. Preview compatible choices on the rails, then accept the replacement or cancel. |
 | Add a wagon | Choose **+** at the tail or between cars, use **Insert wagon after** in the selected car’s menu, or drag an item from the catalog onto the train strip. |
 | Rearrange or remove | Drag an existing wagon, press Alt + Left or Right on a focused wagon or choose **Move earlier**, **Move later**, **Duplicate wagon** or **Remove from train** from its menu. The locomotive stays first. |
+| Add scenery | Choose **Place scenery** or press P. Select a building or person, click or tap a clear spot, then choose **Place**. You can also drag from the catalog or choose **Place on layout** in the inspector. |
+| Move a building or person | Select the copy on the table or under **On layout**. Choose **Move**, tap the destination and choose **Apply**. Dragging the piece in the placement view works too. |
+| Turn or nudge a piece | Drag the glowing arrow, click **Rotate** or press R for 15°. Shift reverses the button or key turn. Arrow keys move a preview. Hold Shift for finer steps. |
+| Find space | Press 0 for the whole table and Home for the selection. Red marks an invalid spot. **Find space** previews an alternative at the same angle. |
+| Duplicate or remove scenery | Select it, then use **Duplicate** or **Remove from layout**. In the regular Build window these live in the three-dot menu. |
 | Undo and redo | Use the header arrows, Ctrl or ⌘ + Z, and Shift for redo. The inspector has its own draft history. |
 | Return or cancel | Escape leaves the current edit or preview. B switches between **Build** and **Run**. Use **?** for help and **Restore starting layout** to reset the train and scenery while keeping variants. |
 
-Applied edits and saved variants are stored locally for this browser and address. The development server, preview server and standalone file have separate storage. A warning appears if storage fails. Undo history lasts for this session. The builder supports one train on the current loop. Existing figures, buildings and the timber wagon on the siding stay in their fixed positions.
+Applied edits and saved variants are stored locally for this browser and address. The development server, preview server and standalone file have separate storage. A warning appears if storage fails. Undo history lasts for this session. The builder supports one train on the current loop. The original buildings and figures are editable. The track, platform, loading dock, platform furniture and parked timber wagon remain fixed.
 
 ## Run
 
@@ -58,8 +63,8 @@ While paused, let the camera settle for a moment. On supported devices the view 
 
 ## Review and design notes
 
-- [Builder guide and design studies](docs/builder.md) cover the two implemented screens and the proposed placement tool.
-- [Adding a model](docs/assets.md) walks through a new wagon, the reusable components, and checks for future assets.
+- [Builder guide and design studies](docs/builder.md) cover the train, inspector and scenery editor.
+- [Adding a model](docs/assets.md) walks through a new wagon, a building or figure, the reusable components and checks for future assets.
 - [Compare six landscape views](docs/comparison.html#meadow) from the same camera before and after the scenery update. Each pair links to the corresponding spot in the railway. See the [square capture alongside the original artwork](docs/comparison.html#reference).
 - [Compare the first and revised models](docs/comparison.html) with the same camera. The [In motion view](docs/comparison.html#motion) compares the earlier and revised image filters with both trains running. The launch link uses the portable file when opened from disk.
 - [Shader guide](shaders-for-a-model-railway.html) contains the original concept artwork and the educational examples.
@@ -81,14 +86,17 @@ With Google Chrome installed, run the browser checks against the production buil
 
 ```sh
 pnpm check:builder --models --shots --lap
+pnpm check:placement --shots --lap
 pnpm check:browser --profile --shots --lap
 ```
 
-Both checks start and stop a private preview server. They use the installed Chrome through `playwright-core`. All flags are optional. The builder check exercises mouse, keyboard and touch, verifies edits after reloading, and opens the portable inspector offline. Its `--models` flag checks each catalog entry, `--shots` saves PNGs in `.local/builder/`, and `--lap` runs an edited train for a full circuit.
+These checks start and stop a private preview server. They use the installed Chrome through `playwright-core`. All flags are optional. The builder check exercises mouse, keyboard and touch, verifies edits after reloading, and opens the portable inspector offline. Its `--models` flag checks each catalog entry, `--shots` saves PNGs in `.local/builder/`, and `--lap` runs an edited train for a full circuit.
+
+The placement check tries both catalogs, tap and drag controls, valid and blocked positions, undo, removal, figure and building finishes, old saves, reload and offline use. Its `--lap` option adds nine buildings and nine figures and follows the original train through a complete circuit.
 
 The Run check uses `--profile` to measure three moving views, `--shots` to save local PNGs under `.local/review/` including matched moving frames of all four original vehicles, and `--lap` to check a full circuit in the standalone file.
 
-For a performance comparison, save a copy of the portable file in `.local/` before an edit. Rebuild, then use the following command to alternate the two builds over complete laps. Omit `--before` to measure the current build alone. See the [performance record](docs/vertical-slice.md#performance-record) for the conditions and results.
+For a performance comparison, save a copy of the portable file in `.local/` before an edit. Rebuild, then use the following command to alternate the two builds over complete laps. Omit `--before` to measure the current build alone. See the [editor measurements](docs/builder.md#scenery-editor-performance) and the [original landscape comparison](docs/vertical-slice.md#performance-record) for conditions and results.
 
 ```sh
 pnpm check:landscape --before .local/before.html --passes 2 --views follow,cab,layout
@@ -102,9 +110,9 @@ pnpm check:landscape --before .local/before.html --passes 2 --views follow,cab,l
 | [src/vehicles](src/vehicles) | Individual models, common running gear, finishes, coupling and exhaust |
 | [src/world](src/world) | Landscape, water, buildings, track, vegetation, people and workshop |
 | [src/render](src/render) | Camera, lighting, geometry batching, render resolution and photographic effects |
-| [src/shaders](src/shaders) | GLSL for paint, foliage, ground, water, shadows and the lens |
-| [src/interface](src/interface) | Builder, catalog, train strip, model inspector, driver controls, keyboard and touch |
-| [tests](tests) · [tools](tools) | Simulation and landscape tests, browser checks, lap comparisons and offline packaging |
+| [src/shaders](src/shaders) | GLSL for paint, foliage, ground, placement outlines, water, shadows and the lens |
+| [src/interface](src/interface) | Builder, catalog, placement controls, train strip, inspector, driver controls, keyboard and touch |
+| [tests](tests) · [tools](tools) | Simulation, landscape and placement tests, browser checks, lap comparisons and offline packaging |
 | [docs](docs) | Product, design and visual review material |
 
 The local shader skill installation is optional for building the project. Its source revision is recorded in [skills-lock.json](skills-lock.json). See [third-party notices](public/third-party.txt) for Three.js, Tabler Icons and the adapted GLSL functions.

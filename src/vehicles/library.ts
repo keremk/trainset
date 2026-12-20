@@ -3,6 +3,7 @@ import { catalog, isEngine, isVehicle, type EngineId, type VehicleId } from '../
 import { original, type Copy, type Item, type Vehicle } from '../railway/layout.ts';
 import { track, type Frame } from '../railway/line.ts';
 import type { Site } from '../world/sites.ts';
+import { Settlement } from '../world/settlement.ts';
 import { Batch, PI, shadow } from '../render/kit.ts';
 import { Appearance } from './appearance.ts';
 import { locomotive } from './locomotive.ts';
@@ -33,15 +34,12 @@ export interface RunningModel {
 // remains at wheel phase zero, even when the owner edits a moving vehicle.
 export class ModelLibrary {
   private kits = new Map<VehicleId, Kit>();
-  readonly sites: Array<Site & { sample: T.Group; finish: Appearance }>;
-
-  constructor(sites: Site[]) {
-    this.sites = sites.map((site) => {
-      const sample = site.group.clone();
-      sample.position.set(0, 0, 0);
-      sample.rotation.set(0, 0, 0);
-      return { ...site, sample, finish: new Appearance(site.group, site.base) };
-    });
+  readonly village: Settlement;
+  get sites() {
+    return this.village.sites;
+  }
+  constructor(sites: Site[], scene?: T.Scene) {
+    this.village = new Settlement(sites, scene);
   }
 
   private kit(id: VehicleId) {
@@ -84,8 +82,9 @@ export class ModelLibrary {
 
   display(item: Item, siteId?: string) {
     const site =
-      this.sites.find((s) => s.base.id === siteId) ??
-      (!isVehicle(item.model) ? this.sites.find((s) => s.base.model === item.model) : undefined);
+      !isVehicle(item.model) || this.sites.some((s) => s.base.id === siteId)
+        ? this.village.pattern(item, siteId)
+        : undefined;
     const sample = site?.sample ?? (isVehicle(item.model) ? this.kit(item.model).sample : undefined);
     if (!sample) throw Error('Missing model ' + item.model);
     const root = sample.clone();
@@ -95,6 +94,6 @@ export class ModelLibrary {
   }
 
   repaint(items: Copy[]) {
-    for (const [i, site] of this.sites.entries()) site.finish.set(items[i]);
+    return this.village.sync(items);
   }
 }

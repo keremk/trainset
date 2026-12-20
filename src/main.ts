@@ -2,9 +2,11 @@ import * as T from 'three';
 import { Movement } from './railway/line.ts';
 import { Train } from './vehicles/train.ts';
 import { ModelLibrary } from './vehicles/library.ts';
-import { initialLayout, Workshop } from './railway/layout.ts';
+import { initialLayout, Workshop, type Copy } from './railway/layout.ts';
 import { Builder } from './interface/builder.ts';
 import { Ground, plantWoodland } from './world/habitat.ts';
+import { Plots } from './world/plots.ts';
+import { clearings } from './world/settlement.ts';
 import { land } from './world/land.ts';
 import { rails } from './world/track.ts';
 import { bakeScenery } from './render/scenery-shadow.ts';
@@ -33,19 +35,29 @@ function start() {
     room = buildRoom(scene);
   const ground = new Ground();
   const woodland = plantWoodland(ground);
-  const time = land(scene, ground);
+  const { time, grade } = land(scene, ground);
   rails(scene);
-  const library = new ModelLibrary([...buildings(scene), ...platformProps(scene)]);
+  const plots = new Plots(ground);
+  const library = new ModelLibrary([...buildings(scene), ...platformProps(scene)], scene);
   const initial = initialLayout(library.sites.map((s) => s.base));
   let workshop: Workshop;
   try {
-    workshop = new Workshop(initial, window.localStorage);
+    workshop = new Workshop(initial, window.localStorage, plots.validate);
   } catch {
-    workshop = new Workshop(initial);
+    workshop = new Workshop(initial, undefined, plots.validate);
     workshop.warning = 'Browser storage is unavailable. Changes last for this session.';
   }
   library.repaint(workshop.current.scenery);
   const updateMeadow = foliage(scene, ground, woodland);
+  const settleGround = (scenery: Copy[], invalid?: string) => {
+    const plots = clearings(
+      invalid ? scenery.filter((c) => c.id !== invalid) : scenery,
+      initial.scenery,
+    );
+    updateMeadow.clear(plots);
+    grade(plots, scenery);
+  };
+  settleGround(workshop.current.scenery);
   // Finish all static shadow casters before adding the train.
   const updateSun = bakeScenery(scene, renderer, light.sun);
   const train = new Train(scene, library, workshop.current.train);
@@ -147,18 +159,23 @@ function start() {
     motion.paused = true;
     nav.building = true;
     document.getElementById('desk')!.hidden = true;
-    builder ??= new Builder(workshop, scene, renderer, nav, train, library, {
+    builder ??= new Builder(workshop, scene, renderer, nav, train, library, plots, {
       resize,
       redraw: () => {
         dirty = true;
         delete canvas.dataset.settled;
         renderer.shadowMap.needsUpdate = true;
       },
-      show: (layout) => {
-        train.configure(layout.train);
-        train.update(motion.distance, time.value, 0);
-        library.repaint(layout.scenery);
-        ui.setStock(train.stock);
+      show: (layout, invalid) => {
+        if (train.items !== layout.train) {
+          train.configure(layout.train);
+          train.update(motion.distance, time.value, 0);
+          ui.setStock(train.stock);
+        }
+        if (library.repaint(layout.scenery)) {
+          settleGround(layout.scenery, invalid);
+          updateSun.invalidate();
+        }
         ui.update(train.frames);
         dirty = true;
         renderer.shadowMap.needsUpdate = true;
@@ -188,6 +205,7 @@ function start() {
     builder.open(
       initial && !query.has('car') ? undefined : resume.id,
       initial ? query.get('model') : undefined,
+      initial ? query.get('place') : undefined,
     );
   }
   resize();
@@ -213,7 +231,11 @@ function start() {
       nav.controls.target.fromArray(ar, 3);
     }
   }
-  const openBuilder = query.has('model') || query.has('build') || (!location.search && !location.hash);
+  const openBuilder =
+    query.has('model') ||
+    query.has('build') ||
+    query.has('place') ||
+    (!location.search && !location.hash);
   if (openBuilder) build(true);
   const lastView = new T.Matrix4();
   let lastFocus = -1,
@@ -255,6 +277,7 @@ function start() {
       renderer.info.reset();
       if (!studio) {
         if (builder?.active && changed) builder.update();
+        if (changed) light.workDistance(nav.building ? focusDistance : 0);
         updateMeadow(camera);
         updateSun(train.frames);
         // Tiny chips disappear into the continuous textured bed beyond a pixel.

@@ -53,7 +53,7 @@ export class Portraits {
   }
 
   fill(img: HTMLImageElement, item: Item, profile = false, site?: string) {
-    const key = [item.model, item.color, item.weather, item.number, profile, site].join('|');
+    const key = [item.model, item.style, item.color, item.weather, item.number, profile, site].join('|');
     const cached = this.cache.get(key);
     if (cached) {
       img.src = cached;
@@ -99,7 +99,7 @@ export class Portraits {
           profile ? 0.035 : 0.167,
           -1,
         )
-      : new T.Vector3(catalog[item.model].kind === 'People' ? 0.38 : 0.46, 0.23, 1);
+      : new T.Vector3(catalog[item.model].kind === 'People' ? 0.38 : -0.622, 0.23, 1);
     cam.position.copy(center).addScaledVector(axis.normalize(), 40);
     cam.lookAt(center);
     cam.updateMatrixWorld();

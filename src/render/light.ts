@@ -66,6 +66,7 @@ export function lighting(scene: T.Scene, renderer: T.WebGLRenderer) {
   const fog = new T.FogExp2(0xe6bf91);
   scene.fog = fog;
   scene.background = fog.color;
+  let density = 0;
   function set(dusk: boolean) {
     sun.color.set(dusk ? 0x9eaedf : 0xffdfaf);
     sun.intensity = dusk ? 0.872 : 4.42;
@@ -78,8 +79,12 @@ export function lighting(scene: T.Scene, renderer: T.WebGLRenderer) {
     warm.emissiveIntensity = dusk ? 6 : 1.75;
     glow.opacity = dusk ? 1 : 0.64;
     fog.color.set(dusk ? 0x364059 : 0xeac292);
-    fog.density = dusk ? 0.0032 : 0.00157;
+    fog.density = density = dusk ? 0.0032 : 0.00157;
   }
   set(false);
-  return { set, sun };
+  // Keep the entire work surface legible when backing out to arrange it.
+  function workDistance(metres: number) {
+    fog.density = (density * 90) / Math.max(90, metres);
+  }
+  return { set, sun, workDistance };
 }

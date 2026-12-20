@@ -3,6 +3,7 @@ import { Surface, random, smooth, texture } from '../render/kit.ts';
 import { board } from '../railway/line.ts';
 import { bank, noise, path, riverY } from './fields.ts';
 import { type Ground, nx, nz, stride, railwayDistance } from './habitat.ts';
+import { terraces } from './terraces.ts';
 import { outcrops } from './rocks.ts';
 import strata from '../shaders/ground.glsl?raw';
 
@@ -173,5 +174,5 @@ export function terrain(scene: T.Scene, ground: Ground) {
       mesh.name = 'Sculpted terrain';
       scene.add(mesh);
     }
-  return mat.map!;
+  return { grain: mat.map!, grade: terraces(ground, source) };
 }

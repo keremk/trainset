@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { contains, type Plot } from './plots.ts';
 import { Batch, Surface, TAU, random, texture, type V } from '../render/kit.ts';
 import { cell, type Ground, type Plant } from './habitat.ts';
 import { card, leafSurface, sprig } from './leaves.ts';
@@ -171,6 +172,12 @@ function roughBark() {
 }
 
 export function foliage(scene: T.Scene, ground: Ground, plants: { trees: Plant[]; bushes: Plant[] }) {
+  const chunks: {
+    plants: Plant[];
+    draw: T.InstancedMesh[];
+    matrices: Float32Array;
+    hidden: Set<number>;
+  }[] = [];
   const fir = leafSurface(sprig(true)),
     oak = leafSurface(sprig(false));
   const bark = roughBark();
@@ -212,7 +219,38 @@ export function foliage(scene: T.Scene, ground: Ground, plants: { trees: Plant[]
       leaves.renderOrder = 4;
       leaves.receiveShadow = leaves.castShadow = true;
       scene.add(leaves);
+      chunks.push({
+        plants: group,
+        draw: trunks ? [leaves, trunks] : [leaves],
+        matrices: new Float32Array(leaves.instanceMatrix.array),
+        hidden: new Set(),
+      });
     }
   }
-  return meadow(scene, ground);
+  // Only update plants touched by a move. Keep the original matrices so
+  // cancelling a preview or removing a house restores the underlying planting.
+  const clear = (plots: { plot: Plot; person: boolean }[]) => {
+    for (const { plants, draw, matrices, hidden } of chunks) {
+      const cover = plots.filter((area) => !area.person || draw.length === 1);
+      if (!cover.length && !hidden.size) continue;
+      for (let i = 0; i < plants.length; i++) {
+        const { x, z, kind, w } = plants[i];
+        const hide = cover.some(({ plot, person }) =>
+          contains(plot, x, z, person ? 0.03 : kind < 5 ? 0.92 + w * 0.21 : 0.39),
+        );
+        if (hide === hidden.has(i)) continue;
+        if (hide) hidden.add(i);
+        else hidden.delete(i);
+        for (const mesh of draw) {
+          // Preserve the original culling bounds even on a saved, populated board.
+          if (!mesh.boundingSphere) mesh.computeBoundingSphere();
+          const attr = mesh.instanceMatrix;
+          if (hide) attr.array[i * 16 + 13] = -1000;
+          else attr.array[i * 16 + 13] = matrices[i * 16 + 13];
+          attr.needsUpdate = true;
+        }
+      }
+    }
+  };
+  return Object.assign(meadow(scene, ground), { clear });
 }
