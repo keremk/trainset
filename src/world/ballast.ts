@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { offset, type Frame } from '../railway/line.ts';
-import { random, texture, TAU } from '../render/kit.ts';
+import { random, texture, TAU, Surface } from '../render/kit.ts';
 import { height } from './fields.ts';
 
 // Paint the cross-grain on the visible face of the sleepers.
@@ -36,24 +36,27 @@ export function sleeperWood() {
   });
 }
 
+// Each angular chip keeps all eight faces, but shares its six corners.
+// Flat shading recovers the face normals after instancing.
 function chip() {
-  const g = new T.OctahedronGeometry(1, 0),
-    p = g.attributes.position;
-  const tints = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i),
-      z = p.getZ(i);
+  const shape = new Surface();
+  for (const [x, y, z] of [
+    [1, 0, 0],
+    [-1, 0, 0],
+    [0, 1, 0],
+    [0, -1, 0],
+    [0, 0, 1],
+    [0, 0, -1],
+  ]) {
+    shape.points.push(x + 0.29 * y - 0.17 * z, y - 0.13 * z, z + y * 0.32);
     const c = y > 0 ? 1.27 : y < 0 ? 0.29 : 0.67;
-    p.setXYZ(i, p.getX(i) + 0.29 * y - 0.17 * z, y - 0.13 * z, z + y * 0.32);
-    tints.fill(c, i * 3, i * 3 + 3);
+    shape.tints.push(c, c, c);
   }
-  g.setAttribute('color', new T.BufferAttribute(tints, 3));
-  g.computeVertexNormals();
-  return g;
+  shape.indexes.push(0, 2, 4, 0, 4, 3, 0, 3, 5, 0, 5, 2, 1, 2, 5, 1, 5, 3, 1, 3, 4, 1, 4, 2);
+  return shape.data();
 }
-
 const fragment = chip(),
-  crushedStone = new T.MeshLambertMaterial({ vertexColors: true });
+  crushedStone = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 const colours = [
   0x786656, 0x897562, 0xac9f87, 0x847361, 0x998775, 0x5d554d, 0xc0ad8e, 0x7d7268, 0x5e493a, 0x574b3e,
 ];

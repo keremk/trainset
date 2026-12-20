@@ -119,29 +119,36 @@ export function rails(scene: T.Scene) {
       );
     }
     const count = Math.round(len / 0.654);
-    // Keep a single sleeper model. Each placement needs just a transform and tint.
-    const kits = sleeper.map((piece) => new T.InstancedMesh(piece.geometry, piece.material, count));
-    let placed = 0;
-    for (let i = 0; i < count; i++) {
-      const d = ((i + 0.5) * len) / count;
-      if (branch && d < 6.2) continue;
-      const p = line(d);
-      pose.position.set(p.x, branch ? 0.006 : 0, p.z);
-      pose.rotation.y = -Math.atan2(p.dz, p.dx);
-      pose.updateMatrix();
-      tone.setScalar(0.63 + rnd() * 0.77);
-      for (const set of kits) {
-        set.setMatrixAt(placed, pose.matrix);
-        if (set.material === ties) set.setColorAt(placed, tone);
+    // Reuse a single sleeper assembly in short sections.
+    // The camera can reject a whole section on the other side of the table.
+    const perSection = Math.ceil(24 / 0.654);
+    for (let start = 0; start < count; start += perSection) {
+      const end = Math.min(count, start + perSection);
+      const kits = sleeper.map(
+        (piece) => new T.InstancedMesh(piece.geometry, piece.material, end - start),
+      );
+      let placed = 0;
+      for (let i = start; i < end; i++) {
+        const d = ((i + 0.5) * len) / count;
+        if (branch && d < 6.2) continue;
+        const p = line(d);
+        pose.position.set(p.x, branch ? 0.006 : 0, p.z);
+        pose.rotation.y = -Math.atan2(p.dz, p.dx);
+        pose.updateMatrix();
+        tone.setScalar(0.63 + rnd() * 0.77);
+        for (const set of kits) {
+          set.setMatrixAt(placed, pose.matrix);
+          if (set.material === ties) set.setColorAt(placed, tone);
+        }
+        placed++;
       }
-      placed++;
-    }
-    for (const set of kits) {
-      set.name = 'Sleepers and ironwork';
-      set.count = placed;
-      set.receiveShadow = true;
-      set.castShadow = set.material === ties;
-      scene.add(set);
+      for (const set of kits) {
+        set.name = 'Sleepers and ironwork';
+        set.count = placed;
+        set.receiveShadow = true;
+        set.castShadow = set.material === ties;
+        scene.add(set);
+      }
     }
     ballast(scene, line, len, branch);
   }

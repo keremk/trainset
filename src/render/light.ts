@@ -81,5 +81,5 @@ export function lighting(scene: T.Scene, renderer: T.WebGLRenderer) {
     fog.density = dusk ? 0.0032 : 0.00157;
   }
   set(false);
-  return set;
+  return { set, sun };
 }

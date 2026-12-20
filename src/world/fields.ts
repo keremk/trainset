@@ -1,5 +1,5 @@
 import { distanceToTrack, board } from '../railway/line.ts';
-import { smooth, clamp } from '../render/kit.ts';
+import { smooth } from '../math.ts';
 const { sin, abs, hypot, exp } = Math;
 export const riverY = -5.15;
 export function channel(z: number) {
@@ -44,9 +44,10 @@ export function height(x: number, z: number) {
   const edge = Math.min(board.x - abs(x), board.z - abs(z));
   const flat =
     smooth(1.86, 7, distanceToTrack(x, z)) *
-    smooth(0.3, 4, Math.max(-20 - x, x - 22, 13.4 - z)) *
+    smooth(0.1, 3.7, Math.max(-20 - x, x - 22, 15.9 - z, z - 31)) *
     smooth(0, 4, Math.max(-16 - x, x - 37, -31 - z, z + 24.9));
   const mountains =
+    3.65 * hill(x, z, 27, 19, 6.2, 5.7) +
     18.4 * hill(x, z, 47, -4, 14, 16) +
     12.6 * hill(x, z, -52, -6, 12, 16) +
     9.4 * hill(x, z, -8, -12, 17, 10) +
@@ -56,7 +57,11 @@ export function height(x: number, z: number) {
     noise(x * 0.167, z * 0.167) * 0.27 +
     noise(x * 0.517, z * 0.517) * 0.073 +
     noise(x * 0.061, z * 0.061) * 0.48;
-  const contour = 1.27 * noise(x * 0.113, z * 0.113) + 0.26 * noise(x * 0.6, z * 0.6) - 0.28;
+  const contour =
+    1.27 * noise(x * 0.113, z * 0.113) +
+    0.33 * noise(x * 0.6, z * 0.6) +
+    0.11 * noise(x * 1.7, z * 1.7) -
+    0.35;
   return (
     -6.42 +
     (6.4 +
@@ -70,25 +75,15 @@ export function height(x: number, z: number) {
 
 export function flatSite(x: number, z: number) {
   return (
-    Math.max(abs(x - 1) - 19, abs(z - 23) - 8) < 0 || Math.max(abs(x - 12) - 15, abs(z + 21) - 4) < 0
+    Math.max(abs(x - 2) - 20, abs(z - 23.46) - 7.24) < 0 ||
+    Math.max(abs(x - 2) - 21.8, abs(z - 28.6) - 1.96) < 0 ||
+    Math.max(abs(x - 15) - 9.54, abs(z + 20.78) - 4.06) < 0
   );
 }
-export function roomForTree(x: number, z: number) {
-  return (
-    !flatSite(x, z) &&
-    bank(x, z) > -0.04 &&
-    path(x, z) > 2.6 &&
-    distanceToTrack(x, z) > 4.4 &&
-    (z < -35 || z > -21 || x < -15 || x > 39) &&
-    abs(z) < board.z - 1.6 &&
-    abs(x) < board.x - 1.6
-  );
-}
-export function fertility(x: number, z: number) {
-  return clamp(
-    0.21 +
-      noise(x * 0.13, z * 0.13) * 0.46 +
-      noise(x * 0.57, z * 0.57) * 0.22 -
-      0.38 * smooth(5, 15, height(x, z)),
-  );
-}
+
+export const cottages = [
+  { x: -13, z: 5, w: 8.7, d: 5.7, yaw: 0.33, h: 1, wall: 0xe9bc83, tile: 0x99502d },
+  { x: 12, z: 4, w: 8.5, d: 6.4, yaw: -0.31, h: 2, wall: 0xf0dda8, tile: 0x56514c },
+  { x: 34, z: 12, w: 8.5, d: 5.8, yaw: -0.61, h: 1, wall: 0xf7d29a, tile: 0x9d4621 },
+  { x: -48, z: 13, w: 8.8, d: 6.1, yaw: -0.61, h: 2, wall: 0xe6cc9d, tile: 0x693625 },
+];

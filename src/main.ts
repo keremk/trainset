@@ -1,8 +1,10 @@
 import * as T from 'three';
 import { Movement } from './railway/line.ts';
 import { Train } from './vehicles/train.ts';
+import { Ground, plantWoodland } from './world/habitat.ts';
 import { land } from './world/land.ts';
 import { rails } from './world/track.ts';
+import { bakeScenery } from './render/scenery-shadow.ts';
 import { lighting } from './render/light.ts';
 import { buildings, interior } from './world/buildings.ts';
 import { foliage } from './world/foliage.ts';
@@ -26,11 +28,15 @@ function start() {
   const scene = new T.Scene();
   const light = lighting(scene, renderer),
     room = workshop(scene);
-  const time = land(scene);
+  const ground = new Ground();
+  const woodland = plantWoodland(ground);
+  const time = land(scene, ground);
   rails(scene);
   buildings(scene);
   platformProps(scene);
-  foliage(scene);
+  const updateMeadow = foliage(scene, ground, woodland);
+  // Finish all static shadow casters before adding the train.
+  const updateSun = bakeScenery(scene, renderer, light.sun);
   const train = new Train(scene);
   const closeDetails = scene.children.filter((child) => child.userData.chips) as T.InstancedMesh[];
   let dusk = false,
@@ -39,7 +45,7 @@ function start() {
   const applyLight = (evening: boolean) => {
     dirty = true;
     dusk = evening;
-    light(dusk);
+    light.set(dusk);
     room(dusk);
     interior(dusk);
   };
@@ -150,6 +156,8 @@ function start() {
     if (changed || refine) {
       if (dirty) ui.update(train.frames);
       renderer.info.reset();
+      updateMeadow(camera);
+      updateSun(train.frames);
       // Tiny chips disappear into the continuous textured bed beyond a pixel.
       const detailRange = canvas.height * camera.projectionMatrix.elements[5] * 0.023;
       // The material already includes gravel texture. Once the lens blurs

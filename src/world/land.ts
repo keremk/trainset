@@ -1,70 +1,12 @@
 import * as T from 'three';
-import { Batch, Surface, PI, clamp, smooth, random, blackIron } from '../render/kit.ts';
-import { height, bank, noise, path, riverY, channel } from './fields.ts';
-import { board, distanceToTrack, radius } from '../railway/line.ts';
-import { granules, timber, masonry } from './materials.ts';
-import { outcrops } from './rocks.ts';
+import { Batch, Surface, PI, clamp, smooth, blackIron } from '../render/kit.ts';
+import { height, bank, noise, riverY, channel } from './fields.ts';
+import { board, radius } from '../railway/line.ts';
+import { timber, masonry } from './materials.ts';
+import { rushes } from './rushes.ts';
+import { terrain } from './ground.ts';
+import type { Ground } from './habitat.ts';
 import waves from '../shaders/waves.glsl?raw';
-
-function terrain(scene: T.Scene) {
-  const g = new Surface();
-  const nx = 320,
-    nz = 184;
-  const green = new T.Color(0x576534),
-    straw = new T.Color(0xc5ac5c),
-    soil = new T.Color(0x72583d),
-    tan = new T.Color(0xf3cb8b);
-  const c = new T.Color();
-  // Reuse every elevation for the surface and for the slope on its neighbours.
-  const grid = new Float32Array((nx + 1) * (nz + 1));
-  for (let j = 0; j <= nz; j++)
-    for (let i = 0; i <= nx; i++)
-      grid[j * (nx + 1) + i] = height(board.x * ((2 * i) / nx - 1), board.z * ((2 * j) / nz - 1));
-  for (let j = 0; j <= nz; j++) {
-    const z = board.z * ((2 * j) / nz - 1);
-    for (let i = 0; i <= nx; i++) {
-      const k = j * (nx + 1) + i,
-        x = board.x * ((2 * i) / nx - 1),
-        y = grid[k];
-      const n = noise(x * 1.04, z * 1.04),
-        a = bank(x, z),
-        d = distanceToTrack(x, z);
-      const slope =
-        Math.hypot(y - grid[k + (i < nx ? 1 : -1)], y - grid[k + (j < nz ? nx + 1 : -nx - 1)]) / 0.5;
-      c.copy(green).lerp(straw, clamp(0.799 * noise(x * 0.127, z * 0.127) + n * 0.515 - 0.234));
-      c.lerp(
-        soil,
-        clamp(
-          smooth(0.45, 1.66, slope) * 0.85 + 0.8 * smooth(1.48, 0.5, a) + 0.91 * smooth(2.56, 1.64, d),
-        ),
-      );
-      c.lerp(
-        tan,
-        smooth(2.1, 1.21, path(x, z) + n * 0.67) * smooth(2, 5, a) * smooth(1.66, 2.4, d) * 0.91,
-      );
-      if (z > 15 && z < 31 && x > -18 && x < 20) c.lerp(soil, 0.59);
-      const shade =
-        clamp(0.674 + 0.471 * n + 0.339 * noise(z * 0.67, x * 0.67), 0.4, 1.52) *
-        (0.63 + 0.37 * smooth(-0.2, 2, a));
-      g.points.push(x, y, z);
-      g.uv.push((x - 0.51 * y) / 6.7, (z + 0.74 * y) / 6.7);
-      g.tints.push(c.r * shade, c.g * shade, c.b * shade);
-      if (j && i) g.indexes.push(k - nx - 2, k - 1, k, k - nx - 2, k, k - nx - 1);
-    }
-  }
-  const grass = granules(483);
-  const mat = new T.MeshStandardMaterial({
-    map: grass,
-    bumpMap: grass,
-    bumpScale: 0.21,
-    vertexColors: true,
-    roughness: 0.96,
-  });
-  const mesh = new T.Mesh(g.data(), mat);
-  mesh.receiveShadow = mesh.castShadow = true;
-  mesh.name = 'Sculpted terrain';
-  scene.add(mesh);
-}
 
 function fascia(scene: T.Scene) {
   const wood = timber(),
@@ -144,46 +86,56 @@ function viaduct(scene: T.Scene, z: number, stone: T.Material) {
   b.build(scene, 'Three arch viaduct');
 }
 
-function stream(scene: T.Scene) {
+function stream(scene: T.Scene, grain: T.Texture) {
   const time = { value: 0 };
   const mat = new T.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.248,
-    metalness: 0.105,
-    envMapIntensity: 0.91,
+    roughness: 0.23,
+    metalness: 0.091,
+    envMapIntensity: 0.72,
   });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.clock = time;
+    shader.uniforms.flowNoise = { value: grain };
     shader.fragmentShader =
-      'uniform float clock;\n' +
+      'uniform float clock; uniform sampler2D flowNoise;\n' +
       waves +
       '\n' +
       shader.fragmentShader.replace(
         '#include <normal_fragment_maps>',
         `
-      vec2 uvWater=vViewPosition.xz;
-      vec3 wp=(vec4(-vViewPosition,0.) * viewMatrix).xyz + cameraPosition;
-      uvWater=wp.xz;
-      float px=max(0.001,length(fwidth(uvWater))*.67);
-      uvWater+=vec2(.13*sin(uvWater.y*3.1+uvWater.x*1.1),.093*sin(uvWater.x*2.7+uvWater.y*1.8));
-      vec4 w=waterWaveD(uvWater,clock,vec2(.4,1.),1.12,.009,1.,px)
-        +waterWaveD(uvWater,clock,vec2(-.61,.71),.56,.0039,1.,px)
-        +waterWaveD(uvWater,clock,vec2(.23,1.),.29,.0028,1.,px)
-        +waterWaveD(uvWater,clock,vec2(-.12,1.),.19,.00185,1.,px);
-      normal=normalize(mat3(viewMatrix)*vec3(-w.y,1.,-w.z));
+      // Bend the wave fronts with the current. A filtered copy of the
+      // ground noise also breaks up the reflected workshop windows.
+      vec2 p=((vec4(-vViewPosition,0.) * viewMatrix).xyz + cameraPosition).xz;
+      float px=max(.001,length(fwidth(p))*.67);
+      vec2 along=p-vec2(0.,.39*clock);
+      float a=texture2D(flowNoise,along*.21,1.56).r-.5;
+      float b=texture2D(flowNoise,along.yx*.37,1.65).r-.5;
+      vec2 water=p+vec2(.43*a+.14*b,.22*a+.32*b);
+      vec4 w=waterWaveD(water,clock*.31,vec2(.3,1.),1.49,.008,1.,px)
+        +waterWaveD(water,clock*.34,vec2(-.61,.71),.67,.0029,1.,px)
+        +waterWaveD(water,clock*.36,vec2(.49,1.),.356,.0017,1.,px)
+        +waterWaveD(water,clock*.39,vec2(-.23,1.),.21,.0012,1.,px);
+      vec2 ripple=w.yz+.182*vec2(a,b);
+      normal=normalize(mat3(viewMatrix)*vec3(-ripple.x,1.,-ripple.y));
+      vec3 bed=texture2D(flowNoise,p*.46+ripple*.16).rgb;
+      diffuseColor.rgb*=(.73+.51*bed.r)*(.84+.32*bed.b);
     `,
       );
   };
   const b = new Surface(),
     n = 32;
   const c = new T.Color(),
-    light = new T.Color(0x5e756b);
+    light = new T.Color(0x799074);
   for (let j = 0; j <= 184; j++) {
     const z = j * 0.5 - board.z;
     for (let i = 0; i <= n; i++) {
       const x = channel(z) + (i / n - 0.5) * 16;
       b.points.push(x, riverY, z);
-      c.set(0x184541).lerp(light, 0.49 * smooth(-4, -0.01, bank(x, z)) + 0.3 * noise(x, z));
+      const a = bank(x, z);
+      c.set(0x164846)
+        .lerp(light, 0.51 * smooth(-2.2, 0.3, a) + 0.26 * noise(x * 0.79, z * 0.56))
+        .multiplyScalar(1 - 0.72 * smooth(-0.21, 1.29, a));
       b.tints.push(c.r, c.g, c.b);
       const k = j * (n + 1) + i;
       if (j && i) b.indexes.push(k - n - 2, k - 1, k, k - n - 2, k, k - n - 1);
@@ -192,31 +144,14 @@ function stream(scene: T.Scene) {
   const water = new T.Mesh(b.data(), mat);
   water.receiveShadow = true;
   scene.add(water);
-  const rocks = new Batch(),
-    rnd = random(2733);
-  for (let i = 0; i < 890; i++) {
-    const z = (rnd() - 0.5) * 91,
-      x = channel(z) + (rnd() - 0.5) * 14,
-      y = height(x, z);
-    if (y < riverY - 1 || Math.abs(Math.abs(z) - radius) < 2.57) continue;
-    const r = 0.095 + 0.87 * rnd() ** 3;
-    rocks.stone(
-      new T.Color(0x837566).multiplyScalar(0.45 + rnd() * 0.88),
-      [x, y - 0.1, z],
-      [r * 1.51, r * 0.81, r],
-      undefined,
-      [rnd(), rnd() * 6, rnd()],
-    );
-  }
-  rocks.build(scene, 'River stones');
   return time;
 }
 
-export function land(scene: T.Scene) {
-  terrain(scene);
+export function land(scene: T.Scene, ground: Ground) {
+  const grain = terrain(scene, ground);
   fascia(scene);
-  outcrops(scene);
+  rushes(scene, ground);
   const stone = masonry(14, 9);
   for (const z of [-radius, radius]) viaduct(scene, z, stone);
-  return stream(scene);
+  return stream(scene, grain);
 }

@@ -267,25 +267,7 @@ export function platformProps(scene: T.Scene) {
       [0, angle, 0],
     );
   }
-  // Grass and lichen taking root at the base of the platform wall.
-  const sprout = random(438);
-  for (let k = 0; k < 625; k++) {
-    const x = -17.69 + sprout() * 39.274,
-      z = 30.707 + sprout() * 0.529;
-    const h = 0.053 + sprout() ** 2 * 0.267;
-    const clump = new T.Color(0x5c6627).multiplyScalar(0.571 + sprout() * 0.729);
-    b.stone(clump, [x, 0.072, z], [h * 0.76, h, h * 0.73], matte, [sprout(), sprout(), sprout()]);
-    b.stone(0x827239, [x + 0.125, 0.054, z + 0.021], [h * 0.777, h * 0.752, h * 0.556]);
-    for (let i = 0; i < 3; i++)
-      b.rod(
-        0x857643,
-        [x, 0.019, z],
-        [x + (sprout() - 0.5) * 0.216, h * 1.41, z + sprout() * 0.216],
-        0.009,
-        matte,
-        3,
-      );
-  }
+  // Telegraph poles along the inner shoulder.
   for (let i = 0; i < 19; i++) {
     const p = track(90 + i * 13),
       { x, z } = offset(p, 4.3);

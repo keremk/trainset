@@ -12,7 +12,7 @@ import {
   texture,
 } from '../render/kit.ts';
 import { granules, masonry } from './materials.ts';
-import { height } from './fields.ts';
+import { height, cottages } from './fields.ts';
 
 const wood = 0x613a24,
   oak = 0x96623d,
@@ -370,12 +370,6 @@ function build(
   return b;
 }
 
-export const cottages = [
-  { x: -13, z: 5, w: 8.7, d: 5.7, yaw: 0.33, h: 1, wall: 0xe9bc83, tile: 0x99502d },
-  { x: 12, z: 4, w: 8.5, d: 6.4, yaw: -0.31, h: 2, wall: 0xf0dda8, tile: 0x56514c },
-  { x: 34, z: 12, w: 8.5, d: 5.8, yaw: -0.61, h: 1, wall: 0xf7d29a, tile: 0x9d4621 },
-  { x: -48, z: 13, w: 8.8, d: 6.1, yaw: -0.61, h: 2, wall: 0xe6cc9d, tile: 0x693625 },
-];
 export function buildings(scene: T.Scene) {
   const depot = build(12.55, 7.04, 2, 0xffedc9, 0xb74922, bottle, true).build(
     scene,

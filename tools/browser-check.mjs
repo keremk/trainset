@@ -168,6 +168,24 @@ try {
   await settled();
   assert.notDeepEqual(await closeUp.screenshot(), cab, 'Dragging in Cab should turn the camera');
   await p.keyboard.press('2');
+  // A map jump must remove the old train shadow, including on the far
+  // side of the layout. Compare identical, fully settled camera views.
+  await load('still&view=layout');
+  const mapSize = await p.locator('#map').boundingBox();
+  async function jump(fraction) {
+    const old = await pos();
+    await p.click('#map', { position: { x: mapSize.width * fraction, y: mapSize.height * 0.45 } });
+    await p.waitForFunction(
+      (before) => document.getElementById('dot0').getAttribute('transform') !== before,
+      old,
+    );
+    await settled();
+    return p.screenshot({ clip: { x: 16, y: 95, width: 1248, height: 575 }, animations: 'disabled' });
+  }
+  const left = await jump(0.09);
+  const right = await jump(0.91);
+  assert.ok(!left.equals(right), 'The train should cross the layout');
+  assert.ok(left.equals(await jump(0.09)), 'Revisiting a position must remove the other train shadow');
   if (shots) {
     for (const [name, q] of Object.entries({
       start: '',
@@ -185,6 +203,9 @@ try {
       plan: 'view=layout',
       dusk: 'dusk',
       macro: 'cam=0,4.2,40,9,3,33',
+      verge: 'cam=-1,1.3,42,4,0.42,37.5',
+      spruce: 'cam=-48,6.7,37,-40.5,5.85,26',
+      path: 'cam=6,5,13,22,3.8,11',
     })) {
       await load('still&' + q);
       await capture(name);
