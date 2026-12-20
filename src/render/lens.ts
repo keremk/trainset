@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type { Frame } from '../railway/line.ts';
 import fragmentShader from '../shaders/lens.glsl?raw';
+import contactShader from '../shaders/contact.glsl?raw';
 
 // A rotated subpixel pattern. Every sample has a partner across the pixel centre.
 const jitter = [
@@ -20,8 +21,11 @@ export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lam
   const rt = new T.WebGLRenderTarget(1, 1, {
     type: hdr ? T.HalfFloatType : T.UnsignedByteType,
     depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
-    samples: 2,
+    samples: 4,
+    generateMipmaps: true,
+    minFilter: T.LinearMipmapLinearFilter,
   });
+  const shade = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   let previousShadow = Number.NaN;
   const screen = new T.Scene(),
     eye = new T.Camera();
@@ -32,6 +36,7 @@ export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lam
     engine: { value: new T.Vector4() },
     image: { value: rt.texture },
     depthMap: { value: rt.depthTexture },
+    shadowing: { value: shade.texture },
     clipZ: { value: new T.Vector2(camera.near, camera.far) },
     pixel: { value: new T.Vector2(1, 1) },
     focus: { value: 23 },
@@ -44,6 +49,18 @@ export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lam
     uniforms,
     vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const contact = new T.ShaderMaterial({
+    uniforms: {
+      depthMap: uniforms.depthMap,
+      projection: uniforms.projection,
+      pixel: uniforms.pixel,
+      clipZ: uniforms.clipZ,
+    },
+    vertexShader: filter.vertexShader,
+    fragmentShader: contactShader,
     depthTest: false,
     depthWrite: false,
   });
@@ -75,7 +92,6 @@ export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lam
       gl_FragColor=vec4(texture2D(photo,vUv).rgb,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
-      gl_FragColor.rgb+=(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.009;
     }`,
     depthTest: false,
     depthWrite: false,
@@ -126,6 +142,12 @@ export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lam
     renderer.render(scene, camera);
     proj[8] = x;
     proj[9] = y;
+    const sw = Math.ceil(w / 2),
+      sh = Math.ceil(h / 2);
+    if (shade.width !== sw || shade.height !== sh) shade.setSize(sw, sh);
+    renderer.setRenderTarget(shade);
+    quad.material = contact;
+    renderer.render(screen, eye);
     if (refine) {
       if (accumulation.width !== w || accumulation.height !== h) accumulation.setSize(w, h);
       renderer.setRenderTarget(accumulation);

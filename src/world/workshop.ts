@@ -126,6 +126,7 @@ export function workshop(scene: T.Scene) {
   const room = new T.Mesh(new T.CylinderGeometry(171, 171, 211, 96, 1, true), mat);
   room.position.y = 44;
   room.rotation.y = -0.09;
+  room.renderOrder = 8;
   scene.add(room);
   const top = texture(1024, 512, (c) => {
     for (let i = 0; i < 8; i++) {
@@ -147,6 +148,7 @@ export function workshop(scene: T.Scene) {
   floor.rotation.x = -PI / 2;
   floor.position.y = -10.211;
   floor.receiveShadow = true;
+  floor.renderOrder = 7;
   scene.add(floor);
   const occlusion = texture(512, 320, (c) => {
     c.shadowBlur = 24;

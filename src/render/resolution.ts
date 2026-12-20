@@ -1,21 +1,27 @@
-// Allow short spikes from camera changes and shader compilation. Sustained slow
-// frames lower the moving render resolution in steps. Paused inspection always
-// uses the full pixel budget, and no UI text is ever scaled.
+// Default to a steady pixel budget in motion and at rest. Adaptive scaling
+// is opt-in. It ignores shader compilation and short spikes after camera changes.
+export type RenderMode = 'fixed' | 'adaptive' | 'fullres';
 export class Resolution {
   private step = 0;
   private intervals = 0;
   private slow = 0;
   private fastWindows = 0;
   private warmup = 16;
-  private readonly scales = [1, 0.865, 0.75, 0.645];
+  private readonly scales = [1, 0.9, 0.8, 0.72];
+
+  constructor(mode: RenderMode = 'fixed') {
+    this.mode = mode;
+  }
+
+  private readonly mode: RenderMode;
 
   observe(dt: number) {
-    if (dt <= 0 || dt > 0.09) return;
+    if (this.mode !== 'adaptive' || dt <= 0 || dt > 0.09) return;
     if (this.warmup > 0) {
       this.warmup--;
       return;
     }
-    if (dt > 0.022) this.slow++;
+    if (dt > 0.026) this.slow++;
     if (++this.intervals < 48) return;
     if (this.slow > 10 && this.step < this.scales.length - 1) {
       this.step++;
@@ -34,10 +40,14 @@ export class Resolution {
     this.warmup = 16;
   }
 
-  ratio(width: number, height: number, dpr: number, full: boolean) {
+  ratio(width: number, height: number, dpr: number, paused: boolean) {
     const area = Math.max(1, width * height);
-    const cap = Math.min(dpr, 1.8, Math.sqrt(2190000 / area));
-    const minimum = Math.min(cap * 0.82, Math.sqrt(840000 / area));
-    return full ? cap : Math.max(minimum, cap * this.scales[this.step]);
+    // A little supersampling helps thin wire and lettering on 1x displays.
+    const maxPixels = this.mode === 'fullres' ? 3900000 : 2350000;
+    const target = this.mode === 'fullres' ? 2 : Math.max(1.25, dpr);
+    const cap = Math.min(target, 2, Math.sqrt(maxPixels / area));
+    if (paused || this.mode !== 'adaptive') return cap;
+    const minimum = Math.min(cap, 1, Math.sqrt(1060000 / area));
+    return Math.max(minimum, cap * this.scales[this.step]);
   }
 }

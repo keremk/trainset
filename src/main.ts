@@ -69,16 +69,13 @@ function start() {
     },
     { dusk: query.has('dusk'), clean: query.has('clean') },
   );
-  const resolution = new Resolution();
+  const resolution = new Resolution(
+    query.has('fullres') ? 'fullres' : query.has('adaptive') ? 'adaptive' : 'fixed',
+  );
   let width = 1,
     height = 1;
   function setResolution() {
-    const ratio = resolution.ratio(
-      width,
-      height,
-      window.devicePixelRatio,
-      motion.paused || query.has('fullres'),
-    );
+    const ratio = resolution.ratio(width, height, window.devicePixelRatio, motion.paused);
     if (
       renderer.getPixelRatio() !== ratio ||
       canvas.width !== Math.floor(width * ratio) ||
@@ -154,7 +151,12 @@ function start() {
       if (dirty) ui.update(train.frames);
       renderer.info.reset();
       // Tiny chips disappear into the continuous textured bed beyond a pixel.
-      const chipRange = canvas.height * camera.projectionMatrix.elements[5] * 0.034;
+      const detailRange = canvas.height * camera.projectionMatrix.elements[5] * 0.023;
+      // The material already includes gravel texture. Once the lens blurs
+      // fine detail, taper the extra stones behind the subject.
+      const chipRange = focus
+        ? Math.min(detailRange, (nav.focus * 2.1 + 15) / Math.max(0.01, nav.blur))
+        : detailRange;
       for (const detail of closeDetails) {
         const bounds = detail.boundingSphere!;
         const near = camera.position.distanceTo(bounds.center) - bounds.radius;

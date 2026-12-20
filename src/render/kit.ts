@@ -226,7 +226,10 @@ export function lettering(text: string, ink = '#fff2ca', bg = '', weight = 'bold
     material = new T.MeshStandardMaterial({
       map: tex,
       roughness: 0.65,
-      alphaTest: 0.38,
+      // Keep fractional coverage on tiny printed transfers. A binary
+      // alpha cutoff breaks up the letters as they cross pixel centres.
+      transparent: !bg,
+      depthWrite: !!bg,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
@@ -264,7 +267,12 @@ export const glow = new T.SpriteMaterial({
     c.fillStyle = g;
     c.fillRect(0, 0, 128, 128);
   }),
-  blending: T.AdditiveBlending,
+  // Add the lamp halo to RGB without changing the steam transmittance.
+  blending: T.CustomBlending,
+  blendSrc: T.SrcAlphaFactor,
+  blendDst: T.OneFactor,
+  blendSrcAlpha: T.ZeroFactor,
+  blendDstAlpha: T.OneFactor,
   transparent: true,
   depthWrite: false,
   opacity: 0.65,

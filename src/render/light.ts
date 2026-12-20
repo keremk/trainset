@@ -61,7 +61,7 @@ export function lighting(scene: T.Scene, renderer: T.WebGLRenderer) {
   scene.add(sun, fill, side);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
-  renderer.shadowMap.type = T.PCFShadowMap;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
   scene.environment = makeWorkshopReflections(renderer);
   const fog = new T.FogExp2(0xe6bf91);
   scene.fog = fog;

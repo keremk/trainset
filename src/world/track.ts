@@ -17,11 +17,11 @@ export function rails(scene: T.Scene) {
   const bed = pebbles(),
     ties = sleeperWood();
   const metalTop = new T.MeshStandardMaterial({
-    color: 0xf5ebd7,
-    roughness: 0.254,
+    color: 0xd7cfbf,
+    roughness: 0.287,
     metalness: 0.712,
     envMap: scene.environment,
-    envMapIntensity: 1.04,
+    envMapIntensity: 0.794,
     vertexColors: true,
   });
   const rust = new T.MeshStandardMaterial({
@@ -94,8 +94,8 @@ export function rails(scene: T.Scene) {
           [-0.023, 0.479],
           [-0.023, 0.55],
           [-railHeadWidth / 2, 0.554],
-          [-railHeadWidth / 2, h],
-          [railHeadWidth / 2, h],
+          [-railHeadWidth / 2, h - 0.017],
+          [railHeadWidth / 2, h - 0.017],
           [railHeadWidth / 2, 0.554],
           [0.023, 0.55],
           [0.023, 0.479],

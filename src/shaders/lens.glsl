@@ -19,24 +19,43 @@ float linearDepth(vec2 uv) {
   return clipZ.x*clipZ.y / max(0.0001, clipZ.y-d*(clipZ.y-clipZ.x));
 }
 
-float grain(vec2 frag){
-  return fract(52.982 * fract(dot(frag, vec2(.06711056,.00583715))));
+uniform sampler2D shadowing;
+float contact(vec2 uv, float depth){
+  float shade=.185;
+  float weight=.185;
+  vec2 stepUV=vec2(1.33,1.33)*pixel;
+  for(int i=0;i<5;i++){
+    vec2 p=uv+(i==4?vec2(0.):stepUV);
+    vec2 tap=texture2D(shadowing,p).rg;
+    float diff=abs(tap.g*96.-min(depth,96.));
+    float w=(i==4?1.38:1.)*(1.-smoothstep(.143,1.372,diff));
+    shade+=tap.x*w;
+    weight+=w;
+    stepUV=vec2(-stepUV.y*pixel.x/pixel.y,stepUV.x*pixel.y/pixel.x);
+  }
+  return shade/weight;
 }
 
-// Paired samples reduce darkening of sloping flat surfaces. Cap the world radius at rail scale.
-float contact(vec2 uv, float depth, vec2 dir) {
-  float radius=clamp(.66*projection/depth,2.,23.);
-  float occlusion=0.;
-  for(int i=0;i<5;i++){
-    float s=(.13+.2*float(i));
-    vec2 d=dir*pixel*radius*s;
-    vec2 dz=vec2(depth)-vec2(linearDepth(uv+d),linearDepth(uv-d));
-    vec2 slope=clamp(dz/(.08+.31*s),-1.,1.);
-    vec2 fade=1.-smoothstep(vec2(.12),vec2(1.38),abs(dz));
-    occlusion+=max(0.,dot(slope,fade)-.13);
-    dir=mat2(.362,-.932,.932,.362)*dir;
+// Cover a wide blur with filtered texel footprints.
+// Use the image pyramid and a stationary disc to avoid sparkling around
+// narrow features like the tank ladder and the coach's window frames.
+vec3 lensBlur(vec2 uv, vec3 base, float depth, float radius) {
+  if(radius<.27) return base;
+  float level=max(0.,log2(radius*.58));
+  float samples=1.;
+  vec3 color=textureLod(image,uv,level).rgb;
+  vec2 d=vec2(.93969,.34202);
+  for(int i=0;i<12;i++){
+    float stepR=sqrt((float(i)+.5)/12.);
+    vec2 p=uv+d*stepR*radius*pixel;
+    vec3 tap=textureLod(image,p,level).rgb;
+    float w=depth>focus?mix(.09,1.,smoothstep(focus*.98,focus*1.17,linearDepth(p))):1.;
+    w*=1.+min(1.7,dot(tap,vec3(.14,.46,.046)));
+    samples+=w;
+    color+=tap*w;
+    d=mat2(-.73737,-.67549,.67549,-.73737)*d;
   }
-  return exp(-.231*occlusion);
+  return mix(base,color/samples,smoothstep(.27,.93,radius));
 }
 
 // The depth buffer gives one visible surface per pixel. Reconstruct that point
@@ -68,31 +87,17 @@ vec3 eveningLight(vec3 color,vec2 uv,float depth){
 
 void main(){
   vec2 uv=vUv;
-  float noise=fract(grain(gl_FragCoord.xy)+.61803398875*frameIndex);
   float depth=linearDepth(uv);
   float amount=abs(1.-focus/max(depth,.001));
-  float radius=min(.019,max(0.,amount-.175)*.017*strength);
-  vec2 dir=vec2(cos(6.28318*noise),sin(6.28318*noise));
-  vec3 base=texture2D(image,uv).rgb;
-  vec3 color=base;
-  if(radius>.32*pixel.y){
-    float samples=1.;
-    vec2 d=dir;
-    for(int i=0;i<23;i++){
-      float stepR=sqrt((float(i)+.5)/23.);
-      vec2 p=uv+d*stepR*radius*vec2(pixel.x/pixel.y,1.);
-      vec3 tap=texture2D(image,p).rgb;
-      float w=depth>focus?mix(.045,1.,smoothstep(focus*.98,focus*1.17,linearDepth(p))):1.;
-      w*=1.+min(1.7,dot(tap,vec3(.14,.46,.046)));
-      samples+=w;
-      color+=tap*w;
-      d=mat2(-.73737,-.67549,.67549,-.73737)*d;
-    }
-    color/=samples;
-  }
+  float radius=min(.019,max(0.,amount-.185)*.016*strength);
+  vec4 scene=textureLod(image,uv,0.);
+  vec3 color=lensBlur(uv,scene.rgb,depth,radius/pixel.y);
   if(lightLevel<.5)color=eveningLight(color,uv,depth);
-  float shade=contact(uv,depth,dir);
+  float shade=contact(uv,depth);
   color*=mix(shade,1.,smoothstep(.0,.011,radius));
+  // Alpha stores the amount of the scene transmitted through the exhaust.
+  vec3 steam=mix(vec3(.137,.151,.199),vec3(.973,.923,.844),smoothstep(.39,1.,lightLevel));
+  color=mix(steam,color,clamp(scene.a,0.,1.));
   vec2 v=uv-.5;
   float vignette=1.-.49*dot(v,v);
   color*=vignette*exposure;
@@ -106,6 +111,5 @@ void main(){
     gl_FragColor=vec4(color,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
-    gl_FragColor.rgb+=(noise-.5)*.013;
   #endif
 }

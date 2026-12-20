@@ -236,6 +236,59 @@ try {
   await p.keyboard.press('Space');
   await p.waitForTimeout(300);
   assert.notEqual(await pos(), offlineStart);
+  if (process.argv.includes('--lap')) {
+    // Read the same four vehicle markers that the user sees on the route map.
+    await p.keyboard.press('2');
+    await p.focus('#slider');
+    await p.keyboard.press('End');
+    assert.equal(await p.textContent('#speed'), '60');
+    await p.keyboard.press('KeyH');
+    const lap = await p.evaluate(async () => {
+      const dots = Array.from(document.querySelectorAll('#map circle'));
+      const read = () =>
+        dots.map((dot) => dot.getAttribute('transform').slice(10, -1).trim().split(' ').map(Number));
+      const distance = ([x, z], [a, b]) => Math.hypot(x - a, z - b);
+      const canvas = document.getElementById('railway');
+      const sizes = new Set();
+      let previous = read(),
+        total = 0,
+        frames = 0,
+        longestStep = 0,
+        largestGap = 0;
+      const start = performance.now();
+      let stamp = start;
+      while (total < 364 && stamp - start < 42000) {
+        stamp = await new Promise(requestAnimationFrame);
+        sizes.add(canvas.width + '×' + canvas.height);
+        const now = read();
+        for (let i = 0; i < now.length; i++) {
+          const step = distance(now[i], previous[i]);
+          longestStep = Math.max(longestStep, step);
+          if (i === 0) total += step;
+          else largestGap = Math.max(largestGap, distance(now[i], now[i - 1]));
+        }
+        previous = now;
+        frames++;
+      }
+      return {
+        total,
+        longestStep,
+        largestGap,
+        renderSizes: [...sizes],
+        meanFPS: (1000 * frames) / (stamp - start),
+      };
+    });
+    console.log('Offline lap', lap);
+    assert.ok(lap.total >= 364, 'A complete lap should include both straights and both turns');
+    // Simulation caps one time step at 100 ms. Allow for marker rounding.
+    assert.ok(lap.longestStep < 1.8);
+    assert.ok(lap.largestGap < 11.7);
+    assert.deepEqual(
+      lap.renderSizes,
+      ['1600×1000'],
+      'Default resolution must stay fixed through a full lap',
+    );
+  }
   assert.deepEqual(attempted, [], 'Portable HTML must make no network requests');
   await p.close();
   const touch = await browser.newPage({
@@ -259,6 +312,33 @@ try {
   await touch.waitForTimeout(330);
   assert.notEqual(await touch.getAttribute('#dot0', 'transform'), start);
   await touch.close();
+  if (shots) {
+    // Match the exact single frame of each moving vehicle. Never use a
+    // simulated clock in the performance run or paused refinement here.
+    const starts = [27, 37.3, 47.4, 58.8];
+    for (const [i, s] of starts.entries()) {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      page.on('pageerror', (err) => failures.push(err.message));
+      page.on('console', (m) => {
+        if (m.type() === 'error') failures.push(m.text());
+      });
+      const time = new Date('2026-03-15T12:00:00Z');
+      await page.clock.install({ time });
+      await page.clock.pauseAt(new Date(time.getTime() + 1000));
+      await page.goto(pathToFileURL('dist/falkenried.html').href + '?clean&car=' + i + '&s=' + s);
+      await page.clock.runFor(960);
+      assert.match(await page.getAttribute('#boot', 'class'), /ready/);
+      assert.equal(await page.getAttribute('#railway', 'data-settled'), null);
+      assert.equal(await page.getAttribute('#railway', 'width'), '1600');
+      const x = parseFloat((await page.getAttribute('#dot0', 'transform')).slice(10));
+      assert.ok(
+        Math.abs(39 - s - x - 5.16) < 0.1,
+        'The locomotive should have advanced by about 5.16 m',
+      );
+      await page.screenshot({ path: dir + '/running-' + i + '.png', animations: 'disabled' });
+      await page.close();
+    }
+  }
   assert.deepEqual(failures, []);
   console.log('Browser checks passed');
 } finally {

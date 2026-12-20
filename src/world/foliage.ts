@@ -249,20 +249,32 @@ function scatter(
   cast = false,
 ) {
   if (!items.length) return;
-  const o = new T.InstancedMesh(g, mat, items.length);
-  o.name = name;
-  const obj = new T.Object3D();
-  items.forEach(([x, y, z, sx, sy, sz, a, c], i) => {
-    obj.position.set(x, y, z);
-    obj.rotation.y = a;
-    obj.scale.set(sx, sy, sz);
-    obj.updateMatrix();
-    o.setMatrixAt(i, obj.matrix);
-    o.setColorAt(i, c);
-  });
-  o.castShadow = cast;
-  o.receiveShadow = true;
-  scene.add(o);
+  // Cull distant parts of the forest and verge independently. A single
+  // board-wide bounding sphere submitted even the groves behind the camera.
+  const bins = new Map<number, Instance[]>();
+  const span = name === 'Groves' ? 60 : 33;
+  for (const item of items) {
+    const key = Math.floor((item[0] + 82) / span) * 8 + Math.floor((item[2] + 46) / span);
+    if (!bins.has(key)) bins.set(key, []);
+    bins.get(key)!.push(item);
+  }
+  for (const list of bins.values()) {
+    const o = new T.InstancedMesh(g, mat, list.length);
+    o.renderOrder = 4;
+    o.name = name;
+    const obj = new T.Object3D();
+    list.forEach(([x, y, z, sx, sy, sz, a, c], i) => {
+      obj.position.set(x, y, z);
+      obj.rotation.y = a;
+      obj.scale.set(sx, sy, sz);
+      obj.updateMatrix();
+      o.setMatrixAt(i, obj.matrix);
+      o.setColorAt(i, c);
+    });
+    o.castShadow = cast;
+    o.receiveShadow = true;
+    scene.add(o);
+  }
 }
 
 function woodland(scene: T.Scene) {
