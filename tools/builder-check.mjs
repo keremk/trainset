@@ -22,6 +22,18 @@ const models = () =>
   p.locator('.side-view').evaluateAll((elements) => elements.map((n) => n.dataset.model));
 const state = () => p.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
 const motion = () => p.getAttribute('#dot0', 'transform');
+// Changing wheelbase can round a midpoint either way on the two-decimal map.
+// For example at 32.555 m the same stop displays x = 6.45 or 6.44.
+function assertSameStop(before, after) {
+  const marker = (value) => {
+    const match = /^translate\((-?\d+\.\d{2}) (-?\d+\.\d{2})\)$/.exec(value);
+    assert.ok(match, 'Expected a map position, got ' + value);
+    return match.slice(1).map((n) => Math.round(Number(n) * 100));
+  };
+  const [x, z] = marker(before);
+  const [nextX, nextZ] = marker(after);
+  assert.ok(Math.hypot(nextX - x, nextZ - z) <= 1, 'Train moved from ' + before + ' to ' + after);
+}
 const click = (selector) => p.locator(selector).click();
 const clickMenu = async (label) => {
   await click('#more-actions');
@@ -307,7 +319,7 @@ try {
   await click('#apply-model');
   await click('#run-tab');
   await settle();
-  assert.equal(await motion(), stopped);
+  assertSameStop(stopped, await motion());
   assert.equal(await p.textContent('#direction'), 'Paused');
   assert.equal(await p.textContent('#carname'), 'Tank wagon');
   await p.keyboard.press('ArrowLeft');
