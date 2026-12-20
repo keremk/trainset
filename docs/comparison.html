@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Falkenried · Rolling stock study</title>
+    <title>Falkenried · Model railway studies</title>
     <link rel="icon" href="data:," />
     <style>
       :root {
@@ -140,6 +140,32 @@
         height: 1px;
         width: 28px;
         background: var(--amber);
+      }
+      .studies {
+        display: flex;
+        align-items: baseline;
+        gap: 20px;
+        margin-bottom: 20px;
+      }
+      .studies a {
+        padding: 6px 0 5px;
+        font-size: 13px;
+        font-weight: 630;
+        letter-spacing: 0.02em;
+        text-decoration: none;
+        color: var(--muted);
+        border-bottom: 2px solid transparent;
+      }
+      .studies a[aria-current],
+      .studies a:hover {
+        color: var(--amber);
+        border-color: currentColor;
+      }
+      #inspect {
+        color: var(--amber);
+        font-size: 14px;
+        font-weight: 560;
+        line-height: 2.5;
       }
       .deck {
         font-size: clamp(15px, 1.17vw, 18px);
@@ -338,6 +364,15 @@
         object-fit: cover;
         border-radius: 10px;
       }
+      #referenceView {
+        display: block;
+        margin-top: 5px;
+        color: var(--amber);
+        width: fit-content;
+      }
+      #reference .images img {
+        aspect-ratio: 1;
+      }
       .images figcaption {
         font-size: 14px;
         padding-top: 12px;
@@ -496,7 +531,10 @@
     <main>
       <section class="study">
         <div>
-          <div class="kicker">H0 scale · Model study</div>
+          <div class="studies" role="navigation" aria-label="Model study">
+            <a id="stock" href="#platform">Rolling stock</a>
+            <a id="land" href="#meadow">Landscape</a>
+          </div>
           <h1>Up close with the rolling stock</h1>
           <p class="deck">
             Drag the divider to compare two renders from the same camera. Choose a part of the train to
@@ -528,7 +566,10 @@
             />
           </div>
           <figcaption class="bottom">
-            <p id="description" aria-live="polite"></p>
+            <div>
+              <p id="description" aria-live="polite"></p>
+              <a id="inspect" hidden>Explore this view in 3D ↗</a>
+            </div>
             <div class="options" role="group" aria-label="Comparison mode">
               <button data-pos="100">First</button><button data-pos="33">Split</button
               ><button data-pos="0">Revised</button>
@@ -536,15 +577,16 @@
           </figcaption>
         </figure>
       </section>
-      <section>
+      <section id="reference">
         <div class="intro">
           <div>
             <div class="kicker">The reference</div>
             <h2>From concept to browser</h2>
           </div>
           <p>
-            The train is closest to the reference in its brass fittings and moving gear. The difference
-            is still visible in the foliage, the figures, and the light around small surfaces.
+            Compare the fine grass at the edge of the gravel and the broken outlines of the spruce
+            branches. The artwork still has softer light on small surfaces, finer figures and more detail
+            in the workshop.
           </p>
         </div>
         <div class="images">
@@ -556,20 +598,20 @@
                 alt="Reference illustration of a green steam locomotive passing a little station in a workshop"
             /></a>
             <figcaption>
-              <b>Concept artwork</b>The AI-generated image from the shader guide, cropped to the same
-              frame shape. Open it for the full illustration.
+              <b>Concept artwork</b>The full AI-generated illustration from the shader guide. The camera,
+              lighting and small details are part of the drawing.
             </figcaption>
           </figure>
           <figure>
-            <a href="images/falkenried.jpg"
+            <a href="images/study.jpg"
               ><img
                 loading="lazy"
-                src="images/falkenried.jpg"
+                src="images/study.jpg"
                 alt="The procedural engine, stationmaster and tank wagon from the live app"
             /></a>
             <figcaption>
-              <b>Three.js render</b>The actual paused starting view with the controls hidden. The browser
-              builds the models and materials entirely from code.
+              <b>Three.js render</b>A square capture from the paused railway, with the controls hidden.
+              <a id="referenceView" href="../dist/falkenried.html">Explore this camera in 3D ↗</a>
             </figcaption>
           </figure>
         </div>
@@ -630,7 +672,7 @@
       ><a href="../dist/falkenried.html?still">Inspect the paused scene ↗</a>
     </footer>
     <script>
-      const scenes = [
+      const rollingStock = [
         [
           'platform',
           'Locomotive',
@@ -662,28 +704,77 @@
           'Both frames show the tanker at 20 km/h. Look just beside the ladder and under the catwalk. Move the divider across the red paint to see how the speckling changed.',
         ],
       ];
+      const landscape = [
+        [
+          'meadow',
+          'The station verge',
+          'Look between the train and the near edge of the frame. Short grass, taller seed heads and patches of white flowers now grow into the edge of the ballast.',
+          'cam=-5,2.4,42.5,6,1.85,34&s=32',
+        ],
+        [
+          'verge',
+          'At grass height',
+          'Follow the stems up to the flower heads. Short clumps sit in the gaps between taller tufts, with the darkest greens at the roots.',
+          'cam=-1,1.3,42,4,0.42,37.5&s=32',
+        ],
+        [
+          'pines',
+          'Riverside spruce',
+          'Look through the branches towards the stream. The lower boughs droop, the tips turn up and small gaps reveal the trunk.',
+          'cam=-48,6.7,37,-40.5,5.85,26&s=32',
+        ],
+        [
+          'footpath',
+          'Woodland path',
+          'Look for the forked branches under the golden crown. The ground darkens under the tree and thins to bare soil across the path.',
+          'cam=6,5,13,22,3.8,11&s=32',
+        ],
+        [
+          'viaduct',
+          'The riverbank',
+          'Compare the rock below the tracks and the far bank through the trees. Notice the moss on the ledges and the changing colour of the shallow water.',
+          'view=bridge&s=69',
+        ],
+        [
+          'elevated',
+          'The whole layout',
+          'The board and route are the same size in both views. Follow the open paths between clumps of trees, then look for exposed rock along the river.',
+          'cam=-49,99,141,1,-6,9&s=32',
+        ],
+      ];
       const $ = (id) => document.getElementById(id);
-      const buttons = scenes.map(([key, label, copy], i) => {
-        const b = document.createElement('button');
-        b.innerHTML = '<span>0' + (i + 1) + '</span>' + label;
-        b.onclick = () => {
-          buttons.forEach((el) => el.setAttribute('aria-pressed', String(el === b)));
-          const moving = key === 'motion';
-          const ext = moving ? '.png' : '.jpg';
-          $('new').src = 'images/' + key + ext;
-          $('old').src = 'images/' + key + '-first' + ext;
-          $('then').textContent = moving ? 'Before' : 'First build';
-          choices[0].textContent = moving ? 'Before' : 'First';
-          $('new').alt = label + ' in the revised scene';
-          $('old').alt = moving
-            ? 'Tank wagon in motion before filtering'
-            : label + ' in the first build';
-          $('description').textContent = copy;
-          update();
-        };
-        $('parts').append(b);
-        return b;
-      });
+      const railway = location.protocol.startsWith('http') ? '../' : '../dist/falkenried.html';
+      document.querySelector('.play').href = railway;
+      $('referenceView').href = railway + '?still&cam=-7.74,7.83,58.48,9.23,1.94,33&s=30.5';
+      let current, buttons;
+      function chooseStudy(scenes) {
+        const scenery = scenes === landscape;
+        current = scenes;
+        $(scenery ? 'stock' : 'land').removeAttribute('aria-current');
+        $(scenery ? 'land' : 'stock').setAttribute('aria-current', 'page');
+        document.querySelector('h1').textContent = scenery
+          ? 'A landscape in miniature'
+          : 'Up close with the rolling stock';
+        document.querySelector('.deck').textContent = scenery
+          ? 'Drag the divider to compare the same view before and after the planting changed. Both captures use the same train, camera and lighting.'
+          : 'Drag the divider to compare two renders from the same camera. Choose a part of the train to inspect.';
+        choices[1].dataset.pos = scenery ? '50' : '33';
+        slider.value = choices[1].dataset.pos;
+        buttons = scenes.map(([key, label], i) => {
+          const b = document.createElement('button');
+          b.innerHTML = '<span>0' + (i + 1) + '</span>' + label;
+          b.onclick = () => {
+            try {
+              history.replaceState(null, '', '#' + key);
+            } catch {
+              location.hash = key;
+            }
+            openStudy();
+          };
+          return b;
+        });
+        $('parts').replaceChildren(...buttons);
+      }
       const slider = $('split'),
         choices = [...document.querySelectorAll('[data-pos]')];
       function update() {
@@ -711,17 +802,36 @@
             update();
           }),
       );
-      // Set image sources only after reading the link. A direct visit to
-      // the motion comparison should not start downloading the locomotive.
+      // Only request the image pair for the selected camera, even on a deep link.
       function openStudy() {
-        const index = scenes.findIndex(([key]) => key === location.hash.slice(1));
-        if (location.hash === '#motion') slider.value = 50;
-        buttons[Math.max(0, index)].click();
+        const hash = location.hash.slice(1);
+        const scenery = hash === 'reference' || landscape.some(([key]) => key === hash);
+        const scenes = scenery ? landscape : rollingStock;
+        if (current !== scenes) chooseStudy(scenes);
+        const index = Math.max(
+          0,
+          scenes.findIndex(([key]) => key === hash),
+        );
+        buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === index)));
+        const [key, label, copy, camera] = scenes[index];
+        const moving = key === 'motion';
+        if (moving) slider.value = 50;
+        const ext = moving ? '.png' : '.jpg';
+        $('new').src = 'images/' + key + ext;
+        $('old').src = 'images/' + key + '-first' + ext;
+        $('then').textContent = moving || scenery ? 'Before' : 'First build';
+        choices[0].textContent = moving || scenery ? 'Before' : 'First';
+        slider.setAttribute('aria-label', 'How much of the earlier image to reveal');
+        $('new').alt = label + ' in the revised scene';
+        $('old').alt = label + ' in the previous scene';
+        $('description').textContent = copy;
+        $('inspect').hidden = !scenery;
+        $('inspect').href = railway + '?still&' + (camera || 's=32');
+        document.querySelector('footer a').href = $('inspect').href;
+        update();
       }
       window.addEventListener('hashchange', openStudy);
       openStudy();
-      // When viewed through the local development server, open the live page.
-      if (location.protocol.startsWith('http')) document.querySelector('.play').href = '../';
     </script>
   </body>
 </html>

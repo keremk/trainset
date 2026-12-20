@@ -31,10 +31,13 @@ The normal view keeps a fixed rendering resolution. Try [tracking the tanker](ht
 | Lighting, miniature focus, interface | L, F, H. Escape restores the interface. |
 | Help | ? |
 
+To inspect the planting, try [the station verge](http://127.0.0.1:5187/?still&cam=-5,2.4,42.5,6,1.85,34&s=32), [the riverside spruce](http://127.0.0.1:5187/?still&cam=-48,6.7,37,-40.5,5.85,26&s=32) or [the woodland path](http://127.0.0.1:5187/?still&cam=6,5,13,22,3.8,11&s=32). These are starting points for the Orbit camera. Press 2 to follow the locomotive and Space to set it moving.
+
 While paused, let the camera settle for a moment. On supported devices the view averages eight samples for smoother edges, then stops drawing. Cab looks forward along the engine, including when reversing. Drag to turn around.
 
 ## Review and design notes
 
+- [Compare six landscape views](docs/comparison.html#meadow) from the same camera before and after the scenery update. Each pair links to the corresponding spot in the railway. See the [square capture alongside the original artwork](docs/comparison.html#reference).
 - [Compare the first and revised models](docs/comparison.html) with the same camera. The [In motion view](docs/comparison.html#motion) compares the earlier and revised image filters with both trains running. The launch link uses the portable file when opened from disk.
 - [Shader guide](shaders-for-a-model-railway.html) contains the original concept artwork and the educational examples.
 - [Vertical slice review](docs/vertical-slice.md) covers the rendering techniques, repeatable views, speed measurements and current limits.
@@ -59,6 +62,12 @@ pnpm check:browser --profile --shots --lap
 
 The checks start and stop their own private preview server. They use the installed Chrome through `playwright-core`. All three flags are optional. `--profile` measures three moving views, `--shots` saves local PNGs under `.local/review/` including matched moving frames of all four vehicles, and `--lap` checks a full circuit in the standalone file.
 
+For a performance comparison, save a copy of the portable file in `.local/` before an edit. Rebuild, then use the following command to alternate the two builds over complete laps. Omit `--before` to measure the current build alone. See the [performance record](docs/vertical-slice.md#performance-record) for the conditions and results.
+
+```sh
+pnpm check:landscape --before .local/before.html --passes 2 --views follow,cab,layout
+```
+
 ## Source layout
 
 | Directory | Responsibility |
@@ -67,9 +76,9 @@ The checks start and stop their own private preview server. They use the install
 | [src/vehicles](src/vehicles) | Individual models, common running gear, finishes, coupling and exhaust |
 | [src/world](src/world) | Landscape, water, buildings, track, vegetation, people and workshop |
 | [src/render](src/render) | Camera, lighting, geometry batching, render resolution and photographic effects |
-| [src/shaders](src/shaders) | GLSL for surface finish, waves and the lens |
+| [src/shaders](src/shaders) | GLSL for paint, foliage, ground, water, shadows and the lens |
 | [src/interface](src/interface) | Keyboard, touch and pointer controls |
-| [tests](tests) · [tools](tools) | Simulation tests, production browser checks and offline packaging |
+| [tests](tests) · [tools](tools) | Simulation and landscape tests, browser checks, lap comparisons and offline packaging |
 | [docs](docs) | Product, design and visual review material |
 
 The local shader skill installation is optional for building the project. Its source revision is recorded in [skills-lock.json](skills-lock.json). See [third-party notices](public/third-party.txt) for Three.js and the adapted GLSL functions.

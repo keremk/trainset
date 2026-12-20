@@ -64,6 +64,20 @@ world/ ──────────→ Three.js scene ←───────
 - **Interface** owns the HTML controls and keyboard bindings. Its callbacks change the simulation and camera. The frame loop advances motion by elapsed seconds and updates the graphics from the resulting poses.
 - **Shaders** extend the Three.js material pipeline where needed. Check material injection points and deterministic screenshots when changing Three.js versions.
 
+### Landscape generation
+
+[Ground](../src/world/habitat.ts) samples the hills and river on a 0.5 m grid in railway coordinates. Its height query interpolates the same two triangles per cell as the drawn surface. This places each root on the visible ground, even on a steep bank. The main line, siding, cottage footprints and paths define planting exclusions. The planted scene is deterministic.
+
+Build order matters. Trees mark the soil under their crowns and trunks. Stones add shadows where they meet the slope. The [terrain mesh](../src/world/ground.ts) uses these values to colour the soil, and the [meadow](../src/world/meadow.ts) uses them to choose the density of grass and flowers. The terrain tiles share vertices and normals so the camera can skip distant sections without opening seams. Instanced trees use a small set of branch and bark shapes. Near the track, curved strips carry groups of individually drawn blades. A filtered layer of short fibres bridges the gaps when fewer strips are visible.
+
+[Leaf lighting](../src/shaders/foliage.vert.glsl) assumes one shadow-casting sun, a second directional fill and a hemisphere light. It samples shade at the corners of each spray. The [coverage shader](../src/shaders/foliage.frag.glsl) softens fine contours with the existing multisampling and preserves the alpha channel reserved for steam. The leaf and terrain textures are made at startup. They require no asset downloads.
+
+### Static and moving shadows
+
+[Scenery shadows](../src/render/scenery-shadow.ts) are captured after construction and before adding the moving stock. Trees behind the camera can still shade the train. Only the part of the sunlight depth image that the train can cross is saved. Each time the train needs a new shadow, restore the rectangle covering both the previous and current consist, then draw the moving parts with the original shadow settings. This also handles a jump across the board. The previous location advances only after an actual shadow pass.
+
+At a 3,072 × 3,072 shadow resolution the saved 2,264 × 2,189 RGBA texture costs about 18.9 MiB in addition to the live shadow map. Day and dusk share the same light direction. Changing the sun angle, moving a building or editing a tree will require rebuilding the static depths and the affected ground data. A larger vehicle or a second route will also require revisiting the 8 m safety margin and the bounds of the saved region. Before upgrading Three.js, recheck packed depth encoding, shadow pass ordering and the map-jump test.
+
 ## Units and assumptions
 
 X and Z span the board, Y is up. One world unit represents one full-sized metre. At 1∶87 that is about 11.49 mm on the board. The 16.5 mm model gauge maps to 1.4355 world units between the inner running faces. The track generator adds the rail head width to get the spacing of the two centrelines. The current rail profile and wheel flanges are illustrative.

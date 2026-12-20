@@ -2,7 +2,7 @@
 
 **Working hypothesis.** Three.js, procedural models and a few custom shaders can demonstrate the character of a high-detail model train from a moving browser camera. The test here is visual plausibility and handling, with a second decision still to come about production models and verified dimensions.
 
-[Open the interactive comparison](comparison.html) or [start the local scene](http://127.0.0.1:5187/).
+[Compare the landscape](comparison.html#meadow), [review the rolling stock](comparison.html) or [start the local scene](http://127.0.0.1:5187/).
 
 ![A close view of the current green engine, steel rims, coupling rods and boiler pipes](images/wheels.jpg)
 
@@ -11,6 +11,27 @@
 The scene contains a steam tank engine, a tank wagon, a covered goods van and a passenger coach on one continuous loop. A loaded timber wagon stands on a scenic siding. The station, cottages, sawmill, two bridges, stream, woodland, workshop background and painted figures are all generated locally. People remain stationary.
 
 The opening image in the [shader presentation](../shaders-for-a-model-railway.html) was AI-generated concept art. Every image in the comparison labelled as a build is a screenshot of the real scene. The artwork appears alongside the results solely for reference. It is never mapped onto a train or used as scenery.
+
+### Landscape and foliage
+
+![Grass, wildflowers and the running gear from the trackside verge](images/verge.jpg)
+
+The [landscape study](comparison.html#meadow) compares the scene at `b0068d7` with the planting in `d313525`. Both builds use the same train, camera coordinates, light, route position and 1,728 × 1,080 viewport. The train is paused to allow the camera to settle. Use **Explore this view in 3D** to orbit or zoom from that spot. Press Space to start the train.
+
+| View | What to look for |
+| --- | --- |
+| [Station verge](comparison.html#meadow) | Grasses change colour and height between the gravel and the front edge of the board. The ground carries a finer layer of short fibres under the taller clumps. |
+| [At grass height](comparison.html#verge) | Bent tufts, stalks, small white and yellow flower heads, and low shrubs break up the strip along the sleepers. |
+| [Riverside spruce](comparison.html#pines) | Gaps between drooping boughs and fine twigs reveal the trunk. New growth catches light at the tips. |
+| [Woodland path](comparison.html#footpath) | Forked deciduous branches, small plants at the roots and dark soil under the canopy give way to a worn path. |
+| [Riverbank](comparison.html#viaduct) | Rock ledges, loose stones and moss continue down the slopes. The water shifts colour near the banks and breaks up reflections. |
+| [Whole layout](comparison.html#elevated) | Groups of trees frame the station and leave the main line, siding, paths and buildings clear. |
+
+The board has 105 conifers and 35 deciduous trees. Five tree shapes and two shrub shapes are reused with different sizes, rotations and colours. The planting rules favour damp ground and sheltered margins. Rocks, grass and foliage use the same underlying height samples. The shader skill’s vegetation and distance guidance informed the approach. The foliage and ground shaders in this repository were written for this scene.
+
+[Compare the full artwork and a square camera capture](comparison.html#reference) or [open that camera in the railway](http://127.0.0.1:5187/?still&cam=-7.74,7.83,58.48,9.23,1.94,33&s=30.5). The two images are 1,254 × 1,254 pixels. The camera was positioned to approximate the composition of the illustration. A wider window shows more scenery on either side.
+
+The closest match to the guide artwork is the combination of uneven grass, warm highlights, dark roots and gaps in the crowns at railway viewing distance. Extreme close-ups reveal that a spray of needles shares a small textured surface. Repeated tree shapes are easier to recognise from overhead. The stills make the thinnest blades look smoother than they can look in motion.
 
 ### What changed after the first build
 
@@ -33,7 +54,9 @@ The earlier random sampling pattern left visible dots on the curved tank and beh
 
 For a spot check, compare [the earlier frame](images/motion-first.png) with [the corrected frame](images/motion.png). On two smooth patches, take the difference between each 8-bit grey value and the average of its four direct neighbours. The root mean square of that difference fell from 2.52 to 0.57 on the left and from 2.10 to 0.62 on the right. The sample rectangles start at (490, 307) and (620, 322) from the top left and measure 48 × 115 and 60 × 63 pixels respectively. This measures small-scale contrast on the paint. It does not measure overall fidelity or motion between frames.
 
-![A frame captured with the engine in motion at the station](images/on-the-move.png)
+The landscape revision kept the same vehicle models, lens, reflection environment and resolution policy. In the fixed-clock moving capture, the 390 × 164 rectangle starting at (421, 269) on the tank wagon matched the corrected frame exactly. Both earlier paint samples lie inside it. Across all four vehicles, a 190 × 95 rectangle starting at (545, 349) also matched the earlier moving captures exactly. Changes to the scenery naturally alter other parts of the picture.
+
+![A frame captured with the engine in motion at the station before the landscape pass](images/on-the-move.png)
 
 ## Rendering choices
 
@@ -52,6 +75,9 @@ For a spot check, compare [the earlier frame](images/motion-first.png) with [the
 Run `pnpm dev`, then open one of the following views. Remove `still` to move or add `clean` to hide the controls. Press H to bring them back.
 
 - [Locomotive and stationmaster](http://127.0.0.1:5187/?still&s=32)
+- [Trackside meadow](http://127.0.0.1:5187/?still&cam=-5,2.4,42.5,6,1.85,34&s=32)
+- [Spruce above the stream](http://127.0.0.1:5187/?still&cam=-48,6.7,37,-40.5,5.85,26&s=32)
+- [Cottage footpath](http://127.0.0.1:5187/?still&cam=6,5,13,22,3.8,11&s=32)
 - [Wheel gear](http://127.0.0.1:5187/?still&cam=3.63,2.3,40.5,7.27,2.1,33&s=32)
 - [Tank wagon](http://127.0.0.1:5187/?still&car=1&s=36)
 - [Covered van](http://127.0.0.1:5187/?still&car=2&s=47)
@@ -64,35 +90,67 @@ The parameters also work on the portable file. `s` is the distance of the engine
 
 ## Performance record
 
-A local production build ran in headless Chrome 159 on Apple M2 graphics through ANGLE Metal. The viewport was 1,280 × 800 at a device scale factor of one. The test waited 3.6 seconds plus 20 warm-up frames for each camera, then sampled 180 browser animation intervals per view. The in-app railway preview was also open. Results depend on the scene, display and current GPU load.
+### Matched laps
 
-| Camera | Drawing buffer | Mean fps | Median interval | 95th percentile |
-| --- | --- | ---: | ---: | ---: |
-| Follow | 1,600 × 1,000 | 31.6 | 33.3 ms | 33.4 ms |
-| Cab | 1,600 × 1,000 | 48.9 | 16.7 ms | 33.4 ms |
-| Layout | 1,600 × 1,000 | 32.9 | 33.3 ms | 33.4 ms |
+The comparison uses the portable builds before and after the scenery update on the same Apple M2, in headless Chrome 159 through ANGLE Metal. The viewport was 1,280 × 800. Each result combines two full laps per build, alternating the order between runs. The test follows the engine’s map marker, checks the active camera and records the drawing buffer size on every frame. It leaves the controls hidden in both builds.
 
-These intervals include browser scheduling and do not isolate GPU time. The default 3D view renders at 1.25 times the width and height on a standard 1× display, subject to a 2.35 million pixel cap. On dense displays the multiplier can reach 2× within that cap. The interface always retains the viewport resolution. The cost of the new default is a lower frame rate than the earlier automatically reduced view on a busy GPU.
+| Camera | Drawing buffer | Speed | Earlier fps | Revised fps | Earlier → revised 95th percentile |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Follow | 1,600 × 1,000 | 60 km/h | 57.44 | 57.69 | 16.8 → 16.8 ms |
+| Cab | 1,600 × 1,000 | 60 km/h | 59.80 | 60.00 | 16.8 → 16.7 ms |
+| Layout | 1,600 × 1,000 | 60 km/h | 46.01 | 50.03 | 33.4 → 33.4 ms |
+| Follow, 2× display | 1,939 × 1,211 | 20 km/h | 39.34 | 46.71 | 33.4 → 33.4 ms |
+| Follow, extra detail | 2,497 × 1,561 | 60 km/h | 34.55 | 37.19 | 33.4 → 33.4 ms |
 
-A separate full-lap test in the portable file ran at 60 km/h, following all four map markers through both turns. It averaged 40.7 fps in the 1,280 × 800 viewport. Every frame used the same 1,600 × 1,000 drawing buffer. The largest displacement between sampled positions was 1.67 represented metres. The distance between adjacent centres never exceeded 11.30 m. This checks continuity and visible separation, without establishing physical clearance for an actual product.
+At the normal 20 km/h speed and the 2× display setting, the earlier laps ran at 40.1 and 38.6 fps, and the revised laps at 52.2 and 41.3 fps. The spread between runs is large enough that an exact gain should not be assumed on another device.
 
-The same three-camera run submitted its first frame about 1.95 seconds after navigation on the local preview server. That includes script startup, procedural construction and submission to WebGL. It excludes the final loading fade and does not measure internet latency or the first fully presented frame on a phone.
+At 1× display scale, the two moving cameras were within 0.3 fps of the previous build. The overhead camera gained about 4 fps. All three had a median interval of 16.7 ms. The last column shows how long 95% of the intervals took or less. These are elapsed browser intervals, including scheduling and competing GPU work. A separate single run can produce quite different numbers.
+
+The lap table covers the scenery update before a final startup optimization. The final change packs grass transforms in fixed-size buffers and reuses the weights for stone shapes and texture noise. In four instrumented loads per version the combined median for those construction steps fell from 285 to 219 ms. Ten moving frames at matched positions were identical with and without that change. A second comparison of Follow on the final build at 1,600 × 1,000 and 60 km/h produced 55.72 fps before and 59.06 fps after. The 95th percentile changed from 33.3 to 16.8 ms. Both comparisons support keeping the same pixel budget.
+
+The moving train uses the same geometry, materials, resolution, multisampling, contact shading and lens. Fixed scenery casts its shadow once. The engine and carriages still cast and receive shadows as they move. Saving the needed area of the map adds 18.9 MiB on the test machine. In a separate diagnostic build, the saved-depth approach matched a full redraw at all 20 sampled positions, including large jumps, reversed travel and dusk. A [browser test](../tools/browser-check.mjs) returns the train to the same map point and checks for a leftover shadow.
+
+To repeat this comparison, first save the current standalone file, then make the scenery change.
+
+```sh
+pnpm build
+mkdir -p .local
+cp dist/falkenried.html .local/before.html
+# Make the change, then rebuild and measure
+pnpm build
+pnpm check:landscape --before .local/before.html --passes 2 --views follow,cab,layout
+pnpm check:landscape --before .local/before.html --passes 2 --speed 20 --retina
+pnpm check:landscape --before .local/before.html --passes 2 --fullres
+```
+
+The timing tool uses the installed Chrome. With no `--before` argument, it runs the current build by itself. A lap at the default test speed of 60 km/h takes about 22 seconds. The usual in-app speed of 20 km/h takes about 65 seconds per lap. The `--retina` setting simulates a 2× display using the app’s normal resolution cap. The separate `--fullres` option requests the higher cap.
+
+### A second check with the controls visible
+
+The normal browser suite uses the production site on localhost. It waits 3.6 seconds plus 20 warm-up frames for each camera, then samples 180 intervals. On the final build it measured 44.4 fps in Follow, 60 in Cab and 41.5 in Layout. Its offline lap averaged 51.8 fps. All four vehicle markers travelled around both turns, the greatest step was 1.67 represented metres and the largest gap between adjacent centres was 11.30 m. The drawing buffer stayed at 1,600 × 1,000. These shorter tests and the paired runs cover different intervals.
+
+### Download and startup
+
+The web build submitted its first frame about 1.55 seconds after local navigation in that run. The mark includes script startup, procedural construction and submission to WebGL. It excludes the final loading fade and internet latency. The portable file grew from 685,744 to 704,213 bytes. With gzip compression it grew from 195,596 to 203,204 bytes.
+
+A separate startup check alternated the saved and final portable files four times each in the same Chrome session. Median time to the `railway-ready` mark went from 1.57 to 1.63 seconds. Individual loads ranged from 1.14 to 1.96 seconds in the earlier build and 1.32 to 1.98 seconds in the revision. The variation in local startup was larger than the difference between medians.
 
 | Production output | Approximate size |
 | --- | ---: |
 | Three.js core and WebGL chunks, gzip combined | 142 kB |
-| Railway JavaScript, gzip | 52 kB |
+| Railway JavaScript, gzip | 60 kB |
 | HTML and CSS, gzip combined | 3.5 kB |
-| Entire standalone file, uncompressed | 686 kB |
+| Entire standalone file, uncompressed | 704 kB |
+| Entire standalone file, gzip | 203 kB |
 
 The cacheable site and the standalone file are two ways to open the same railway. A visit to the site downloads only the small HTML, stylesheet and script chunks. It does not fetch the offline file, guide or comparison images. Actual transfers depend on server compression and caching.
 
 ### What was measured and improved
 
 - One shared sleeper assembly replaces hundreds of copies. The stored geometry for that assembly dropped from roughly 203,000 vertices to 656 across both track runs. Every placement still draws the assembly.
-- A sampled terrain grid provides neighbouring heights for slope calculations. Construction in two local development profiles went from approximately 410 ms to 210 ms. Exact timings depend on load.
+- A single height grid supports ground surfaces, slope calculations, colour, shadows and plant roots. The camera can reject terrain tiles and short sections of sleepers outside its view. Each gravel chip now shares six corners between eight flat faces.
 - Distant ballast thins out until the continuous textured bed supplies the detail. Static lighting can reuse a shadow map between small displacements. Grouping vegetation into patches lets the camera skip trees and grass outside the view. The whole exhaust plume now uses one draw call. Vegetation, shadows and the full-screen lens remain meaningful costs at high resolution.
-- The tests cover the route, axle positions, buffer spacing, motion, crank linkage and resolution policy. Browser checks cover play and pause, speed and direction, placement, all six cameras, focus, touch controls, interface layout and a network-blocked run of the portable file.
+- The tests cover the route, axle positions, buffer spacing, motion, crank linkage, resolution policy, root placement, planting exclusions, patch boundaries and the terrain under the rails. Browser checks cover play and pause, speed and direction, placement, all six cameras, focus, touch controls, interface layout and a network-blocked run of the portable file.
 
 Reproduce the measurements with `pnpm build` followed by `pnpm check:browser --profile --shots --lap`. The latter writes PNGs into `.local/review/`. The files `running-0.png` through `running-3.png` capture the four moving vehicles with a controlled browser clock. The performance and lap tests use normal time. Make visual comparisons from the same camera at the same distance, time of day and viewport.
 
@@ -100,6 +158,6 @@ Reproduce the measurements with `pnpm build` followed by `pnpm check:browser --p
 
 The target is the impression of finely finished model railway stock. These vehicles do not reproduce the geometry, product data, or motion of an authenticated vendor model. The printed labels are decorative. No verified track catalogue, operational turnout, layout editor, save format, agent integration or commerce workflow is present.
 
-The most visible gaps against the concept are foliage and figure detail at very close range, the repeated workshop environment, and contact lighting. The camera can pass into scenery when deliberately orbiting through it. A moving car can pass out of a fixed shot. Use the placement button or Follow to recover the view.
+The most visible gaps against the concept are individual needles and figures at very close range, the workshop background and the way light reaches small surface details. The camera can pass into scenery when deliberately orbiting through it. A moving car can pass out of a fixed shot. Use the placement button or Follow to recover the view.
 
 Before selecting the production stack, check cold internet loads, memory and long sessions on actual target phones and laptops. Compare the cost of a second accurate vehicle in this pipeline with an optimised, separately authored asset. Retain the same railway coordinates for both trials.
