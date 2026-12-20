@@ -1,37 +1,69 @@
 import * as T from 'three';
-import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {glow,warm} from './kit.ts';
+import {glow,warm, type V} from './kit.ts';
+
+// Only the reflections see this set. The layout itself sits in the painted workshop.
+// Bright, narrow windows leave long specular streaks on the boiler as it corners.
+function makeWorkshopReflections(renderer:T.WebGLRenderer){
+  const studio=new T.Scene();
+  const panel=new T.PlaneGeometry();
+  const surfaces:T.MeshBasicMaterial[]=[];
+  function card(pos:V,w:number,h:number,tint:number,power:number,tilt=0) {
+    const paint=new T.MeshBasicMaterial({color:new T.Color(tint).multiplyScalar(power)});
+    const plane=new T.Mesh(panel,paint);
+    plane.position.set(...pos);plane.scale.set(w,h,1);
+    plane.lookAt(0,0,0);plane.rotateZ(tilt);
+    studio.add(plane);surfaces.push(paint);
+  }
+  studio.background=new T.Color(0x30291e);
+  card([0,-14,0],39,39,0x644833,.8);
+  card([-7,10,-10],21,8,0xc3d7ff,1.3);
+  card([10,8,2],14,11,0xffddb5,1.25);
+  card([-16,3,6],12,14,0xecdac7,.52);
+  // A skylight, a pair of incandescent tubes and windows with mullions.
+  card([0,9,.2],11,3.8,0xffeed9,3.7);
+  card([6,7,-4],12,.48,0xffd5a5,26);
+  card([-6,6,-5],8,.39,0xffedd7,23);
+  card([.5,4,8],14,.37,0xffedcd,14);
+  card([8,3,3],.48,6.8,0xffe6c6,19);
+  for(let i=0;i<4;i++){
+    card([6.7,4.4,6.1-i*1.41],1.08,4.7,0xffe0b0,8);
+    card([-7,2.4,3.2-i*.94],.67,2.832,0xfff8ec,5);
+    card([i*1.8-3,3,-7],1.57,3.9,0xc5d6ff,5.7);
+  }
+  card([1,.4,6],8,1,0x72583b,.4);
+  card([7.5,1.92,-3.1],6.9,.18,0xffd1a2,21);
+  const pm=new T.PMREMGenerator(renderer);
+  const map=pm.fromScene(studio,0,.1,80).texture;
+  pm.dispose();panel.dispose();surfaces.forEach(m=>m.dispose());
+  return map;
+}
 
 export function lighting(scene:T.Scene,renderer:T.WebGLRenderer){
   const sun=new T.DirectionalLight();
-  sun.position.set(-104,86,-58);
+  sun.position.set(103,83,45);
   const fill=new T.HemisphereLight(0xfff6e1,0xc3a080);
-  const side=new T.DirectionalLight(0xffebce,.55);
-  side.position.set(-10,6,6);
+  const side=new T.DirectionalLight(0xffedda);
+  side.position.set(-9,3,7);
   sun.castShadow=true;
-  const max=renderer.capabilities.maxTextureSize;
-  const n=Math.min(max,3072);
+  const n=Math.min(renderer.capabilities.maxTextureSize,3072);
   sun.shadow.mapSize.set(n,n);
-  Object.assign(sun.shadow.camera,{left:-96,right:96,bottom:-78,top:78,near:1,far:282});
-  sun.shadow.bias=-.00015;sun.shadow.normalBias=.043;sun.shadow.radius=1.6;
+  Object.assign(sun.shadow.camera,{left:-80,right:80,bottom:-70,top:70,near:1,far:282});
+  sun.shadow.bias=-.000047;sun.shadow.normalBias=.021;sun.shadow.radius=1.28;
   scene.add(sun,fill,side);
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFShadowMap;
-  const pm=new T.PMREMGenerator(renderer);
-  const room=new RoomEnvironment();
-  scene.environment=pm.fromScene(room,.02).texture;
-  pm.dispose();room.dispose();
+  scene.environment=makeWorkshopReflections(renderer);
   const fog=new T.FogExp2(0xe6bf91);
   scene.fog=fog;
   scene.background=fog.color;
   function set(dusk:boolean){
-    sun.color.set(dusk?0xffab7b:0xffdfae);sun.intensity=dusk?.95:4.7;
-    fill.color.set(dusk?0x9cadfc:0xe5edff);fill.intensity=dusk?.61:1.12;
+    sun.color.set(dusk?0xffab7b:0xffe1b5);sun.intensity=dusk?.88:4.19;
+    fill.color.set(dusk?0x9cadfc:0xd9e4ff);fill.intensity=dusk?.77:.51;
     fill.groundColor.set(dusk?0x776278:0xcf986c);
-    side.intensity=dusk?.13:.5;
-    scene.environmentIntensity=dusk?.13:.513;
-    warm.emissiveIntensity=dusk?6:1.8;
-    glow.opacity=dusk?1:.54;
+    side.intensity=dusk?.27:1.01;
+    scene.environmentIntensity=dusk?.19:.505;
+    warm.emissiveIntensity=dusk?6:1.75;
+    glow.opacity=dusk?1:.64;
     fog.color.set(dusk?0x3c4658:0xe6bf91);fog.density=.00126;
   }
   set(false);

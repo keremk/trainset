@@ -40,11 +40,13 @@ export function siding(t: number): Frame {
   return {x:-14+t,z:-radius+5.8*u*u*(3-2*u),dx,dz:slope*dx};
 }
 
+export const drivingAxles=[-2.22,-.49,1.24] as const;
+export const pilot={ x:3.88,radius:.389 };
 export const stock = [
-  { id: 'Bergtal 07', length: 10, wheelbase: 3.32, wheelRadius: 0.76 },
-  { id: 'Oel', length: 9.5, wheelbase: 5.2, wheelRadius: 0.49 },
-  { id: 'Güter', length: 9.5, wheelbase: 5.0, wheelRadius: 0.49 },
-  { id: 'Personen', length: 12.0, wheelbase: 7.5, wheelRadius: 0.49 },
+  { id: '98 307', name:'Locomotive', length: 10, wheelbase: drivingAxles[2]-drivingAxles[0], wheelRadius: 0.76 },
+  { id: 'Oel', name:'Tank wagon', length: 9.5, wheelbase: 5.2, wheelRadius: 0.49 },
+  { id: 'Güter', name:'Goods van', length: 9.5, wheelbase: 5.0, wheelRadius: 0.49 },
+  { id: 'Personen', name:'Coach', length: 12.0, wheelbase: 7.5, wheelRadius: 0.49 },
 ] as const;
 export type Car = (typeof stock)[number];
 
@@ -60,13 +62,32 @@ export function pose(s: number, wheelbase: number): Frame {
   return {x:(a.x+b.x)/2,z:(a.z+b.z)/2,dx:(a.x-b.x)/span,dz:(a.z-b.z)/span};
 }
 
+// Distance behind the driving engine, measured along the track centreline.
+export const carOffsets=stock.map((car,i)=>{
+  const preceding=stock.slice(0,i).reduce((sum,item)=>sum+item.length+.54,0);
+  return preceding+(car.length-stock[0].length)/2;
+});
+
 export function consist(s: number) {
-  let cursor=s+stock[0].length/2;
-  return stock.map(car=>{
-    const p=pose(cursor-car.length/2,car.wheelbase);
-    cursor-=car.length+0.54;
+  return stock.map((car,i)=>{
+    const axleCenter = car===stock[0]?drivingAxles[1]:0;
+    const p=pose(s-carOffsets[i]+axleCenter,car.wheelbase);
+    p.x-=p.dx*axleCenter;p.z-=p.dz*axleCenter;
     return p;
   });
+}
+
+// The leading axle swings under the cylinders. Find the point on the curved rail
+// whose projection onto the locomotive's longitudinal axis is in the pilot slot.
+export function pilotPose(s:number,frame:Frame){
+  let ahead=pilot.x;
+  for(let i=0;i<3;i++){
+    const p=track(s+ahead);
+    ahead+=pilot.x-(p.x-frame.x)*frame.dx-(p.z-frame.z)*frame.dz;
+  }
+  const p=track(s+ahead);
+  return {offset:(p.z-frame.z)*frame.dx-(p.x-frame.x)*frame.dz,
+    yaw:Math.atan2(frame.dz*p.dx-frame.dx*p.dz,frame.dx*p.dx+frame.dz*p.dz)};
 }
 
 export class Movement {

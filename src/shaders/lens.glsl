@@ -32,7 +32,7 @@ float contact(vec2 uv, float depth, vec2 dir) {
     occlusion+=max(0.,dot(slope,fade)-.13);
     dir=mat2(.362,-.932,.932,.362)*dir;
   }
-  return exp(-.188*occlusion);
+  return exp(-.231*occlusion);
 }
 
 void main(){
@@ -40,7 +40,7 @@ void main(){
   float noise=grain(gl_FragCoord.xy);
   float depth=linearDepth(uv);
   float amount=abs(1.-focus/max(depth,.001));
-  float radius=min(.019,max(0.,amount-.139)*.021*strength);
+  float radius=min(.019,max(0.,amount-.175)*.017*strength);
   vec2 dir=vec2(cos(6.28318*noise),sin(6.28318*noise));
   vec3 base=texture2D(image,uv).rgb;
   vec3 color=base;
@@ -64,9 +64,9 @@ void main(){
   vec2 v=uv-.5;
   float vignette=1.-.49*dot(v,v);
   color*=vignette*exposure;
-  color=pow(max(color,vec3(.0)),vec3(1.065));
+  color=pow(max(color,vec3(.0)),vec3(1.043));
   // Pale warm highlights, cool open shadows.
-  color+=vec3(.006,.009,.012)*lightLevel;
+  color+=vec3(.0019,.0028,.0041)*lightLevel;
   gl_FragColor=vec4(color,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

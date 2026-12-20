@@ -30,8 +30,7 @@ export function height(x:number,z:number){
     smooth(0,4,Math.max(-16-x,x-37, -31-z,z+24.9));
   const mountains=18.4*hill(x,z,47,-4,14,16)+12.6*hill(x,z,-52,-6,12,16)+
     9.4*hill(x,z,-8,-12,17,10)+6.2*hill(x,z,1,-17,18,8)+
-    4.5*hill(x,z,-70,24,10,9)+7*hill(x,z,68,-31,10,12)+
-    3.8*hill(x,z,45,38,10,10);
+    1.1*hill(x,z,45,38,10,10);
   const rugged=noise(x*.167,z*.167)*.27+noise(x*.517,z*.517)*.073+noise(x*.061,z*.061)*.48;
   const contour=1.27*noise(x*.113,z*.113)+.26*noise(x*.6,z*.6)-.28;
   return -6.42+(6.4+flat*smooth(0,6,edge)*(mountains*(.61+rugged)+contour)*(.23+.77*smooth(1.4,6,path(x,z))))*channelMask;
@@ -47,4 +46,3 @@ export function roomForTree(x:number,z:number){
 export function fertility(x:number,z:number) {
   return clamp(.21+noise(x*.13,z*.13)*.46+noise(x*.57,z*.57)*.22-.38*smooth(5,15,height(x,z)));
 }
-

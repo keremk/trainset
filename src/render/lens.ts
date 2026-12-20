@@ -29,7 +29,7 @@ export function lens(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera){
     if(rt.width!==w||rt.height!==h)rt.setSize(w,h);
     uniforms.pixel.value.set(1/w,1/h);uniforms.focus.value=focus;
     uniforms.strength.value=strength;uniforms.lightLevel.value=dusk?.39:1;
-    uniforms.exposure.value=dusk?1.67:1.14;
+    uniforms.exposure.value=dusk?1.88:1.04;
     uniforms.projection.value=h*camera.projectionMatrix.elements[5]*.5;
     renderer.setRenderTarget(rt);
     renderer.render(scene,camera);
@@ -37,4 +37,3 @@ export function lens(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera){
     renderer.render(screen,eye);
   };
 }
-

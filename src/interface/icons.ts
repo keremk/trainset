@@ -1,4 +1,6 @@
 const drawing={
+  prev:'<path d="m15 6-6 6 6 6"/>',
+  next:'<path d="m9 6 6 6-6 6"/>',
   free:'<ellipse cx="12" cy="12" rx="10" ry="4.3" transform="rotate(-34 12 12)"/><circle cx="12" cy="12" r="6.8"/><circle cx="19.3" cy="6.9" r="1.6" fill="currentColor"/>',
   follow:'<path d="M3 19h18M4 13h16l-1-3h-5V5H6v8M4 5h11M16 10V7h2v3M5 13v2m14-2v2"/><circle cx="8" cy="15.5" r="2.5"/><circle cx="16" cy="15.5" r="2.5"/>',
   cab:'<path d="m8 3-5 18m13-18 5 18M6 17h12M7.5 12h9M9 8h6M10 5h4"/>',
@@ -24,4 +26,3 @@ export type Icon=keyof typeof drawing;
 export function icon(name:Icon){
  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+drawing[name]+'</svg>';
 }
-

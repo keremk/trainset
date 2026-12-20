@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {Batch,PI,TAU,blackIron,lettering,matte,metal,random,satin,texture,warm} from '../render/kit.ts';
+import {Batch,PI,TAU,blackIron,lettering,matte,metal,random,satin,texture} from '../render/kit.ts';
 import {granules,masonry} from './materials.ts';
 import {height} from './fields.ts';
 

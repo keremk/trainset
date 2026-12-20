@@ -13,6 +13,7 @@ const help=[
   ['Inspect a detail','Double click or tap twice'],
   ['Move freely','W A S D'],
   ['Change camera','1 – 6'],
+  ['Follow another car','←   →'],
   ['Pause / resume','Space'],
   ['Change speed','↑   ↓'],
   ['Reverse','R'],
@@ -23,16 +24,21 @@ const help=[
 ];
 
 export function desk(motion:Movement, hooks:{
-  change:(v:View)=>void;
+  change:(v:View,car?:number)=>void;
   light:(dusk:boolean)=>void;
   lens:(on:boolean)=>void;
   key:(code:string,down:boolean)=>void;
   seek:(s:number)=>void;
-}){
+},initial={dusk:false,clean:false}){
  const root=$('desk');
  root.innerHTML=`
  <header>
    <div id="brand"><div class="crest">${icon('steam')}</div><div><h1>Falkenried</h1><p>Trainset <span></span> H0 &nbsp;1:87</p></div></div>
+   <div id="subject" hidden>
+      ${button('previous','prev','Follow previous car (←)')}
+      <span id="carname" aria-live="polite"></span>
+      ${button('next','next','Follow next car (→)')}
+   </div>
    <div class="tools">
      ${button('daylight','sun','Switch to dusk (L)')}
      ${button('aperture','focus','Turn off miniature focus (F)')}
@@ -68,14 +74,22 @@ export function desk(motion:Movement, hooks:{
  <div id="tip" role="status"></div>
  <dialog id="guide">
    <div class="guide-head"><h2>Controls</h2>${button('dismiss','close','Close')}</div>
-   <p>The train circles the layout on its own. Click the little route map to place it anywhere on the loop.</p>
+   <p>Click the route map to place the train anywhere on the loop. Use the arrows around the car name to follow a different wagon.</p>
    <dl>${help.map(([action,key])=>'<div><dt>'+action+'</dt><dd>'+key+'</dd></div>').join('')}</dl>
-   <p>In Follow, drag around the moving engine. In Cab, drag to look around. Select a camera again to reset its view.</p>
+   <p>In Follow, drag around the moving car or double-click another car to follow it. In Cab, drag to look around. Choose Follow again to return to the locomotive.</p>
  </dialog>`;
  const slider=$<HTMLInputElement>('slider'),guide=$<HTMLDialogElement>('guide');
  const cams=Array.from(document.querySelectorAll<HTMLButtonElement>('[data-cam]'));
  const dots=stock.map((_,i)=>document.getElementById('dot'+i)!);
- let dusk=false,focus=true,timer=0;
+ let dusk=initial.dusk,focus=true,timer=0,subject=0;
+ root.classList.toggle('hidden',initial.clean);
+ root.classList.toggle('clean',initial.clean);
+ // Leave pointer commands independent of native Space activation for keyboard users.
+ root.addEventListener('mousedown',event=>{
+   if(event.target instanceof Element&&event.target.closest('button'))event.preventDefault();
+ });
+ $('previous').onclick=()=>hooks.change('follow',subject-1);
+ $('next').onclick=()=>hooks.change('follow',subject+1);
  function tell(s:string,duration=2100){
    const el=$('tip');window.clearTimeout(timer);el.textContent=s;el.classList.add('visible');
    timer=window.setTimeout(()=>el.classList.remove('visible'),duration);
@@ -94,9 +108,13 @@ export function desk(motion:Movement, hooks:{
  slider.oninput=()=>{motion.speed=+slider.value;sync()};
  $('reverse').onclick=()=>{motion.direction*=-1;sync();tell(motion.direction===-1?'Reverse':'Forward')};
  $('restart').onclick=()=>{hooks.seek(29);hooks.change('follow');tell('Falkenried station')};
- $('daylight').onclick=()=>{
-   dusk=!dusk;hooks.light(dusk);
+ function setLight(){
+   hooks.light(dusk);
    changeButton('daylight',dusk?'moon':'sun',dusk?'Switch to daylight (L)':'Switch to dusk (L)');
+ }
+ setLight();
+ $('daylight').onclick=()=>{
+   dusk=!dusk;setLight();
    tell(dusk?'Blue hour':'Afternoon light');
  };
  $('aperture').onclick=()=>{
@@ -111,7 +129,7 @@ export function desk(motion:Movement, hooks:{
    const r=guide.getBoundingClientRect();
    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)guide.close();
  }});
- function toggle(){root.classList.toggle('hidden');$('railway').focus({preventScroll:true})}
+ function toggle(){root.classList.remove('clean');root.classList.toggle('hidden');$('railway').focus({preventScroll:true})}
  $('hide').onclick=$('restore').onclick=toggle;
  if(!document.fullscreenEnabled)$('full').hidden=true;
  $('full').onclick=async()=>{
@@ -143,6 +161,9 @@ export function desk(motion:Movement, hooks:{
      e.preventDefault();motion.speed=Math.max(1,Math.min(60,motion.speed+(e.key==='ArrowUp'?2:-2)));sync();return;
    }
    if(e.repeat)return;
+   if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+     e.preventDefault();hooks.change('follow',subject+(e.key==='ArrowRight'?1:-1));return;
+   }
    const id=({Space:'play',KeyR:'reverse',KeyH:'hide',KeyL:'daylight',KeyF:'aperture',Home:'restart',Slash:'help'} as Record<string,string>)[e.code];
    if(id){e.preventDefault();$(id).click()}
    if(e.key==='Escape'&&root.classList.contains('hidden'))toggle();
@@ -150,9 +171,12 @@ export function desk(motion:Movement, hooks:{
  window.addEventListener('keyup',e=>hooks.key(e.code,false));
  sync();
  return {
-  view(v:View){for(const c of cams)c.setAttribute('aria-pressed',String(c.dataset.cam===v))},
+  view(v:View,car:number){
+    subject=car;
+    $('subject').hidden=v!=='follow';
+    $('carname').textContent=stock[car].name;
+    for(const c of cams)c.setAttribute('aria-pressed',String(c.dataset.cam===v))},
   update(frames:Frame[]){frames.forEach((f,i)=>dots[i].setAttribute('transform','translate('+f.x.toFixed(2)+' '+f.z.toFixed(2)+')'))},
   welcome(){tell(matchMedia('(pointer:coarse)').matches?'Drag to orbit   ·   Pinch to zoom':'Drag to orbit   ·   Scroll to zoom   ·   Space to pause',4300)}
  };
 }
-

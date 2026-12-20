@@ -18,7 +18,7 @@ export function texture(w:number,h:number,draw:(c:CanvasRenderingContext2D)=>voi
 function finish(roughness:number,metalness=0){
   return new T.MeshStandardMaterial({roughness,metalness,vertexColors:true});
 }
-export const matte=finish(.92), satin=finish(.5,.07), enamel=finish(.28,.11), metal=finish(.34,.79), blackIron=finish(.58,.52);
+export const matte=finish(.92), satin=finish(.349,.21), enamel=finish(.211,.23), metal=finish(.237,.815), blackIron=finish(.374,.62);
 export const unlit=new T.MeshBasicMaterial({vertexColors:true});
 export const glass=finish(.14,.46);
 export const warm=new T.MeshStandardMaterial({color:0xffe6aa,emissive:0xffb54d,emissiveIntensity:2});
@@ -151,4 +151,3 @@ export const glow=new T.SpriteMaterial({map:texture(128,128,c=>{
   for(const [i,t] of [1,.44,.17,.082,.041,.018,.006,0].entries()) g.addColorStop(i/7,'rgba(255,176,77,'+t+')');
   c.fillStyle=g;c.fillRect(0,0,128,128);
 }),blending:T.AdditiveBlending,transparent:true,depthWrite:false,opacity:.65});
-

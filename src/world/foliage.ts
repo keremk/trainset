@@ -1,7 +1,7 @@
 import * as T from 'three';
-import {Batch,Surface,PI,TAU,clamp,smooth,random,shadow,texture,type V} from '../render/kit.ts';
+import {Batch,Surface,PI,TAU,clamp,random,shadow,texture,type V} from '../render/kit.ts';
 import {bank,height,path,roomForTree,noise,flatSite,fertility} from './fields.ts';
-import {board,distanceToTrack} from '../railway/line.ts';
+import {distanceToTrack} from '../railway/line.ts';
 import {cottages} from './buildings.ts';
 
 type Rng=()=>number;
@@ -173,10 +173,10 @@ function woodland(scene:T.Scene){
   };
   const matteTrunk=new T.MeshLambertMaterial({vertexColors:true});
   // Keep the outside of the front straight open for close tracking shots.
-  for(const [x,z,h,t] of [[-4,17,11,1],[-8,21,9,2],[-12,19,10.7,3],[16.4,16,8.5,4],[22,13,9.3,1],[25,18,8.6,0],[-20,22,10,1],[-22,25,7.3,3],[-38,26,10,1],[-41,23,12,2],[-24,41,4,0],[34,23,9.1,3],[36,21,8.9,0]])place(x,z,h,t);
+  for(const [x,z,h,t] of [[-4,17,11,1],[-8,21,9,2],[-12,19,10.7,3],[16.4,16,8.5,4],[22,13,9.3,1],[25,18,8.6,0],[-20,22,10,1],[-22,25,7.3,3],[-38,26,10,1],[-41,23,12,2],[34,23,9.1,3],[36,21,8.9,0]])place(x,z,h,t);
   for(let i=0;i<1800;i++){
     const x=(rn()-.5)*155,z=(rn()-.5)*86;
-    if(!roomForTree(x,z)||z>28||distanceToTrack(x,z)<4.8||z<-34||Math.abs(x)>70) continue;
+    if(Math.hypot(Math.max(0,Math.abs(x)-39),z)>33||!roomForTree(x,z)||z>28||distanceToTrack(x,z)<4.8||z<-34||Math.abs(x)>70) continue;
     if(cottages.some(c=>Math.hypot(x-c.x,z-c.z)<7.8))continue;
     const hill=height(x,z);
     if(hill<1.38&&noise(x*.12,z*.12)<.68)continue;

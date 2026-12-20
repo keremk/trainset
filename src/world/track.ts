@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {Batch,PI,Surface,blackIron,metal,random,matte} from '../render/kit.ts';
+import {Batch,Surface,blackIron,metal,random,matte} from '../render/kit.ts';
 import {length,offset,track,railTop,gauge,siding,type Frame} from '../railway/line.ts';
 import {pebbles} from './materials.ts';
 
@@ -55,4 +55,3 @@ export function rails(scene:T.Scene){
   b.box(0xb22f1c,[31.67,1.361,-27.2],[.273,.391,2.814]);
   b.build(scene,'Sleepers and ironwork',false);
 }
-

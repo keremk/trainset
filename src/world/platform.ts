@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { Batch,PI,blackIron,enamel,halo,lettering,matte,metal,random,satin,shadow,warm,type V } from '../render/kit.ts';
+import { Batch,PI,blackIron,enamel,halo,lettering,matte,metal,random,satin,shadow,warm } from '../render/kit.ts';
 import { logs } from '../vehicles/wagons.ts';
 import { height } from './fields.ts';
 import { track,offset,length,railTop } from '../railway/line.ts';
@@ -119,7 +119,7 @@ export function platformProps(scene:T.Scene){
   const freight=new T.Group();scene.add(freight);freight.position.set(17,railTop,-27.2);logs(freight);
   crates(b,7,1.187,-23,5);crates(b,19,1.187,-23,4);
   crates(b,-12.1,platform,23.591,4);
-  for(const x of [-14.632,-4.73,3.715,13.436,20.07])lantern(b,scene,x,platform,27.176);
+  for(const x of [-14.632,-4.73,.884,13.436,20.07])lantern(b,scene,x,platform,27.176);
   for(const x of [-7.88,1.183,10.049,16.895])bench(b,x,25.25);
   for(const x of [-13.48,17.509]){
     for(const s of [-1,1])b.cyl(iron,[x+s*1.548,platform+1.438,28.314],.059,2.911,'y',blackIron,8);
@@ -138,7 +138,7 @@ export function platformProps(scene:T.Scene){
     }
     for(const y of [1.32,1.818])b.box(0x67452f,[6+side*8.637,y,16.56],[11.838,.118,.074]);
   }
-  semaphore(b,-14.53,36.168,.565,scene);semaphore(b,39,-29.4,-.062,scene);
+  semaphore(b,-19.37,29.626,.565,scene);semaphore(b,39,-29.4,-.062,scene);
   // Kilometer posts and a line of porcelain insulators.
   for(let i=0;i<32;i++){
     const p=track(length*i/32), {x,z}=offset(p,-2.841),y=height(x,z);
@@ -166,4 +166,3 @@ export function platformProps(scene:T.Scene){
   person(scene,15.284,28.931,-.9,0xc3aa73,0x534539,1);
   person(scene,19.614,-23.829,-2.548,0x424e60,0x472d23,3,1.192);
 }
-
