@@ -1,63 +1,84 @@
-import { Movement, length, track, stock, type Frame } from '../railway/line.ts';
-import {views,type View} from '../render/navigation.ts';
-import {icon,type Icon} from './icons.ts';
+import { Movement, length, stationStart, track, stock, type Frame } from '../railway/line.ts';
+import { views, type View } from '../render/navigation.ts';
+import { icon, type Icon } from './icons.ts';
 import './style.css';
 
-const names={free:'Orbit',follow:'Follow',cab:'Cab',platform:'Station',bridge:'Bridge',layout:'Layout'};
-const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
-const button=(id:string,name:Icon,title:string)=>'<button id="'+id+'" class="round" title="'+title+'" aria-label="'+title+'">'+icon(name)+'</button>';
-const help=[
-  ['Orbit the view','Drag'],
-  ['Zoom','Scroll or pinch'],
-  ['Pan the board','Right drag or two fingers'],
-  ['Inspect a detail','Double click or tap twice'],
-  ['Move freely','W A S D'],
-  ['Change camera','1 – 6'],
-  ['Follow another car','←   →'],
-  ['Pause / resume','Space'],
-  ['Change speed','↑   ↓'],
-  ['Reverse','R'],
-  ['Switch lighting','L'],
-  ['Toggle focus effect','F'],
-  ['Hide / show controls','H'],
-  ['Back to the station','Home'],
+const names = {
+  free: 'Orbit',
+  follow: 'Follow',
+  cab: 'Cab',
+  platform: 'Station',
+  bridge: 'Bridge',
+  layout: 'Layout',
+};
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const button = (id: string, name: Icon, title: string) =>
+  '<button id="' +
+  id +
+  '" class="round" title="' +
+  title +
+  '" aria-label="' +
+  title +
+  '">' +
+  icon(name) +
+  '</button>';
+const help = [
+  ['Orbit the view', 'Drag'],
+  ['Zoom', 'Scroll or pinch'],
+  ['Pan the board', 'Right drag or two fingers'],
+  ['Inspect a detail', 'Double click or tap twice'],
+  ['Move freely', 'W A S D'],
+  ['Change camera', '1 – 6'],
+  ['Follow another car', '←   →'],
+  ['Pause / resume', 'Space'],
+  ['Change speed', '↑   ↓'],
+  ['Reverse', 'R'],
+  ['Switch lighting', 'L'],
+  ['Toggle focus effect', 'F'],
+  ['Hide / show controls', 'H'],
+  ['Back to the station', 'Home'],
 ];
 
-export function desk(motion:Movement, hooks:{
-  change:(v:View,car?:number)=>void;
-  light:(dusk:boolean)=>void;
-  lens:(on:boolean)=>void;
-  key:(code:string,down:boolean)=>void;
-  seek:(s:number)=>void;
-},initial={dusk:false,clean:false}){
- const root=$('desk');
- root.innerHTML=`
+export function desk(
+  motion: Movement,
+  hooks: {
+    change: (v: View, car?: number) => void;
+    light: (dusk: boolean) => void;
+    lens: (on: boolean) => void;
+    key: (code: string, down: boolean) => void;
+    seek: (s: number) => void;
+  },
+  initial = { dusk: false, clean: false },
+) {
+  const root = $('desk');
+  root.innerHTML = `
  <header>
    <div id="brand"><div class="crest">${icon('steam')}</div><div><h1>Falkenried</h1><p>Trainset <span></span> H0 &nbsp;1:87</p></div></div>
    <div id="subject" hidden>
-      ${button('previous','prev','Follow previous car (←)')}
+      ${button('previous', 'prev', 'Follow previous car (←)')}
       <span id="carname" aria-live="polite"></span>
-      ${button('next','next','Follow next car (→)')}
+      ${button('next', 'next', 'Follow next car (→)')}
    </div>
+   <button id="bring" hidden></button>
    <div class="tools">
-     ${button('daylight','sun','Switch to dusk (L)')}
-     ${button('aperture','focus','Turn off miniature focus (F)')}
-     ${button('help','help','Controls (?)')}
-     ${button('hide','hidden','Hide controls (H)')}
-     ${button('full','expand','Full screen')}
+     ${button('daylight', 'sun', 'Switch to dusk (L)')}
+     ${button('aperture', 'focus', 'Turn off miniature focus (F)')}
+     ${button('help', 'help', 'Controls (?)')}
+     ${button('hide', 'hidden', 'Hide controls (H)')}
+     ${button('full', 'expand', 'Full screen')}
    </div>
  </header>
  <footer>
    <div class="transport panel">
-    ${button('play','pause','Pause train (Space)')}
+    ${button('play', 'pause', 'Pause train (Space)')}
     <div class="speed">
       <label for="slider"><b id="speed"></b> km/h <span id="direction"></span></label>
       <input id="slider" aria-label="Train speed in kilometres per hour" type="range" min="1" max="60" step="1" value="${motion.speed}">
     </div>
-    ${button('reverse','reverse','Reverse train (R)')}
+    ${button('reverse', 'reverse', 'Reverse train (R)')}
    </div>
    <nav class="cameras panel" aria-label="Camera views">
-     ${views.map((v,i)=>'<button data-cam="'+v+'" title="'+names[v]+' ('+(i+1)+')">'+icon(v)+'<span>'+names[v]+'</span></button>').join('')}
+     ${views.map((v, i) => '<button data-cam="' + v + '" title="' + names[v] + ' (' + (i + 1) + ')">' + icon(v) + '<span>' + names[v] + '</span></button>').join('')}
    </nav>
    <div class="map panel">
     <svg id="map" viewBox="-84 -44 168 88" aria-label="Click to place the train on the route">
@@ -65,118 +86,233 @@ export function desk(motion:Movement, hooks:{
       <rect x="-72" y="-33" width="144" height="66" rx="33" fill="none" stroke="#fffa" stroke-width="2.5"/>
       <rect x="-3" y="21" width="18" height="5" rx="1" fill="#fffa"/>
       <path d="M-27 21v19m-4-19v19" stroke="#fffa" stroke-width="2"/>
-      ${stock.map((_,i)=>'<circle id="dot'+i+'" r="'+(i===0?5.3:2.7)+'" fill="'+(i===0?'#ffbf57':'#fff3d4')+'" />').join('')}
+      ${stock.map((_, i) => '<circle id="dot' + i + '" r="' + (i === 0 ? 5.3 : 2.7) + '" fill="' + (i === 0 ? '#ffbf57' : '#fff3d4') + '" />').join('')}
     </svg>
     <button id="restart" title="Return train to station (Home)" aria-label="Return train to station (Home)">${icon('reset')}</button>
    </div>
  </footer>
- ${button('restore','show','Show controls (H)')}
+ ${button('restore', 'show', 'Show controls (H)')}
  <div id="tip" role="status"></div>
  <dialog id="guide">
-   <div class="guide-head"><h2>Controls</h2>${button('dismiss','close','Close')}</div>
+   <div class="guide-head"><h2>Controls</h2>${button('dismiss', 'close', 'Close')}</div>
    <p>Click the route map to place the train anywhere on the loop. Use the arrows around the car name to follow a different wagon.</p>
-   <dl>${help.map(([action,key])=>'<div><dt>'+action+'</dt><dd>'+key+'</dd></div>').join('')}</dl>
-   <p>In Follow, drag around the moving car or double-click another car to follow it. In Cab, drag to look around. Choose Follow again to return to the locomotive.</p>
+   <dl>${help.map(([action, key]) => '<div><dt>' + action + '</dt><dd>' + key + '</dd></div>').join('')}</dl>
+   <p>Double-click a car to follow it. Double-click a detail on that car to keep it in view as it moves. In Cab, drag to look around. Choose Follow again to return to the locomotive.</p>
  </dialog>`;
- const slider=$<HTMLInputElement>('slider'),guide=$<HTMLDialogElement>('guide');
- const cams=Array.from(document.querySelectorAll<HTMLButtonElement>('[data-cam]'));
- const dots=stock.map((_,i)=>document.getElementById('dot'+i)!);
- let dusk=initial.dusk,focus=true,timer=0,subject=0;
- root.classList.toggle('hidden',initial.clean);
- root.classList.toggle('clean',initial.clean);
- // Leave pointer commands independent of native Space activation for keyboard users.
- root.addEventListener('mousedown',event=>{
-   if(event.target instanceof Element&&event.target.closest('button'))event.preventDefault();
- });
- $('previous').onclick=()=>hooks.change('follow',subject-1);
- $('next').onclick=()=>hooks.change('follow',subject+1);
- function tell(s:string,duration=2100){
-   const el=$('tip');window.clearTimeout(timer);el.textContent=s;el.classList.add('visible');
-   timer=window.setTimeout(()=>el.classList.remove('visible'),duration);
- }
- function changeButton(id:string,name:Icon,label:string){
-   const btn=$(id);btn.innerHTML=icon(name);btn.setAttribute('aria-label',label);btn.title=label;
- }
- function sync(){
-   changeButton('play',motion.paused?'play':'pause',(motion.paused?'Resume':'Pause')+' train (Space)');
-   $('speed').textContent=String(motion.speed);
-   slider.value=String(motion.speed);slider.style.setProperty('--pos',(motion.speed-1)/59*100+'%');
-   $('direction').textContent=motion.paused?'Paused':motion.direction>0?'':'Reverse';
-   $('reverse').setAttribute('aria-pressed',String(motion.direction<0));
- }
- $('play').onclick=()=>{motion.paused=!motion.paused;sync()};
- slider.oninput=()=>{motion.speed=+slider.value;sync()};
- $('reverse').onclick=()=>{motion.direction*=-1;sync();tell(motion.direction===-1?'Reverse':'Forward')};
- $('restart').onclick=()=>{hooks.seek(29);hooks.change('follow');tell('Falkenried station')};
- function setLight(){
-   hooks.light(dusk);
-   changeButton('daylight',dusk?'moon':'sun',dusk?'Switch to daylight (L)':'Switch to dusk (L)');
- }
- setLight();
- $('daylight').onclick=()=>{
-   dusk=!dusk;setLight();
-   tell(dusk?'Blue hour':'Afternoon light');
- };
- $('aperture').onclick=()=>{
-   focus=!focus;hooks.lens(focus);$('aperture').setAttribute('aria-pressed',String(focus));
-   changeButton('aperture','focus',focus?'Turn off miniature focus (F)':'Turn on miniature focus (F)');
-   tell(focus?'Miniature focus':'Deep focus');
- };
- $('aperture').setAttribute('aria-pressed','true');
- $('help').onclick=()=>guide.showModal();
- $('dismiss').onclick=()=>guide.close();
- guide.addEventListener('click',e=>{if(e.target===guide){
-   const r=guide.getBoundingClientRect();
-   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)guide.close();
- }});
- function toggle(){root.classList.remove('clean');root.classList.toggle('hidden');$('railway').focus({preventScroll:true})}
- $('hide').onclick=$('restore').onclick=toggle;
- if(!document.fullscreenEnabled)$('full').hidden=true;
- $('full').onclick=async()=>{
-   try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
-   catch{tell('Full screen unavailable in this browser')}
- };
- document.addEventListener('fullscreenchange',()=>changeButton('full',document.fullscreenElement?'shrink':'expand',document.fullscreenElement?'Exit full screen':'Full screen'));
- cams.forEach(c=>c.onclick=()=>hooks.change(c.dataset.cam as View));
- const svg=document.querySelector<SVGSVGElement>('#map')!;
- svg.addEventListener('pointerdown',e=>{
-   const matrix=svg.getScreenCTM();if(!matrix)return;
-   const hit=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());
-   let closest=Infinity,s=0;
-   for(let i=0;i<length;i+=.25){
-     const p=track(i),d=Math.hypot(p.x-hit.x,p.z-hit.y);
-     if(d<closest){closest=d;s=i}
-   }
-   hooks.seek(s);
- });
- svg.parentElement!.title='Click the loop to move the train';
- window.addEventListener('keydown',e=>{
-   if(guide.open||e.altKey||e.ctrlKey||e.metaKey)return;
-   if(e.target===slider&&e.key.startsWith('Arrow'))return;
-   if(e.code==='Space'&&e.target instanceof HTMLButtonElement&&e.target.matches(':focus-visible'))return;
-   const n=Number(e.key);
-   if(n>=1&&n<=6){hooks.change(views[n-1]);return}
-   if(['KeyW','KeyS','KeyA','KeyD'].includes(e.code)){hooks.key(e.code,true);return}
-   if(['ArrowUp','ArrowDown'].includes(e.key)){
-     e.preventDefault();motion.speed=Math.max(1,Math.min(60,motion.speed+(e.key==='ArrowUp'?2:-2)));sync();return;
-   }
-   if(e.repeat)return;
-   if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
-     e.preventDefault();hooks.change('follow',subject+(e.key==='ArrowRight'?1:-1));return;
-   }
-   const id=({Space:'play',KeyR:'reverse',KeyH:'hide',KeyL:'daylight',KeyF:'aperture',Home:'restart',Slash:'help'} as Record<string,string>)[e.code];
-   if(id){e.preventDefault();$(id).click()}
-   if(e.key==='Escape'&&root.classList.contains('hidden'))toggle();
- });
- window.addEventListener('keyup',e=>hooks.key(e.code,false));
- sync();
- return {
-  view(v:View,car:number){
-    subject=car;
-    $('subject').hidden=v!=='follow';
-    $('carname').textContent=stock[car].name;
-    for(const c of cams)c.setAttribute('aria-pressed',String(c.dataset.cam===v))},
-  update(frames:Frame[]){frames.forEach((f,i)=>dots[i].setAttribute('transform','translate('+f.x.toFixed(2)+' '+f.z.toFixed(2)+')'))},
-  welcome(){tell(matchMedia('(pointer:coarse)').matches?'Drag to orbit   ·   Pinch to zoom':'Drag to orbit   ·   Scroll to zoom   ·   Space to pause',4300)}
- };
+  const slider = $<HTMLInputElement>('slider'),
+    guide = $<HTMLDialogElement>('guide');
+  const cams = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-cam]'));
+  const dots = stock.map((_, i) => document.getElementById('dot' + i)!);
+  let dusk = initial.dusk,
+    focus = true,
+    timer = 0,
+    subject = 0;
+  let current: View = 'follow';
+  $('bring').onclick = () => {
+    hooks.seek(current === 'bridge' ? 67 : 31);
+    hooks.change(current);
+  };
+  root.classList.toggle('hidden', initial.clean);
+  root.classList.toggle('clean', initial.clean);
+  // Leave pointer commands independent of native Space activation for keyboard users.
+  root.addEventListener('mousedown', (event) => {
+    if (event.target instanceof Element && event.target.closest('button') && !guide.open) {
+      event.preventDefault();
+      $('railway').focus({ preventScroll: true });
+    }
+  });
+  $('previous').onclick = () => hooks.change('follow', subject - 1);
+  $('next').onclick = () => hooks.change('follow', subject + 1);
+  function tell(s: string, duration = 2100) {
+    const el = $('tip');
+    window.clearTimeout(timer);
+    el.textContent = s;
+    el.classList.add('visible');
+    timer = window.setTimeout(() => el.classList.remove('visible'), duration);
+  }
+  function changeButton(id: string, name: Icon, label: string) {
+    const btn = $(id);
+    btn.innerHTML = icon(name);
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+  }
+  function sync() {
+    changeButton(
+      'play',
+      motion.paused ? 'play' : 'pause',
+      (motion.paused ? 'Resume' : 'Pause') + ' train (Space)',
+    );
+    $('speed').textContent = String(motion.speed);
+    slider.value = String(motion.speed);
+    slider.style.setProperty('--pos', ((motion.speed - 1) / 59) * 100 + '%');
+    $('direction').textContent = motion.paused ? 'Paused' : motion.direction > 0 ? '' : 'Reverse';
+    $('reverse').setAttribute('aria-pressed', String(motion.direction < 0));
+  }
+  $('play').onclick = () => {
+    motion.paused = !motion.paused;
+    sync();
+  };
+  slider.oninput = () => {
+    motion.speed = +slider.value;
+    sync();
+  };
+  $('reverse').onclick = () => {
+    motion.direction *= -1;
+    sync();
+    tell(motion.direction === -1 ? 'Reverse' : 'Forward');
+  };
+  $('restart').onclick = () => {
+    hooks.seek(stationStart);
+    hooks.change('follow');
+    tell('Falkenried station');
+  };
+  function setLight() {
+    hooks.light(dusk);
+    changeButton(
+      'daylight',
+      dusk ? 'moon' : 'sun',
+      dusk ? 'Switch to daylight (L)' : 'Switch to dusk (L)',
+    );
+  }
+  setLight();
+  $('daylight').onclick = () => {
+    dusk = !dusk;
+    setLight();
+    tell(dusk ? 'Blue hour' : 'Afternoon light');
+  };
+  $('aperture').onclick = () => {
+    focus = !focus;
+    hooks.lens(focus);
+    $('aperture').setAttribute('aria-pressed', String(focus));
+    changeButton(
+      'aperture',
+      'focus',
+      focus ? 'Turn off miniature focus (F)' : 'Turn on miniature focus (F)',
+    );
+    tell(focus ? 'Miniature focus' : 'Deep focus');
+  };
+  $('aperture').setAttribute('aria-pressed', 'true');
+  $('help').onclick = () => guide.showModal();
+  $('dismiss').onclick = () => guide.close();
+  guide.addEventListener('click', (e) => {
+    if (e.target === guide) {
+      const r = guide.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+        guide.close();
+    }
+  });
+  function toggle() {
+    root.classList.remove('clean');
+    root.classList.toggle('hidden');
+    $('railway').focus({ preventScroll: true });
+  }
+  $('hide').onclick = $('restore').onclick = toggle;
+  if (!document.fullscreenEnabled) $('full').hidden = true;
+  $('full').onclick = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      tell('Full screen unavailable in this browser');
+    }
+  };
+  document.addEventListener('fullscreenchange', () =>
+    changeButton(
+      'full',
+      document.fullscreenElement ? 'shrink' : 'expand',
+      document.fullscreenElement ? 'Exit full screen' : 'Full screen',
+    ),
+  );
+  cams.forEach((c) => (c.onclick = () => hooks.change(c.dataset.cam as View)));
+  const svg = document.querySelector<SVGSVGElement>('#map')!;
+  svg.addEventListener('pointerdown', (e) => {
+    const matrix = svg.getScreenCTM();
+    if (!matrix) return;
+    const hit = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
+    let closest = Infinity,
+      s = 0;
+    for (let i = 0; i < length; i += 0.25) {
+      const p = track(i),
+        d = Math.hypot(p.x - hit.x, p.z - hit.y);
+      if (d < closest) {
+        closest = d;
+        s = i;
+      }
+    }
+    hooks.seek(s);
+  });
+  svg.parentElement!.title = 'Click the loop to move the train';
+  window.addEventListener('keydown', (e) => {
+    if (guide.open || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.target === slider && e.key.startsWith('Arrow')) return;
+    if (
+      e.code === 'Space' &&
+      e.target instanceof HTMLButtonElement &&
+      e.target.matches(':focus-visible')
+    )
+      return;
+    const n = Number(e.key);
+    if (n >= 1 && n <= 6) {
+      hooks.change(views[n - 1]);
+      return;
+    }
+    if (['KeyW', 'KeyS', 'KeyA', 'KeyD'].includes(e.code)) {
+      hooks.key(e.code, true);
+      return;
+    }
+    if (['ArrowUp', 'ArrowDown'].includes(e.key)) {
+      e.preventDefault();
+      motion.speed = Math.max(1, Math.min(60, motion.speed + (e.key === 'ArrowUp' ? 2 : -2)));
+      sync();
+      return;
+    }
+    if (e.repeat) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      hooks.change('follow', subject + (e.key === 'ArrowRight' ? 1 : -1));
+      return;
+    }
+    const id = (
+      {
+        Space: 'play',
+        KeyR: 'reverse',
+        KeyH: 'hide',
+        KeyL: 'daylight',
+        KeyF: 'aperture',
+        Home: 'restart',
+        Slash: 'help',
+      } as Record<string, string>
+    )[e.code];
+    if (id) {
+      e.preventDefault();
+      $(id).click();
+    }
+    if (e.key === 'Escape' && root.classList.contains('hidden')) toggle();
+  });
+  window.addEventListener('keyup', (e) => hooks.key(e.code, false));
+  sync();
+  return {
+    view(v: View, car: number) {
+      subject = car;
+      current = v;
+      $('bring').hidden = v !== 'bridge' && v !== 'platform';
+      $('bring').textContent = v === 'bridge' ? 'Place train on bridge' : 'Place train at station';
+      $('subject').hidden = v !== 'follow';
+      $('carname').textContent = stock[car].name;
+      for (const c of cams) c.setAttribute('aria-pressed', String(c.dataset.cam === v));
+    },
+    update(frames: Frame[]) {
+      frames.forEach((f, i) =>
+        dots[i].setAttribute('transform', 'translate(' + f.x.toFixed(2) + ' ' + f.z.toFixed(2) + ')'),
+      );
+    },
+    welcome() {
+      tell(
+        matchMedia('(pointer:coarse)').matches
+          ? 'Drag to orbit   ·   Pinch to zoom'
+          : 'Drag to orbit   ·   Scroll to zoom   ·   Space to pause',
+        4300,
+      );
+    },
+  };
 }

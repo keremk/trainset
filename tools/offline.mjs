@@ -1,0 +1,45 @@
+// Build a self-contained alternative for file:// use. The normal static site
+// keeps its separate, cacheable engine and app modules.
+import { build } from 'vite';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
+import assert from 'node:assert/strict';
+
+const result = await build({
+  configFile: false,
+  publicDir: false,
+  logLevel: 'error',
+  build: {
+    write: false,
+    modulePreload: false,
+    cssCodeSplit: false,
+    rollupOptions: { output: { inlineDynamicImports: true } },
+  },
+});
+const output = result.output;
+const chunks = output.filter((x) => x.type === 'chunk');
+const css = output.filter((x) => x.fileName.endsWith('.css'));
+const html = output.find((x) => x.fileName === 'index.html').source;
+const notices = await readFile('public/third-party.txt', 'utf8');
+assert.equal(chunks.length, 1);
+assert.equal(chunks[0].imports.length, 0);
+assert.equal(css.length, 1);
+assert.equal(output.length, 3, 'New assets need to be embedded before distributing the offline build.');
+const code = chunks[0].code.replace(/<\/script/gi, '<\\/script');
+const bundled = html
+  .replace(
+    /<script[^>]+src="[^"]+"[^>]*><\/script>/,
+    () => '<script type="module">' + code + '</script>',
+  )
+  .replace(/<link[^>]*rel="stylesheet"[^>]*>/, () => '<style>' + css[0].source + '</style>')
+  .replace('</body>', () => '<script type="text/plain" id="licenses">' + notices + '</script></body>');
+assert.ok(bundled.includes(code) && bundled.includes(css[0].source));
+await mkdir('dist', { recursive: true });
+await writeFile('dist/falkenried.html', bundled);
+console.log(
+  'Portable file written to dist/falkenried.html (' +
+    Math.round(Buffer.byteLength(bundled) / 1000) +
+    ' kB, ' +
+    Math.round(gzipSync(bundled).length / 1000) +
+    ' kB gzip).',
+);

@@ -1,28 +1,37 @@
-const drawing={
-  prev:'<path d="m15 6-6 6 6 6"/>',
-  next:'<path d="m9 6 6 6-6 6"/>',
-  free:'<ellipse cx="12" cy="12" rx="10" ry="4.3" transform="rotate(-34 12 12)"/><circle cx="12" cy="12" r="6.8"/><circle cx="19.3" cy="6.9" r="1.6" fill="currentColor"/>',
-  follow:'<path d="M3 19h18M4 13h16l-1-3h-5V5H6v8M4 5h11M16 10V7h2v3M5 13v2m14-2v2"/><circle cx="8" cy="15.5" r="2.5"/><circle cx="16" cy="15.5" r="2.5"/>',
-  cab:'<path d="m8 3-5 18m13-18 5 18M6 17h12M7.5 12h9M9 8h6M10 5h4"/>',
-  platform:'<path d="M2 9l10-6 10 6M5 8v12h14V8M9 20v-6h6v6"/><circle cx="12" cy="9" r="2"/>',
-  bridge:'<path d="M2 8h20M2 11h20M3 8V5m6 3V5m6 3V5m6 3V5M2 18c0-7 10-7 10 0 0-7 10-7 10 0M3 21h18"/>',
-  layout:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
-  play:'<path stroke="none" fill="currentColor" d="M6.5 4.8q0-2 2-1l12 7q1.9 1.2 0 2.4l-12 7q-2 1-2-1Z"/>',
-  pause:'<rect x="5.6" y="4.1" width="4.4" height="15.8" rx="1.3" fill="currentColor" stroke="none"/><rect x="14" y="4.1" width="4.4" height="15.8" rx="1.3" fill="currentColor" stroke="none"/>',
-  reverse:'<path d="M5 7h15l-4-4M19 17H4l4 4"/>',
-  help:'<circle cx="12" cy="12" r="9"/><path d="M9.3 9.2a2.8 2.8 0 1 1 4.7 2c-1 .9-2 1.3-2 2.8M12 17v.1"/>',
-  expand:'<path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/>',
-  shrink:'<path d="M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5"/>',
-  sun:'<circle cx="12" cy="12" r="4.4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.5 1.5m12.6 12.6 1.5 1.5m0-15.6-1.5 1.5M5.7 18.3l-1.5 1.5"/>',
-  moon:'<path d="M20.7 14.3A9 9 0 1 1 9.7 3.2a7.4 7.4 0 0 0 11 11.1z"/><path d="M17 3v6m-3-3h6"/>',
-  focus:'<circle cx="12" cy="12" r="9.5"/><path d="m7 4 5 4h8M3 10l5-2m4 0-5 8m-3 0h12l2-5m-2 5 1 4m-9-4v4"/>',
-  hidden:'<path d="M2 12Q11-2 22 12 12 26 2 12Z"/><circle cx="12" cy="12" r="3.3"/><path d="M4 3l16 18"/>',
-  show:'<path d="M2 12Q11-2 22 12 12 26 2 12Z"/><circle cx="12" cy="12" r="3"/>',
-  close:'<path d="m6 6 12 12M6 18 18 6"/>',
-  reset:'<path d="M4 10a8 8 0 1 1 .8 6M4 4v6h6"/>',
-  steam:'<path d="M4 16h15l2 2M5 15V7h7v8M4 7h9m-1 4h7v5m-2-5V7m-1 0h2m-2-3c-3-2-4 1-8-1M2 21h20"/><circle cx="7" cy="18.2" r="2.2"/><circle cx="15" cy="18.2" r="2.2"/>'
+const drawing = {
+  prev: '<path d="m15 6-6 6 6 6"/>',
+  next: '<path d="m9 6 6 6-6 6"/>',
+  free: '<ellipse cx="12" cy="12" rx="10" ry="4.3" transform="rotate(-34 12 12)"/><circle cx="12" cy="12" r="6.8"/><circle cx="19.3" cy="6.9" r="1.6" fill="currentColor"/>',
+  follow:
+    '<path d="M3 19h18M4 13h16l-1-3h-5V5H6v8M4 5h11M16 10V7h2v3M5 13v2m14-2v2"/><circle cx="8" cy="15.5" r="2.5"/><circle cx="16" cy="15.5" r="2.5"/>',
+  cab: '<path d="m8 3-5 18m13-18 5 18M6 17h12M7.5 12h9M9 8h6M10 5h4"/>',
+  platform: '<path d="M2 9l10-6 10 6M5 8v12h14V8M9 20v-6h6v6"/><circle cx="12" cy="9" r="2"/>',
+  bridge: '<path d="M2 8h20M2 11h20M3 8V5m6 3V5m6 3V5m6 3V5M2 18c0-7 10-7 10 0 0-7 10-7 10 0M3 21h18"/>',
+  layout: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
+  play: '<path stroke="none" fill="currentColor" d="M6.5 4.8q0-2 2-1l12 7q1.9 1.2 0 2.4l-12 7q-2 1-2-1Z"/>',
+  pause:
+    '<rect x="5.6" y="4.1" width="4.4" height="15.8" rx="1.3" fill="currentColor" stroke="none"/><rect x="14" y="4.1" width="4.4" height="15.8" rx="1.3" fill="currentColor" stroke="none"/>',
+  reverse: '<path d="M5 7h15l-4-4M19 17H4l4 4"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.3 9.2a2.8 2.8 0 1 1 4.7 2c-1 .9-2 1.3-2 2.8M12 17v.1"/>',
+  expand: '<path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/>',
+  shrink: '<path d="M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5"/>',
+  sun: '<circle cx="12" cy="12" r="4.4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.5 1.5m12.6 12.6 1.5 1.5m0-15.6-1.5 1.5M5.7 18.3l-1.5 1.5"/>',
+  moon: '<path d="M20.7 14.3A9 9 0 1 1 9.7 3.2a7.4 7.4 0 0 0 11 11.1z"/><path d="M17 3v6m-3-3h6"/>',
+  focus:
+    '<circle cx="12" cy="12" r="9.5"/><path d="m7 4 5 4h8M3 10l5-2m4 0-5 8m-3 0h12l2-5m-2 5 1 4m-9-4v4"/>',
+  hidden:
+    '<path d="M2 12Q11-2 22 12 12 26 2 12Z"/><circle cx="12" cy="12" r="3.3"/><path d="M4 3l16 18"/>',
+  show: '<path d="M2 12Q11-2 22 12 12 26 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  close: '<path d="m6 6 12 12M6 18 18 6"/>',
+  reset: '<path d="M4 10a8 8 0 1 1 .8 6M4 4v6h6"/>',
+  steam:
+    '<path d="M4 16h15l2 2M5 15V7h7v8M4 7h9m-1 4h7v5m-2-5V7m-1 0h2m-2-3c-3-2-4 1-8-1M2 21h20"/><circle cx="7" cy="18.2" r="2.2"/><circle cx="15" cy="18.2" r="2.2"/>',
 };
-export type Icon=keyof typeof drawing;
-export function icon(name:Icon){
- return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+drawing[name]+'</svg>';
+export type Icon = keyof typeof drawing;
+export function icon(name: Icon) {
+  return (
+    '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">' +
+    drawing[name] +
+    '</svg>'
+  );
 }

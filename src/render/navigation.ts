@@ -1,218 +1,303 @@
 import * as T from 'three';
-import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {clamp, PI, smooth} from './kit.ts';
-import {board,track,stock,carOffsets,type Frame} from '../railway/line.ts';
-import {height} from '../world/fields.ts';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { clamp, PI, smooth } from './kit.ts';
+import { board, track, stock, railTop, carOffsets, type Frame } from '../railway/line.ts';
+import { height } from '../world/fields.ts';
 
-export const views=['free','follow','cab','platform','bridge','layout'] as const;
-export type View=typeof views[number];
-const up=new T.Vector3(0,1,0);
-const center=new T.Vector3(),v=new T.Vector3(),delta=new T.Vector3();
-
+export const views = ['free', 'follow', 'cab', 'platform', 'bridge', 'layout'] as const;
+export type View = (typeof views)[number];
+const up = new T.Vector3(0, 1, 0);
+const center = new T.Vector3(),
+  v = new T.Vector3(),
+  delta = new T.Vector3();
 
 // Smooth the curvature discontinuity at the join between a straight and a circular arc.
 // Averaging a few nearby tangents still gives an exact heading on the central part of each arc.
-function heading(distance:number){
-  let x=0,z=0;
-  for(let i=-6;i<=6;i++){
-    const p=track(distance+i);
-    x+=p.dx;z+=p.dz;
+function heading(distance: number) {
+  let x = 0,
+    z = 0;
+  for (let i = -6; i <= 6; i++) {
+    const p = track(distance + i);
+    x += p.dx;
+    z += p.dz;
   }
-  return -Math.atan2(z,x);
+  return -Math.atan2(z, x);
 }
 
 export class Navigation {
-  camera=new T.PerspectiveCamera(38,1,.09,640);
-  controls:OrbitControls;
-  view:View='follow';
-  private previous=0;
-  private panKeys=new Set<string>();
-  private cabPan=0;
-  private cabTilt=0;
-  private cabZoom=0;
-  private drag?:{x:number;y:number};
-  private pointer=new T.Vector2();
-  private picker=new T.Raycaster();
-  private touched=false;
-  private frames:Frame[]=stock.map(()=>track(0));
-  private routeDistance=0;
-  subject=0;
-  private get position(){return this.frames[this.subject]}
-  private get distance(){return this.routeDistance-carOffsets[this.subject]}
-  private canvas:HTMLCanvasElement;
-  private scene:T.Scene;
-  private onChange:(v:View,car:number)=>void;
-  private focusPoint=new T.Vector3();
-  private lastTap=0;
-  private tapPoint=new T.Vector2();
+  camera = new T.PerspectiveCamera(38, 1, 0.09, 640);
+  controls: OrbitControls;
+  view: View = 'free';
+  private previous = 0;
+  private panKeys = new Set<string>();
+  private cabPan = 0;
+  private cabTilt = 0;
+  private cabZoom = 0;
+  private drag?: { x: number; y: number };
+  private pointer = new T.Vector2();
+  private picker = new T.Raycaster();
+  private touched = false;
+  private positioned = false;
+  private frames: Frame[] = stock.map(() => track(0));
+  private routeDistance = 0;
+  subject = 0;
+  private get position() {
+    return this.frames[this.subject];
+  }
+  private get distance() {
+    return this.routeDistance - carOffsets[this.subject];
+  }
+  private canvas: HTMLCanvasElement;
+  private scene: T.Scene;
+  private onChange: (v: View, car: number) => void;
+  private pinned?: T.Vector3;
+  private lastTap = 0;
+  private tapPoint = new T.Vector2();
 
-  constructor(canvas:HTMLCanvasElement,scene:T.Scene,onChange:(v:View,car:number)=>void){
-    this.canvas=canvas;this.scene=scene;this.onChange=onChange;
-    const c=this.controls=new OrbitControls(this.camera,canvas);
-    c.enableDamping=true;c.dampingFactor=.14;
-    c.maxPolarAngle=PI*.505;c.minPolarAngle=.009;
-    c.minDistance=2.45;c.maxDistance=340;
-    c.rotateSpeed=.55;c.zoomSpeed=1.05;c.panSpeed=.89;
-    c.screenSpacePanning=false;
-    c.addEventListener('start',()=>{this.touched=true;});
-    canvas.addEventListener('dblclick',e=>this.inspect(e.clientX,e.clientY));
-    canvas.addEventListener('pointerdown',e=>{
-      if(this.view==='cab'){
-        this.drag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);
-      }else if(this.view==='follow'&&(e.button===2||e.shiftKey||e.ctrlKey||e.metaKey))this.mode('free');
-      if(e.pointerType==='touch'){
-        if(this.lastTap>0&&e.timeStamp-this.lastTap<290&&e.isPrimary&&
-          Math.hypot(e.clientX-this.tapPoint.x,e.clientY-this.tapPoint.y)<28)this.inspect(e.clientX,e.clientY);
-        this.tapPoint.set(e.clientX,e.clientY);
-        this.lastTap=e.isPrimary?e.timeStamp:0;
+  constructor(canvas: HTMLCanvasElement, scene: T.Scene, onChange: (v: View, car: number) => void) {
+    this.canvas = canvas;
+    this.scene = scene;
+    this.onChange = onChange;
+    const c = (this.controls = new OrbitControls(this.camera, canvas));
+    c.enableDamping = true;
+    c.dampingFactor = 0.14;
+    c.maxPolarAngle = PI * 0.505;
+    c.minPolarAngle = 0.009;
+    c.minDistance = 2.45;
+    c.maxDistance = 340;
+    c.rotateSpeed = 0.55;
+    c.zoomSpeed = 1.05;
+    c.panSpeed = 0.89;
+    c.screenSpacePanning = false;
+    c.addEventListener('start', () => {
+      this.touched = true;
+    });
+    canvas.addEventListener('dblclick', (e) => this.inspect(e.clientX, e.clientY));
+    canvas.addEventListener('pointerdown', (e) => {
+      if (this.view === 'cab') {
+        this.drag = { x: e.clientX, y: e.clientY };
+        canvas.setPointerCapture(e.pointerId);
+      } else if (this.view === 'follow' && (e.button === 2 || e.shiftKey || e.ctrlKey || e.metaKey))
+        this.mode('free');
+      if (e.pointerType === 'touch') {
+        if (
+          this.lastTap > 0 &&
+          e.timeStamp - this.lastTap < 290 &&
+          e.isPrimary &&
+          Math.hypot(e.clientX - this.tapPoint.x, e.clientY - this.tapPoint.y) < 28
+        )
+          this.inspect(e.clientX, e.clientY);
+        this.tapPoint.set(e.clientX, e.clientY);
+        this.lastTap = e.isPrimary ? e.timeStamp : 0;
       }
     });
-    canvas.addEventListener('pointermove',e=>{
-      if(!this.drag||this.view!=='cab')return;
-      this.cabPan=clamp(this.cabPan+(e.clientX-this.drag.x)*.006,-PI,PI);
-      this.cabTilt=clamp(this.cabTilt+(e.clientY-this.drag.y)*.005,-1.23,.84);
-      this.drag={x:e.clientX,y:e.clientY};
+    canvas.addEventListener('pointermove', (e) => {
+      if (!this.drag || this.view !== 'cab') return;
+      this.cabPan = clamp(this.cabPan + (e.clientX - this.drag.x) * 0.006, -PI, PI);
+      this.cabTilt = clamp(this.cabTilt + (e.clientY - this.drag.y) * 0.005, -1.23, 0.84);
+      this.drag = { x: e.clientX, y: e.clientY };
     });
-    const drop=()=>this.drag=undefined;
-    canvas.addEventListener('pointerup',drop);canvas.addEventListener('pointercancel',drop);
-    canvas.addEventListener('wheel',e=>{
-      if(this.view!=='cab')return;
-      e.preventDefault();this.cabZoom=clamp(this.cabZoom+e.deltaY*.034,-28,20);
-    },{passive:false});
-    window.addEventListener('blur',()=>this.panKeys.clear());
+    const drop = () => (this.drag = undefined);
+    canvas.addEventListener('pointerup', drop);
+    canvas.addEventListener('pointercancel', drop);
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (this.view !== 'cab') return;
+        e.preventDefault();
+        this.cabZoom = clamp(this.cabZoom + e.deltaY * 0.034, -28, 20);
+      },
+      { passive: false },
+    );
+    window.addEventListener('blur', () => this.panKeys.clear());
   }
 
-  resize(w:number,h:number){
-    this.camera.aspect=w/h;
+  resize(w: number, h: number) {
+    this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    if(this.view==='layout'&&!this.touched)this.mode('layout');
+    if (!this.touched && (this.view === 'layout' || this.view === 'follow') && this.positioned)
+      this.mode(this.view, this.subject);
   }
-  private inspect(x:number,y:number){
-    if(this.view==='cab'){this.cabPan=this.cabTilt=this.cabZoom=0;return;}
-    const r=this.canvas.getBoundingClientRect();
-    this.pointer.set(2*(x-r.left)/r.width-1,1-2*(y-r.top)/r.height);
-    this.picker.setFromCamera(this.pointer,this.camera);
-    const targets=this.scene.children.filter(c=>c.name!=='Tufts'&&c.name!=='Meadow flowers'&&c.name!=='Understory');
-    const hit=this.picker.intersectObjects(targets,true).find(h=>
-      !(h.object instanceof T.Sprite)&&Math.abs(h.point.x)<81&&Math.abs(h.point.z)<47&&h.point.y>=-5.3);
-    if(!hit)return;
+  private inspect(x: number, y: number) {
+    if (this.view === 'cab') {
+      this.cabPan = this.cabTilt = this.cabZoom = 0;
+      return;
+    }
+    const r = this.canvas.getBoundingClientRect();
+    this.pointer.set((2 * (x - r.left)) / r.width - 1, 1 - (2 * (y - r.top)) / r.height);
+    this.picker.setFromCamera(this.pointer, this.camera);
+    const targets = this.scene.children.filter(
+      (c) => c.name !== 'Tufts' && c.name !== 'Meadow flowers' && c.name !== 'Understory',
+    );
+    const hit = this.picker
+      .intersectObjects(targets, true)
+      .find(
+        (h) =>
+          !(h.object instanceof T.Sprite) &&
+          Math.abs(h.point.x) < 81 &&
+          Math.abs(h.point.z) < 47 &&
+          h.point.y >= -5.3,
+      );
+    if (!hit) return;
     // Ascend from the clicked rivet, wheel or pane to the travelling car.
-    let part:T.Object3D|null=hit.object;
-    while(part&&part.userData.vehicle===undefined)part=part.parent;
-    if(part&&this.view==='follow'&&part.userData.vehicle!==this.subject){
-      this.mode('follow',part.userData.vehicle);return;
+    let part: T.Object3D | null = hit.object;
+    while (part && part.userData.vehicle === undefined) part = part.parent;
+    if (part && (this.view !== 'follow' || part.userData.vehicle !== this.subject)) {
+      this.mode('follow', part.userData.vehicle);
+      return;
     }
-    const span=clamp(this.controls.getDistance()*.48,5,27);
-    this.mode('free');
-    this.focusPoint.copy(hit.point);
-    v.subVectors(this.camera.position,this.controls.target).setLength(span);
-    this.controls.target.copy(this.focusPoint);
-    this.camera.position.copy(this.focusPoint).add(v);this.controls.update();
+    const span = clamp(this.controls.getDistance() * 0.49, part ? 2.75 : 4, 27);
+    if (part) {
+      // Store a point in the chassis frame. It stays at the wheel or cab as the
+      // car moves through a bend, independent of the current wheel phase.
+      this.pinned = part.worldToLocal(hit.point.clone());
+    } else if (this.view !== 'free') this.mode('free');
+    v.subVectors(this.camera.position, this.controls.target).setLength(span);
+    this.controls.target.copy(hit.point);
+    this.camera.position.copy(hit.point).add(v);
+    this.controls.update();
+    this.touched = true;
   }
 
-  key(code:string,down:boolean){
-    if(down){
-      if(this.view!=='free'&&this.view!=='cab')this.mode('free');
+  key(code: string, down: boolean) {
+    if (down) {
+      if (this.view !== 'free' && this.view !== 'cab') this.mode('free');
       this.panKeys.add(code);
-    }else this.panKeys.delete(code);
+    } else this.panKeys.delete(code);
   }
 
-  mode(view:View,subject=0){
-    const c=this.controls, cam=this.camera, was=this.view;
+  mode(view: View, subject = 0) {
+    const c = this.controls,
+      cam = this.camera,
+      was = this.view;
     // Flush damping when a user picks a fixed camera.
-    c.enableDamping=false;c.update();c.enableDamping=true;
-    this.subject=view==='follow'?(subject+stock.length)%stock.length:0;
-    this.view=view;this.touched=false;this.drag=undefined;
-    this.cabPan=this.cabTilt=this.cabZoom=0;
+    c.enableDamping = false;
+    c.update();
+    c.enableDamping = true;
+    this.pinned = undefined;
+    this.subject = view === 'follow' ? (subject + stock.length) % stock.length : 0;
+    this.view = view;
+    this.touched = false;
+    this.drag = undefined;
+    this.cabPan = this.cabTilt = this.cabZoom = 0;
     this.panKeys.clear();
-    c.enabled=view!=='cab';
-    c.maxDistance=Math.max(315,Math.min(600,214/cam.aspect));
-    const portrait=cam.aspect<.95;
-    const ar=clamp(1.33/cam.aspect,1,1.73);
-    this.previous=heading(this.distance);
-    if(view!=='free'||was==='free'||was==='cab')
-      cam.fov=portrait?46:(view==='follow'?26.4:38);
+    c.enabled = view !== 'cab';
+    c.maxDistance = Math.max(315, Math.min(600, 214 / cam.aspect));
+    const portrait = cam.aspect < 0.95;
+    const ar = clamp(1.33 / cam.aspect, 1, 1.73);
+    this.previous = heading(this.distance);
+    if (view !== 'free' || was === 'free' || was === 'cab')
+      cam.fov = portrait ? 46 : view === 'follow' ? (this.subject === 0 ? 24.72 : 26.4) : 38;
     cam.updateProjectionMatrix();
-    if(view==='follow'||(view==='free'&&was==='cab')){
+    if (view === 'follow' || (view === 'free' && was === 'cab')) {
       this.anchor(c.target);
-      if(this.subject===0)v.set(18.72,4.312,-14.722);
-      else v.set(11.45,4.12,-19.44).multiplyScalar(this.subject===3?1.123:1);
-      const widen=portrait?clamp(.596/cam.aspect,.82,1.56):clamp(1.38/cam.aspect,1,1.4);
-      v.multiplyScalar(widen).applyAxisAngle(up,this.previous);
+      if (this.subject === 0) v.set(18.96, 4.21, -14.568);
+      else v.set(11.45, 4.12, -19.44).multiplyScalar(this.subject === 3 ? 1.123 : 1);
+      const widen = portrait ? clamp(0.596 / cam.aspect, 0.82, 1.56) : clamp(1.38 / cam.aspect, 1, 1.4);
+      v.multiplyScalar(widen).applyAxisAngle(up, this.previous);
       cam.position.copy(c.target).add(v);
-    }else if(view==='platform'){
-      c.target.set(3.2,2.52,31.72);
-      cam.position.set(-11.49,3.04,29.28);
-    }else if(view==='bridge'){
-      c.target.set(-29.26,.527,32.11);
-      cam.position.set(-40.2,6.32,54.46);
-    }else if(view==='layout'){
-      const d=Math.max(66,92/cam.aspect)/Math.tan(cam.fov*PI/360);
-      c.target.set(0,1,0);
-      cam.position.set(0,d*.96,d*.31);
-    }else if(view==='free'&&was==='free'){
-      c.target.set(0,2,1);cam.position.set(-47*ar,56*ar,95*ar);
+    } else if (view === 'platform') {
+      c.target.set(3.2, 2.52, 31.72);
+      cam.position.set(-11.49, 3.04, 29.28);
+    } else if (view === 'bridge') {
+      c.target.set(-29.26, 0.527, 32.11);
+      cam.position.set(-40.2, 6.32, 54.46);
+    } else if (view === 'layout') {
+      const d = Math.max(66, 92 / cam.aspect) / Math.tan((cam.fov * PI) / 360);
+      c.target.set(0, 1, 0);
+      cam.position.set(0, d * 0.96, d * 0.31);
+    } else if (view === 'free' && was === 'free') {
+      c.target.set(0, 2, 1);
+      cam.position.set(-47 * ar, 56 * ar, 95 * ar);
     }
-    this.onChange(view,this.subject);
+    this.onChange(view, this.subject);
     c.update();
   }
 
-  private anchor(target:T.Vector3){
-    const p=this.position;
-    const tail=this.subject!==0?.481:this.camera.aspect<1?.39:1.325;
-    target.set(p.x-tail*p.dx,2.792,p.z-tail*p.dz);
+  private anchor(target: T.Vector3) {
+    const p = this.position;
+    if (this.pinned) {
+      const { x, y, z } = this.pinned;
+      target.set(p.x + x * p.dx - z * p.dz, railTop + y, p.z + x * p.dz + z * p.dx);
+      return;
+    }
+    const tail = this.subject !== 0 ? 0.481 : this.camera.aspect < 1 ? 0.39 : 0.743;
+    target.set(p.x - tail * p.dx, 2.792, p.z - tail * p.dz);
   }
 
-  move(dt:number,frames:Frame[],s:number){
-    const c=this.controls,cam=this.camera;
-    this.frames=frames;this.routeDistance=s;
-    const {position,distance}=this;
-    const horiz=(this.panKeys.has('KeyD')?1:0)-(this.panKeys.has('KeyA')?1:0);
-    const ahead=(this.panKeys.has('KeyW')?1:0)-(this.panKeys.has('KeyS')?1:0);
-    if(this.view==='cab'){
-      const {x,z,dx,dz}=position;
-      cam.fov=(cam.aspect<1?79:68)+this.cabZoom;cam.updateProjectionMatrix();
-      this.cabPan=clamp(this.cabPan-horiz*dt,-PI,PI);this.cabTilt=clamp(this.cabTilt+ahead*dt,-1.23,.84);
+  move(dt: number, frames: Frame[], s: number) {
+    const c = this.controls,
+      cam = this.camera;
+    this.positioned = true;
+    this.frames = frames;
+    this.routeDistance = s;
+    const { position, distance } = this;
+    const horiz = (this.panKeys.has('KeyD') ? 1 : 0) - (this.panKeys.has('KeyA') ? 1 : 0);
+    const ahead = (this.panKeys.has('KeyW') ? 1 : 0) - (this.panKeys.has('KeyS') ? 1 : 0);
+    if (this.view === 'cab') {
+      const { x, z, dx, dz } = position;
+      cam.fov = (cam.aspect < 1 ? 79 : 68) + this.cabZoom;
+      cam.updateProjectionMatrix();
+      this.cabPan = clamp(this.cabPan - horiz * dt, -PI, PI);
+      this.cabTilt = clamp(this.cabTilt + ahead * dt, -1.23, 0.84);
       // Look out along the boiler from the right-hand cab window.
-      cam.position.set(x-.639*dx+dz*1.572,4.997,z-.639*dz-dx*1.572);
-      const look=track(distance+12);
-      v.set(look.x-cam.position.x,0,look.z-cam.position.z).normalize().applyAxisAngle(up,this.cabPan+.23);
-      v.y=Math.tan(-.169+this.cabTilt);
-      c.target.copy(cam.position).addScaledVector(v,15);cam.lookAt(c.target);return;
+      cam.position.set(x - 0.639 * dx + dz * 1.572, 4.997, z - 0.639 * dz - dx * 1.572);
+      const look = track(distance + 12);
+      v.set(look.x - cam.position.x, 0, look.z - cam.position.z)
+        .normalize()
+        .applyAxisAngle(up, this.cabPan + 0.23);
+      v.y = Math.tan(-0.169 + this.cabTilt);
+      c.target.copy(cam.position).addScaledVector(v, 15);
+      cam.lookAt(c.target);
+      return;
     }
-    if(this.view==='follow'){
-      const current=heading(distance);
+    if (this.view === 'follow') {
+      const current = heading(distance);
       this.anchor(center);
-      v.subVectors(cam.position,c.target).applyAxisAngle(up,current-this.previous);
+      v.subVectors(cam.position, c.target).applyAxisAngle(up, current - this.previous);
       cam.position.copy(center).add(v);
-      c.target.copy(center);this.previous=current;
+      c.target.copy(center);
+      this.previous = current;
     }
     c.update();
-    if(horiz||ahead){
-      cam.getWorldDirection(delta);delta.y=0;delta.normalize();
-      v.crossVectors(delta,up);
-      delta.multiplyScalar(ahead).addScaledVector(v,horiz).multiplyScalar(dt*(c.getDistance()*.517+2));
-      c.target.add(delta);cam.position.add(delta);
+    if (horiz || ahead) {
+      cam.getWorldDirection(delta);
+      delta.y = 0;
+      delta.normalize();
+      v.crossVectors(delta, up);
+      delta
+        .multiplyScalar(ahead)
+        .addScaledVector(v, horiz)
+        .multiplyScalar(dt * (c.getDistance() * 0.517 + 2));
+      c.target.add(delta);
+      cam.position.add(delta);
     }
-    const tx=clamp(c.target.x,-board.x,board.x),tz=clamp(c.target.z,-board.z,board.z);
-    const ty=clamp(c.target.y,-5,25);
-    v.set(tx-c.target.x,ty-c.target.y,tz-c.target.z);
-    c.target.add(v);cam.position.add(v);
-    let floor=.185;
-    if(Math.abs(cam.position.x)<board.x&&Math.abs(cam.position.z)<board.z){
-      floor=Math.max(-4.83,height(cam.position.x,cam.position.z)+.49);
+    const tx = clamp(c.target.x, -board.x, board.x),
+      tz = clamp(c.target.z, -board.z, board.z);
+    const ty = clamp(c.target.y, -5, 25);
+    v.set(tx - c.target.x, ty - c.target.y, tz - c.target.z);
+    c.target.add(v);
+    cam.position.add(v);
+    let floor = 0.185;
+    if (Math.abs(cam.position.x) < board.x && Math.abs(cam.position.z) < board.z) {
+      floor = Math.max(-4.83, height(cam.position.x, cam.position.z) + 0.49);
     }
-    if(cam.position.y<floor)cam.position.y=floor;
+    if (cam.position.y < floor) cam.position.y = floor;
     cam.lookAt(c.target);
   }
-  get focus(){
-    if(this.view==='cab')return 17;
-    if(this.view==='follow')return Math.max(1.1,this.controls.getDistance()-Math.min(this.subject===0?2.16:1.067,this.controls.getDistance()*.24));
+  get focus() {
+    if (this.view === 'cab') return 17;
+    if (this.view === 'follow' && !this.pinned)
+      return Math.max(
+        1.1,
+        this.controls.getDistance() -
+          Math.min(this.subject === 0 ? 2.16 : 1.067, this.controls.getDistance() * 0.24),
+      );
     return this.controls.getDistance();
   }
-  get blur(){
-    if(this.view==='cab')return .08;
-    if(this.view==='layout'&&!this.touched)return 0;
-    return (this.view==='follow'?.91:.67)*(1-smooth(31,117,this.focus));
+  get blur() {
+    if (this.view === 'cab') return 0.08;
+    if (this.view === 'layout' && !this.touched) return 0;
+    return (this.view === 'follow' ? 0.91 : 0.67) * (1 - smooth(31, 117, this.focus));
   }
 }
