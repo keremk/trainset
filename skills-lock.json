@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "shader-art-coding": {
+      "commit": "6b5b79a60355a65126fede68501b22306bfc43be",
+      "computedHash": "ab110bae837a00b78daf4c84a27456f3dfce5a4f313a0557768f52af25f8c0f9",
+      "skillPath": "skills/shader-art-coding/SKILL.md",
+      "source": "gokayfem/shader-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

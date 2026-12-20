@@ -1,0 +1,50 @@
+import {distanceToTrack, board} from '../railway/line.ts';
+import {smooth, clamp} from '../render/kit.ts';
+const {sin,abs,hypot,exp}=Math;
+export const riverY=-5.15;
+export function channel(z:number){return -29+3.55*sin(z*.13+1.6)+1.55*sin(z*.26-.74)}
+export function riverWidth(z:number){return 4.1+sin(z*.39)*.64+.43*sin(z*.92)}
+export function bank(x:number,z:number){return abs(x-channel(z))-riverWidth(z)}
+function h(ix:number,iy:number){
+  let a=Math.imul(ix,374761393)+Math.imul(iy,668265263);
+  a=Math.imul(a^(a>>>13),1274126177);
+  return ((a^(a>>>16))>>>0)/4294967296;
+}
+export function noise(x:number,y:number) {
+  const i=Math.floor(x),j=Math.floor(y);
+  const a=smooth(0,1,x-i),b=smooth(0,1,y-j);
+  return ((1-a)*h(i,j)+a*h(i+1,j))*(1-b)+((1-a)*h(i,j+1)+a*h(i+1,j+1))*b;
+}
+export function road(z:number) {return 19.8+5.1*sin(z*.16+.8)+6.8*sin(z*.059)}
+export function path(x:number,z:number){
+  const v=abs(x-road(z));
+  const lane=abs(z-(12.4+sin(x*.25)*1.5));
+  return Math.min(v+Math.max(0,z-23),lane+Math.max(0,-x-19,x-33),hypot(x-1,z-14)*.38);
+}
+const hill=(x:number,z:number,a:number,b:number,w:number,d:number)=>exp(-(((x-a)/w)**2+((z-b)/d)**2));
+export function height(x:number,z:number){
+  const channelMask=smooth(-1.5,6.7,bank(x,z));
+  const edge=Math.min(board.x-abs(x),board.z-abs(z));
+  const flat=smooth(1.86,7,distanceToTrack(x,z))*
+    smooth(.3,4,Math.max(-20-x,x-22,13.4-z))*
+    smooth(0,4,Math.max(-16-x,x-37, -31-z,z+24.9));
+  const mountains=18.4*hill(x,z,47,-4,14,16)+12.6*hill(x,z,-52,-6,12,16)+
+    9.4*hill(x,z,-8,-12,17,10)+6.2*hill(x,z,1,-17,18,8)+
+    4.5*hill(x,z,-70,24,10,9)+7*hill(x,z,68,-31,10,12)+
+    3.8*hill(x,z,45,38,10,10);
+  const rugged=noise(x*.167,z*.167)*.27+noise(x*.517,z*.517)*.073+noise(x*.061,z*.061)*.48;
+  const contour=1.27*noise(x*.113,z*.113)+.26*noise(x*.6,z*.6)-.28;
+  return -6.42+(6.4+flat*smooth(0,6,edge)*(mountains*(.61+rugged)+contour)*(.23+.77*smooth(1.4,6,path(x,z))))*channelMask;
+}
+
+export function flatSite(x:number,z:number){
+ return Math.max(abs(x-1)-19,abs(z-23)-8)<0||Math.max(abs(x-12)-15,abs(z+21)-4)<0;
+}
+export function roomForTree(x:number,z:number){
+  return !flatSite(x,z)&&bank(x,z)>-.04&&path(x,z)>2.6&&distanceToTrack(x,z)>4.4&&
+    (z<-35||z>-21||x<-15||x>39)&&abs(z)<board.z-1.6&&abs(x)<board.x-1.6;
+}
+export function fertility(x:number,z:number) {
+  return clamp(.21+noise(x*.13,z*.13)*.46+noise(x*.57,z*.57)*.22-.38*smooth(5,15,height(x,z)));
+}
+

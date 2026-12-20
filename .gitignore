@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.vite/
+.DS_Store
+*.log
+.env*
+!.env.example
+.agents/skills/
+.codex/
+playwright-report/
+test-results/
+.local/
+*.tsbuildinfo
