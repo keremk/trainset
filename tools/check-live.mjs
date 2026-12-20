@@ -1,0 +1,74 @@
+// Public smoke test. All edits happen in a fresh, disposable browser context.
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright-core';
+import { storageKey } from '../src/railway/layout.ts';
+
+const origin = 'https://layoutyard.com';
+const get = (url) => fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
+const deepLink = '/?place=cottage&view=layout';
+for (const path of [deepLink, '/assets/test.css?version=1']) {
+  const response = await get('https://www.layoutyard.com' + path);
+  assert.equal(response.status, 301, 'Expected a permanent www redirect');
+  assert.equal(response.headers.get('location'), origin + path);
+}
+const home = await get(origin + '/');
+assert.equal(home.status, 200);
+assert.match(home.headers.get('content-type'), /text\/html/);
+assert.match(home.headers.get('cache-control'), /max-age=0|no-cache/);
+const html = await home.text();
+assert.ok(html.includes('rel="canonical" href="' + origin + '/"'));
+const bundles = [...html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)].map((m) => m[1]);
+assert.ok(bundles.some((path) => path.endsWith('.js')));
+assert.ok(bundles.some((path) => path.endsWith('.css')));
+await Promise.all(
+  bundles.map(async (path) => {
+    const resource = await get(origin + '/' + path);
+    assert.equal(resource.status, 200, path);
+    assert.match(
+      resource.headers.get('content-type'),
+      path.endsWith('.css') ? /text\/css/ : /javascript/,
+    );
+    assert.match(resource.headers.get('cache-control'), /immutable/);
+    assert.ok((await resource.arrayBuffer()).byteLength > 0);
+  }),
+);
+const preview = await get(origin + '/falkenried.jpg');
+assert.equal(preview.status, 200);
+assert.match(preview.headers.get('content-type'), /image\/jpeg/);
+assert.equal((await get(origin + '/third-party.txt')).status, 200);
+assert.equal((await get(origin + '/falkenried.html')).status, 404);
+assert.equal((await get(origin + '/assets/missing.js')).status, 404);
+console.log('Verified both HTTPS hosts, redirects, bundles, caching, link preview, notices and 404s.');
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('requestfailed', (r) => errors.push(r.url()));
+  const saved = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  await page.goto('https://www.layoutyard.com' + deepLink);
+  assert.equal(page.url(), origin + deepLink);
+  await page.waitForSelector('#accept-site:enabled');
+  assert.equal(await page.textContent('#plot-name'), 'Cottage');
+  assert.equal(await saved(), null);
+  await page.click('#accept-site');
+  const copy = (await saved()).scenery.at(-1);
+  assert.equal(copy.model, 'cottage');
+  await page.goto(origin + '/');
+  await page.waitForSelector('#boot.ready', { state: 'attached' });
+  assert.deepEqual((await saved()).scenery.at(-1), copy);
+  await page.click('#run-tab');
+  const start = await page.getAttribute('#dot0', 'transform');
+  await page.waitForFunction(
+    (first) => document.getElementById('dot0').getAttribute('transform') !== first,
+    start,
+  );
+  assert.deepEqual(errors, []);
+  console.log('The public railway opened, saved a cottage, reloaded and ran the train in Chrome.');
+} finally {
+  await browser.close();
+}

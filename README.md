@@ -2,6 +2,8 @@
 
 A small, navigable H0 railway in a sunlit workshop. Assemble your train, place houses and figures, then ride past the station and across the viaduct. Switch to dusk to see the lamps and the cottage windows.
 
+[Open Layout Yard](https://layoutyard.com/) · [Place a cottage](https://layoutyard.com/?place=cottage) · [Watch the train](https://layoutyard.com/?run)
+
 ![Falkenried with the tank engine and its train at the station](docs/images/falkenried.jpg)
 
 The browser builds the models, scenery, lettering and materials from code, with Three.js as the only runtime package. All vehicle designs are original approximations. Dimensions and compatibility with specific products such as Märklin models remain unverified.
@@ -100,6 +102,16 @@ For a performance comparison, save a copy of the portable file in `.local/` befo
 
 ```sh
 pnpm check:landscape --before .local/before.html --passes 2 --views follow,cab,layout
+```
+
+## Publishing
+
+[Cloudflare deployment](docs/deploy.md) covers the two hostnames, local authentication, dry runs, release checks and rollback. Publishing runs from a maintainer's machine. A Git push alone does not publish the site.
+
+```sh
+pnpm deploy:production --dry-run
+pnpm deploy:production
+pnpm check:live
 ```
 
 ## Source layout

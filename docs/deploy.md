@@ -1,0 +1,51 @@
+# Publishing Layout Yard
+
+[Layout Yard](https://layoutyard.com/) serves Falkenried from Cloudflare Workers Static Assets. These releases run from the project directory on a maintainer's computer. GitHub pushes and pushes to Cloudflare are independent.
+
+| Host | Worker | Purpose |
+| --- | --- | --- |
+| [layoutyard.com](https://layoutyard.com/) | `layoutyard` | Serves the Vite website, third-party notices and an image of the train for link previews. |
+| [www.layoutyard.com](https://www.layoutyard.com/) | `layoutyard-www` | Redirects permanently to the main site, keeping the path and query string. |
+
+The [Cloudflare config](../cloudflare.config.ts) attaches the custom domains with public `workers.dev` and version URLs disabled. The second Worker has only [one redirect rule](../deploy/www/_redirects). The hosts run no custom server code. The app stores layouts in the visitor's browser. A localhost or standalone-file layout stays at its original address. Returning through www lands on the same origin as visiting the main site.
+
+## Local setup
+
+Use Node 24, pnpm 10.14 and `pnpm install --frozen-lockfile`. The project pins the Cloudflare CLI as a development tool. Deployment requires access to the active zone and the relevant Workers. For a fresh setup, sign in with `pnpm exec cf auth login`. For unattended operation set `CLOUDFLARE_API_TOKEN` in the deployment environment. The script selects the account that owns the active zone and rejects a conflicting `CLOUDFLARE_ACCOUNT_ID`.
+
+An existing Wrangler sign-in can also supply credentials. In the ignored file `.deploy.vars`, set `LAYOUTYARD_WRANGLER` to the path to the installed Wrangler executable. The release script reads the session through [Wrangler's authentication command](https://developers.cloudflare.com/workers/wrangler/commands/general/#auth-token) in memory after the build. An explicit API token takes priority. Keep credentials outside the repository and out of all `VITE_*` variables. The railway needs no runtime secrets.
+
+The release script reads the zone and deploys Worker versions. Initial setup also needs permission to create the Workers and attach their custom domains. See [Workers permissions](https://developers.cloudflare.com/workers/authorization/workers/#routes-and-custom-domains). Verify any existing DNS records or domain assignments before first use. Cloudflare provisions the [custom domains and certificates](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
+
+## Review and publish
+
+```sh
+pnpm deploy:production --dry-run
+pnpm deploy:www --dry-run
+```
+
+Dry runs need no credentials and work with uncommitted changes. The [release script](../tools/deploy.mjs) tests and builds the app, copies the existing station screenshot for link previews and checks the [generated upload](https://developers.cloudflare.com/cf/projects/#deploy-a-static-assets-directory). It verifies the Worker name, host, exposure settings and exact public file list. The [asset exclusion](../public/.assetsignore) keeps the standalone HTML file local. The [headers](../public/_headers) allow browsers to retain versioned JS and CSS for a year. The HTML revalidates so it can point to new bundles.
+
+After local review, commit the intended changes. Run these commands in sequence. Both deploy commands use the same local build directory.
+
+```sh
+pnpm deploy:production
+pnpm deploy:www
+pnpm check:live
+```
+
+For later app releases, skip `pnpm deploy:www` unless the redirect or its settings changed. Each release starts from a clean working tree and tags the uploaded version with the Git revision. The script repeats the dry run and publishes that checked package. It does not publish a preview or set up automatic deployment.
+
+[The live check](../tools/check-live.mjs) uses local Chrome. It tests HTTPS, www redirects with a query and a path, current JS and CSS, cache headers, the link preview, notices and real 404s. It opens a new disposable browser context, places a cottage, reloads the layout and checks that the locomotive moves. A new hostname can take time to resolve or receive its certificate. Check both hostnames before announcing a release.
+
+## Roll back a release
+
+In Cloudflare, open **Workers & Pages → layoutyard → Deployments**. Find the desired earlier release by Git tag and copy its Cloudflare version UUID. Review the [rollback behavior](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) and set `VERSION_ID` to that UUID. These commands apply to the main site only.
+
+```sh
+pnpm rollback:production "$VERSION_ID" --dry-run
+pnpm rollback:production "$VERSION_ID"
+pnpm check:live
+```
+
+This routes all traffic to the selected version. Visitors with a tab open may need to refresh. A rollback leaves browser saves alone, so check save-format compatibility before picking an older release. For the redirect, select the earlier version of `layoutyard-www` in its own Deployments panel.

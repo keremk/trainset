@@ -16,13 +16,18 @@
     "check:browser": "node tools/browser-check.mjs",
     "check:builder": "node tools/builder-check.mjs",
     "check:placement": "node tools/placement-check.mjs",
-    "check:landscape": "node tools/landscape-check.mjs"
+    "check:landscape": "node tools/landscape-check.mjs",
+    "deploy:production": "node tools/deploy.mjs production",
+    "deploy:www": "node tools/deploy.mjs www",
+    "rollback:production": "node tools/deploy.mjs rollback",
+    "check:live": "node tools/check-live.mjs"
   },
   "dependencies": {
     "three": "0.180.0"
   },
   "devDependencies": {
     "@types/three": "0.180.0",
+    "cf": "1.2.0",
     "playwright-core": "1.66.1",
     "typescript": "5.9.3",
     "vite": "7.3.2"
