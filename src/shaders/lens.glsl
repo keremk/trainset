@@ -52,15 +52,17 @@ uniform sampler2D shadowing;
 float contact(vec2 uv, float depth){
   float shade=.185;
   float weight=.185;
-  vec2 stepUV=vec2(1.33,1.33)*pixel;
+  // One contact sample covers two scene pixels. Reach the neighbours
+  // of that block when reconstructing the shadow on fine moving edges.
+  vec2 stepPx=vec2(2.);
   for(int i=0;i<5;i++){
-    vec2 p=uv+(i==4?vec2(0.):stepUV);
+    vec2 p=uv+(i==4?vec2(0.):stepPx*pixel);
     vec2 tap=texture2D(shadowing,p).rg;
     float diff=abs(tap.g*96.-min(depth,96.));
     float w=(i==4?1.38:1.)*(1.-smoothstep(.143,1.372,diff));
     shade+=tap.x*w;
     weight+=w;
-    stepUV=vec2(-stepUV.y*pixel.x/pixel.y,stepUV.x*pixel.y/pixel.x);
+    stepPx=vec2(-stepPx.y,stepPx.x);
   }
   return shade/weight;
 }

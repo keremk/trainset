@@ -4,6 +4,7 @@ import { preview } from 'vite';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { checkContact } from './contact-check.mjs';
 
 const profile = process.argv.includes('--profile'),
   shots = process.argv.includes('--shots');
@@ -15,6 +16,8 @@ let browser;
 try {
   browser = await chromium.launch({ channel: 'chrome', headless: true });
   const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await checkContact(p);
+  console.log('Contact shadows passed on four sloping planes and a raised edge');
   const failures = [];
   p.on('pageerror', (err) => failures.push(err.message));
   p.on('console', (msg) => {

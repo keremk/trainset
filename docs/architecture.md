@@ -117,6 +117,20 @@ Build order matters. Trees mark the soil under their crowns and trunks. Stones a
 
 At a 3,072 × 3,072 shadow resolution the saved 2,264 × 2,189 RGBA texture costs about 18.9 MiB in addition to the live shadow map. Day and dusk share the same light direction. Moving a building updates the affected ground and marks the static shadows for the next frame. Editing a tree or changing the sun angle in a future editor must also refresh the cache. A larger vehicle or a second route will also require revisiting the 8 m safety margin and the bounds of the saved region. Before upgrading Three.js, recheck packed depth encoding, shadow pass ordering and the map-jump test.
 
+### Contact shadows
+
+The [contact shader](../src/shaders/contact.glsl) adds small shadows where surfaces meet, such as the base of a sleeper against the ballast. It compares distances at opposite points around each sample. On a smooth slope those differences should cancel.
+
+The shadow image has half the width and height of the scene. The center of a 2 × 2 block falls between four depth pixels. Rounding the center and its neighbors independently produced horizontal bands across the workbench and the workshop windows. The shader now starts at the first pixel in each block and mirrors whole-pixel offsets around it. At a screen edge it shortens both offsets equally. The [lens](../src/shaders/lens.glsl) combines the resulting shadows with the scene using the same five samples as before.
+
+![Electric Cab view before and after the fix. In the lower row, bright bands on the window and workbench disappear while the track keeps its shadows.](images/cab-shadows.webp)
+
+The left column shows the original render and the right column shows the correction. Both use the electric locomotive at 293.86 m in daylight with miniature focus on. The bottom row isolates the contact shadows at eight times their strength. The fine slanted lines that remain on the tabletop follow the wood grain. To revisit the curve, select the electric locomotive and open [the paused Cab view](http://127.0.0.1:5187/?view=cab&s=293.86&still). Press Space to see it in motion.
+
+The [browser check](../tools/contact-check.mjs) renders four smooth slopes with different combinations of even and odd image dimensions, including the 1519 × 1546 frame above. It also checks both sides of a 33 cm step so that disabling the shadows cannot pass the test.
+
+At that resolution, Chrome 159 on an Apple M2 averaged 57.5 fps before the change (`b5dd9c8`) and 57.8 fps after. The test ran the electric locomotive at 60 km/h in Cab view, with one warm-up lap followed by two laps per build, reversing the order for the second pair. Both builds had a 16.7 ms median frame interval and a 16.8 ms 95th percentile. The difference in average frame rate was smaller than the variation between laps.
+
 ## Units and assumptions
 
 X and Z span the board, Y is up. One world unit represents one full-sized metre. At 1∶87 that is about 11.49 mm on the board. The 16.5 mm model gauge maps to 1.4355 world units between the inner running faces. The track generator adds the rail head width to get the spacing of the two centrelines. The current rail profile and wheel flanges are illustrative.

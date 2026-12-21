@@ -57,7 +57,6 @@ export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lam
     uniforms: {
       depthMap: uniforms.depthMap,
       projection: uniforms.projection,
-      pixel: uniforms.pixel,
       clipZ: uniforms.clipZ,
     },
     vertexShader: filter.vertexShader,

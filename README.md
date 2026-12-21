@@ -100,7 +100,7 @@ These checks start and stop a private preview server. They use the installed Chr
 
 The placement check tries both catalogs, tap and drag controls, valid and blocked positions, undo, removal, figure and building finishes, old saves, reload and offline use. Its `--lap` option adds nine buildings and nine figures and follows the original train through a complete circuit.
 
-The Run check uses `--profile` to measure three moving views, `--shots` to save local PNGs under `.local/review/` including matched moving frames of all four original vehicles, and `--lap` to check a full circuit in the standalone file.
+The Run check first verifies that [contact shadows](docs/architecture.md#contact-shadows) leave smooth surfaces clear and darken the base of a raised edge. Use `--profile` to measure three moving views, `--shots` to save local PNGs under `.local/review/` including matched moving frames of all four original vehicles, and `--lap` to check a full circuit in the standalone file.
 
 For a performance comparison, save a copy of the portable file in `.local/` before an edit. Rebuild, then use the following command to alternate the two builds over complete laps. Omit `--before` to measure the current build alone. See the [editor measurements](docs/builder.md#scenery-editor-performance) and the [original landscape comparison](docs/vertical-slice.md#performance-record) for conditions and results.
 
