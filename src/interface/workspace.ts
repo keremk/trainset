@@ -96,30 +96,51 @@ export function workspace() {
     </div>
     <div id="model-view" hidden>
       <div id="model-window">
-        <div id="orbit-surface" tabindex="0" role="region" aria-label="Model viewer. Drag to turn, scroll to zoom, or use arrow keys."></div>
+        <div id="orbit-surface" tabindex="0" role="region" aria-label="Model viewer. Drag or use arrows to turn, shift-drag to pan, scroll to zoom. Select a part to paint it, double-tap to zoom in. Home resets the view."></div>
         <div class="breadcrumbs">${button('back-to-layout', 'back', 'Back to layout', 'Back to layout')}<span id="trail"></span></div>
+        <div class="compare-view"><span class="paint-hint">Select a part · Double-tap to zoom</span>
+          <button id="compare-finish" aria-pressed="false" title="Compare with the factory finish">${icon('show')}<span>Show original</span></button>
+        </div>
         <div class="viewer-controls">
           ${button('spin-model', 'turn', 'Turn model automatically')}${button('zoom-in', 'zoomIn', 'Zoom in')}${button('zoom-out', 'zoomOut', 'Zoom out')}${button('frame-model', 'target', 'Reset model view')}
         </div>
       </div>
       <aside class="inspector" aria-label="Model settings">
-        <p id="editing"></p>
-        <h2 id="model-name"></h2>
-        <p id="reference"></p>
-        <div class="inspect-tabs" role="group" aria-label="Model information">
-          <button id="finish-tab" aria-pressed="true">Finish</button><button id="details-tab" aria-pressed="false">Details</button>
+        <div id="edit-fields">
+          <p id="editing"></p>
+          <h2 id="model-name"></h2>
+          <p id="reference"></p>
+          <div class="inspect-tabs" role="group" aria-label="Model information">
+            <button id="finish-tab" aria-pressed="true">Finish</button><button id="details-tab" aria-pressed="false">Details</button>
+          </div>
+          <div id="finish-pane">
+            <div class="control part-control">
+              <div class="finish-heading"><span id="parts-heading">Parts</span>
+                <button id="finish-presets" aria-haspopup="dialog" title="Preview coordinated finishes">${icon('palette')}Presets</button>
+                <button id="reset-finish" title="Restore all factory colors, weathering and lettering">${icon('reset')}Reset all</button>
+              </div>
+              <div id="paint-parts" role="group" aria-labelledby="parts-heading"></div>
+            </div>
+            <div class="control color-control">
+              <div class="finish-heading"><span id="paint-label"></span><input id="color-code" aria-label="Hex color" type="text" spellcheck="false" maxlength="7" autocomplete="off"></div>
+              <div id="colors" role="group" aria-labelledby="paint-label"></div>
+            </div>
+            <div class="control" id="sheen-control">
+              <span id="sheen-heading">Sheen</span><div id="sheens" role="group" aria-labelledby="sheen-heading"></div>
+            </div>
+            <div class="control wear">
+              <div class="finish-heading"><label for="weather">Weathering</label><output id="wear-amount" for="weather"></output></div>
+              <div class="wear-line"><select id="patina" aria-label="Weathering effect"></select>
+                <input id="weather" type="range" min="0" max="100" step="1">
+              </div>
+            </div>
+            <label id="number-control" class="control">Number
+              <input id="model-number" type="text" maxlength="12" spellcheck="false" autocomplete="off">
+            </label>
+          </div>
+          <div id="details-pane" hidden></div>
+          <p id="edit-warning" role="alert" hidden></p>
         </div>
-        <div id="finish-pane">
-          <div class="control"><span id="paint-label">Body color</span><div id="colors" role="group" aria-labelledby="paint-label"></div></div>
-          <label class="control wear">Weathering
-            <input id="weather" type="range" min="0" max="100" step="1">
-          </label>
-          <label id="number-control" class="control">Number
-            <input id="model-number" type="text" maxlength="12" spellcheck="false" autocomplete="off">
-          </label>
-        </div>
-        <div id="details-pane" hidden></div>
-        <p id="edit-warning" role="alert" hidden></p>
         <div class="commit-actions">
           <button id="apply-model" class="primary"></button>
           <button id="save-variant" class="under">Save as variant</button>
@@ -130,6 +151,11 @@ export function workspace() {
     </div>
     <div id="builder-toast" role="status" hidden></div>
     <p id="storage-warning" role="alert" hidden></p>
+    <dialog id="preset-dialog" aria-labelledby="preset-title">
+      <div class="dialog-row"><h2 id="preset-title">Finish presets</h2>${button('close-presets', 'close', 'Close presets')}</div>
+      <p id="preset-note"></p>
+      <div id="preset-choices"></div>
+    </dialog>
     <dialog id="save-dialog" aria-labelledby="save-title">
       <form><div class="dialog-row"><h2 id="save-title">Save as variant</h2>${button('close-save', 'close', 'Cancel saving')}</div>
         <p>This creates a reusable catalog model. Existing copies stay as they are.</p>
@@ -144,7 +170,7 @@ export function workspace() {
     </dialog>
     <dialog id="build-guide" aria-labelledby="guide-title">
       <div class="dialog-row"><h2 id="guide-title">Build your layout</h2>${button('close-guide', 'close', 'Close help')}</div>
-      <p>Pick a model in the catalog to turn it around and customize its finish. Choose <b>On layout</b> to find a specific copy.</p>
+      <p>Pick a model in the catalog or choose <b>On layout</b> to edit a specific copy. Tap a part to paint it. Double-tap to zoom in, then drag with two fingers or hold Shift and drag to pan. Home resets the view.</p>
       <dl>
         <div><dt>Select a car</dt><dd>Click the scene or train strip</dd></div>
         <div><dt>Insert a wagon</dt><dd>+ or drag from the catalog</dd></div>

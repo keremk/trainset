@@ -78,7 +78,7 @@ export const catalog = {
     kind: 'People',
     name: 'Stationmaster',
     color: 0x233d57,
-    description: 'Painted figure · Platform duty',
+    description: 'Painted figure · Checking a pocket watch',
   },
   branch: {
     kind: 'Locomotives',
@@ -118,13 +118,13 @@ export const catalog = {
     kind: 'People',
     name: 'Passenger',
     color: 0xb06831,
-    description: 'Painted figure · Waiting for a train',
+    description: 'Painted figure · Waiting with a leather suitcase',
   },
   porter: {
     kind: 'People',
     name: 'Porter',
     color: 0x29466a,
-    description: 'Painted figure · Station staff',
+    description: 'Painted figure · Luggage and shoulder satchel',
   },
   shed: {
     kind: 'Buildings',

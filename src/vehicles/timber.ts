@@ -1,6 +1,6 @@
 import { Batch, PI, numberPlate, random } from '../render/kit.ts';
 import { catalog } from '../railway/catalog.ts';
-import { black, blued, bright, casting, iron, nickel, paint, sides, steel } from './finishes.ts';
+import { black, blued, bright, timberGrain, iron, nickel, paint, sides, steel } from './finishes.ts';
 import { rivets } from './parts.ts';
 
 // Stack the logs in a triangular packing so each layer sits in the hollows below.
@@ -8,7 +8,7 @@ export function timber(b: Batch) {
   const c = catalog.timber.color,
     rng = random(995);
   for (let i = 0; i < 13; i++) {
-    b.box(i % 2 ? 0x67452b : 0x765034, [0, 1.336, (i - 6) * 0.202], [8.46, 0.092, 0.196], casting);
+    b.box(i % 2 ? 0x67452b : 0x765034, [0, 1.336, (i - 6) * 0.202], [8.46, 0.092, 0.196], timberGrain);
   }
   for (const s of sides) {
     b.round(c, [0, 1.436, s * 1.301], [8.546, 0.241, 0.077], 0.015, paint);
@@ -39,7 +39,7 @@ export function timber(b: Batch) {
         l = 7.66 + rng() * 0.568,
         x = (rng() - 0.5) * 0.216;
       const bark = [0x563623, 0x68412a, 0x492c1b, 0x7d5032][Math.floor(rng() * 4)];
-      b.cyl(bark, [x, y, z], 0.245, l, 'x', casting, 20);
+      b.cyl(bark, [x, y, z], 0.245, l, 'x', timberGrain, 20);
       for (let k = 0; k < 15; k++) {
         const a = rng() * 2 * PI;
         b.cyl(
@@ -48,22 +48,22 @@ export function timber(b: Batch) {
           0.005 + rng() * 0.004,
           0.5 + 1.23 * rng(),
           'x',
-          casting,
+          timberGrain,
           5,
         );
       }
       for (const s of sides) {
         const end = x + s * (l / 2 + 0.006);
-        b.cyl(rng() > 0.45 ? 0xd4a76f : 0xbd935e, [end, y, z], 0.213, 0.014, 'x', casting, 24);
+        b.cyl(rng() > 0.45 ? 0xd4a76f : 0xbd935e, [end, y, z], 0.213, 0.014, 'x', timberGrain, 24);
         for (const r of [0.083, 0.143, 0.169, 0.193])
-          b.ring(0x98683d, [end + s * 0.009, y + 0.009, z - 0.004], r, 0.003, 'x', casting, 18);
+          b.ring(0x98683d, [end + s * 0.009, y + 0.009, z - 0.004], r, 0.003, 'x', timberGrain, 18);
         const a = rng() * 2 * PI;
         b.rod(
           0x5b3621,
           [end + s * 0.013, y, z],
           [end + s * 0.013, y + 0.196 * Math.sin(a), z + 0.196 * Math.cos(a)],
           0.007,
-          casting,
+          timberGrain,
           5,
         );
       }

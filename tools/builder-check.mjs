@@ -5,7 +5,9 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { catalog, modelIds, isEngine, isVehicle, originalTrain } from '../src/railway/catalog.ts';
+import { catalogChoices } from '../src/railway/choices.ts';
 import { storageKey } from '../src/railway/layout.ts';
+import { partsFor, treatments } from '../src/railway/finish.ts';
 
 const dir = '.local/builder';
 const shots = process.argv.includes('--shots');
@@ -75,12 +77,14 @@ function monitor(page) {
   page.on('requestfailed', (request) => failures.push(request.url()));
 }
 async function checkModels() {
-  // Require a visible response from paint on each type, including every fixed scenery family.
-  for (const id of modelIds) {
+  // Compare just the rendered scene, outside the UI for presets and original/edited.
+  let total = 0;
+  for (const item of catalogChoices()) {
+    const { id, model } = item;
     await click(entry(id));
     await settle();
-    assert.equal(await p.textContent('#model-name'), catalog[id].name);
-    assert.equal(await p.isVisible('#number-control'), isVehicle(id));
+    assert.equal(await p.textContent('#model-name'), item.name);
+    assert.equal(await p.isVisible('#number-control'), isVehicle(model));
     const surface = await p.locator('#railway').boundingBox();
     const photo = () =>
       p.screenshot({
@@ -93,11 +97,24 @@ async function checkModels() {
       });
     const before = await photo();
     await shot('asset-' + id);
-    await click('#colors button:nth-child(3)');
+    const parts = partsFor(item);
+    assert.equal(await p.locator('#paint-parts button').count(), parts.length);
+    for (const part of parts) {
+      await click('[data-part="' + part.id + '"]');
+      assert.equal(await p.isVisible('#sheen-control'), part.id !== 'skin');
+      await p.fill('#color-code', '#478afc');
+      await p.press('#color-code', 'Enter');
+      await settle();
+      assert(!before.equals(await photo()), id + ' ' + part.label + ' did not respond to paint');
+      await click('#undo');
+      total++;
+    }
+    await click('[data-part="body"]');
+    await click('#sheens [value="Gloss"]');
     await settle();
-    assert(!before.equals(await photo()), id + ' did not respond to paint');
+    assert(!before.equals(await photo()), id + ' did not respond to a change in sheen');
     await click('#undo');
-    if (isVehicle(id)) {
+    if (isVehicle(model)) {
       await p.fill('#model-number', '99 888');
       await settle();
       assert(!before.equals(await photo()), id + ' has no visible number plate');
@@ -107,6 +124,55 @@ async function checkModels() {
     await settle();
     assert(!before.equals(await photo()), id + ' did not respond to weathering');
     await click('#undo');
+    if (['house', 'tank', 'master'].includes(id)) {
+      const looks = [];
+      for (const effect of treatments(model)) {
+        await p.selectOption('#patina', effect);
+        await p.fill('#weather', '24');
+        await settle();
+        const low = await photo();
+        assert(!before.equals(low), id + ' ' + effect + ' low');
+        await p.fill('#weather', '76');
+        await settle();
+        const high = await photo();
+        assert(!low.equals(high), id + ' ' + effect + ' high');
+        assert(!looks.some((previous) => previous.equals(high)), effect + ' should be distinct');
+        looks.push(high);
+        await p.fill('#weather', '0');
+        await settle();
+        assert(before.equals(await photo()), id + ' zero should be clean');
+      }
+      await click('#reset-finish');
+      await click('#finish-presets');
+      await p.waitForFunction(() =>
+        [...document.querySelectorAll('#preset-choices img')].every((i) => i.naturalWidth),
+      );
+      assert.equal(await p.locator('#preset-choices button').count(), 3);
+      await shot('presets-' + id);
+      await click('#preset-choices button:last-child');
+      await settle();
+      const edited = await photo();
+      assert(!before.equals(edited));
+      await click('#compare-finish');
+      await settle();
+      assert(before.equals(await photo()), 'Compare must show factory finish');
+      await click('#compare-finish');
+      await settle();
+      assert(edited.equals(await photo()), 'Compare lost the draft');
+      await click('#undo');
+    }
+    if (id === 'house') {
+      const x = surface.x + surface.width * 0.47,
+        y = surface.y + surface.height * 0.34;
+      await p.mouse.click(x, y);
+      assert.equal(await p.getAttribute('#paint-parts [aria-pressed=true]', 'data-part'), 'roof');
+      await p.mouse.click(x, y);
+      await settle();
+      assert(!before.equals(await photo()), 'Double-click should focus a specific detail');
+      await click('#frame-model');
+      // The top edge of the hovered Reset button is inside the camera crop.
+      await p.mouse.move(1, 1);
+    }
     await settle();
     const restored = await photo();
     if (shots && !before.equals(restored)) {
@@ -115,8 +181,10 @@ async function checkModels() {
     }
     assert(before.equals(restored), id + ' failed to restore the original appearance');
     await click('#back-to-layout');
+    assert.equal(await p.isVisible('#discard-dialog'), false, id + ' showed a false discard warning');
     console.log('Model checked', id);
   }
+  console.log('Paint regions checked', total);
   await click('#catalog-tab');
 }
 
@@ -132,7 +200,7 @@ try {
     await p.evaluate(() => Math.round(performance.getEntriesByName('railway-ready')[0].startTime)),
   );
   assert.deepEqual(await models(), originalTrain);
-  assert.equal(await p.locator('.tile').count(), modelIds.length);
+  assert.equal(await p.locator('.tile').count(), catalogChoices().length);
   assert.equal(await p.textContent('#car-tools strong'), 'Tank wagon');
   await shot('desk-train');
   // Select the engine on the canvas itself. The train strip follows the same selection.
@@ -216,6 +284,9 @@ try {
   await click('#preview-edit');
   assert.equal(await p.textContent('#apply-model'), 'Add to train');
   await click('#colors button:nth-child(2)');
+  await click('[data-part="trim"]');
+  await click('#sheens [value="Satin"]');
+  await p.selectOption('#patina', 'Soot');
   await p.fill('#weather', '42');
   await p.fill('#model-number', '42 001');
   await click('#back-to-layout');
@@ -237,6 +308,9 @@ try {
   assert.equal(second.number, '42 001');
   assert.equal(second.weather, 42);
   assert.equal(second.color, 0xe6d6ad);
+  assert.equal(second.paints.trim.sheen, 'Satin');
+  assert.equal(second.patina, 'Soot');
+  assert.equal(edited.train[1].paints, undefined);
   assert.equal(edited.train[1].number, '24 136');
   assert.equal(edited.train[1].color, catalog.tank.color);
   assert.notEqual(edited.train[1].id, second.id);
@@ -245,6 +319,9 @@ try {
   await p.selectOption('#category', 'My variants');
   await click(entry(edited.variants[0].id));
   assert.equal(await p.inputValue('#model-number'), '42 001');
+  await click('[data-part="trim"]');
+  assert.equal(await p.inputValue('#patina'), 'Soot');
+  assert.equal(await p.getAttribute('#sheens [aria-pressed=true]', 'value'), 'Satin');
   await click('#back-to-layout');
   await p.selectOption('#category', 'All models');
   await click('#layout-tab');
@@ -395,6 +472,15 @@ try {
   await tap('#edit');
   await settle();
   await shot('phone-model');
+  for (const action of ['#apply-model', '#save-variant']) {
+    const bounds = await p.locator(action).boundingBox();
+    assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= 844, action + ' is outside the phone screen');
+  }
+  await tap('#finish-presets');
+  await tap('#preset-choices button:nth-child(2)');
+  assert.equal(await p.inputValue('#weather'), '32');
+  await tap('#undo');
+  assert.equal(await p.inputValue('#weather'), '0');
   await p.locator('#other-models button').filter({ hasText: 'Shunter' }).tap();
   await tap('#apply-model');
   assert.equal((await models())[0], 'shunter');

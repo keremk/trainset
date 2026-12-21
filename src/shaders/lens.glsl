@@ -14,6 +14,34 @@ uniform mat4 worldFromCamera;
 uniform vec4 engine;
 uniform float headlight;
 uniform float lamps[5];
+#ifdef ORBIT
+  uniform mat4 lastClip;
+  uniform sampler2D previousFrame;
+  uniform float blend;
+  uniform float orbitLod;
+  uniform vec4 trainBounds;
+
+  // Find this surface in the previous view, not the previous screen pixel.
+  vec3 stabilise(vec3 current, vec2 uv, float depth) {
+    if(blend<=0.) return current;
+    vec3 surface=vec3((uv-.5)/pixel/projection,-1.)*depth;
+    vec4 projected=lastClip*vec4(surface,1.);
+    if(projected.w<=0.) return current;
+    vec2 at=.5+.5*projected.xy/projected.w;
+    if(any(greaterThan(abs(at-.5),vec2(.499)))) return current;
+    vec4 prev=textureLod(previousFrame,at,0.);
+    float rejection=smoothstep(.002,.021,abs(prev.a-projected.w)/projected.w);
+    // Exclude the moving train, even on a section parallel to the camera.
+    if(trainBounds.z>trainBounds.x) {
+      vec3 world=(worldFromCamera*vec4(surface,1.)).xyz;
+      if(all(greaterThan(world.xz,trainBounds.xy)) && all(lessThan(world.xz,trainBounds.zw))) return current;
+    }
+    vec3 separation=abs(current-prev.rgb)/(.09+current+prev.rgb);
+    float contrast=dot(separation,vec3(.25,.6,.15));
+    float weight=blend*(1.-.84*smoothstep(.23,.82,contrast))*(1.-rejection);
+    return mix(current,prev.rgb,weight);
+  }
+#endif
 
 float linearDepth(vec2 uv) {
   float d=texture2D(depthMap,uv).r;
@@ -91,7 +119,11 @@ void main(){
   float depth=linearDepth(uv);
   float amount=abs(1.-focus/max(depth,.001));
   float radius=min(.019,max(0.,amount-.185)*.016*strength);
-  vec4 scene=textureLod(image,uv,0.);
+  #ifdef ORBIT
+    vec4 scene=textureLod(image,uv,orbitLod);
+  #else
+    vec4 scene=textureLod(image,uv,0.);
+  #endif
   vec3 color=lensBlur(uv,scene.rgb,depth,radius/pixel.y);
   if(lightLevel<.5)color=eveningLight(color,uv,depth);
   float shade=contact(uv,depth);
@@ -105,7 +137,9 @@ void main(){
   color=pow(max(color,vec3(.0)),vec3(1.043));
   // Pale warm highlights, cool open shadows.
   color+=vec3(.0019,.0028,.0041)*lightLevel;
-  #ifdef STILL_SAMPLE
+  #ifdef ORBIT
+    gl_FragColor=vec4(stabilise(color,uv,depth),depth);
+  #elif defined(STILL_SAMPLE)
     // Source alpha is the next sample's weight in the running mean.
     gl_FragColor=vec4(color,1./(1.+frameIndex));
   #else

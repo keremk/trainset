@@ -1,0 +1,201 @@
+import { catalog, type ModelId } from './catalog.ts';
+import { figureFor } from './figures.ts';
+import type { Item } from './layout.ts';
+
+export const sheens = ['Matte', 'Satin', 'Gloss'] as const;
+export type Sheen = (typeof sheens)[number];
+export type Region =
+  'body' | 'roof' | 'trim' | 'gear' | 'shutters' | 'base' | 'trousers' | 'hat' | 'skin';
+export type Paint = { color?: number; sheen?: Sheen };
+export type Paints = Partial<Record<Region, Paint>>;
+export interface Part {
+  id: Region;
+  label: string;
+  color: number;
+  sources: number[];
+}
+
+// One source palette per model, shared by the picker and the vertex masks.
+// Keep running numbers, glass, lamps and cargo separate from painted panels.
+const part = (id: Region, label: string, color: number, ...shades: number[]): Part => ({
+  id,
+  label,
+  color,
+  sources: [color, ...shades],
+});
+const roof = (color: number) => part('roof', 'Roof', color);
+const wood = () =>
+  part(
+    'trim',
+    'Woodwork',
+    0x613a24,
+    0x462e21,
+    0x493120,
+    0x845431,
+    0x96623d,
+    0x5c3723,
+    0x704128,
+    0x684431,
+    0x755137,
+    0x8c6441,
+    0x705238,
+  );
+const gear = () => part('gear', 'Running gear', 0xa9321a, 0x6a140c);
+const iron = () => part('gear', 'Ironwork', 0x292928, 0x171719, 0x50443a);
+const brass = () => part('trim', 'Brass', 0xd09c4d, 0xaf8142);
+const lining = () => part('trim', 'Lining', 0xe7d498, 0xab8b48);
+const green = [0x16271c, 0x111914, 0x3e4c36, 0x3c4733, 0x414d39, 0x415340, 0x485240, 0x393e2a, 0x545e48];
+
+export function partsFor(base: Item): Part[] {
+  const { model, color, style } = base;
+  const body = (label: string, ...shades: number[]) => part('body', label, color, ...shades);
+  switch (model) {
+    case 'engine':
+    case 'branch': {
+      const enamel = body('Body', ...green);
+      // The branch engine is built from the green tank engine castings.
+      enamel.sources[0] = catalog.engine.color;
+      return [enamel, roof(0x22221f), gear(), brass()];
+    }
+    case 'shunter':
+      return [body('Body'), roof(0x413d37), gear(), brass()];
+    case 'electric':
+      return [body('Body'), roof(0x756e63), gear(), lining()];
+    case 'coach':
+      return [body('Body', 0x192f21, 0x21432d), roof(0x948a78), iron(), lining()];
+    case 'tank':
+      return [
+        body('Tank', 0x8c321f, 0xb5522d, 0x753120, 0x99381f, 0xa84626, 0x732f1e),
+        part('trim', 'Bands', 0x43332a),
+        iron(),
+        part('base', 'Walkway', 0x705644, 0x5c4c3b),
+      ];
+    case 'van':
+      return [
+        body('Boards', 0x94492f, 0x964b31, 0x87432c, 0x82412c, 0x794832, 0x553a2a),
+        roof(0x756859),
+        part('trim', 'Bracing', 0x43312b, 0x554038),
+        iron(),
+      ];
+    case 'timber':
+      return [body('Stakes'), part('base', 'Deck', 0x765034, 0x67452b), iron()];
+    case 'station':
+    case 'cottage':
+    case 'house':
+    case 'inn': {
+      const starter = style?.startsWith('house-') ? Number(style.slice(6)) - 1 : -1;
+      const tiled =
+        [0x99502d, 0x56514c, 0x9d4621, 0x693625][starter] ??
+        { station: 0xb74922, cottage: 0x9f4928, house: 0x56514c, inn: 0x964625 }[model];
+      const shutter =
+        starter >= 0
+          ? 0x405336
+          : { station: 0x254338, cottage: 0x485437, house: 0x405336, inn: 0x3d4836 }[model];
+      return [body('Walls'), roof(tiled), wood(), part('shutters', 'Shutters', shutter, 0x404c32)];
+    }
+    case 'tower':
+      return [
+        body('Cladding', 0x78442c, 0x995835),
+        roof(0x736357),
+        wood(),
+        part('base', 'Stone', 0xb7926c, 0xa18562, 0x9d8d71),
+      ];
+    case 'signal':
+      return [body('Siding'), roof(0x806344), wood(), part('base', 'Stone', 0xb39271, 0xb7a080)];
+    case 'mill':
+      return [body('Boards', 0x73432a, 0x5c3522), roof(0x6d6456), wood()];
+    case 'shed':
+      return [body('Boards', 0x69402c, 0x956443, 0x71412d), roof(0x71604c), wood()];
+    case 'chapel':
+      return [body('Walls'), roof(0xb4522e), wood(), part('gear', 'Spire', 0x49574f, 0x4c5d51)];
+    case 'porter':
+    case 'passenger':
+    case 'master': {
+      const look = figureFor(model, style);
+      return [
+        body('Coat'),
+        part('trousers', look.skirt ? 'Skirt' : 'Trousers', look.trousers),
+        part('hat', 'Hat', look.hat),
+        part('skin', 'Skin tone', look.skin),
+      ];
+    }
+  }
+}
+
+export const patinas = ['Dust', 'Soot', 'Rust', 'Rain', 'Moss', 'Fading'] as const;
+export type Patina = (typeof patinas)[number];
+export function treatments(id: ModelId): Patina[] {
+  switch (catalog[id].kind) {
+    case 'People':
+      return ['Dust', 'Fading'];
+    case 'Buildings':
+      return ['Rain', 'Moss', 'Fading', 'Soot'];
+    default:
+      return ['Dust', 'Soot', 'Rust', 'Fading'];
+  }
+}
+export const isColor = (c: unknown): c is number =>
+  typeof c === 'number' && Number.isInteger(c) && c >= 0 && c <= 0xffffff;
+
+export function validPaint(item: Item) {
+  if (item.patina !== undefined && !treatments(item.model).includes(item.patina)) return false;
+  const { paints } = item;
+  if (paints === undefined) return true;
+  if (!paints || typeof paints !== 'object' || Array.isArray(paints)) return false;
+  const parts = partsFor(item);
+  return Object.entries(paints).every(
+    ([key, p]) =>
+      parts.some((part) => part.id === key) &&
+      !!p &&
+      typeof p === 'object' &&
+      !Array.isArray(p) &&
+      Object.keys(p).every((k) => k === 'color' || k === 'sheen') &&
+      (p.color === undefined || (key !== 'body' && isColor(p.color))) &&
+      (p.sheen === undefined || (key !== 'skin' && sheens.includes(p.sheen))),
+  );
+}
+
+export function paintColor(item: Item, part: Part) {
+  return part.id === 'body' ? item.color : (item.paints?.[part.id]?.color ?? part.color);
+}
+
+// Two drafts may have been painted in opposite orders. Compare settings,
+// ignoring property insertion order and copy-only fields such as the pose.
+export function sameFinish(a: Item, b: Item) {
+  if (a === b) return true;
+  if (
+    a.model !== b.model ||
+    a.style !== b.style ||
+    a.color !== b.color ||
+    a.number !== b.number ||
+    a.weather !== b.weather ||
+    a.patina !== b.patina
+  )
+    return false;
+  if (a.paints === b.paints) return true;
+  const keys = Object.keys(a.paints ?? {}) as Region[];
+  return (
+    keys.length === Object.keys(b.paints ?? {}).length &&
+    keys.every((id) => {
+      const x = a.paints![id]!,
+        y = b.paints?.[id];
+      return y !== undefined && x.color === y.color && x.sheen === y.sheen;
+    })
+  );
+}
+
+// Remove overrides that return to factory values. Never mutate the saved
+// variant or another copy sharing its original paint data.
+export function repaint(item: Item, part: Part, change: Paint): Item {
+  const next = { ...item };
+  const paints = { ...item.paints };
+  const paint = { ...paints[part.id], ...change };
+  if (part.id === 'body' && paint.color !== undefined) next.color = paint.color;
+  if (part.id === 'body' || paint.color === part.color || paint.color === undefined) delete paint.color;
+  if (paint.sheen === undefined) delete paint.sheen;
+  if (Object.keys(paint).length) paints[part.id] = paint;
+  else delete paints[part.id];
+  if (Object.keys(paints).length) next.paints = paints;
+  else delete next.paints;
+  return next;
+}

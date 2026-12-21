@@ -12,7 +12,8 @@ import {
   lettering,
   type V,
 } from '../render/kit.ts';
-import { build, roof, plaster, brick, limestone, pane } from './buildings.ts';
+import { upright, sillWood } from './joinery.ts';
+import { build, roof, brick, limestone, pane, facade } from './buildings.ts';
 
 // Oriented details use local +Z as the entrance. Only the complete model turns on the table.
 const oak = 0x845431,
@@ -37,25 +38,6 @@ function flowerTub(b: Batch, x: number, z: number, r: number, seed: number) {
       b.stone(i % 2 ? 0xa7181d : 0xf7a02b, [dx, y + r * 0.45, dz], [r * 0.25, r * 0.24, r * 0.26]);
   }
 }
-function sideWindows(b: Batch, w: number, d: number, rows: number[]) {
-  for (const s of sides)
-    for (const y of rows)
-      for (const f of sides) {
-        const x = (s * w) / 2,
-          z = f * d * 0.238;
-        b.box(beam, [x, y, z], [0.18, 1.81, 1.19]);
-        b.box(ivory, [x + s * 0.1, y, z], [0.09, 1.62, 1.061]);
-        b.box(0xffffff, [x + s * 0.145, y, z], [0.08, 1.43, 0.929], pane);
-        b.box(cream, [x + s * 0.19, y, z], [0.07, 1.47, 0.05]);
-        for (const k of sides) {
-          b.box(cream, [x + s * 0.2, y + k * 0.23, z], [0.07, 0.048, 0.96]);
-          b.box(0x404c32, [x + s * 0.09, y, z + k * 0.795], [0.102, 1.7, 0.364], satin);
-          for (const q of sides)
-            b.box(beam, [x + s * 0.152, y + q * 0.53, z + k * 0.795], [0.042, 0.072, 0.36]);
-        }
-        b.box(0xcbb594, [x + s * 0.099, y - 0.925, z], [0.41, 0.14, 1.34], limestone);
-      }
-}
 function corners(b: Batch, w: number, d: number, count: number) {
   const rn = random(438);
   for (const x of sides)
@@ -74,7 +56,6 @@ function cottage() {
   const w = 7.95,
     d = 5.7;
   const b = build(w, d, 2, catalog.cottage.color, 0x9f4928, 0x485437);
-  sideWindows(b, w, d, [1.72, 5.45]);
   corners(b, w, d, 16);
   // Lean-to canopy, cast iron brackets and a lantern over the threshold.
   b.box(beam, [0, 3.019, 3.49], [2.86, 0.147, 1.47], matte, [0.29, 0, 0]);
@@ -110,16 +91,16 @@ function goodsShed() {
   const wood = catalog.shed.color;
   b.box(0x826950, [0, 0.324, 0], [11.051, 0.723, 7.502], brick);
   for (let i = 0; i < 23; i++)
-    b.box(i % 2 ? oak : 0x916343, [0, 0.768, -3.583 + i * 0.325], [11.113, 0.167, 0.316]);
+    b.box(i % 2 ? oak : 0x916343, [0, 0.768, -3.583 + i * 0.325], [11.113, 0.167, 0.316], sillWood);
   b.box(0x302318, [0, 2.891, -2.636], [10.49, 4.103, 0.294]);
   for (const s of sides) {
     for (let i = 0; i < 44; i++) {
       const x = -5.143 + i * 0.239;
       if (s > 0 && Math.abs(x + 0.64) < 1.785) continue;
-      b.box(i % 3 ? wood : 0x956443, [x, 2.945, s * 2.493], [0.231, 4.19, 0.173]);
+      b.box(i % 3 ? wood : 0x956443, [x, 2.945, s * 2.493], [0.231, 4.19, 0.173], upright);
     }
     for (let i = 0; i < 22; i++)
-      b.box(i % 3 ? wood : 0x71412d, [s * 5.2, 2.945, -2.4 + i * 0.23], [0.17, 4.19, 0.22]);
+      b.box(i % 3 ? wood : 0x71412d, [s * 5.2, 2.945, -2.4 + i * 0.23], [0.17, 4.19, 0.22], upright);
     for (let i = 0; i < 5; i++) {
       const x = -5.136 + i * 2.566;
       b.box(beam, [x, 2.87, s * 2.605], [0.162, 4.021, 0.194]);
@@ -137,11 +118,13 @@ function goodsShed() {
   b.box(0x302617, [0, 4.853, 0], [10.39, 0.163, 4.974]);
   b.box(wood, [-0.636, 4.427, 2.516], [3.678, 1.066, 0.208]);
   b.box(iron, [0, 3.893, 2.889], [9.985, 0.107, 0.116], blackIron);
-  b.plane(0xffffff, [-0.623, 4.304, 2.677], 2.723, 0.499, lettering('GÜTERHALLE', '#f8eaca', '#35473a'));
+  b.box(beam, [-0.623, 3.966, 3.343], [2.857, 0.59, 0.19], sillWood);
+  for (const x of [-1.76, 0.506]) b.rod(iron, [x, 4.32, 3.318], [x, 4.149, 3.318], 0.028, blackIron);
+  b.plane(0xffffff, [-0.623, 3.966, 3.447], 2.723, 0.49, lettering('GÜTERHALLE', '#f8eaca', '#35473a'));
   for (const s of sides) {
     const x = -0.573 + s * 2.504;
     for (let i = -5; i <= 5; i++)
-      b.box(i % 2 ? 0x69402c : wood, [x + i * 0.177, 2.294, 2.868], [0.171, 2.811, 0.121]);
+      b.box(i % 2 ? 0x69402c : wood, [x + i * 0.177, 2.294, 2.868], [0.171, 2.811, 0.121], upright);
     for (const q of sides) {
       b.box(oak, [x + q * 0.896, 2.293, 2.955], [0.137, 2.823, 0.099]);
       b.box(oak, [x, 2.293 + q * 1.261, 2.975], [1.87, 0.144, 0.08]);
@@ -154,7 +137,10 @@ function goodsShed() {
     const x = i < 5 ? 2.708 + (i % 3) * 0.903 : -1.049 + (i % 3) * 0.91;
     const z = i < 5 ? 3.291 : 0.803;
     const y = 1.288 + (i < 5 ? Math.floor(i / 3) : Math.floor((i - 5) / 3)) * 0.82;
-    b.box(rn() > 0.5 ? 0xb78a58 : 0xb47742, [x, y, z], [0.842, 0.788, 0.752]);
+    b.box(rn() > 0.5 ? 0xb78a58 : 0xb47742, [x, y, z], [0.842, 0.788, 0.752], sillWood);
+    for (const s of sides)
+      b.box(0x986135, [x, y + s * 0.331, z + 0.382], [0.821, 0.077, 0.037], sillWood);
+    if (i % 3 === 0) b.box(0xe4caa2, [x - 0.113, y + 0.13, z + 0.387], [0.201, 0.13, 0.021]);
     for (const s of sides) b.box(0x764a2c, [x + s * 0.312, y, z + 0.383], [0.069, 0.787, 0.042]);
   }
   barrel(b, -4.513, 0.85, 3.316);
@@ -177,7 +163,7 @@ function waterTower() {
     b.cyl(0x9d8d71, [0, y, 0], r, h, 'y', limestone, 8);
   b.box(beam, [0, 1.37, 2.071], [1.32, 2.758, 0.497]);
   for (let i = -3; i <= 3; i++)
-    b.box(i % 2 ? 0x704128 : 0x5c3723, [i * 0.153, 1.293, 2.343], [0.146, 2.517, 0.092]);
+    b.box(i % 2 ? 0x704128 : 0x5c3723, [i * 0.153, 1.293, 2.343], [0.146, 2.517, 0.092], upright);
   b.box(0xc5ac86, [0, 2.714, 2.233], [1.577, 0.242, 0.416], limestone);
   b.ball(0xc29746, [0.347, 1.167, 2.414], [0.065, 0.064, 0.06], metal);
   for (let i = 0; i < 8; i++) {
@@ -199,7 +185,7 @@ function waterTower() {
       i % 5 === 0 ? 0x78442c : i % 3 === 0 ? 0x995835 : wood,
       [Math.sin(a) * 2.378, 6.927, Math.cos(a) * 2.378],
       [0.256, 3.749, 0.099],
-      matte,
+      upright,
       [0, a, 0],
     );
     if (i % 4 === 0) {
@@ -249,7 +235,8 @@ function signalBox() {
   b.box(0xb39271, [x, 1.712, 0], [5.522, 3.444, 3.93], brick);
   for (const y of [0.14, 3.387]) b.box(0xb7a080, [x, y, 0], [5.966, 0.321, 4.156], limestone);
   b.box(beam, [x + 1.128, 1.282, 2.021], [1.285, 2.545, 0.142]);
-  for (let i = -3; i <= 3; i++) b.box(green, [x + 1.128 + i * 0.146, 1.226, 2.105], [0.137, 2.37, 0.06]);
+  for (let i = -3; i <= 3; i++)
+    b.box(green, [x + 1.128 + i * 0.146, 1.226, 2.105], [0.137, 2.37, 0.06], upright);
   b.box(0xc0ad8e, [x + 1.128, 2.542, 2.045], [1.53, 0.192, 0.235], limestone);
   for (const h of [0.68, 1.783]) b.box(beam, [x + 1.119, h, 2.152], [0.933, 0.088, 0.052], blackIron);
   b.box(0x3e3326, [x - 1.159, 1.891, 2.013], [1.733, 1.322, 0.169]);
@@ -259,9 +246,9 @@ function signalBox() {
   b.box(0x463d2f, [x, 5.376, 0], [5.664, 1.924, 4.019]);
   for (const s of sides) {
     for (let i = 0; i < 26; i++)
-      b.box(green, [x - 2.807 + i * 0.224, 4.128, s * 2.124], [0.213, 0.971, 0.074]);
+      b.box(green, [x - 2.807 + i * 0.224, 4.128, s * 2.124], [0.213, 0.971, 0.074], upright);
     for (let i = 0; i < 18; i++)
-      b.box(green, [x + s * 2.968, 4.128, -1.978 + i * 0.233], [0.088, 0.971, 0.218]);
+      b.box(green, [x + s * 2.968, 4.128, -1.978 + i * 0.233], [0.088, 0.971, 0.218], upright);
     b.box(0xffffff, [x, 5.36, s * 2.064], [5.736, 1.615, 0.099], pane);
     b.box(0xffffff, [x + s * 2.855, 5.36, 0], [0.117, 1.612, 4.104], pane);
     for (let i = -6; i <= 6; i++)
@@ -301,7 +288,6 @@ function signalBox() {
 }
 function villageInn() {
   const b = build(11.18, 6.12, 2, catalog.inn.color, 0x964625, 0x3d4836);
-  sideWindows(b, 11.18, 6.12, [1.72, 5.51]);
   corners(b, 11.18, 6.12, 16);
   // A projecting gallery with pierced balusters and a copper hanging sign.
   b.box(beam, [0, 3.719, 3.784], [10.16, 0.231, 1.569]);
@@ -394,7 +380,12 @@ function archWindow(
     for (let i = -5; i <= 5; i++) {
       const u = (i * w) / 5.6,
         h = 2.16 + Math.sqrt(w * w - u * u);
-      b.box(i % 2 ? 0x684431 : 0x755137, at(u, y - 2.16 + h * 0.5, 0.251), [w / 5.96, h, 0.045]);
+      b.box(
+        i % 2 ? 0x684431 : 0x755137,
+        at(u, y - 2.16 + h * 0.5, 0.251),
+        [w / 5.96, h, 0.045],
+        upright,
+      );
     }
     for (const q of sides) {
       for (const h of [0.577, 1.674])
@@ -411,7 +402,7 @@ function archWindow(
 function chapel() {
   const b = new Batch(),
     wall = catalog.chapel.color;
-  b.box(wall, [0, 2.672, 0], [6.078, 5.346, 8.871], plaster);
+  b.box(wall, [0, 2.672, 0], [6.078, 5.346, 8.871], facade);
   b.box(0xb49873, [0, 0.223, 0], [6.354, 0.467, 9.186], brick);
   corners(b, 6.078, 8.871, 12);
   for (const s of sides) {
@@ -434,11 +425,13 @@ function chapel() {
   for (const s of sides) flowerTub(b, s * 1.923, 4.886, 0.387, 952 + s);
   const x = -1.7,
     z = 1.859;
-  b.box(wall, [x, 4.43, z], [2.592, 8.823, 2.692], plaster);
+  b.box(wall, [x, 4.43, z], [2.592, 8.823, 2.692], facade);
   for (const h of [7.596, 8.783, 10.71]) b.box(0x705238, [x, h, z], [2.976, 0.228, 2.989]);
   for (const s of sides)
     for (const f of sides) {
-      b.box(0x8c6441, [x + 1.079 * s, 9.811, z + 1.079 * f], [0.298, 1.897, 0.298]);
+      b.box(0x8c6441, [x + 1.079 * s, 9.811, z + 1.079 * f], [0.298, 1.897, 0.298], upright);
+      for (const h of [9.02, 10.578])
+        b.box(beam, [x + 1.079 * s, h, z + 1.079 * f], [0.382, 0.214, 0.382], sillWood);
       b.rod(beam, [x + 1.079 * s, 9.904, z + 1.079 * f], [x + 0.542 * s, 10.595, z + 1.079 * f], 0.056);
       b.rod(beam, [x + 1.079 * s, 9.904, z + 1.079 * f], [x + 1.079 * s, 10.595, z + 0.546 * f], 0.056);
     }
@@ -462,7 +455,7 @@ function chapel() {
   b.cyl(0xc69d56, [x, 15.703, z], 0.04, 0.629, 'x', metal, 8);
   const g = b.build(new T.Group(), 'Country chapel');
   const top = new Batch();
-  roof(top, 8.912, 6.082, 5.352, 0xb4522e, false);
+  roof(top, 8.912, 6.082, 5.352, 0xb4522e, false, wall);
   top.build(g, 'Nave roof').rotation.y = PI / 2;
   return g;
 }

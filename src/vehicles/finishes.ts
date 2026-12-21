@@ -41,6 +41,8 @@ function coating(roughness: number, metalness: number) {
 }
 
 export const paint = coating(0.244, 0.242);
+// The deck and logs use the same fine grain, with a non-metallic binder.
+export const timberGrain = coating(0.69, 0);
 export const casting = coating(0.354, 0.47);
 export const blued = coating(0.289, 0.695);
 export const bright = coating(0.207, 0.837);

@@ -3,7 +3,7 @@ import { glow, warm, type V } from './kit.ts';
 
 // Only the reflections see this set. The layout itself sits in the painted workshop.
 // Bright, narrow windows leave long specular streaks on the boiler as it corners.
-function makeWorkshopReflections(renderer: T.WebGLRenderer) {
+export function makeWorkshopReflections(renderer: T.WebGLRenderer) {
   const studio = new T.Scene();
   const panel = new T.PlaneGeometry();
   const surfaces: T.MeshBasicMaterial[] = [];

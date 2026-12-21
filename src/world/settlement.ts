@@ -2,6 +2,7 @@ import * as T from 'three';
 import { catalog, isScenery } from '../railway/catalog.ts';
 import { original, sameSpot, type Copy, type Item } from '../railway/layout.ts';
 import { Appearance } from '../vehicles/appearance.ts';
+import { sameFinish } from '../railway/finish.ts';
 import { Batch } from '../render/kit.ts';
 import { footprint } from './plots.ts';
 import { village } from './village.ts';
@@ -98,13 +99,7 @@ export class Settlement {
         }
         root.updateMatrixWorld(true);
       }
-      if (
-        item.color !== site.current.color ||
-        item.weather !== site.current.weather ||
-        item.number !== site.current.number ||
-        site.current === item
-      )
-        site.finish.set(item);
+      if (site.current === item || !sameFinish(item, site.current)) site.finish.set(item);
       site.current = item;
       return site;
     });

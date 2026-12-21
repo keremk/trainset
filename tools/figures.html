@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Platform figures · Falkenried</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./figures.css">
+  </head>
+  <body>
+    <header>
+      <a href="/" id="brand"><span>Falkenried</span></a>
+      <span>H0 &nbsp; / &nbsp; 1:87</span>
+      <a href="/">Back to layout</a>
+    </header>
+    <main>
+      <div class="top">
+        <h1>Platform figures</h1>
+        <div id="sets" role="group" aria-label="Figure sets">
+          <button>Waiting</button>
+          <button>With luggage</button>
+          <button>Station staff</button>
+        </div>
+      </div>
+      <section aria-label="Compare three poses">
+        <canvas tabindex="0" aria-label="Drag to turn the figures or use the arrow keys. Press Home to see them from the front."></canvas>
+        <div id="captions" aria-live="polite"></div>
+      </section>
+      <div class="bar">
+        <span>Drag to turn all three figures</span>
+        <div id="views" role="group" aria-label="Angle">
+          <button data-turn="0">Front</button>
+          <button data-turn="-45">¾ view</button>
+          <button data-turn="-90">Side</button>
+          <button data-turn="180">Back</button>
+        </div>
+        <button id="spin" aria-pressed="false">Rotate</button>
+      </div>
+    </main>
+    <script type="module" src="./figures.ts"></script>
+  </body>
+</html>

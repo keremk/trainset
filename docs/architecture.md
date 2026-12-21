@@ -76,9 +76,21 @@ The [train](../src/vehicles/train.ts) reuses the unchanged cars. After an edit i
 
 ### Rendering a catalog
 
-The [model library](../src/vehicles/library.ts) generates each vehicle's geometry on first use. The original, unanimated sample and the moving rig share mesh data. A [custom finish](../src/vehicles/appearance.ts) owns the materials and number textures it changes. Paintable faces use a cached shade attribute, preserving rivets, darker trim and other material differences. Closing an edit releases its private materials. [Adding a model](assets.md) explains where to register each part.
+The [model library](../src/vehicles/library.ts) generates each vehicle's geometry on first use. The original, unanimated sample and the moving rig share mesh data. A [custom finish](../src/vehicles/appearance.ts) owns the materials and number textures it changes. The [palette](../src/railway/finish.ts) assigns each original shade to at most one editable region. On the first pick or edit the renderer caches two bytes per vertex for the region and its original relative brightness. A tap uses the same triangle data as the shader. Each copy owns a four-entry color and sheen palette, so dragging a slider reuses the geometry. Closing an edit releases its private materials. [Adding a model](assets.md) explains where to register each part.
 
 The [builder](../src/interface/builder.ts) moves a single WebGL canvas between the layout window, [inspection bench](../src/render/studio.ts), full-table placement and driving view. Only the active view draws. The inspector has its own camera, floor, track and lights. It reuses the renderer, reflection environment and still-image filter. [Thumbnails](../src/render/portraits.ts) use a shared 440 × 288 offscreen target and a bounded cache of 96 images. The catalog requests thumbnails near the visible rows. Run on its own skips the builder and thumbnail work.
+
+The primary color, vehicle number and weathering percentage retain their original storage fields. An optional `paints` map records extra colors and sheen by part. An optional `patina` selects the weathering effect. [Presets](../src/railway/presets.ts) expand to these same values, so changing a preset later leaves earlier saves intact. The [weathering shader](../src/shaders/weather.glsl) samples a [shared procedural texture](../src/render/patina.ts) with successively smaller filtered copies. Stains stay fixed to the model while the camera turns.
+
+[Catalog choices](../src/railway/choices.ts) give each of the seven starter figures its own identity using the existing style keys. For example, the Visitor has the passenger base, style `person-6` and his own coat color. This also lets old layouts keep the pose and colors of a specific traveler. The [figure review page](../tools/figures.html) is available under the development server and is excluded from the shipping entry point.
+
+### Reducing shimmer during a turn
+
+The [lens](../src/render/lens.ts) adjusts the nearest visible distance as the camera moves. This gives the depth buffer more precision for close layers of paint, lining and trim. During model turns and wider layout orbits, the [shader](../src/shaders/lens.glsl) projects the visible surface back into the previous camera view. It rejects samples from outside the image, inconsistent depths and the bounding rectangle of the moving train. A strong color change lowers the previous frame's weight.
+
+The inspector uses a lighter filter than a full-table orbit. The difference matters on cab numbers and handrails. At table distance the repeating sleepers and roof courses benefit from more smoothing. A stationary camera combines eight subpixel samples on pause and then stops rendering.
+
+The moving filter requires floating-point render targets. It shares the paused image buffer and allocates one extra eight-byte-per-pixel texture on demand, about 12.8 MiB at 1600 × 1050. Close tracking and cab views bypass that additional pass. A change of scene, size, lighting or a paused edit drops stale history. The [recorded comparisons](finishes.md#motion-and-performance) include a fixed-step image test and a separate real-time timing run.
 
 ### Placing scenery
 

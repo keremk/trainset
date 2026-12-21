@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type { Frame } from '../railway/line.ts';
+import { board, type Frame } from '../railway/line.ts';
 import fragmentShader from '../shaders/lens.glsl?raw';
 import contactShader from '../shaders/contact.glsl?raw';
 
@@ -68,9 +68,35 @@ export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lam
   const quad = new T.Mesh(new T.PlaneGeometry(2, 2), filter);
   quad.frustumCulled = false;
   screen.add(quad);
-  // Only allocate the full-size accumulation buffer after a pause. Linear HDR
-  // blending preserves small bright reflections before display tone mapping.
+  // Grow on demand for stills and wide orbits. Blend in linear HDR so small
+  // bright reflections survive until the final display tone mapping.
   const accumulation = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false });
+  // During an orbit the still accumulator is idle. Alternate it with one
+  // history texture. A normal cab, platform or tracking shot uses neither.
+  const history = accumulation.clone();
+  let front = history,
+    back = accumulation;
+  const lastView = new T.Matrix4(),
+    lastProjection = new T.Matrix4();
+  let lastScene: T.Scene | undefined;
+  let lastDusk = false;
+  const orbitUniforms = {
+    ...uniforms,
+    previousFrame: { value: null as T.Texture | null },
+    lastClip: { value: new T.Matrix4() },
+    blend: { value: 0 },
+    orbitLod: { value: 0 },
+    trainBounds: { value: new T.Vector4() },
+  };
+  const orbit = new T.ShaderMaterial({
+    uniforms: orbitUniforms,
+    vertexShader: filter.vertexShader,
+    fragmentShader,
+    defines: { ORBIT: 1 },
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false,
+  });
   const sample = new T.ShaderMaterial({
     uniforms,
     vertexShader: filter.vertexShader,
@@ -105,10 +131,29 @@ export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lam
     distance: number,
     paused: boolean,
     index: number,
-    engine: Frame,
+    cars: Frame[],
     headlight = 4.42,
     activeCamera = camera,
+    invalidateHistory = false,
   ) => {
+    const engine = cars[0];
+    // At table distance the cab's 9 cm near plane quantises many centimetres
+    // into the same depth. Keep the whole railway in front of the clip plane.
+    const eyePosition = activeCamera.position;
+    const outside = Math.max(
+      0,
+      Math.abs(eyePosition.x) - (board.x + 3),
+      Math.abs(eyePosition.z) - (board.z + 3),
+      eyePosition.y - 42,
+    );
+    const near =
+      activeCamera === camera
+        ? Math.max(0.09, Math.min(outside * 0.23, (eyePosition.y + 10) * 0.54))
+        : Math.max(0.02, Math.min(focus * 0.13, (eyePosition.y + 0.04) * 0.64));
+    if (activeCamera.near !== near) {
+      activeCamera.near = near;
+      activeCamera.updateProjectionMatrix();
+    }
     uniforms.worldFromCamera.value = activeCamera.matrixWorld;
     uniforms.clipZ.value.set(activeCamera.near, activeCamera.far);
     const w = renderer.domElement.width,
@@ -154,6 +199,47 @@ export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lam
     renderer.setRenderTarget(shade);
     quad.material = contact;
     renderer.render(screen, eye);
+    const moving = activeCamera.matrixWorldInverse.elements.some(
+      (v, i) => Math.abs(v - lastView.elements[i]) > 1e-7,
+    );
+    const inspecting = activeCamera !== camera;
+    const temporal = hdr && !refine && moving && (inspecting || focus > 64);
+    if (temporal) {
+      const current =
+        !invalidateHistory &&
+        lastScene === scene &&
+        lastDusk === dusk &&
+        front.width === w &&
+        front.height === h;
+      // Keep fine transfers and rivets readable in the inspector. At table
+      // scale the repeating sleepers and roof courses need more filtering.
+      orbitUniforms.blend.value = current ? (inspecting ? 0.61 : 0.68) : 0;
+      orbitUniforms.orbitLod.value = inspecting ? 0.105 : 0.17;
+      const bounds = orbitUniforms.trainBounds.value.set(1e4, 1e4, -1e4, -1e4);
+      if (!paused)
+        for (const car of cars) {
+          bounds.x = Math.min(bounds.x, car.x - 8);
+          bounds.y = Math.min(bounds.y, car.z - 8);
+          bounds.z = Math.max(bounds.z, car.x + 8);
+          bounds.w = Math.max(bounds.w, car.z + 8);
+        }
+      orbitUniforms.lastClip.value
+        .multiplyMatrices(lastProjection, lastView)
+        .multiply(activeCamera.matrixWorld);
+      orbitUniforms.previousFrame.value = current ? front.texture : null;
+      if (back.width !== w || back.height !== h) back.setSize(w, h);
+      renderer.setRenderTarget(back);
+      quad.material = orbit;
+      renderer.render(screen, eye);
+      display.uniforms.photo.value = back.texture;
+      const previous = front;
+      front = back;
+      back = previous;
+    }
+    lastScene = temporal ? scene : undefined;
+    lastDusk = dusk;
+    lastView.copy(activeCamera.matrixWorldInverse);
+    lastProjection.copy(activeCamera.projectionMatrix);
     if (refine) {
       if (accumulation.width !== w || accumulation.height !== h) accumulation.setSize(w, h);
       renderer.setRenderTarget(accumulation);
@@ -161,9 +247,10 @@ export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lam
       quad.material = sample;
       renderer.render(screen, eye);
       renderer.autoClear = true;
+      display.uniforms.photo.value = accumulation.texture;
     }
     renderer.setRenderTarget(null);
-    quad.material = refine ? display : filter;
+    quad.material = refine || temporal ? display : filter;
     renderer.render(screen, eye);
     return refine;
   };

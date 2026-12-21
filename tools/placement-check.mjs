@@ -7,6 +7,7 @@ import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { measureLap, stats } from './lap.mjs';
 import { length } from '../src/railway/line.ts';
+import { catalogChoices } from '../src/railway/choices.ts';
 import { catalog, buildingShelf, peopleShelf } from '../src/railway/catalog.ts';
 import { storageKey, original } from '../src/railway/layout.ts';
 
@@ -220,7 +221,7 @@ async function people() {
   assert.equal(await p.isVisible('#place-items'), false);
   await click('#collapse-shelf');
   await settle();
-  assert.equal(await p.locator('#place-items button').count(), peopleShelf.length);
+  assert.equal(await p.locator('#place-items button').count(), catalogChoices(peopleShelf).length);
   await valid();
   await click('#accept-site');
   const figure = await last();
@@ -308,6 +309,28 @@ async function people() {
   await valid();
   await click('#accept-site');
   assert.equal((await last()).model, 'master');
+  await click(shelf('traveler'));
+  await valid();
+  await click('#accept-site');
+  const traveler = await last();
+  assert.equal(traveler.style, 'person-3');
+  assert.equal(await label(), 'Traveler');
+  await click('#edit-site');
+  assert.equal(await p.textContent('[data-part="trousers"]'), 'Skirt');
+  await click('[data-part="hat"]');
+  await p.fill('#color-code', '#abc');
+  await p.press('#color-code', 'Enter');
+  assert.equal(await p.inputValue('#color-code'), '#aabbcc');
+  await click('#apply-model');
+  await click('#duplicate-site');
+  await valid();
+  await click('#accept-site');
+  const second = await last();
+  assert.equal(second.style, 'person-3');
+  assert.equal(second.paints.hat.color, 0xaabbcc);
+  assert.notEqual(second.id, traveler.id);
+  await go();
+  assert.deepEqual(await last(), second);
   console.log('Figures, on-canvas selection, platform to field, search, undo and reload passed');
 }
 
@@ -316,6 +339,10 @@ async function fromCatalog() {
   await go();
   await click(tile('cottage'));
   await click('#colors button:nth-child(2)');
+  await click('[data-part="roof"]');
+  await click('#colors button:nth-child(2)');
+  await click('#sheens [value="Satin"]');
+  await p.selectOption('#patina', 'Moss');
   await p.fill('#weather', '32');
   await click('#save-variant');
   await p.fill('#variant-name', 'Green cottage');
@@ -323,6 +350,8 @@ async function fromCatalog() {
   const saved = await state();
   const custom = saved.variants[0];
   assert.ok(custom && custom.color !== original('cottage').color);
+  assert.deepEqual(custom.paints.roof, { color: 0x484c50, sheen: 'Satin' });
+  assert.equal(custom.patina, 'Moss');
   await click('#apply-model');
   await valid();
   assert.deepEqual(await state(), saved);
@@ -330,12 +359,16 @@ async function fromCatalog() {
   const first = await last();
   assert.equal(first.color, custom.color);
   assert.equal(first.weather, 32);
+  assert.deepEqual(first.paints, custom.paints);
+  assert.equal(first.patina, 'Moss');
   await click('#next-sites');
   await click(shelf(custom.id));
   await valid();
   await key('Enter');
   const second = await last();
   assert.equal(second.color, custom.color);
+  assert.deepEqual(second.paints, first.paints);
+  assert.equal(second.patina, first.patina);
   assert.notDeepEqual(first.pose, second.pose);
   await click('#remove-site');
   await click('#exit-placement');

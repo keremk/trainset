@@ -1,6 +1,6 @@
 # Building Falkenried
 
-**Train, model and scenery editors · 20 December 2026**
+**Train, model and scenery editors · 21 December 2026**
 
 After [starting the project](../README.md#start-here), open [the train builder](http://127.0.0.1:5187/?build), [the model inspector](http://127.0.0.1:5187/?model=engine) or [the scenery editor](http://127.0.0.1:5187/?place=cottage). The three illustrations below are the original design studies. Compare them with browser captures of [the train](images/live-train.png), [the inspector](images/live-model.png) and [the cottage preview](images/live-place.png).
 
@@ -32,7 +32,11 @@ The replacement picker filters by type. The preview updates the train length in 
 
 ## 2 · Inspect and personalize a single model
 
-![A single tank engine on a display track, with controls for paint, weathering and running number](images/builder-model.png)
+![The tank engine in its Branch service finish, showing four paint regions and the soot slider](images/finish-editor.webp)
+
+Click an editable surface such as the cab roof, or choose its name under **Parts**. The swatches and sheen controls follow the selection. **Presets** offers three coordinated treatments for each model type. Weathering applies to the whole miniature, with different effects on different surfaces. [See finish examples and shortcuts](finishes.md).
+
+Double-click or double-tap a detail to make it the center of rotation. Shift-drag or use two fingers to pan. **Home** or the target button frames the miniature again.
 
 Open a catalog item to rotate and zoom around it on a neutral background. Check its dimensions, source and available finishes. A wagon opened from the catalog offers **Add to train**. If you arrived through **Replace**, the button names the target, such as **Replace tank wagon**. Browsing alone leaves the table unchanged.
 
@@ -55,7 +59,7 @@ Try [the cottage](http://127.0.0.1:5187/?place=cottage) first. The gold border s
 | Change an existing copy | Select it on the table or under **On layout**. Use **Move**, **Edit**, or the menu for **Rotate**, **Duplicate** and **Remove from layout**. In the full-table view you can also drag a placed piece directly. A single click on Rotate for a selected, placed model applies a valid turn immediately. Undo reverses it. |
 | Recover a mistake | The header arrows or Ctrl/⌘ + Z and Shift + Ctrl/⌘ + Z undo and redo changes. Use **?** and **Restore starting layout** to recover the original train and village. Saved variants survive a reset. |
 
-The nine buildings are the cottage, goods shed, signal box, water tower, village inn, chapel, station, village house and timber mill. Figures include the stationmaster, passenger and porter. Duplicating an original miniature preserves its particular design and finish. Removing the last one leaves the catalog and any saved variants available.
+The nine buildings are the cottage, goods shed, signal box, water tower, village inn, chapel, station, village house and timber mill. The seven figures are the Stationmaster, Porter, Attendant, Passenger, Traveler, Visitor and Commuter. Try [the Visitor](http://127.0.0.1:5187/?model=visitor) or compare the poses on the [development review page](http://127.0.0.1:5187/tools/figures.html). Duplicating an original miniature preserves its particular design and finish. Removing the last one leaves the catalog and any saved variants available.
 
 The editor checks the table edge, track, siding, water, slope, platform edges, fixtures and neighboring models. It allows people under an overhang and leaves extra room between roofs. These checks use approximate footprints. Inspect tight fits from several angles. Track, benches, lamps, platforms, the loading dock and the parked wagon remain fixed. People are still miniatures.
 
@@ -64,6 +68,8 @@ The editor checks the table edge, track, siding, water, slope, platform edges, f
 The [layout](../src/railway/layout.ts) holds one ordered train, individual scenery copies and reusable variants. It saves in this browser under `falkenried.layout.v1`. The loader upgrades older layouts in memory and writes the new format after an edit. Reopening restores the last applied layout. Undo and redo start afresh. Model drafts, camera position and driving state stay in memory.
 
 The [train and inspector checks](../tools/builder-check.mjs) exercise replacements, independent finishes, variants and running. The [placement checks](../tools/placement-check.mjs) cover drag and tap placement, blocked locations, editing, reload, old saves, restoration of the hillside and the offline file. The [asset guide](assets.md) explains how to extend the catalog and which visual checks still need human review.
+
+[The latest measurements](finishes.md#motion-and-performance) include the detailed scenery, figures and camera changes. The two checks below record earlier milestones.
 
 ### Builder performance check
 

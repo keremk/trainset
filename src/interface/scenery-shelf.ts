@@ -1,7 +1,7 @@
 import { buildingShelf, catalog, isScenery, peopleShelf, type Category } from '../railway/catalog.ts';
-import { original, type Copy, type Workshop } from '../railway/layout.ts';
+import type { Copy, Workshop } from '../railway/layout.ts';
 import type { Portraits } from '../render/portraits.ts';
-import type { Choice } from './collection.ts';
+import { catalogChoices, catalogKey, modelDescription, type Choice } from '../railway/choices.ts';
 import { icon } from './icons.ts';
 import { $ } from './workspace.ts';
 
@@ -116,7 +116,7 @@ export class SceneryShelf {
   }
   mark(item?: Copy, variant?: string) {
     const kind = item && catalog[item.model].kind;
-    this.active = variant ?? item?.model;
+    this.active = variant ?? (item ? catalogKey(item) : undefined);
     if (kind && kind !== this.category) {
       this.category = kind;
       this.draw(true);
@@ -138,11 +138,7 @@ export class SceneryShelf {
       button.setAttribute('aria-pressed', String(button.dataset.kind === this.category));
     const query = this.search.value.toLowerCase().trim().split(/\s+/);
     const entries: Choice[] = [
-      ...[...buildingShelf, ...peopleShelf].map((model) => ({
-        ...original(model),
-        id: model,
-        name: catalog[model].name,
-      })),
+      ...catalogChoices([...buildingShelf, ...peopleShelf]),
       ...this.db.current.variants.filter((v) => isScenery(v.model)),
     ];
     const old = this.list.scrollLeft;
@@ -152,7 +148,7 @@ export class SceneryShelf {
       if ($('plot-filter').hidden && spec.kind !== this.category) continue;
       if (
         !query.every((term) =>
-          (entry.name + ' ' + spec.name + ' ' + spec.kind + ' ' + spec.description)
+          (entry.name + ' ' + spec.name + ' ' + spec.kind + ' ' + modelDescription(entry))
             .toLowerCase()
             .includes(term),
         )

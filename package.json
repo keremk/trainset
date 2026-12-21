@@ -16,6 +16,7 @@
     "check:browser": "node tools/browser-check.mjs",
     "check:builder": "node tools/builder-check.mjs",
     "check:placement": "node tools/placement-check.mjs",
+    "check:orbit": "node tools/orbit-check.mjs",
     "check:landscape": "node tools/landscape-check.mjs",
     "deploy:production": "node tools/deploy.mjs production",
     "deploy:www": "node tools/deploy.mjs www",

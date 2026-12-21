@@ -1,7 +1,7 @@
 /* The inspection bench shares the renderer with the table. */
 #workshop.viewing {
   --bar: clamp(64px, 6.17vw, 94px);
-  --side: clamp(306px, 24.73vw, 418px);
+  --side: clamp(334px, 27vw, 414px);
   --strip: clamp(128px, 19.1dvh, 230px);
   --pad: clamp(21px, 2.25vw, 38px);
   --accent: #e5a041;
@@ -39,7 +39,7 @@
 }
 #model-view {
   grid-template-columns: minmax(0, 1fr) var(--side);
-  grid-template-areas: 'stage inspector' 'options options';
+  grid-template-areas: 'stage inspector' 'options inspector';
 }
 #orbit-surface {
   position: absolute;
@@ -81,7 +81,8 @@
 }
 .viewer-controls {
   position: absolute;
-  bottom: clamp(16px, 3.36dvh, 40px);
+  /* The inspector can sit below the model on an upright tablet. */
+  bottom: clamp(12px, 4%, 40px);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -91,7 +92,7 @@
 #workshop .viewer-controls button {
   flex: none;
   width: clamp(42px, 4vw, 64px);
-  height: clamp(42px, 3.46vw, 58px);
+  height: clamp(42px, min(3.46vw, 6.4dvh), 58px);
   background: #fff9ece8;
   border: 1px solid #dbbda7;
   border-radius: 36px;
@@ -125,13 +126,22 @@
 .inspector {
   grid-area: inspector;
   padding: var(--pad);
-  overflow: auto;
-  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
   border-left: 1px solid var(--edge);
   color: #1e1e17;
-  --space: clamp(18px, calc(7dvh - 2.45vw), 44px);
-  font-size: clamp(16px, 1.265vw, 21px);
+  --space: clamp(13px, calc(6dvh - 1.9vw), 29px);
+  font-size: clamp(15px, 1.16vw, 18px);
+}
+#edit-fields {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
+  padding: 2px var(--pad) 7px;
+  margin: -2px calc(var(--pad) * -1) 0;
 }
 #editing {
   text-transform: uppercase;
@@ -142,7 +152,7 @@
 }
 #model-name {
   font:
-    bold clamp(34px, 3.01vw, 54px)/1.07 Georgia,
+    bold clamp(30px, 2.62vw, 40px)/1.07 Georgia,
     serif;
   letter-spacing: -0.044em;
   margin: 0.25em 0;
@@ -172,6 +182,253 @@
 #finish-pane {
   display: grid;
   gap: var(--space);
+  grid-template-columns: minmax(0, 1fr);
+}
+.compare-view {
+  position: absolute;
+  inset: clamp(7px, 1.25dvh, 16px) clamp(12px, 1.7vw, 32px) auto auto;
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  font-size: clamp(13px, 1vw, 16px);
+  color: #524638;
+}
+.compare-view:has(button:not([hidden])) .paint-hint {
+  display: none;
+}
+#workshop #compare-finish {
+  padding: 0.62em 0.96em;
+  min-height: 36px;
+  background: #fff9ece8;
+  border: 1px solid #bba78a;
+  border-radius: 30px;
+  font-weight: 630;
+}
+#workshop #compare-finish[aria-pressed='true'] {
+  background: var(--pine);
+  color: var(--paper);
+}
+.finish-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.28em;
+}
+#workshop #reset-finish,
+#workshop #finish-presets {
+  padding: 0.32em 0 0.32em 0.45em;
+  gap: 0.32em;
+  font-size: 0.86em;
+  font-weight: 600;
+  color: var(--pine);
+}
+#workshop #finish-presets {
+  margin-left: auto;
+  margin-right: 0.58em;
+}
+#workshop :is(#reset-finish, #finish-presets):hover:enabled {
+  text-decoration: underline;
+}
+#preset-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85em;
+}
+#workshop #preset-dialog {
+  width: min(49em, 94vw);
+  border-radius: 17px;
+}
+#workshop #preset-choices button {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
+  padding: 0.75em 0.38em 1.1em;
+  background: #f7ecd9;
+  border: 1px solid #dfcfb4;
+  border-radius: 12px;
+  gap: 0.35em;
+}
+#workshop #preset-choices button:hover {
+  background: #eeeada;
+  border-color: var(--pine);
+}
+#preset-choices img {
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 440/288;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 4px #49271327);
+}
+#preset-choices strong {
+  font-weight: 680;
+  color: var(--pine);
+  letter-spacing: -0.02em;
+}
+#preset-choices span {
+  font-size: 0.88em;
+  color: #715b40;
+  font-weight: 490;
+}
+@media (max-width: 620px) {
+  #workshop #preset-dialog {
+    padding: 1em;
+  }
+  #preset-choices {
+    grid-template-columns: 1fr;
+    gap: 0.55em;
+  }
+  #workshop #preset-choices button {
+    grid-template-columns: 40% 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 0.24em 0.85em;
+    justify-items: start;
+    text-align: left;
+    padding: 0.32em 0.64em;
+  }
+  #preset-choices img {
+    grid-row: span 2;
+    max-height: 18dvh;
+  }
+  #preset-choices strong {
+    align-self: end;
+  }
+  #preset-choices span {
+    align-self: start;
+  }
+}
+#paint-parts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+#workshop #paint-parts button {
+  justify-content: flex-start;
+  padding: 0.52em 0.62em;
+  min-height: 2.64em;
+  text-align: left;
+  gap: 0.53em;
+  border: 1px solid #d5c6ae;
+  border-radius: 8px;
+  font-size: 0.91em;
+  color: #4f4333;
+}
+#workshop #paint-parts button::before {
+  content: '';
+  width: 1.04em;
+  height: 1.04em;
+  flex: none;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px #17170f2b;
+  border-radius: 50%;
+}
+#workshop #paint-parts button[aria-pressed='true'] {
+  background: #e9ecdf;
+  border-color: #284739;
+  box-shadow: inset 0 0 0 0.4px #284739;
+  font-weight: 680;
+  color: var(--pine);
+}
+#workshop #paint-parts button:hover,
+#workshop #sheens button:hover:not([aria-pressed='true']) {
+  background: #eee2ca;
+}
+#workshop .inspector #color-code {
+  background: none;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  font:
+    500 0.84em/1.3 ui-monospace,
+    Menlo,
+    monospace;
+  padding: 0.28em 0.4em;
+  height: auto;
+  width: 8.6ch;
+  min-height: 0;
+  border-radius: 5px;
+  text-align: center;
+  color: #5f5140;
+  font-variant-numeric: tabular-nums;
+}
+#workshop .inspector #color-code[aria-invalid='true'] {
+  border-color: #a1321b;
+  background: #ffede3;
+}
+#sheens {
+  display: flex;
+  background: #f0e5d1;
+  border-radius: 9px;
+  padding: 3px;
+}
+#workshop #sheens button {
+  font-size: 0.9em;
+  padding: 0.54em 0.21em;
+  min-height: 2.28em;
+  border-radius: 7px;
+  flex: 1;
+  color: #584932;
+}
+#workshop #sheens button[aria-pressed='true'] {
+  background: var(--paper);
+  color: #132e22;
+  font-weight: 690;
+  box-shadow:
+    0 1px 3px #5539183b,
+    0 0 0 1px #7052231c;
+}
+.wear-line {
+  display: grid;
+  grid-template-columns: minmax(5.5em, 0.53fr) minmax(0, 1fr);
+  gap: 1em;
+  align-items: center;
+}
+#weather {
+  min-width: 0;
+  cursor: ew-resize;
+}
+#workshop .inspector #patina {
+  font-size: 0.92em;
+  padding: 0.17em 0.38em;
+  height: 2.4em;
+  min-height: 34px;
+  appearance: auto;
+}
+#wear-amount {
+  font-variant-numeric: tabular-nums;
+  color: #735431;
+  font-weight: 600;
+  font-size: 0.94em;
+}
+#workshop #number-control {
+  grid-template-columns: 1fr 1.65fr;
+  align-items: center;
+}
+#workshop #number-control input {
+  min-width: 0;
+}
+@media (max-width: 970px) {
+  .paint-hint {
+    display: none;
+  }
+  .compare-view {
+    top: 5px;
+    right: 9px;
+  }
+  #workshop #paint-parts button {
+    padding: 0.52em 0.39em;
+    gap: 0.45em;
+  }
+}
+@media (max-width: 535px), (max-height: 540px) {
+  #workshop #compare-finish {
+    padding: 0.45em 0.7em;
+    font-size: 12px;
+  }
+  #workshop #paint-parts button {
+    min-height: 37px;
+  }
+  #workshop #model-name {
+    font-size: clamp(19px, 5.9vw, 25px);
+  }
 }
 .control {
   display: grid;
@@ -183,7 +440,7 @@
 #colors {
   display: flex;
   align-items: center;
-  gap: clamp(9px, 0.87vw, 16px);
+  gap: clamp(9px, 0.82vw, 14px);
   padding: 0.2em 0.29em;
 }
 #workshop #colors :is(button, label) {
@@ -271,7 +528,8 @@
 #workshop .commit-actions {
   display: grid;
   gap: 0.95em;
-  margin-top: var(--space);
+  flex-shrink: 0;
+  padding-top: max(8px, calc(var(--space) - 7px));
 }
 #workshop .commit-actions .primary {
   font-size: 1.09em;

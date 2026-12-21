@@ -1,10 +1,13 @@
 import { catalog, isEngine, isVehicle, originalTrain, type ModelId, type VehicleId } from './catalog.ts';
 import { board, gap, length, scale } from './line.ts';
+import { validPaint, isColor, type Paints, type Patina } from './finish.ts';
 
 export interface Finish {
   color: number;
   weather: number;
   number: string;
+  paints?: Paints;
+  patina?: Patina;
 }
 export interface Item extends Finish {
   model: ModelId;
@@ -79,9 +82,9 @@ function validFinish(c: Copy) {
     /^[a-z]+-[1-9]\d{0,14}$/.test(c.id) &&
     typeof c.model === 'string' &&
     Object.hasOwn(catalog, c.model) &&
-    Number.isInteger(c.color) &&
-    c.color >= 0 &&
-    c.color <= 0xffffff &&
+    isColor(c.color) &&
+    (c.style === undefined || typeof c.style === 'string') &&
+    validPaint(c) &&
     Number.isInteger(c.weather) &&
     c.weather >= 0 &&
     c.weather <= 100 &&
@@ -180,8 +183,21 @@ function nextId(prefix: string, items: Copy[], first = 1) {
   return prefix + i;
 }
 
-function values({ model, color, number, weather, style }: Item) {
-  return { model, color, number: number.trim(), weather, ...(style ? { style } : {}) };
+export function copyItem({ model, color, number, weather, style, paints, patina }: Item): Item {
+  return {
+    model,
+    color,
+    number,
+    weather,
+    ...(style ? { style } : {}),
+    ...(paints !== undefined ? { paints: structuredClone(paints) } : {}),
+    ...(patina !== undefined ? { patina } : {}),
+  };
+}
+function values(item: Item) {
+  const copy = copyItem(item);
+  copy.number = copy.number.trim();
+  return copy;
 }
 
 // Commands never modify an existing copy. Previews, edits and undo all use the same validation.
@@ -213,8 +229,13 @@ export function preview(layout: Layout, edit: Edit, base: Layout, firstId = 1): 
       if ((train[i] ?? scenery[j])?.model !== edit.item.model) throw Error('The model has changed.');
       if (i >= 0) train[i] = { ...values(edit.item), model: train[i].model, id: edit.id };
       else {
-        const { color, number, weather } = values(edit.item);
-        scenery[j] = { ...scenery[j], color, number, weather };
+        const { id, pose, style } = scenery[j];
+        scenery[j] = {
+          ...values(edit.item),
+          id,
+          ...(pose ? { pose } : {}),
+          ...(style ? { style } : {}),
+        };
       }
       break;
     }

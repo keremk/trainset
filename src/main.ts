@@ -303,9 +303,10 @@ function start() {
         motion.distance,
         motion.paused,
         refine ? stillIndex : -1,
-        train.frames[0],
+        train.frames,
         train.engine.headlight,
         activeCamera,
+        dirty && motion.paused,
       );
       if (refine) stillIndex = sampled ? stillIndex + 1 : stillSamples;
       if (refine && stillIndex === stillSamples) canvas.dataset.settled = 'true';

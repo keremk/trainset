@@ -1,7 +1,8 @@
-import { catalog, isVehicle, isEngine, modelIds } from '../railway/catalog.ts';
+import { catalog, isVehicle, isEngine } from '../railway/catalog.ts';
+import { catalogChoices, catalogKey, modelDescription, modelName } from '../railway/choices.ts';
 import {
   millimetres,
-  original,
+  copyItem,
   trainLength,
   type Copy,
   type Item,
@@ -11,27 +12,12 @@ import {
 import { dimensions } from '../world/plots.ts';
 import type { Studio } from '../render/studio.ts';
 import type { Portraits } from '../render/portraits.ts';
-import { icon } from './icons.ts';
+import { FinishControls } from './finish-controls.ts';
+import { sameFinish } from '../railway/finish.ts';
 import { $ } from './workspace.ts';
 
-const swatches = {
-  black: [0x242522, 'Coal black'],
-  green: [0x21432d, 'Forest green'],
-  wine: [0x78292c, 'Burgundy'],
-  navy: [0x203d59, 'Railway blue'],
-  cream: [0xe6d6ad, 'Cream'],
-  oxide: [0x9b3b22, 'Oxide red'],
-  ochre: [0xcc9034, 'Ochre'],
-  sage: [0x77836a, 'Sage'],
-  stone: [0xb19d83, 'Sandstone'],
-} as const;
-const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
-export const modelName = (item: Item) => catalog[item.model].name;
 export function choiceList(office: Workshop) {
-  return [
-    ...modelIds.map((model) => ({ ...original(model), name: catalog[model].name, id: model })),
-    ...office.current.variants,
-  ];
+  return [...catalogChoices(), ...office.current.variants];
 }
 interface Callbacks {
   redraw: () => void;
@@ -47,14 +33,14 @@ export class ModelEditor {
   private hooks: Callbacks;
   private draft!: Item;
   private start!: Item;
-  private saved = '';
+  private saved?: Item;
   private target?: Copy;
   private at?: number;
   private variant?: string;
   private pending?: () => void;
   private past: Item[] = [];
   private future: Item[] = [];
-  private weather = $<HTMLInputElement>('weather');
+  private controls: FinishControls;
   private number = $<HTMLInputElement>('model-number');
   private name = $<HTMLInputElement>('variant-name');
   private save = $<HTMLDialogElement>('save-dialog');
@@ -82,9 +68,17 @@ export class ModelEditor {
       this.discard.close();
       this.pending?.();
     };
-    this.weather.oninput = () => this.change({ weather: +this.weather.value }, true);
-    this.number.oninput = () => this.change({ number: this.number.value }, true);
-    this.weather.onchange = this.number.onchange = () => (this.editing = false);
+    const end = () => {
+      this.editing = undefined;
+    };
+    this.controls = new FinishControls(studio, portraits, {
+      change: (item, field) => this.change(item, field),
+      select: () => this.tab(true),
+      draw: hooks.redraw,
+      end,
+    });
+    this.number.oninput = () => this.change({ ...this.draft, number: this.number.value }, 'number');
+    this.number.onchange = end;
     $('save-variant').onclick = () => {
       this.name.value = modelName(this.draft) + ' · ' + (this.db.current.variants.length + 1);
       $('save-error').hidden = true;
@@ -96,7 +90,7 @@ export class ModelEditor {
       e.preventDefault();
       try {
         this.db.commit({ type: 'save', item: this.draft, name: this.name.value });
-        this.saved = JSON.stringify(this.draft);
+        this.saved = this.draft;
         this.save.close();
         this.hooks.toast('Saved “' + this.name.value.trim() + '” to My variants');
         this.others();
@@ -115,7 +109,7 @@ export class ModelEditor {
           (o) => catalog[o.model].kind === catalog[this.draft.model].kind,
         );
         const next =
-          (all.findIndex((o) => o.id === (this.variant ?? this.draft.model)) + 1) % all.length;
+          (all.findIndex((o) => o.id === (this.variant ?? catalogKey(this.draft))) + 1) % all.length;
         const button = Array.from(el.querySelectorAll('button')).find(
           (b) => b.dataset.entry === all[next].id,
         );
@@ -145,10 +139,7 @@ export class ModelEditor {
     };
   }
   leave(action: () => void) {
-    if (
-      JSON.stringify(this.draft) !== this.saved &&
-      JSON.stringify(this.draft) !== JSON.stringify(this.start)
-    ) {
+    if ((!this.saved || !sameFinish(this.draft, this.saved)) && !sameFinish(this.draft, this.start)) {
       this.pending = action;
       this.discard.showModal();
     } else action();
@@ -172,13 +163,12 @@ export class ModelEditor {
     return { type: 'insert', at: this.at ?? this.db.current.train.length, item: this.draft };
   }
 
-  private editing = false;
-  private change(properties: Partial<Item>, continuous = false) {
-    if (Object.entries(properties).every(([key, value]) => this.draft[key as keyof Item] === value))
-      return;
-    if (!this.editing || !continuous) this.past.push(this.draft);
-    this.editing = continuous;
-    this.draft = { ...this.draft, ...properties };
+  private editing?: string;
+  private change(item: Item, field?: string) {
+    if (sameFinish(item, this.draft)) return;
+    if (!field || this.editing !== field) this.past.push(this.draft);
+    this.editing = field;
+    this.draft = item;
     this.future = [];
     this.update();
   }
@@ -188,7 +178,7 @@ export class ModelEditor {
     const change = from.pop();
     if (change) {
       to.push(this.draft);
-      this.editing = false;
+      this.editing = undefined;
       this.draft = change;
       this.update();
     }
@@ -200,58 +190,7 @@ export class ModelEditor {
     $<HTMLButtonElement>('redo').disabled = !this.future.length;
     $('reference').textContent = (item.number ? 'No. ' + item.number + '  ·  ' : '') + 'H0';
     if (this.number.value !== item.number) this.number.value = item.number;
-    this.weather.value = String(item.weather);
-    this.weather.style.setProperty('--pos', item.weather + '%');
-    const custom = $<HTMLInputElement>('pick-color');
-    custom.value = hex(item.color);
-    let known = false;
-    for (const node of document.querySelectorAll<HTMLButtonElement>('#colors button')) {
-      const active = +node.value === item.color;
-      node.setAttribute('aria-pressed', String(active));
-      known ||= active;
-    }
-    custom.parentElement!.classList.toggle('picked', !known);
-    custom.parentElement!.style.setProperty('--color', known ? 'transparent' : hex(item.color));
-    this.studio.set(item);
-    this.hooks.redraw();
-  }
-
-  private colors() {
-    const model = this.draft.model,
-      kind = catalog[model].kind;
-    const factory = this.db.base.scenery.find(
-      (site) => site.id === (this.draft.style ?? this.target?.id),
-    );
-    const palette: Array<readonly [number, string]> = [
-      [factory?.color ?? catalog[model].color, 'Factory color'],
-    ];
-    const { cream, navy, wine, green, black, ochre, sage, stone, oxide } = swatches;
-    if (kind === 'Locomotives') palette.push(black, wine, navy, green, oxide);
-    else if (kind === 'Buildings') palette.push(sage, stone, cream);
-    else if (kind === 'People') palette.push(ochre, green, wine);
-    else palette.push(cream, green, navy, oxide);
-    const colors = $('colors');
-    colors.replaceChildren();
-    const seen = new Set<number>();
-    for (const [color, label] of palette) {
-      if (seen.has(color)) continue;
-      const b = document.createElement('button');
-      b.title = label + ' · ' + hex(color);
-      b.setAttribute('aria-label', label);
-      b.value = String(color);
-      b.style.setProperty('--color', hex(color));
-      b.onclick = () => this.change({ color });
-      colors.append(b);
-      seen.add(color);
-      if (seen.size === 4) break;
-    }
-    const label = document.createElement('label');
-    label.title = 'Custom color';
-    label.innerHTML = icon('palette') + '<input type="color" id="pick-color" aria-label="Custom color">';
-    colors.append(label);
-    const input = label.querySelector('input')!;
-    input.oninput = () => this.change({ color: parseInt(input.value.slice(1), 16) }, true);
-    input.onchange = () => (this.editing = false);
+    this.controls.sync(item);
   }
 
   private others() {
@@ -259,7 +198,7 @@ export class ModelEditor {
       kind = catalog[this.draft.model].kind;
     list.replaceChildren();
     const choices = choiceList(this.db).filter(
-      (o) => catalog[o.model].kind === kind && o.id !== (this.variant ?? this.draft.model),
+      (o) => catalog[o.model].kind === kind && o.id !== (this.variant ?? catalogKey(this.draft)),
     );
     $('other-heading').textContent = 'Other ' + (kind === 'People' ? 'figures' : kind.toLowerCase());
     for (const other of choices) {
@@ -291,17 +230,11 @@ export class ModelEditor {
     const spec = catalog[item.model];
     this.at = at;
     this.variant = item.id?.startsWith('variant-') ? item.id : undefined;
-    this.start = this.draft = {
-      model: item.model,
-      ...(item.style ? { style: item.style } : {}),
-      color: item.color,
-      weather: item.weather,
-      number: item.number,
-    };
-    this.saved = '';
+    this.start = this.draft = copyItem(item);
+    this.saved = undefined;
     this.past = [];
     this.future = [];
-    this.editing = false;
+    this.editing = undefined;
     const staticCopy = target && this.db.current.scenery.includes(target);
     if (isEngine(item.model)) target = this.db.current.train[0];
     this.target = target;
@@ -325,17 +258,9 @@ export class ModelEditor {
         : edit.type === 'insert'
           ? 'Add to my train'
           : 'Replace ' + (isEngine(item.model) ? 'locomotive' : modelName(target!).toLowerCase());
-    $('model-name').textContent = item.name ?? spec.name;
+    $('model-name').textContent = item.name ?? modelName(item);
     $('trail').textContent =
       (staticCopy || target === item ? 'On layout' : 'Catalog') + '    /    ' + kind;
-    $('paint-label').textContent =
-      kind === 'Buildings'
-        ? 'Wall color'
-        : kind === 'People'
-          ? 'Clothing color'
-          : item.model === 'timber'
-            ? 'Stake color'
-            : 'Body color';
     $('number-control').hidden = !isVehicle(item.model);
     const apply = $<HTMLButtonElement>('apply-model');
     apply.textContent = !edit
@@ -347,7 +272,7 @@ export class ModelEditor {
           : 'Replace ' + (isEngine(item.model) ? 'locomotive' : modelName(target!).toLowerCase());
     $('forget-variant').hidden = !this.variant;
     this.studio.open(this.draft, target?.id);
-    this.colors();
+    this.controls.open(this.draft);
     const rows = [
       ['Scale', 'H0 · 1:87'],
       ['Source', 'Falkenried original'],
@@ -377,14 +302,14 @@ export class ModelEditor {
     }
     $('details-pane').innerHTML =
       '<p>' +
-      spec.description +
+      modelDescription(item) +
       '</p><dl>' +
       rows.map(([a, b]) => '<div><dt>' + a + '</dt><dd>' + b + '</dd></div>').join('') +
       '</dl><p>Approximate dimensions. Fit with real products is unverified.</p>';
     this.tab(true);
     this.update();
     this.others();
-    document.querySelector('.inspector')!.scrollTop = 0;
+    $('edit-fields').scrollTop = 0;
     $('orbit-surface').focus({ preventScroll: true });
   }
 }

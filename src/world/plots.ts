@@ -1,4 +1,5 @@
 import { catalog, isScenery, type SceneryId } from '../railway/catalog.ts';
+import { modelName } from '../railway/choices.ts';
 import { board, length, offset, track, type Point } from '../railway/line.ts';
 import type { Copy, Item, Pose } from '../railway/layout.ts';
 import { bank, height, riverY } from './fields.ts';
@@ -138,7 +139,7 @@ export class Plots {
       // Keep eaves apart, but let a figure stand under a canopy.
       const clearance = !person && catalog[c.model].kind === 'Buildings' ? 1.35 : 0.05;
       if (overlaps(plot, footprint(c, c.pose), clearance))
-        return result('Overlaps ' + catalog[c.model].name.toLowerCase());
+        return result('Overlaps ' + modelName(c).toLowerCase());
     }
     if (fixtures.some((f) => overlaps(plot, f))) return result('Too close to a fixture');
     if (!person && [-13.48, 17.509].some((s) => overlaps(plot, rectangle(s, 28.314, 4, 0.3))))

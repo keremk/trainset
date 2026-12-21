@@ -53,7 +53,17 @@ export class Portraits {
   }
 
   fill(img: HTMLImageElement, item: Item, profile = false, site?: string) {
-    const key = [item.model, item.style, item.color, item.weather, item.number, profile, site].join('|');
+    const key = JSON.stringify([
+      item.model,
+      item.style,
+      item.color,
+      item.weather,
+      item.number,
+      item.paints,
+      item.patina,
+      profile,
+      site,
+    ]);
     const cached = this.cache.get(key);
     if (cached) {
       img.src = cached;

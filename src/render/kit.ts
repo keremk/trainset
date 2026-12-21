@@ -77,6 +77,27 @@ export class Surface {
 // Flatten static pieces into one indexed geometry per finish, keeping the moving parts separate.
 export class Batch {
   private bins = new Map<T.Material, Surface>();
+  private rounded = new Map<string, RoundedBoxGeometry>();
+  private frame?: T.Matrix4;
+
+  // Author a detail front-on, then place it with a yaw or full rotation.
+  // It stays in the same static mesh as the rest of the model.
+  stamp(at: V, turn: number | V, size: V, draw: () => void) {
+    const saved = this.frame;
+    this.frame = new T.Matrix4();
+    if (typeof turn === 'number')
+      this.frame
+        .makeRotationY(turn)
+        .scale(sc.set(...size))
+        .setPosition(...at);
+    else this.frame.compose(p.set(...at), rot.setFromEuler(euler.set(...turn)), sc.set(...size));
+    if (saved) this.frame.premultiply(saved);
+    try {
+      draw();
+    } finally {
+      this.frame = saved;
+    }
+  }
   add(
     g: T.BufferGeometry,
     color: Color,
@@ -96,6 +117,7 @@ export class Batch {
     else if (Array.isArray(turn)) rot.setFromEuler(euler.set(...turn));
     else rot.copy(turn);
     m.compose(p.set(...at), rot, sc.set(...size));
+    if (this.frame) m.premultiply(this.frame);
     n.getNormalMatrix(m);
     tint.set(color);
     for (let i = 0; i < a.position.count; i++) {
@@ -115,7 +137,15 @@ export class Batch {
     this.add(box, c, at, size, skin, turn);
   }
   round(c: Color, at: V, size: V, r: number, skin?: T.Material, turn?: Rot) {
-    this.add(new RoundedBoxGeometry(...size, 1, r), c, at, [1, 1, 1], skin, turn);
+    // Platform stones, windows and luggage repeat the same bevels. Copy
+    // from one template per size and release it with the batch.
+    const key = size.join('/') + '/' + r;
+    let g = this.rounded.get(key);
+    if (!g) {
+      g = new RoundedBoxGeometry(...size, 1, r);
+      this.rounded.set(key, g);
+    }
+    this.add(g, c, at, [1, 1, 1], skin, turn);
   }
   ball(c: Color, at: V, size: V, skin?: T.Material, turn?: Rot) {
     this.add(sphere, c, at, size, skin, turn);

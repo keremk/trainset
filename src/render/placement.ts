@@ -282,7 +282,7 @@ export class PlacementView {
     // In the overview, dock outside the board to leave the entire map tappable.
     const docked = overview && this.nav.controls.getDistance() > 120;
     toolbar.classList.toggle('docked', docked);
-    const tx = docked ? w / 2 : Math.max(pad, Math.min(w - pad, anchor.x));
+    let tx = docked ? w / 2 : Math.max(pad, Math.min(w - pad, anchor.x));
     const plot = footprint(this.item, pose);
     const person = catalog[this.item.model].kind === 'People';
     const elevation = (this.nav.camera.position.y - pose.y) / this.nav.controls.getDistance();
@@ -302,6 +302,14 @@ export class PlacementView {
           Math.min(bottom - 58, top - (person ? Math.max(20, h * 0.03) : Math.max(12, h * 0.018))) -
             extra,
         );
+    const center = this.screen(pose);
+    // At platform height a close-up can push the controls down over the
+    // figure's face. Use the clear space beside the head when available.
+    if (person && !docked && ty + extra > top - 12) {
+      const gap = pad + Math.max(32, Math.abs(center.y - top) * 0.16);
+      if (anchor.x + gap <= w - pad) tx = anchor.x + gap;
+      else if (anchor.x - gap >= pad) tx = anchor.x - gap;
+    }
     toolbar.style.left = Math.round(tx) + 'px';
     toolbar.style.top = Math.round(ty) + 'px';
     // Choose the visible end of the right-hand edge for any orbit angle.
@@ -313,7 +321,6 @@ export class PlacementView {
         options.push(this.screen({ x, z, y: Math.max(this.plots.level(x, z), pose.y) + 0.08 }));
       }
     const p = options.sort((a, b) => b.x + 0.55 * b.y - (a.x + 0.55 * a.y))[0];
-    const center = this.screen(pose);
     const hx = Math.max(center.x + 34, p.x + (person ? 15 : 21));
     handle.hidden =
       !p.visible || p.y > bottom - (docked ? 65 : 32) || hx > w - 16 || p.y < Math.min(h, head + 16);

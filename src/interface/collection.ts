@@ -1,12 +1,12 @@
 import { catalog, isEngine, isVehicle, type Category } from '../railway/catalog.ts';
-import { type Workshop, type Copy } from '../railway/layout.ts';
+import type { Workshop } from '../railway/layout.ts';
 import type { Portraits } from '../render/portraits.ts';
-import { choiceList, modelName } from './model-editor.ts';
+import { choiceList } from './model-editor.ts';
+import { catalogKey, modelDescription, modelName, type Choice } from '../railway/choices.ts';
 import type { TrainStrip } from './train-strip.ts';
 import { $ } from './workspace.ts';
 import { icon } from './icons.ts';
 
-export type Choice = Copy & { name: string };
 interface Hooks {
   select: (id: string) => void;
   choose: (choice: Choice) => void;
@@ -129,7 +129,7 @@ export class Collection {
         choice.name,
         spec.name,
         spec.kind,
-        spec.description,
+        modelDescription(choice),
         choice.number,
         saved ? 'variant' : '',
       ]
@@ -146,7 +146,7 @@ export class Collection {
         ? selected === choice.id
         : candidate
           ? choice.id === candidate.id
-          : choice.id === chosen?.model;
+          : !!chosen && choice.id === catalogKey(chosen);
       b.setAttribute('aria-pressed', String(active));
       const img = new Image();
       img.alt = '';
@@ -157,7 +157,7 @@ export class Collection {
       if (this.onLayout || saved) {
         const caption = document.createElement('small');
         const i = train.findIndex((c) => c.id === choice.id);
-        const same = scenery.filter((c) => c.model === choice.model);
+        const same = scenery.filter((c) => catalogKey(c) === catalogKey(choice));
         const num = same.findIndex((c) => c.id === choice.id) + 1;
         caption.textContent = saved
           ? 'My variant'
@@ -174,7 +174,7 @@ export class Collection {
       }
       b.title = (this.onLayout ? 'Find ' : this.context ? 'Preview ' : 'Inspect ') + choice.name;
       b.onclick = () => (this.onLayout ? this.hooks.select(choice.id) : this.hooks.choose(choice));
-      const count = [...train, ...scenery].filter((c) => c.model === choice.model).length;
+      const count = [...train, ...scenery].filter((c) => catalogKey(c) === choice.id).length;
       if (!this.onLayout && !saved && !this.context && count) {
         b.title += ' · ' + count + ' on layout';
         if (count > 1) {

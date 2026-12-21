@@ -21,12 +21,14 @@ Open [the builder](http://127.0.0.1:5187/), [place a cottage](http://127.0.0.1:5
 
 ## Build
 
-Start with the parked train. The catalog holds four locomotives, four types of rolling stock, nine buildings and three kinds of figures. **On layout** lists the individual copies. Choose the train, a building or a figure on the table to select it. Drag the railway to orbit and zoom with the wheel or a pinch.
+Start with the parked train. The catalog holds four locomotives, four types of rolling stock, nine buildings and seven individually selectable figures. **On layout** lists the individual copies. Choose the train, a building or a figure on the table to select it. Drag the railway to orbit and zoom with the wheel or a pinch.
 
 | Action | How to do it |
 | --- | --- |
-| Inspect a miniature | Open a catalog tile. Drag to turn it, zoom, use the turntable or select **Details**. With the viewer focused, use arrow keys, +, − and Home. |
+| Inspect a miniature | Open a catalog tile. Drag to turn it, double-click or double-tap a detail to zoom in, and Shift-drag or use two fingers to pan. Home resets the view. |
 | Change a specific copy | Pick it in **On layout**, the 3D scene or **My train**, then choose **Edit**. Pick a finish, adjust weathering, and change the number on vehicles. **Apply** changes only that copy. |
+| Repaint a part | Click the part on the model or use **Parts**. Choose a color and sheen. Try a slate roof with cream woodwork on [the house](http://127.0.0.1:5187/?model=house). |
+| Try a whole finish | **Presets** previews three schemes on this model. Adjust weathering from 0 to 100%, then switch between **Show original** and **Show edits**. |
 | Keep a favorite finish | **Save as variant** creates a named entry in the **My variants** filter. Use **Apply** or **Add to train** separately. |
 | Switch engines or wagons | Select the current vehicle and choose **Replace**. Preview compatible choices on the rails, then accept the replacement or cancel. |
 | Add a wagon | Choose **+** at the tail or between cars, use **Insert wagon after** in the selected car’s menu, or drag an item from the catalog onto the train strip. |
@@ -65,6 +67,8 @@ While paused, let the camera settle for a moment. On supported devices the view 
 
 ## Review and design notes
 
+- [Finishes, figures and motion checks](docs/finishes.md) explains the paint controls and records comparisons with the previous build.
+- [Turn the figures side by side](http://127.0.0.1:5187/tools/figures.html) with the development server running. This review page uses the same seven models as the editor.
 - [Builder guide and design studies](docs/builder.md) cover the train, inspector and scenery editor.
 - [Adding a model](docs/assets.md) walks through a new wagon, a building or figure, the reusable components and checks for future assets.
 - [Compare six landscape views](docs/comparison.html#meadow) from the same camera before and after the scenery update. Each pair links to the corresponding spot in the railway. See the [square capture alongside the original artwork](docs/comparison.html#reference).
@@ -102,7 +106,10 @@ For a performance comparison, save a copy of the portable file in `.local/` befo
 
 ```sh
 pnpm check:landscape --before .local/before.html --passes 2 --views follow,cab,layout
+pnpm check:orbit --before .local/before.html --views tank,engine,master,cottage,house,layout,far --timing --shots
 ```
+
+The orbit check runs matched turns at two rates, then times real motion without reading pixels back. The image comparisons in `.local/orbit/` include moving edges as well as flicker. Review them alongside [the test conditions](docs/finishes.md#motion-and-performance).
 
 ## Publishing
 

@@ -60,7 +60,7 @@ export class Studio {
     c.minPolarAngle = 0.016;
     c.enableDamping = true;
     c.dampingFactor = 0.18;
-    c.enablePan = false;
+    c.panSpeed = 0.78;
     c.rotateSpeed = 0.64;
     c.zoomSpeed = 0.94;
     c.addEventListener('start', () => {
@@ -128,6 +128,32 @@ export class Studio {
   set(item: Item) {
     this.current?.finish.set(item);
   }
+
+  get finish() {
+    return this.current!.finish;
+  }
+
+  // Only test taps, never the drag path. The triangle and paint shader
+  // share exactly the same part ID, even on a merged mesh.
+  pick(x: number, y: number) {
+    const ray = new T.Raycaster();
+    ray.setFromCamera(new T.Vector2(x, y), this.camera);
+    for (const hit of ray.intersectObject(this.current!.root)) {
+      if (!(hit.object instanceof T.Mesh) || !hit.face || hit.object.material.transparent) continue;
+      return { point: hit.point, part: this.finish.partAt(hit.object, hit.face.a) };
+    }
+  }
+  inspect(point: T.Vector3) {
+    this.turn(false);
+    this.moved = true;
+    const c = this.controls;
+    // Let the next orbit pivot around the picked detail, including unpainted
+    // lettering and running gear. Home restores the whole model.
+    const distance = Math.max(c.minDistance, c.getDistance() * 0.39);
+    this.camera.position.sub(c.target).setLength(distance).add(point);
+    c.target.copy(point);
+    c.update();
+  }
   close() {
     if (this.current) {
       this.scene.remove(this.current.root);
@@ -171,6 +197,10 @@ export class Studio {
         }
     c.minDistance = this.size * 0.54;
     c.maxDistance = distance * 3;
+    // Leave room beneath a tall figure's feet for the viewer controls
+    // without shrinking the face or changing the distance calculation.
+    if (this.current && catalog[this.finish.base.model].kind === 'People')
+      center.y -= this.size * Math.min(0.067, 28 / this.height);
     cam.position.copy(center).addScaledVector(this.axis, distance);
     c.update();
   }
@@ -200,5 +230,11 @@ export class Studio {
   }
   update(dt: number) {
     this.controls.update(dt);
+    const target = this.controls.target;
+    if (!this.bounds.containsPoint(target)) {
+      this.camera.position.sub(target);
+      target.clamp(this.bounds.min, this.bounds.max);
+      this.camera.position.add(target);
+    }
   }
 }

@@ -13,6 +13,8 @@ import {
   shadow,
   warm,
 } from '../render/kit.ts';
+import { figures } from '../railway/figures.ts';
+import { person } from './figures.ts';
 import { site } from './sites.ts';
 import { wagon } from '../vehicles/wagons.ts';
 import { height } from './fields.ts';
@@ -77,98 +79,6 @@ function luggage(b: Batch, x: number, y: number, z: number, tone: number) {
   for (const s of [-1, 1]) b.box(0x3f261b, [x + s * 0.181, y + 0.187, z], [0.036, 0.374, 0.249]);
   b.box(0xc49346, [x, y + 0.319, z + 0.124], [0.073, 0.06, 0.021], metal);
   b.box(0x41291f, [x, y + 0.39, z], [0.196, 0.059, 0.054]);
-}
-
-function person(
-  scene: T.Scene,
-  x: number,
-  z: number,
-  yaw: number,
-  shirt: number,
-  pants: number,
-  style: number,
-  y = platform,
-) {
-  const b = new Batch(),
-    coat = style % 3 === 2,
-    heightScale = 1 + (style - 2) * 0.025;
-  const skin = style === 4 ? 0xb87953 : 0xe6ae83;
-  b.plane(0x000000, [0, 0.012, 0], 0.861, 0.676, shadow, [-PI / 2, 0, 0]);
-  for (const s of [-1, 1]) {
-    const f = s * (style % 2 ? 0.128 : 0.049);
-    b.rod(pants, [s * 0.1, 0.9, 0], [s * 0.121, 0.489, f * 0.443], 0.103, satin);
-    b.rod(pants, [s * 0.121, 0.489, f * 0.443], [s * 0.138, 0.091, f], 0.087, satin);
-    b.ball(0x35231d, [s * 0.138, 0.075, f + 0.052], [0.089, 0.076, 0.156], satin);
-    b.round(0x241d19, [s * 0.138, 0.027, f + 0.055], [0.166, 0.047, 0.293], 0.017, blackIron);
-    b.ball(pants, [s * 0.12, 0.481, f * 0.446], [0.091, 0.089, 0.092], satin);
-    b.cyl(pants, [s * 0.132, 0.177, f * 0.764], 0.097, 0.098, 'y', satin, 12, 0.082);
-    const handZ = s === 1 && style === 0 ? 0.31 : 0.137;
-    const handY = s === 1 && style === 0 ? 1.41 : 0.897;
-    b.rod(shirt, [s * 0.177, 1.323, 0], [s * 0.274, 1.058, 0.064], 0.086, satin);
-    const handDirection = handY > 1.058 ? 1 : -1;
-    b.rod(
-      shirt,
-      [s * 0.274, 1.058, 0.064],
-      [s * 0.274, handY - 0.052 * handDirection, handZ - 0.027],
-      0.067,
-      satin,
-    );
-    b.ball(shirt, [s * 0.274, 1.058, 0.064], [0.081, 0.089, 0.08], satin);
-    b.ball(shirt, [s * 0.18, 1.304, 0], [0.088, 0.094, 0.084], satin);
-    if (style === 0 || style === 3) {
-      b.rod(
-        0xbba36b,
-        [s * 0.274, handY - 0.085 * handDirection, handZ - 0.046],
-        [s * 0.274, handY - 0.101 * handDirection, handZ - 0.054],
-        0.069,
-        metal,
-      );
-      b.box(0x172b3b, [s * 0.121, 1.188, 0.141], [0.119, 0.095, 0.049], satin);
-      b.box(0x374555, [s * 0.121, 1.221, 0.173], [0.123, 0.023, 0.023], satin);
-      b.rod(0x101e27, [s * 0.146, 1.37, 0.12], [s * 0.02, 1.215, 0.178], 0.032, satin);
-    }
-    b.ball(skin, [s * 0.274, handY, handZ], [0.057, 0.071, 0.055]);
-  }
-  if (coat) b.cyl(shirt, [0, 0.834, 0], 0.289, 0.496, 'y', satin, 12, 0.172);
-  b.ball(shirt, [0, 1.107, 0], [0.243, 0.353, 0.172], satin);
-  b.cyl(shirt, [0, 1.117, 0], 0.176, 0.427, 'y', satin, 12, 0.194);
-  b.cyl(0x58402b, [0, 0.949, 0], 0.202, 0.059, 'y', satin, 12);
-  b.cyl(skin, [0, 1.447, 0], 0.071, 0.16);
-  b.ball(skin, [0, 1.577, 0.021], [0.129, 0.158, 0.136]);
-  b.ball(skin, [0, 1.56, 0.151], [0.024, 0.033, 0.026]);
-  for (const s of [-1, 1]) {
-    b.ball(skin, [s * 0.12, 1.567, 0.007], [0.029, 0.043, 0.031]);
-    b.ball(0x523e32, [s * 0.055, 1.588, 0.149], [0.014, 0.011, 0.009]);
-    b.box(0x674428, [s * 0.058, 1.622, 0.137], [0.052, 0.008, 0.017], satin);
-  }
-  b.ball(0x8e5039, [0, 1.511, 0.14], [0.04, 0.008, 0.007]);
-  if (style === 0 || style === 3) {
-    b.cyl(0x493121, [0, 1.531, 0.155], 0.018, 0.113, 'x', satin, 8);
-    b.box(0xefe9cf, [0, 1.322, 0.151], [0.061, 0.103, 0.038]);
-    b.box(0x181d22, [0, 1.315, 0.175], [0.028, 0.138, 0.028]);
-    b.cyl(shirt, [0, 1.014, 0], 0.218, 0.272, 'y', satin, 16, 0.195);
-    b.box(0x69543a, [0, 1.042, 0.206], [0.072, 0.075, 0.024], metal);
-  }
-  b.ball(style === 2 ? 0xa35d24 : 0x432d24, [0, 1.644, -0.009], [0.143, 0.127, 0.144]);
-  b.cyl(0xeee7c6, [0, 1.392, 0], 0.113, 0.065);
-  if (style === 0 || style === 3) {
-    b.cyl(iron, [0, 1.689, 0], 0.143, 0.064, 'y', blackIron, 18);
-    b.ball(0x1e1a18, [0, 1.669, 0.123], [0.153, 0.023, 0.124], blackIron);
-    b.cyl(style === 0 ? red : shirt, [0, 1.744, 0], 0.145, 0.092, 'y', satin, 14, 0.171);
-    b.cyl(bronze, [0, 1.717, 0.159], 0.03, 0.026, 'z', metal);
-    b.cyl(0xb49b58, [0, 1.711, 0], 0.149, 0.013, 'y', metal, 20);
-    for (let i = 0; i < 4; i++)
-      b.ball(0xdaad4f, [0, 1.09 + i * 0.067, 0.193], [0.013, 0.013, 0.012], metal);
-  } else if (style === 2 || style === 4) {
-    b.cyl(0xd0a664, [0, 1.687, 0], 0.231, 0.043, 'y', satin, 16);
-    b.cyl(0xb79254, [0, 1.747, 0], 0.143, 0.119, 'y', satin, 16, 0.129);
-  }
-  if (style === 1 || style === 4) luggage(b, -0.311, 0.474, 0.155, 0x793f26);
-  const a = b.build(scene, 'Painted figure');
-  a.position.set(x, y, z);
-  a.rotation.y = yaw;
-  a.scale.setScalar(heightScale);
-  return a;
 }
 
 function crates(b: Batch, x: number, y: number, z: number, n: number) {
@@ -285,31 +195,17 @@ export function platformProps(scene: T.Scene) {
     }
   }
   b.build(scene, 'Platform furniture');
-  function place(
-    x: number,
-    z: number,
-    yaw: number,
-    shirt: number,
-    pants: number,
-    style: number,
-    y = platform,
-  ) {
-    const group = person(scene, x, z, yaw, shirt, pants, style, y);
-    sites.push(
-      site(
-        group,
-        'person-' + sites.length,
-        style === 0 ? 'master' : style === 3 ? 'porter' : 'passenger',
-        shirt,
-      ),
-    );
+  function place(id: keyof typeof figures, x: number, z: number, yaw: number, y = platform) {
+    const figure = figures[id];
+    const group = person(scene, x, z, yaw, y, figure);
+    sites.push(site(group, id, figure.model, figure.coat));
   }
-  place(2.77, 29.051, 0.613, 0x233d57, 0x1d2c3b, 0);
-  place(14.33, 27.296, -0.743, 0xb06831, 0x39362b, 1);
-  place(13.512, 27.764, 2.09, 0xb4321d, 0x6a2f1e, 2);
-  place(-1.558, 28.878, 0.42, 0x426058, 0x30373f, 4);
-  place(-8.066, 26.511, -0.43, 0x29466a, 0x262933, 3);
-  place(18.336, 28.931, -0.9, 0xc3aa73, 0x534539, 1);
-  place(19.614, -23.829, -2.548, 0x424e60, 0x472d23, 3, 1.192);
+  place('person-1', 2.77, 29.051, 0.613);
+  place('person-2', 14.33, 27.296, -0.743);
+  place('person-3', 13.512, 27.764, 2.09);
+  place('person-4', -1.558, 28.878, 0.42);
+  place('person-5', -8.066, 26.511, -0.43);
+  place('person-6', 18.336, 28.931, -0.9);
+  place('person-7', 19.614, -23.829, -2.548, 1.192);
   return sites;
 }

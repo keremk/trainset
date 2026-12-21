@@ -7,7 +7,7 @@ import type { Navigation } from '../render/navigation.ts';
 import type { ModelLibrary } from '../vehicles/library.ts';
 import type { Portraits } from '../render/portraits.ts';
 import { PlacementView } from '../render/placement.ts';
-import type { Choice } from './collection.ts';
+import { modelName, type Choice } from '../railway/choices.ts';
 import { SceneryShelf } from './scenery-shelf.ts';
 import { siteGestures } from './site-gestures.ts';
 import { $ } from './workspace.ts';
@@ -331,8 +331,7 @@ export class Placement {
         ? 'Drag the model or tap a spot'
         : 'Drag to move';
     if (!item) return;
-    const name =
-      this.db.current.variants.find((v) => v.id === this.choice)?.name ?? catalog[item.model].name;
+    const name = this.db.current.variants.find((v) => v.id === this.choice)?.name ?? modelName(item);
     $('plot-name').textContent = name;
     this.controls.classList.toggle('preview', pending);
     this.controls.classList.toggle('blocked', !!this.problem);
