@@ -1,4 +1,5 @@
-import { projects, trackPlans, tableSize, type ProjectId } from '../railway/projects.ts';
+import { projects, type ProjectId } from '../railway/projects.ts';
+import type { UiMenuElement } from './controls.ts';
 import { icon } from './icons.ts';
 
 export interface Handoff {
@@ -30,54 +31,52 @@ export function switchView(
   if (dusk || (new URLSearchParams(location.search).has('dusk') && !track)) params.set('dusk', '');
   location.search = params.toString();
 }
-export function layouts(current: ProjectId) {
-  let modal = document.querySelector<HTMLDialogElement>('#layouts');
-  if (!modal) {
-    modal = document.createElement('dialog');
-    modal.id = 'layouts';
-    modal.setAttribute('aria-labelledby', 'layout-label');
-    modal.innerHTML = `<div class="picker-top"><div><div class="eyebrow">Layout Yard &nbsp; / &nbsp; H0</div><h2 id="layout-label">Choose a layout</h2></div><button id="leave-layouts" aria-label="Close layouts">${icon('close')}</button></div>
-    <div class="layout-options">${(Object.keys(projects) as ProjectId[])
-      .map((id) => {
-        const project = projects[id];
-        return `<article class="layout-card ${id}">
-     <div class="layout-photo">${id === current ? '<span>Current layout</span>' : ''}</div>
-     <div class="layout-details">
-     <div class="eyebrow">${project.place} &nbsp; · &nbsp; ${project.era}</div>
-     <h3>${project.title}</h3>
-     <div class="route-info"><b>${trackPlans[project.track].title}</b> &nbsp;·&nbsp; ${tableSize(project.track)}</div>
-     <p>${project.description}</p>
-     <div class="project-actions"><a class="open-track" href="?layout=${id}&track">${icon('cab')} Preview track</a><a href="?layout=${id}&view=follow">${icon('run')} Run scene</a></div>
-     </div></article>`;
-      })
-      .join('')}</div>
-    <p class="save-hint">Preview the track first, or run the train with scenery. This browser saves your edits separately for each layout.</p>`;
-    document.body.append(modal);
-    void import('./covers.ts').then(({ covers }) => {
-      for (const [id, url] of Object.entries(covers)) {
-        modal!.querySelector<HTMLElement>('.' + id + ' .layout-photo')!.style.backgroundImage =
-          'url("' + url + '")';
-      }
-    });
-    modal.querySelector('button')!.onclick = () => modal!.close();
-    modal.onclick = (e) => {
-      if (e.target === modal) {
-        const r = modal!.getBoundingClientRect();
-        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
-          modal!.close();
-      }
-    };
-    modal.addEventListener('keydown', (e) => e.stopPropagation());
-  }
-  modal.showModal();
+
+export type Mode = 'build' | 'run' | 'track';
+const modes: Record<Mode, string> = { build: 'build', run: 'view=follow', track: 'track' };
+
+export const layoutUrl = (id: ProjectId, mode: Mode) => '?layout=' + id + '&' + modes[mode];
+// The bare address is the start page. This also holds for the offline file.
+export const startPage = (id: ProjectId) => location.pathname + '#' + id;
+export const allLayouts = (id: ProjectId) => '?layouts#' + id;
+
+// The name of the layout is also the way to every other one.
+export function brand(id: ProjectId, mode: Mode) {
+  const menu = mode + '-layouts';
+  return `<button type="button" class="home" title="Start page" aria-label="Start page">${icon('back')}</button>
+    <h1><ui-menu-trigger for="${menu}"><button type="button" class="project-switch" title="Change layout"><span>${projects[id].title}</span>${icon('down')}</button></ui-menu-trigger></h1>
+    <ui-menu id="${menu}"><ui-menu-content class="pop layout-menu" align="start" side-offset="8">
+      <ui-menu-radio-group value="${id}">${(Object.keys(projects) as ProjectId[])
+        .map(
+          (key) =>
+            `<ui-menu-radio-item value="${key}">${projects[key].title}<small>${projects[key].place}</small></ui-menu-radio-item>`,
+        )
+        .join('')}</ui-menu-radio-group>
+      <ui-menu-separator></ui-menu-separator>
+      ${mode === 'track' ? '' : `<ui-menu-item value="track">${icon('cab')}Track plan</ui-menu-item>`}
+      <ui-menu-item value="all">${icon('catalog')}All layouts</ui-menu-item>
+    </ui-menu-content></ui-menu>`;
 }
-export function brand(id: ProjectId) {
-  const p = projects[id];
-  const button =
-    '<button class="project-switch" data-layouts title="Choose a layout" aria-label="Layouts"><span>' +
-    p.title +
-    '</span>' +
-    icon('down') +
-    '</button>';
-  return '<h1>' + button + '</h1><p>Layouts <span></span> H0 &nbsp;1:87</p>';
+
+// Stay in the same mode when changing layouts. The caller decides whether
+// unsaved work needs a question before leaving the page.
+export function connectBrand(
+  root: ParentNode,
+  id: ProjectId,
+  mode: Mode,
+  leave: (url: string) => void,
+  track?: () => void,
+) {
+  root.querySelector<HTMLElement>('.home')!.onclick = () => leave(startPage(id));
+  const menu = root.querySelector<UiMenuElement>('#' + mode + '-layouts')!;
+  menu.addEventListener('action', (e) => {
+    if (e.detail.value === 'track') track?.();
+    if (e.detail.value === 'all') leave(allLayouts(id));
+  });
+  menu.querySelector('ui-menu-radio-group')!.addEventListener('valuechange', (e) => {
+    // The page changes only after unsaved work is settled, so keep the mark here.
+    e.preventDefault();
+    menu.open = false;
+    leave(layoutUrl(e.detail.value as ProjectId, mode));
+  });
 }

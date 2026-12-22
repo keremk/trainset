@@ -1,4 +1,7 @@
+import { brand, connectBrand } from '../interface/layouts.ts';
+import { keyboardTaken, type UiDialogElement, type UiSliderElement } from '../interface/controls.ts';
 import { icon, type Icon } from '../interface/icons.ts';
+import type { ProjectId } from '../railway/projects.ts';
 import { Drive, freight, mm } from './drive.ts';
 import {
   closure,
@@ -20,15 +23,14 @@ import { configure, oval, setStart, serviceSpeed } from './running.ts';
 export function study(options?: {
   train: Vehicle[];
   single: boolean;
-  title: string;
+  id: ProjectId;
   scenery: (drive: Drive, speed: number, framing?: number[]) => void;
-  choose: () => void;
 }) {
   document.body.innerHTML = panel;
   const get = (id: string) => document.getElementById(id)!;
   const canvas = get('railway') as HTMLCanvasElement;
-  const dialog = get('fit') as HTMLDialogElement;
-  const position = get('position') as HTMLInputElement;
+  const dialog = get('fit') as UiDialogElement;
+  const position = get('position') as UiSliderElement;
   const views = document.querySelectorAll<HTMLButtonElement>('[data-view]');
   const routes = document.querySelectorAll<HTMLButtonElement>('[data-route]');
   const drive = new Drive(options?.single ? oval : undefined);
@@ -38,16 +40,11 @@ export function study(options?: {
   const speed = serviceSpeed(query, drive.single ? 20 : 49);
   if (options) {
     document.body.classList.add('in-app');
-    const brand = document.querySelector<HTMLElement>('.brand')!;
-    const back = document.createElement('button');
-    back.id = 'choose-layout';
-    back.innerHTML = icon('layout') + 'Layouts';
-    back.onclick = options.choose;
-    brand.replaceWith(back);
-    document.querySelector<HTMLElement>('.dept')!.textContent = options.title + '  /  Track';
+    document.querySelector('.plate')!.innerHTML = brand(options.id, 'track');
+    connectBrand(document, options.id, 'track', (url) => location.assign(url));
     const open = document.createElement('button');
     open.id = 'show-scenery';
-    open.innerHTML = icon('platform') + 'Show scenery';
+    open.textContent = 'Show scenery';
     open.onclick = () => options.scenery(drive, speed, study.framing);
     get('notes').after(open);
     if (!drive.single) drive.front = 1518;
@@ -92,7 +89,7 @@ export function study(options?: {
     (100 * steepestGrade()).toFixed(1) +
     '%. Vehicle clearance and climbing ability need checking.';
   if (drive.single) {
-    document.querySelector('h1')!.textContent = 'Single Loop';
+    get('plan-name').textContent = 'Single Loop';
     canvas.setAttribute(
       'aria-label',
       'Single Loop model railway. Drag to orbit. Use scroll or pinch to zoom.',
@@ -100,18 +97,18 @@ export function study(options?: {
     document.querySelector('.profile-heading .label')!.textContent = 'Distance';
     document.querySelector('.title p')!.textContent = '1.84 × 1.06 m  ·  Continuous loop';
     document.querySelector<HTMLElement>('.routes')!.hidden = true;
-    get('fit').querySelector('h2')!.textContent = 'Single Loop';
+    get('fit').querySelector('ui-dialog-title')!.textContent = 'Single Loop';
     get('fit')
       .querySelectorAll('p,h3,ul')
       .forEach((el) => el.remove());
-    get('fit').querySelector('.label')!.textContent = 'Falkenried   /   Track';
-    get('fit').insertAdjacentHTML(
-      'beforeend',
-      '<p>Falkenried uses a continuous oval with a 379 mm radius. The siding behind the station is decorative and appears only with scenery.</p><p>This track was drawn as a continuous curve. It has no verified parts list. Select the track to inspect positions along the loop.</p>',
-    );
+    get('fit')
+      .querySelector('ui-dialog-content')!
+      .insertAdjacentHTML(
+        'beforeend',
+        '<p>Falkenried uses a continuous oval with a 379 mm radius. The siding behind the station is decorative and appears only with scenery.</p><p>This track was drawn as a continuous curve. It has no verified parts list. Select the track to inspect positions along the loop.</p>',
+      );
   }
-  get('notes').onclick = () => dialog.showModal();
-  get('close').onclick = () => dialog.close();
+  get('notes').onclick = () => (dialog.open = true);
 
   function trace(on: boolean) {
     show = on;
@@ -153,21 +150,15 @@ export function study(options?: {
     dirty = true;
   }
   get('play').onclick = toggle;
-  position.oninput = () => {
+  let reading = '';
+  position.format = () => reading;
+  position.addEventListener('valuechange', (e) => {
     drive.playing = false;
-    drive.seek(Number(position.value) / 10000);
+    drive.seek(Number(e.detail.value) / 10000);
     dirty = true;
-  };
+  });
   window.addEventListener('keydown', (event) => {
-    if (
-      dialog.open ||
-      document.querySelector('#layouts[open]') ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.repeat
-    )
-      return;
+    if (keyboardTaken(event) || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
     if (event.code === 'Space' && !(event.target instanceof HTMLButtonElement)) {
       event.preventDefault();
       toggle();
@@ -216,7 +207,6 @@ export function study(options?: {
     }
     const p = route.at(front);
     const fraction = front / route.length;
-    position.value = String(Math.round(fraction * 10000));
     const grade = p.grade * drive.direction * 100;
     const slope =
       Math.abs(grade) < 0.05
@@ -226,10 +216,8 @@ export function study(options?: {
       ? (front / 1000).toFixed(2) + ' m · Level'
       : Math.round(p.y) + ' mm · ' + slope;
     get('readout').textContent = measure;
-    position.setAttribute(
-      'aria-valuetext',
-      drive.single ? measure : (front / 1000).toFixed(2) + ' metres, ' + measure,
-    );
+    reading = drive.single ? measure : (front / 1000).toFixed(2) + ' metres, ' + measure;
+    position.value = Math.round(fraction * 10000);
     const marker = get('marker');
     marker.style.left = 100 * fraction + '%';
     marker.firstElementChild!.setAttribute('style', 'top:' + (axis(p.y) * 100) / 60 + '%');
@@ -271,8 +259,7 @@ export function study(options?: {
   function frame(now: number) {
     const dt = (now - last) / 1000;
     last = now;
-    const playing =
-      drive.playing && !dialog.open && !document.hidden && !document.querySelector('#layouts[open]');
+    const playing = drive.playing && !dialog.open && !document.hidden;
     if (playing) drive.step(dt);
     if (playing || dirty) update();
     study.draw(show, dirty || playing);

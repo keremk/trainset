@@ -113,13 +113,15 @@ export class Portraits {
     cam.position.copy(center).addScaledVector(axis.normalize(), 40);
     cam.lookAt(center);
     cam.updateMatrixWorld();
-    const seen = bounds.clone().applyMatrix4(cam.matrixWorldInverse).getSize(new T.Vector3());
+    const view = bounds.clone().applyMatrix4(cam.matrixWorldInverse),
+      seen = view.getSize(new T.Vector3());
     const aspect = target.width / target.height;
     const span = Math.max(seen.x, seen.y * aspect) * (profile ? 1.014 : 0.988);
     cam.left = -span / 2;
     cam.right = span / 2;
-    cam.top = span / (2 * aspect);
-    cam.bottom = -cam.top;
+    // Stand every model on the lower edge, ready for the floor of its case.
+    cam.bottom = view.min.y - (span / aspect) * 0.007;
+    cam.top = cam.bottom + span / aspect;
     cam.updateProjectionMatrix();
 
     const update = renderer.shadowMap.needsUpdate,

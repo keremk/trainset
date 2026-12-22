@@ -17,7 +17,8 @@ export function measureLap(page, speed = 60) {
     async ({ length, speed }) => {
       const dot = document.getElementById('dot0');
       const read = () => dot.getAttribute('transform').slice(10, -1).trim().split(' ').map(Number);
-      const slider = document.getElementById('slider');
+      // Older builds have a plain range input.
+      const slider = document.querySelector('#slider input') ?? document.getElementById('slider');
       const c = document.getElementById('railway');
       const gl = c.getContext('webgl2');
       const ext = gl.getExtension('WEBGL_debug_renderer_info');
@@ -25,7 +26,7 @@ export function measureLap(page, speed = 60) {
       const tick = () => new Promise(requestAnimationFrame);
       for (let i = 0; i < 25; i++) await tick();
       slider.value = String(speed);
-      slider.dispatchEvent(new Event('input'));
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
       const sizes = new Set();
       const ms = [];
       let last = await tick(),

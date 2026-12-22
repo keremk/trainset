@@ -10,9 +10,10 @@ export const trackPlans = {
 } as const;
 type TrackId = keyof typeof trackPlans;
 
+// Table size in metres.
 export function tableSize(track: TrackId) {
   const { x, z } = trackPlans[track].bounds;
-  return ((2 * x) / scale).toFixed(2) + ' × ' + ((2 * z) / scale).toFixed(2) + ' m';
+  return [(2 * x) / scale, (2 * z) / scale] as const;
 }
 
 function railway<T extends TrackId>(track: T, key: string) {
@@ -36,8 +37,7 @@ export const projects = {
     title: 'Bernina Pass',
     ...railway('high', 'layoutyard.bernina.v1'),
     landscape: 'alps',
-    description:
-      'Ride the Bernina Express past a ski run and alpine chalets. Cross the viaduct and try the station crossover.',
+    description: 'Ride the Bernina Express past a ski run and alpine chalets, then over the viaduct.',
     place: 'Swiss Alps',
     era: 'Modern',
     service: ['allegra', 'allegraCentre', 'allegraTail', 'berninaFirst', 'berninaSecond'],

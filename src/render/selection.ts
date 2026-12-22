@@ -15,6 +15,15 @@ const villageView: Record<string, number> = {
   'house-4': 0.633,
 };
 
+// On a phone the header's tools float over the scene, below the bar itself.
+export const headerEnd = () =>
+  Math.max(
+    ...Array.from(
+      document.querySelectorAll('.build-header, .build-header .bar-tools'),
+      (part) => part.getBoundingClientRect().bottom,
+    ),
+  );
+
 export class Selection {
   locked = false;
   private train: Train;
@@ -193,7 +202,8 @@ export class Selection {
     const w = this.canvas.clientWidth,
       h = this.canvas.clientHeight;
     const edge = toolbar.offsetWidth / 2 + 8,
-      top = toolbar.offsetHeight + 10;
+      window = toolbar.offsetParent!.getBoundingClientRect().top,
+      top = toolbar.offsetHeight + 10 + Math.max(0, headerEnd() - window);
     const x = (this.pin.x * 0.5 + 0.5) * w,
       y = (0.5 - this.pin.y * 0.5) * h;
     const left = Math.round(Math.max(edge, Math.min(w - edge, x)));

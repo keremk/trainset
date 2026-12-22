@@ -10,6 +10,7 @@ import { length } from '../src/railway/line.ts';
 import { catalogChoices } from '../src/railway/choices.ts';
 import { catalog, buildingShelf, peopleShelf } from '../src/railway/catalog.ts';
 import { storageKey, original } from '../src/railway/layout.ts';
+import { controls } from './controls.mjs';
 
 const dir = '.local/builder';
 const shots = process.argv.includes('--shots');
@@ -53,6 +54,7 @@ async function shot(name) {
   await settle();
   await p.screenshot({ path: dir + '/' + name + '.png' });
 }
+const ui = () => controls(p);
 const click = (selector) => p.locator(selector).click();
 const key = (k) => p.keyboard.press(k);
 const tile = (id) => '.tile[data-entry="' + id + '"]';
@@ -172,7 +174,7 @@ async function onDesktop() {
   await click('#focus-site');
   await click('#edit-site');
   await click('#colors button:nth-child(2)');
-  await p.fill('#weather', '42');
+  await ui().slide('#weather', 42);
   await click('#apply-model');
   const painted = await piece(first.id);
   assert.equal(painted.weather, 42);
@@ -280,11 +282,10 @@ async function people() {
   await valid();
   await key('Escape');
   await click(tab('Wagons'));
-  assert.equal(await p.inputValue('#category'), 'Wagons');
+  assert.equal(await p.getAttribute('#kinds [aria-pressed=true]', 'data-kind'), 'Wagons');
   await click('#layout-tab');
   await click(tile('person-1'));
-  await click('#more-actions');
-  await p.locator('#car-menu').getByRole('button', { name: 'Remove from layout' }).click();
+  await ui().fromMenu('#more-actions', 'Remove from layout');
   assert.equal(await piece('person-1'), undefined);
   await click('#undo');
   assert.ok(await piece('person-1'));
@@ -342,8 +343,8 @@ async function fromCatalog() {
   await click('[data-part="roof"]');
   await click('#colors button:nth-child(2)');
   await click('#sheens [value="Satin"]');
-  await p.selectOption('#patina', 'Moss');
-  await p.fill('#weather', '32');
+  await ui().choose('#patina', 'Moss');
+  await ui().slide('#weather', 32);
   await click('#save-variant');
   await p.fill('#variant-name', 'Green cottage');
   await click('#save-dialog [type=submit]');
@@ -374,8 +375,7 @@ async function fromCatalog() {
   await click('#exit-placement');
   await click('#layout-tab');
   await click(tile('station-1'));
-  await click('#more-actions');
-  await p.locator('#car-menu').getByRole('button', { name: 'Rotate' }).click();
+  await ui().fromMenu('#more-actions', 'Rotate');
   assert.ok(await p.isDisabled('#accept-site'));
   await click('#find-space');
   await valid();
@@ -535,8 +535,7 @@ async function offline() {
   await click('#exit-placement');
   await click('#layout-tab');
   await click(tile('mill-1'));
-  await click('#more-actions');
-  await p.locator('#car-menu').getByRole('button', { name: 'Duplicate' }).click();
+  await ui().fromMenu('#more-actions', 'Duplicate');
   await valid();
   await click('#accept-site');
   const copy = await last();
@@ -544,8 +543,7 @@ async function offline() {
   await click('#exit-placement');
   await click('#layout-tab');
   await click(tile('mill-1'));
-  await click('#more-actions');
-  await p.locator('#car-menu').getByRole('button', { name: 'Remove from layout' }).click();
+  await ui().fromMenu('#more-actions', 'Remove from layout');
   assert.equal(await piece('mill-1'), undefined);
   await click(tile(copy.id));
   await click('#edit');

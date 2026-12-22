@@ -11,7 +11,9 @@ import { Portraits } from '../render/portraits.ts';
 import { Selection } from '../render/selection.ts';
 import { Collection } from './collection.ts';
 import { TrainStrip } from './train-strip.ts';
-import { firstBuilding } from '../railway/projects.ts';
+import { activeProject, firstBuilding, type ProjectId } from '../railway/projects.ts';
+import { connectBrand } from './layouts.ts';
+import { keyboardTaken, type UiDialogElement, type UiMenuElement } from './controls.ts';
 import { choiceList } from '../railway/choices.ts';
 import { ModelEditor } from './model-editor.ts';
 import { modelName, type Choice } from '../railway/choices.ts';
@@ -21,10 +23,17 @@ import { icon, type Icon } from './icons.ts';
 interface Actions {
   resize: () => void;
   run: (selected: string) => void;
+  track: () => void;
   show: (layout: Layout, invalid?: string) => void;
   redraw: () => void;
 }
+// Wall and floor of the inspection bench, in the tones of the display cases.
+const bench: Record<ProjectId, readonly [number, number]> = {
+  falkenried: [0x3a5943, 0x2f4b37],
+  bernina: [0x46525a, 0x394349],
+};
 type Intent = { replace: string } | { at: number };
+type MenuItem = { label: string; image: Icon; run: () => void; disabled?: boolean };
 
 export class Builder {
   private root = workspace();
@@ -39,8 +48,7 @@ export class Builder {
   private toastTimer = 0;
   private intent?: Intent;
   private proposal?: { edit: Edit; choice: Choice; layout: Layout };
-  private guide = $<HTMLDialogElement>('build-guide');
-  private menu = $('car-menu');
+  private guide = $<UiDialogElement>('build-guide');
   private toolbar = $('car-tools');
   readonly studio: Studio;
   inspecting = false;
@@ -63,8 +71,9 @@ export class Builder {
   ) {
     this.db = db;
     this.hooks = hooks;
+    const id = activeProject(new URLSearchParams(location.search));
     const portraits = new Portraits(renderer, scene.environment, library);
-    this.studio = new Studio($('orbit-surface'), library, scene.environment);
+    this.studio = new Studio($('orbit-surface'), library, scene.environment, bench[id]);
     this.sceneSelection = new Selection(scene, renderer.domElement, nav, train, library, (id) =>
       this.select(id, false),
     );
@@ -76,7 +85,6 @@ export class Builder {
     this.placement = new Placement(db, plots, scene, renderer.domElement, nav, library, portraits, {
       enter: () => {
         if (this.intent) this.stopPreview();
-        this.menu.hidden = true;
         this.sceneSelection.clear();
         this.sceneSelection.locked = true;
         $('builder-toast').hidden = true;
@@ -122,27 +130,30 @@ export class Builder {
       toast: (s) => this.toast(s),
     });
     $('run-tab').onclick = () => this.leave();
+    // Fonts and labels can change a toolbar's size while the scene stands still.
+    const resized = new ResizeObserver(() => this.update());
+    resized.observe(this.toolbar);
+    resized.observe($('plot-toolbar'));
     $('build-tab').onclick = () =>
       this.placement.active && !this.inspecting ? this.placement.close() : this.back();
     $('undo').onclick = () => this.history(false);
     $('redo').onclick = () => this.history(true);
     $('build-help').onclick = () => {
       $<HTMLButtonElement>('reset-layout').hidden = this.inspecting;
-      this.guide.showModal();
+      this.guide.open = true;
     };
-    $('close-guide').onclick = () => this.guide.close();
     $('reset-layout').onclick = () => {
-      this.guide.close();
+      this.guide.open = false;
       this.commit({ type: 'reset' });
     };
     document.addEventListener('keydown', (e) => this.hotkeys(e));
-    document.addEventListener('pointerdown', (e) => {
-      if (e.target instanceof Element && !e.target.closest('#car-menu, #more-actions'))
-        this.menu.hidden = true;
-    });
-    // The thin fascia uses the same timber texture as the workshop table.
-    const top = scene.userData.worktop as HTMLCanvasElement;
-    if (top) this.root.style.setProperty('--worktop', 'url(' + top.toDataURL('image/webp', 0.968) + ')');
+    connectBrand(
+      this.root,
+      id,
+      'build',
+      (url) => this.beforeSwitch(() => location.assign(url)),
+      hooks.track,
+    );
   }
 
   private toast(message: string) {
@@ -193,8 +204,7 @@ export class Builder {
     else run();
   }
   private back() {
-    if (!this.menu.hidden) this.menu.hidden = true;
-    else if (this.inspecting) this.editor.leave(() => this.exitViewer());
+    if (this.inspecting) this.editor.leave(() => this.exitViewer());
     else if (this.placement.active) {
       if (this.placement.previewing) this.placement.cancel();
       else this.placement.close();
@@ -202,7 +212,7 @@ export class Builder {
     else this.select(this.selected);
   }
   private hotkeys(e: KeyboardEvent) {
-    if (e.defaultPrevented || !this.active || document.querySelector('dialog[open]')) return;
+    if (e.defaultPrevented || !this.active || keyboardTaken(e)) return;
     if (this.placement.active && !this.inspecting && !e.metaKey && !e.ctrlKey && !e.altKey) {
       this.placement.key(e);
       if (e.defaultPrevented) return;
@@ -212,11 +222,7 @@ export class Builder {
       this.back();
       return;
     }
-    if (
-      (e.target instanceof HTMLInputElement && ['search', 'text'].includes(e.target.type)) ||
-      e.target instanceof HTMLSelectElement
-    )
-      return;
+    if (e.target instanceof HTMLInputElement && ['search', 'text'].includes(e.target.type)) return;
     if ((e.metaKey || e.ctrlKey) && e.code === 'KeyZ') {
       e.preventDefault();
       this.history(e.shiftKey);
@@ -293,7 +299,6 @@ export class Builder {
 
   private inspect(item: Copy & { name?: string }, target?: Copy, at?: number) {
     $('builder-toast').hidden = true;
-    this.menu.hidden = true;
     this.inspecting = true;
     if (this.placement.active) this.root.classList.remove('placing');
     this.root.classList.add('viewing');
@@ -379,7 +384,6 @@ export class Builder {
 
   private lastFocus = '';
   private refresh(reframe = true) {
-    this.menu.hidden = true;
     if (this.placement.active) {
       this.placement.sync(this.selected);
       $<HTMLButtonElement>('undo').disabled = !this.db.canUndo;
@@ -430,6 +434,44 @@ export class Builder {
         };
       }
     } else {
+      const more: MenuItem[] = [];
+      if (item.pose)
+        more.push(
+          { label: 'Rotate', image: 'rotate', run: () => this.placement.start(item, true) },
+          { label: 'Duplicate', image: 'copy', run: () => this.placement.duplicate(item) },
+        );
+      else if (index >= 0)
+        more.push({
+          label: 'Insert wagon after',
+          image: 'add',
+          run: () => this.start({ at: index + 1 }),
+        });
+      if (index > 0)
+        more.push(
+          {
+            label: 'Duplicate wagon',
+            image: 'copy',
+            run: () => this.commit({ type: 'insert', item, at: index + 1 }),
+          },
+          {
+            label: 'Move earlier',
+            image: 'back',
+            run: () => this.commit({ type: 'move', id: item.id, to: index - 1 }),
+            disabled: index === 1,
+          },
+          {
+            label: 'Move later',
+            image: 'forward',
+            run: () => this.commit({ type: 'move', id: item.id, to: index + 1 }),
+            disabled: index === layout.train.length - 1,
+          },
+        );
+      if (item.pose || index > 0)
+        more.push({
+          label: item.pose ? 'Remove from layout' : 'Remove from train',
+          image: 'delete',
+          run: () => this.commit({ type: 'remove', id: item.id }),
+        });
       bar.innerHTML =
         title +
         (index >= 0
@@ -438,57 +480,24 @@ export class Builder {
             ? button('move-piece', 'move', 'Move', 'Move')
             : '') +
         button('edit', 'edit', 'Edit', 'Edit') +
-        (index >= 0 || item.pose ? button('more-actions', 'more', 'More actions') : '');
+        (more.length ? this.menu(more) : '');
       $('edit').onclick = () => this.inspect(item, item);
-      if (index < 0 && !item.pose) return;
       if (item.pose) $('move-piece').onclick = () => this.placement.start(item);
-      else $('replace').onclick = () => this.start({ replace: item.id });
-      $('more-actions').onclick = () => {
-        if (!this.menu.hidden) {
-          this.menu.hidden = true;
-          return;
-        }
-        this.menu.replaceChildren();
-        const option = (label: string, image: Icon, action: () => void, disabled = false) => {
-          const b = document.createElement('button');
-          b.innerHTML = icon(image) + label;
-          b.onclick = action;
-          b.disabled = disabled;
-          this.menu.append(b);
-        };
-        if (item.pose) {
-          option('Rotate', 'rotate', () => this.placement.start(item, true));
-          option('Duplicate', 'copy', () => this.placement.duplicate(item));
-          option('Remove from layout', 'delete', () => this.commit({ type: 'remove', id: item.id }));
-        } else option('Insert wagon after', 'add', () => this.start({ at: index + 1 }));
-        if (index > 0) {
-          option('Duplicate wagon', 'copy', () => this.commit({ type: 'insert', item, at: index + 1 }));
-          option(
-            'Move earlier',
-            'back',
-            () => this.commit({ type: 'move', id: item.id, to: index - 1 }),
-            index === 1,
-          );
-          option(
-            'Move later',
-            'forward',
-            () => this.commit({ type: 'move', id: item.id, to: index + 1 }),
-            index === layout.train.length - 1,
-          );
-          option('Remove from train', 'delete', () => this.commit({ type: 'remove', id: item.id }));
-        }
-        this.menu.hidden = false;
-        this.positionMenu();
-        this.menu.querySelector('button')!.focus({ preventScroll: true });
-      };
+      else if (index >= 0) $('replace').onclick = () => this.start({ replace: item.id });
+      if (more.length)
+        $<UiMenuElement>('car-menu').addEventListener('action', (e) =>
+          more[Number(e.detail.value)].run(),
+        );
     }
   }
-  private positionMenu() {
-    const box = this.toolbar.getBoundingClientRect(),
-      area = this.viewport.getBoundingClientRect();
-    this.menu.style.left = Math.max(6, box.right - area.x - this.menu.offsetWidth) + 'px';
-    this.menu.style.top =
-      Math.max(6, Math.min(box.bottom - area.top + 7, area.height - this.menu.offsetHeight - 6)) + 'px';
+  private menu(items: MenuItem[]) {
+    return `<ui-menu id="car-menu"><ui-menu-trigger>${button('more-actions', 'more', 'More actions')}</ui-menu-trigger>
+      <ui-menu-content class="pop" align="end" side-offset="10">${items
+        .map(
+          ({ label, image, disabled }, i) =>
+            `<ui-menu-item value="${i}"${disabled ? ' disabled' : ''}${image === 'delete' ? ' class="remove"' : ''}>${icon(image)}${label}</ui-menu-item>`,
+        )
+        .join('')}</ui-menu-content></ui-menu>`;
   }
   update() {
     if (this.inspecting) return;
@@ -502,7 +511,6 @@ export class Builder {
     } else if (this.placement.active) this.placement.resize();
     else {
       this.sceneSelection.resize();
-      if (!this.menu.hidden) this.positionMenu();
     }
   }
 }

@@ -158,9 +158,13 @@ export class SceneryShelf {
       const image = new Image();
       image.alt = '';
       image.draggable = false;
-      const label = document.createElement('span');
+      const stand = document.createElement('span'),
+        label = document.createElement('span');
+      stand.className = 'case';
+      stand.append(image);
+      label.className = 'name';
       label.textContent = entry.name;
-      button.append(image, label);
+      button.append(stand, label);
       button.onclick = () => this.hooks.choose(entry);
       this.hooks.drag(button, entry);
       this.list.append(button);

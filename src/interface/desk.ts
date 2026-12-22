@@ -1,6 +1,18 @@
 import { MountainService, unit, world } from '../track/running.ts';
 import { routeNames, runs, onLink, type RouteId } from '../track/plan.ts';
-import { brand } from './layouts.ts';
+import { brand, connectBrand } from './layouts.ts';
+import {
+  keyboardTaken,
+  modal,
+  modalHead,
+  movesSlider,
+  options,
+  picker,
+  slider as makeSlider,
+  type UiDialogElement,
+  type UiSelectElement,
+  type UiSliderElement,
+} from './controls.ts';
 import { activeProject, projects } from '../railway/projects.ts';
 import { Movement, length, stationStart, track, type Car, type Frame } from '../railway/line.ts';
 import { viewsFor, type View } from '../render/navigation.ts';
@@ -54,6 +66,7 @@ export function desk(
     key: (code: string, down: boolean) => void;
     seek: (s: number) => void;
     build: () => void;
+    track: () => void;
   },
   initial = { dusk: false, clean: false },
 ) {
@@ -61,31 +74,37 @@ export function desk(
   const service = motion instanceof MountainService ? motion : undefined;
   const drive = service?.drive;
   const views = viewsFor(!!service);
+  const id = activeProject(new URLSearchParams(location.search));
   root.innerHTML = `
  <header>
-   <div id="brand"><div class="crest">${icon('steam')}</div><div>${brand(activeProject(new URLSearchParams(location.search)))}</div></div>
+   <div class="bar">
+     <div class="plate">${brand(id, 'run')}</div>
+     <div class="switch" role="group" aria-label="Mode">
+       <button id="enter-build" aria-pressed="false" title="Build (B)">Build</button>
+       <button aria-pressed="true" title="Running the train">Run</button>
+     </div>
+     <div class="bar-tools">
+       <button class="track-view" data-track title="Preview the track without scenery">Track plan</button>
+       ${button('daylight', 'sun', 'Switch to dusk (L)')}
+       ${button('aperture', 'focus', 'Turn off miniature focus (F)')}
+       ${button('help', 'help', 'Controls (?)')}
+       ${button('hide', 'hidden', 'Hide controls (H)')}
+       ${button('full', 'expand', 'Full screen')}
+     </div>
+   </div>
    <div id="subject" hidden>
       ${button('previous', 'prev', 'Follow previous car (←)')}
       <span id="carname" aria-live="polite"></span>
       ${button('next', 'next', 'Follow next car (→)')}
    </div>
    <button id="bring" hidden></button>
-   <div class="tools">
-     <button class="track-view" data-track title="Preview track without scenery" aria-label="Preview track">${icon('cab')}<span>Track</span></button>
-     <button id="enter-build" aria-label="Build" title="Build (B)">${icon('build')}<span>Build</span></button>
-     ${button('daylight', 'sun', 'Switch to dusk (L)')}
-     ${button('aperture', 'focus', 'Turn off miniature focus (F)')}
-     ${button('help', 'help', 'Controls (?)')}
-     ${button('hide', 'hidden', 'Hide controls (H)')}
-     ${button('full', 'expand', 'Full screen')}
-   </div>
  </header>
  <footer>
    <div class="transport panel">
     ${button('play', 'pause', 'Pause train (Space)')}
     <div class="speed">
-      <label for="slider"><b id="speed"></b> km/h <span id="direction"></span></label>
-      <input id="slider" aria-label="Train speed in kilometres per hour" type="range" min="1" max="60" step="1" value="${motion.speed}">
+      <div class="reading"><b id="speed"></b> km/h <span id="direction"></span></div>
+      ${makeSlider('slider', 'Train speed in kilometres per hour', 1, 60, motion.speed)}
     </div>
     ${button('reverse', 'reverse', 'Reverse train (R)')}
    </div>
@@ -94,29 +113,31 @@ export function desk(
    </nav>
    <div class="map panel">
     <svg id="map" viewBox="-84 -44 168 88" aria-label="Click to place the train on the route">
-      <path d="M-14 -33q5 0 10 4t10 3h26" fill="none" stroke="#fff9" stroke-width="1.6"/>
-      <rect x="-72" y="-33" width="144" height="66" rx="33" fill="none" stroke="#fffa" stroke-width="2.5"/>
-      <rect x="-3" y="21" width="18" height="5" rx="1" fill="#fffa"/>
-      <path d="M-27 21v19m-4-19v19" stroke="#fffa" stroke-width="2"/>
+      <path class="line" d="M-14 -33q5 0 10 4t10 3h26" stroke-width="1.6"/>
+      <rect class="line" x="-72" y="-33" width="144" height="66" rx="33" stroke-width="2.5"/>
+      <rect class="stop" x="-3" y="21" width="18" height="5" rx="1"/>
+      <path class="line" d="M-27 21v19m-4-19v19" stroke-width="2"/>
       <g id="dots"></g>
     </svg>
     <button id="restart" title="Return train to station (Home)" aria-label="Return train to station (Home)">${icon('reset')}</button>
    </div>
+   <div id="tip" role="status"></div>
  </footer>
  ${button('restore', 'show', 'Show controls (H)')}
- <div id="tip" role="status"></div>
- <dialog id="guide">
-   <div class="guide-head"><h2>Controls</h2>${button('dismiss', 'close', 'Close')}</div>
-   <p>Click the route map to place the train anywhere on the loop. Use the arrows around the car name to follow a different wagon.</p>
+ ${modal(
+   'guide',
+   `${modalHead('Controls', 'dismiss', 'Close')}
+   <p id="route-help">Click the route map to place the train anywhere on the loop. Use the arrows around the car name to follow a different wagon.</p>
    <dl>${help(!!service)
      .map(([action, key]) => '<div><dt>' + action + '</dt><dd>' + key + '</dd></div>')
      .join('')}</dl>
-   <p>Double-click a car to follow it. Double-click a detail on that car to keep it in view as it moves. In Cab, drag to look around. Choose Follow again to return to the locomotive.</p>
- </dialog>`;
+   <p>Double-click a car to follow it. Double-click a detail on that car to keep it in view as it moves. In Cab, drag to look around. Choose Follow again to return to the locomotive.</p>`,
+ )}`;
+  connectBrand(root, id, 'run', (url) => location.assign(url), hooks.track);
   let trace: SVGPathElement | undefined;
   let active = '';
   let lastDirection = motion.direction;
-  let choice: HTMLSelectElement | undefined;
+  let choice: UiSelectElement | undefined;
   if (service && drive) {
     const map = $('map');
     map.setAttribute('viewBox', '-103 -76 206 152');
@@ -132,26 +153,21 @@ export function desk(
       );
     });
     map.innerHTML =
-      '<path fill="none" stroke="#fff9" stroke-width="2.8" d="' +
+      '<path class="line" stroke-width="2.8" d="' +
       parts.join('') +
-      '"/><path id="active-route" fill="none" stroke="#ffca68" stroke-width="3"/><g id="dots"></g>';
+      '"/><path id="active-route" stroke-width="3.4"/><g id="dots"></g>';
     trace = $<SVGPathElement & HTMLElement>('active-route');
     const shell = map.parentElement!;
     shell.classList.add('route-panel');
     shell.insertAdjacentHTML(
       'afterbegin',
-      '<label class="run-route"><span>Route</span><select id="run-route" aria-label="Train route">' +
-        Object.entries(routeNames)
-          .map(([id, title]) => '<option value="' + id + '">' + title + '</option>')
-          .join('') +
-        '</select>' +
-        icon('down') +
-        '</label>',
+      '<div class="run-route"><span id="route-state">Route</span>' +
+        picker('run-route', 'Train route', options(Object.entries(routeNames)), drive.route.name) +
+        '</div>',
     );
-    choice = $<HTMLSelectElement>('run-route');
-    choice.value = drive.route.name;
-    choice.onchange = () => {
-      drive.select(choice!.value as RouteId);
+    choice = $<UiSelectElement>('run-route');
+    choice.addEventListener('valuechange', (e) => {
+      drive.select(e.detail.value as RouteId);
       tell(
         drive.pending
           ? 'Route changes when the last car clears the points'
@@ -159,10 +175,10 @@ export function desk(
         3000,
       );
       updateRoute();
-    };
+    });
     $('restart').title = 'Go to approach (Home)';
     $('restart').setAttribute('aria-label', 'Go to approach');
-    $('guide').querySelector('p')!.textContent =
+    $('route-help').textContent =
       'Choose a route by the map. Route changes wait for all cars to clear the switches. Use the reset arrow to go straight to the approach. Click the map to move the train. Both sidings end at buffer stops and reverse automatically.';
   }
   function updateRoute() {
@@ -171,11 +187,7 @@ export function desk(
     if (active !== token) {
       active = token;
       choice.value = drive.pending ?? drive.route.name;
-      choice.previousElementSibling!.textContent = drive.pending
-        ? 'Next route'
-        : drive.wait
-          ? 'Reversing'
-          : 'Route';
+      $('route-state').textContent = drive.pending ? 'Next route' : drive.wait ? 'Reversing' : 'Route';
       const n = 296;
       trace!.setAttribute(
         'd',
@@ -191,8 +203,8 @@ export function desk(
       sync();
     }
   }
-  const slider = $<HTMLInputElement>('slider'),
-    guide = $<HTMLDialogElement>('guide');
+  const slider = $<UiSliderElement>('slider'),
+    guide = $<UiDialogElement>('guide');
   const cams = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-cam]'));
   const dots: SVGCircleElement[] = [];
   function setStock(cars: Car[]) {
@@ -202,7 +214,6 @@ export function desk(
       const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
       dot.id = 'dot' + dots.length;
       dot.setAttribute('r', dots.length ? '2.7' : '5.3');
-      dot.setAttribute('fill', dots.length ? '#fff3d4' : '#ffbf57');
       document.getElementById('dots')!.append(dot);
       dots.push(dot);
     }
@@ -222,7 +233,12 @@ export function desk(
   root.classList.toggle('clean', initial.clean);
   // Leave pointer commands independent of native Space activation for keyboard users.
   root.addEventListener('mousedown', (event) => {
-    if (event.target instanceof Element && event.target.closest('button') && !guide.open) {
+    if (
+      event.target instanceof Element &&
+      event.target.closest('button') &&
+      !event.target.closest('.picker, .project-switch') &&
+      !keyboardTaken()
+    ) {
       event.preventDefault();
       $('railway').focus({ preventScroll: true });
     }
@@ -249,8 +265,7 @@ export function desk(
       (motion.paused ? 'Resume' : 'Pause') + ' train (Space)',
     );
     $('speed').textContent = String(motion.speed);
-    slider.value = String(motion.speed);
-    slider.style.setProperty('--pos', ((motion.speed - 1) / 59) * 100 + '%');
+    slider.value = motion.speed;
     $('direction').textContent = motion.paused ? 'Paused' : motion.direction > 0 ? '' : 'Reverse';
     $('reverse').setAttribute('aria-pressed', String(motion.direction < 0));
   }
@@ -258,10 +273,10 @@ export function desk(
     motion.paused = !motion.paused;
     sync();
   };
-  slider.oninput = () => {
-    motion.speed = +slider.value;
+  slider.addEventListener('valuechange', (e) => {
+    motion.speed = Number(e.detail.value);
     sync();
-  };
+  });
   $('reverse').onclick = () => {
     motion.direction *= -1;
     sync();
@@ -280,7 +295,7 @@ export function desk(
     }
     hooks.seek(stationStart);
     hooks.change('follow');
-    tell(projects[activeProject(new URLSearchParams(location.search))].title);
+    tell(projects[id].title);
   };
   function setLight() {
     hooks.light(dusk);
@@ -308,15 +323,7 @@ export function desk(
     tell(focus ? 'Miniature focus' : 'Deep focus');
   };
   $('aperture').setAttribute('aria-pressed', 'true');
-  $('help').onclick = () => guide.showModal();
-  $('dismiss').onclick = () => guide.close();
-  guide.addEventListener('click', (e) => {
-    if (e.target === guide) {
-      const r = guide.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
-        guide.close();
-    }
-  });
+  $('help').onclick = () => (guide.open = true);
   function toggle() {
     root.classList.remove('clean');
     root.classList.toggle('hidden');
@@ -360,9 +367,8 @@ export function desk(
   });
   svg.parentElement!.title = 'Click the loop to move the train';
   window.addEventListener('keydown', (e) => {
-    if (e.target === choice || document.querySelector('#layouts[open]')) return;
-    if (e.defaultPrevented || root.hidden || guide.open || e.altKey || e.ctrlKey || e.metaKey) return;
-    if (e.target === slider && e.key.startsWith('Arrow')) return;
+    if (e.defaultPrevented || root.hidden || keyboardTaken(e)) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || movesSlider(slider, e)) return;
     if (
       e.code === 'Space' &&
       e.target instanceof HTMLButtonElement &&
@@ -390,7 +396,7 @@ export function desk(
       hooks.change('follow', subject + (e.key === 'ArrowRight' ? 1 : -1));
       return;
     }
-    const id = (
+    const command = (
       {
         Space: 'play',
         KeyB: 'enter-build',
@@ -402,9 +408,9 @@ export function desk(
         Slash: 'help',
       } as Record<string, string>
     )[e.code];
-    if (id) {
+    if (command) {
       e.preventDefault();
-      $(id).click();
+      $(command).click();
     }
     if (e.key === 'Escape' && root.classList.contains('hidden')) toggle();
   });

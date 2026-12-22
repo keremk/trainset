@@ -12,7 +12,6 @@ import { modelName, type Choice } from '../railway/choices.ts';
 import { SceneryShelf } from './scenery-shelf.ts';
 import { siteGestures } from './site-gestures.ts';
 import { $ } from './workspace.ts';
-import { icon } from './icons.ts';
 
 const draftId = 'preview';
 const turn = Math.PI / 12;
@@ -182,7 +181,6 @@ export class Placement {
     $('place-view').hidden = false;
     $('board-view').hidden = true;
     this.root.classList.add('placing');
-    $('build-tab').innerHTML = icon('tools') + 'Build';
     this.light();
     this.hooks.enter();
     this.shelf.open(item);
@@ -304,7 +302,6 @@ export class Placement {
     $('board-view').hidden = false;
     this.root.classList.remove('placing');
     this.canvas.classList.remove('positioning', 'carrying');
-    $('build-tab').innerHTML = icon('build') + 'Build';
     this.view.restore();
     this.hooks.exit(id, category);
     this.focus();

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { activeProject, projects } from './railway/projects.ts';
-import { layouts, switchView } from './interface/layouts.ts';
+import { switchView } from './interface/layouts.ts';
 import { MountainService, halfEngine, unit, serviceSpeed } from './track/running.ts';
 import { Movement, wrap } from './railway/line.ts';
 import { Train } from './vehicles/train.ts';
@@ -125,6 +125,7 @@ async function start() {
     {
       change: (v, i) => nav.mode(v, i),
       build: () => build(false),
+      track: () => showTrack(),
       light: applyLight,
       lens: (on) => {
         focus = on;
@@ -142,29 +143,23 @@ async function start() {
     },
     { dusk: query.has('dusk'), clean: query.has('clean') },
   );
+  function showTrack() {
+    const front = service ? service.drive.front : wrap(motion.distance + halfEngine(train.items)) / unit;
+    const show = () =>
+      switchView(id, true, {
+        front,
+        route: service?.drive.route.name ?? 'station',
+        pending: service?.drive.pending,
+        direction: motion.direction,
+        still: builder?.active ? !!resume?.paused : motion.paused,
+        dusk,
+        speed: motion.speed,
+      });
+    if (builder?.active) builder.beforeSwitch(show);
+    else show();
+  }
   document.addEventListener('click', (e) => {
-    if (!(e.target instanceof Element)) return;
-    if (e.target.closest('[data-layouts]')) {
-      if (builder?.active) builder.beforeSwitch(() => layouts(id));
-      else layouts(id);
-    }
-    if (e.target.closest('[data-track]')) {
-      const front = service
-        ? service.drive.front
-        : wrap(motion.distance + halfEngine(train.items)) / unit;
-      const show = () =>
-        switchView(id, true, {
-          front,
-          route: service?.drive.route.name ?? 'station',
-          pending: service?.drive.pending,
-          direction: motion.direction,
-          still: builder?.active ? !!resume?.paused : motion.paused,
-          dusk,
-          speed: motion.speed,
-        });
-      if (builder?.active) builder.beforeSwitch(show);
-      else show();
-    }
+    if (e.target instanceof Element && e.target.closest('[data-track]')) showTrack();
   });
   const resolution = new Resolution(
     query.has('fullres') ? 'fullres' : query.has('adaptive') ? 'adaptive' : 'fixed',
@@ -203,6 +198,13 @@ async function start() {
     if (builder?.active) builder.resize(width, height);
   };
 
+  // On a phone lying on its side Safari first leaves the camera cutout's margins free. It
+  // widens the page after its last resize event, so only an observer sees the final size.
+  const widened = new ResizeObserver(() => {
+    const view = builder?.active ? builder.viewport : canvas;
+    if (view.offsetWidth !== width || view.offsetHeight !== height) resize();
+  });
+
   function build(initial: boolean) {
     if (builder?.active) return;
     resume = {
@@ -218,6 +220,7 @@ async function start() {
     document.getElementById('desk')!.hidden = true;
     builder ??= new Builder(workshop, scene, renderer, nav, train, library, plots, {
       resize,
+      track: () => showTrack(),
       redraw: () => {
         dirty = true;
         delete canvas.dataset.settled;
@@ -260,6 +263,8 @@ async function start() {
         canvas.focus({ preventScroll: true });
       },
     });
+    for (const id of ['board-window', 'model-window', 'place-view'])
+      widened.observe(document.getElementById(id)!);
     builder.open(
       initial && !query.has('car') ? undefined : resume.id,
       initial ? query.get('model') : undefined,
@@ -268,6 +273,7 @@ async function start() {
   }
   resize();
   window.addEventListener('resize', resize);
+  widened.observe(document.getElementById('desk')!);
   // Deterministic linkable views also make it possible to review the same frame repeatedly.
   if (query.has('s') && Number.isFinite(Number(query.get('s')))) {
     const s = Number(query.get('s'));
@@ -294,12 +300,7 @@ async function start() {
       nav.controls.target.fromArray(ar, 3);
     }
   }
-  const openBuilder =
-    query.has('model') ||
-    query.has('build') ||
-    query.has('place') ||
-    (!location.search && !location.hash);
-  if (openBuilder) build(true);
+  if (query.has('model') || query.has('build') || query.has('place')) build(true);
   const lastView = new T.Matrix4();
   let lastFocus = -1,
     lastFov = -1,
@@ -310,13 +311,7 @@ async function start() {
   const frame = (now: number) => {
     const dt = last === 0 ? 0 : Math.min(0.1, (now - last) / 1000);
     last = now;
-    const modal = document.getElementById('layouts') as HTMLDialogElement | null;
-    // No animation or GPU work behind the layout picker once the first frame is ready.
-    if (modal?.open && frames > 0 && !dirty) {
-      requestAnimationFrame(frame);
-      return;
-    }
-    if (!modal?.open) motion.advance(dt);
+    motion.advance(dt);
     if (!motion.paused && wasMoving) resolution.observe(dt);
     setResolution();
     if (!motion.paused) {
@@ -389,7 +384,7 @@ async function start() {
     wasMoving = !motion.paused;
     if (frames === 0) {
       boot.classList.add('ready');
-      if (!motion.paused && !query.has('clean') && !modal?.open) ui.welcome();
+      if (!motion.paused && !query.has('clean')) ui.welcome();
       performance.mark('railway-ready');
       if (import.meta.env.DEV)
         console.info('Railway ready', renderer.info.render.calls, renderer.info.render.triangles);

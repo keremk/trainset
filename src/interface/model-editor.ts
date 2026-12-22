@@ -14,6 +14,7 @@ import type { Studio } from '../render/studio.ts';
 import type { Portraits } from '../render/portraits.ts';
 import { FinishControls } from './finish-controls.ts';
 import { sameFinish } from '../railway/finish.ts';
+import type { UiDialogElement } from './controls.ts';
 import { $ } from './workspace.ts';
 
 interface Callbacks {
@@ -40,8 +41,8 @@ export class ModelEditor {
   private controls: FinishControls;
   private number = $<HTMLInputElement>('model-number');
   private name = $<HTMLInputElement>('variant-name');
-  private save = $<HTMLDialogElement>('save-dialog');
-  private discard = $<HTMLDialogElement>('discard-dialog');
+  private save = $<UiDialogElement>('save-dialog');
+  private discard = $<UiDialogElement>('discard-dialog');
 
   constructor(db: Workshop, studio: Studio, portraits: Portraits, hooks: Callbacks) {
     this.db = db;
@@ -60,9 +61,9 @@ export class ModelEditor {
       if (command) hooks.close(command);
       else hooks.place(this.draft);
     };
-    $('stay').onclick = () => this.discard.close();
+    $('stay').onclick = () => (this.discard.open = false);
     $('discard').onclick = () => {
-      this.discard.close();
+      this.discard.open = false;
       this.pending?.();
     };
     const end = () => {
@@ -79,16 +80,15 @@ export class ModelEditor {
     $('save-variant').onclick = () => {
       this.name.value = modelName(this.draft) + ' · ' + (this.db.current.variants.length + 1);
       $('save-error').hidden = true;
-      this.save.showModal();
-      this.name.select();
+      this.save.open = true;
     };
-    $('close-save').onclick = () => this.save.close();
+    this.name.onfocus = () => this.name.select();
     this.save.querySelector('form')!.onsubmit = (e) => {
       e.preventDefault();
       try {
         this.db.commit({ type: 'save', item: this.draft, name: this.name.value });
         this.saved = this.draft;
-        this.save.close();
+        this.save.open = false;
         this.hooks.toast('Saved “' + this.name.value.trim() + '” to My variants');
         this.others();
       } catch (error) {
@@ -138,7 +138,7 @@ export class ModelEditor {
   leave(action: () => void) {
     if ((!this.saved || !sameFinish(this.draft, this.saved)) && !sameFinish(this.draft, this.start)) {
       this.pending = action;
-      this.discard.showModal();
+      this.discard.open = true;
     } else action();
   }
   private tab(finish: boolean) {
@@ -200,9 +200,9 @@ export class ModelEditor {
     $('other-heading').textContent = 'Other ' + (kind === 'People' ? 'figures' : kind.toLowerCase());
     for (const other of choices) {
       const b = document.createElement('button');
-      b.innerHTML = '<img alt=""><span></span>';
+      b.innerHTML = '<span class="case"><img alt=""></span><span class="name"></span>';
       b.dataset.entry = other.id;
-      b.querySelector('span')!.textContent = other.name;
+      b.querySelector('.name')!.textContent = other.name;
       b.title = other.name;
       b.onclick = () =>
         this.leave(() => {

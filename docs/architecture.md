@@ -12,7 +12,7 @@
 | Shaders and generated textures | Varnish, printed transfers, crushed stone, masonry, water, depth of field, surface texture and lighting | Reduce image transfers. Noise, transparency, reflection sampling and full-screen effects still cost time per frame. |
 | Blender or another content tool | Optional future source for a complex cab, an identifiable locomotive casting or an animated person | No modelling program is required to run or build this prototype. If adopted, use it offline, export a measured asset, and load it only when needed. |
 
-Three.js is the only package in `dependencies`. The controls and rounded boxes ship with that package. There is no physics engine, UI framework, image service, downloaded mesh, external texture pack or remote font. The historical HTML guide has its own embedded images and scripts. It does not enter the app bundle.
+The `dependencies` are Three.js for the scene and [UI SDK](https://ui-sdk.dev/) for menus, drop-downs, dialogs and sliders. UI SDK provides plain custom elements, so the interface needs no framework. See [the interface guide](interface.md#controls). There is no physics engine, image service, downloaded mesh, external texture pack or remote font. The historical HTML guide has its own embedded images and scripts. It does not enter the app bundle.
 
 ## Why use geometry and shaders together?
 
@@ -39,7 +39,7 @@ The practical comparison for this project is the cost of our own camera, picking
 
 ## The current program
 
-[The entry point](../src/entry.ts) reads the [starter project](../src/railway/projects.ts) and loads either the [track preview](../src/track/study.ts) or the [scenic app](../src/main.ts). Both build the selected train with the same model code. The optional [Bernina Pass scene](../src/alps/scene.ts) supplies the winter ground, vegetation, platform, buildings, people and camera obstacles. See [the handoff and coordinate conventions](bernina.md#one-railway-in-two-views).
+[The entry point](../src/entry.ts) opens the [start page](../src/start/start.ts) at the bare address. It shows finished pictures and never loads the 3D code. With a layout, view or model in the address, the entry point reads the [starter project](../src/railway/projects.ts) and loads either the [track preview](../src/track/study.ts) or the [scenic app](../src/main.ts). Both build the selected train with the same model code. The optional [Bernina Pass scene](../src/alps/scene.ts) supplies the winter ground, vegetation, platform, buildings, people and camera obstacles. See [the handoff and coordinate conventions](bernina.md#one-railway-in-two-views).
 
 ```text
 Browser controls ──→ movement, camera selection, time of day

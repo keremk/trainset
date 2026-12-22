@@ -147,7 +147,6 @@ export function workshop(scene: T.Scene, mountain = false) {
     }
   });
   top.repeat.set(10, 10);
-  scene.userData.worktop = top.image;
   const floor = new T.Mesh(
     new T.PlaneGeometry(1440, 1440),
     new T.MeshStandardMaterial({ map: top, roughness: 0.65 }),

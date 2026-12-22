@@ -1,16 +1,16 @@
 # Bernina Pass · A winter railway on High Crossing
 
-[Layouts](http://127.0.0.1:5187/?layouts) · [Bare track](http://127.0.0.1:5187/?layout=bernina&track) · [Ride the train](http://127.0.0.1:5187/?layout=bernina&view=follow) · [Build](http://127.0.0.1:5187/?layout=bernina&build)
+[All layouts](http://127.0.0.1:5187/?layouts) · [Bare track](http://127.0.0.1:5187/?layout=bernina&track) · [Ride the train](http://127.0.0.1:5187/?layout=bernina&view=follow) · [Build](http://127.0.0.1:5187/?layout=bernina&build)
 
 Use `pnpm dev` for the local links. The same query strings work after the name of the portable HTML file.
 
-![The Allegra at the front of the Swiss train crossing the viaduct in winter](../src/interface/covers/bernina.jpg)
+![The Allegra at the front of the Swiss train crossing the viaduct in winter](../src/start/media/bernina-window.jpg)
 
 ## Try it in two minutes
 
-1. Open the layout name in the top left. Choose **Bernina Pass → Preview track**. Lift the railway into view with **Side**, or pick **Plan** to see how the two branches meet.
+1. On the start page, scroll to **Bernina Pass** and choose **Track plan**. Lift the railway into view with **Side**, or pick **Plan** to see how the two branches meet.
 2. Select **Crossover** and **Trace route**. Drag the marker along the elevation profile. At the centre of the X, tap a rail and use **Other level**. There is no junction there. The change between lines takes place at the station.
-3. Choose **Show scenery**. In the overhead view, compare the exposed supports with the snowy banks and masonry viaduct. Switch to **Follow** and step forward three vehicles from the Allegra cab to the first panorama car. Use **Track** to return to the bare table.
+3. Choose **Show scenery**. In the overhead view, compare the exposed supports with the snowy banks and masonry viaduct. Switch to **Follow** and step forward three vehicles from the Allegra cab to the first panorama car. Use **Track plan** to return to the bare table.
 4. Choose **High siding**. If the panel says **Next route**, the last vehicle still needs to clear the switches. Let the train run or press **Go to approach** to reposition it. A siding run stops and reverses automatically.
 5. Choose **Build** to replace the engine, assemble a different train or add scenery. **On layout** lists the individual chalets, skiers and passengers. Select a skier to move or rotate it. **Restore starting layout** only resets the active layout.
 
@@ -43,7 +43,7 @@ The station, seven chalets, eight skiers and four winter passengers are individu
 - Both views use [the same driver](../src/track/drive.ts) and [train models](../src/vehicles/train.ts). The leading buffer is the common position reference. Axles and bogies sample the path along the grade. Three circuits and two reversing shuttles share sections. The train can only change routes where all its vehicles are on the common approach.
 - Switching opens the other view with the position, direction, route, pending choice, speed setting and pause state in the URL. The preview's half-speed and double-speed controls affect preview playback only. A table view supplies framing for the scenery reveal. Camera gestures, editor undo history and the time left in a stop do not survive a page load.
 - Applied edits and variants live in browser storage under `layoutyard.bernina.v1` or `falkenried.layout.v1`. Reopening a project reads its last committed train and scenery. The bare table reads the train only. A fresh browser profile uses the default trains shown above.
-- The web build loads one active scene. The layout dialog fetches its two small preview images on first use. These are captures of the actual models. The railway builds all geometry, lettering, snow and materials locally, using only Three.js at runtime.
+- The web build loads one active scene. The start page shows pictures and clips [captured from the actual scenes](interface.md#pictures-and-clips). The railway builds all geometry, lettering, snow and materials locally with Three.js.
 - [Follow](../src/alps/follow.ts) uses the selected car’s distance along the route. The camera rides low over the viaduct, eases up before the rock cutting and holds its angle through the pass. A fir, an overhead bridge or a building you placed may briefly cross the view. Scroll or pinch to zoom. Drag to choose your own angle. Press **2** or choose **Follow** to restore the automatic view.
 
 ## Reproducing the checks

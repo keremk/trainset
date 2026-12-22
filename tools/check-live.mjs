@@ -41,6 +41,8 @@ await Promise.all(
 const preview = await get(origin + '/falkenried.jpg');
 assert.equal(preview.status, 200);
 assert.match(preview.headers.get('content-type'), /image\/jpeg/);
+// The start page fetches each window clip whole and plays it from a blob.
+assert.match(home.headers.get('content-security-policy'), /media-src 'self' blob:/);
 assert.equal((await get(origin + '/third-party.txt')).status, 200);
 assert.equal((await get(origin + '/falkenried.html')).status, 404);
 assert.equal((await get(origin + '/.vite/manifest.json')).status, 404);
@@ -76,20 +78,20 @@ try {
   const copy = (await saved()).scenery.at(-1);
   assert.equal(copy.model, 'cottage');
   await page.goto(origin + '/');
+  await page.waitForSelector('[data-coach=falkenried] video.playing');
+  await page.click('[data-coach=falkenried] .go .main');
   await page.waitForSelector('#boot.ready', { state: 'attached' });
   assert.deepEqual((await saved()).scenery.at(-1), copy);
-  await page.click('#run-tab');
   await moving();
-  console.log('The public railway opened, saved a cottage, reloaded and ran the train in Chrome.');
+  console.log('The public site opened, saved a cottage, played its clip and ran the train in Chrome.');
 
   // Exercise the on-demand bundles through the same links visitors use.
-  await page.click('#desk [data-layouts]');
-  await page.waitForFunction(() =>
-    document.querySelector('#layouts .bernina .layout-photo')?.style.backgroundImage.startsWith('url('),
-  );
-  await page.click('#layouts .bernina .open-track');
+  await page.click('#desk .home');
+  await page.click('#open-yard');
+  await page.click('#wall [data-to=bernina]');
+  await page.click('[data-coach=bernina] .go a:has-text("Track plan")');
   await page.waitForSelector('#show-scenery');
-  assert.equal(await page.textContent('h1'), 'High Crossing');
+  assert.equal(await page.textContent('#plan-name'), 'High Crossing');
   await page.click('[data-view=follow]');
   await page.click('#show-scenery');
   await page.waitForSelector('#boot.ready', { state: 'attached' });
@@ -102,7 +104,7 @@ try {
   assert.deepEqual((await saved()).scenery.at(-1), copy);
   assert.deepEqual(errors, []);
   console.log(
-    'High Crossing opened from Layouts. Follow ran on the Allegra and switched to a panorama coach.',
+    'High Crossing opened from All layouts. Follow ran on the Allegra and switched to a panorama coach.',
   );
 } finally {
   await browser.close();

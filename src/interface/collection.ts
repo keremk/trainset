@@ -15,19 +15,29 @@ interface Hooks {
   drag: (node: HTMLElement, item: Choice) => void;
 }
 
+// The catalog is one list in groups. The buttons above it jump to a group.
+type Group = Category | 'My variants';
+const groups: Array<[Group, string]> = [
+  ['Locomotives', 'Locos'],
+  ['Wagons', 'Wagons'],
+  ['Buildings', 'Buildings'],
+  ['People', 'People'],
+  ['My variants', 'Mine'],
+];
+
 export class Collection {
   private db: Workshop;
   private pictures: Portraits;
   private strip: TrainStrip;
   private hooks: Hooks;
   private query = $<HTMLInputElement>('find-model');
-  private filter = $<HTMLSelectElement>('category');
+  private kinds = $('kinds');
   private grid = $('collection');
   private onLayout = false;
   private selected = '';
   private candidate?: Choice;
   private context?: { category: Category; label: string };
-  private lastBrowse?: { text: string; filter: string; onLayout: boolean; scroll: number };
+  private lastBrowse?: { text: string; onLayout: boolean; scroll: number };
   private restoreScroll?: number;
   private lazy: IntersectionObserver;
   private thumbnails = new WeakMap<HTMLImageElement, { choice: Choice; site?: string }>();
@@ -51,10 +61,11 @@ export class Collection {
       },
       { root: this.grid, rootMargin: '150px 0px' },
     );
-    this.query.oninput = this.filter.onchange = () => {
+    this.query.oninput = () => {
       this.grid.scrollTop = 0;
       this.draw(this.selected, this.candidate);
     };
+    this.grid.onscroll = () => this.mark();
     $('catalog-tab').onclick = () => this.browse(false);
     $('layout-tab').onclick = () => this.browse(true);
     $('stop-intent').onclick = hooks.cancel;
@@ -63,21 +74,33 @@ export class Collection {
     if (this.context) this.hooks.cancel();
     this.onLayout = onLayout;
     this.query.value = '';
-    this.filter.selectedIndex = 0;
-    if (kind) this.filter.value = kind;
     this.grid.scrollTop = 0;
     this.draw(this.selected);
+    if (kind) this.jump(kind, 'instant');
+  }
+  private jump(kind: Group, behavior: ScrollBehavior = 'smooth') {
+    const section = this.grid.querySelector<HTMLElement>('[data-group="' + kind + '"]');
+    if (!section) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) behavior = 'instant';
+    this.grid.scrollTo({ top: section.offsetTop, behavior });
+    this.mark();
+  }
+  // Light up the group at the top of the list while it scrolls.
+  private mark() {
+    const sections = [...this.grid.querySelectorAll<HTMLElement>('[data-group]')];
+    const current =
+      sections.filter((section) => section.offsetTop <= this.grid.scrollTop + 60).at(-1) ?? sections[0];
+    for (const b of this.kinds.querySelectorAll('button'))
+      b.setAttribute('aria-pressed', String(b.dataset.kind === current?.dataset.group));
   }
   chooseFor(category: Category, label: string) {
     this.lastBrowse ??= {
       text: this.query.value,
-      filter: this.filter.value,
       onLayout: this.onLayout,
       scroll: this.grid.scrollTop,
     };
     this.onLayout = false;
     this.query.value = '';
-    this.filter.value = category;
     this.grid.scrollTop = 0;
     this.context = { category, label };
   }
@@ -87,7 +110,6 @@ export class Collection {
     if (this.lastBrowse) {
       const last = this.lastBrowse;
       this.query.value = last.text;
-      this.filter.value = last.filter;
       this.onLayout = last.onLayout;
       this.restoreScroll = last.scroll;
       this.lastBrowse = undefined;
@@ -102,9 +124,6 @@ export class Collection {
     $('layout-tab').setAttribute('aria-pressed', String(this.onLayout));
     $('intent').hidden = !this.context;
     if (this.context) $('intent').querySelector('span')!.textContent = this.context.label;
-    this.filter.disabled = !!this.context;
-    this.filter.options[5].hidden = this.onLayout;
-    this.filter.closest('label')!.hidden = !!this.context;
     const list: Choice[] = this.onLayout
       ? [...train, ...scenery].map((c) => ({ ...c, name: modelName(c) }))
       : choiceList(this.db);
@@ -115,16 +134,24 @@ export class Collection {
     this.lazy.disconnect();
     this.grid.replaceChildren();
     this.grid.classList.toggle('on-board', this.onLayout);
+    this.grid.classList.toggle('found', !!this.query.value || !!this.context);
+    const shelves = new Map<Group, HTMLElement>();
+    const shelf = (kind: Group) => {
+      if (!shelves.has(kind)) {
+        const section = document.createElement('section'),
+          title = document.createElement('h3'),
+          tiles = document.createElement('div');
+        section.dataset.group = title.textContent = kind;
+        tiles.className = 'products';
+        section.append(title, tiles);
+        shelves.set(kind, tiles);
+      }
+      return shelves.get(kind)!;
+    };
     for (const choice of list) {
       const spec = catalog[choice.model];
       const saved = choice.id.startsWith('variant-');
       if (this.context && this.context.category !== spec.kind) continue;
-      if (
-        this.filter.value === 'My variants'
-          ? !saved
-          : this.filter.selectedIndex > 0 && this.filter.value !== spec.kind
-      )
-        continue;
       const text = [
         choice.name,
         spec.name,
@@ -151,9 +178,13 @@ export class Collection {
       const img = new Image();
       img.alt = '';
       img.draggable = false;
-      const name = document.createElement('span');
+      const stand = document.createElement('span'),
+        name = document.createElement('span');
+      stand.className = 'case';
+      stand.append(img);
+      name.className = 'name';
       name.textContent = choice.name;
-      b.append(img, name);
+      b.append(stand, name);
       if (this.onLayout || saved) {
         const caption = document.createElement('small');
         const i = train.findIndex((c) => c.id === choice.id);
@@ -182,7 +213,7 @@ export class Collection {
           label.className = 'quantity';
           label.textContent = '×' + count;
           label.setAttribute('aria-label', count + ' on layout');
-          b.append(label);
+          stand.append(label);
         }
       }
       this.thumbnails.set(img, { choice, site: this.onLayout ? choice.id : undefined });
@@ -202,25 +233,37 @@ export class Collection {
         quick.onclick = () => this.hooks.quick(choice);
         tile.append(b, quick);
       } else tile.append(b);
-      this.grid.append(tile);
+      shelf(saved && !this.context ? 'My variants' : spec.kind).append(tile);
     }
-    if (!this.grid.childElementCount) {
+    const shown = groups.filter(([kind]) => shelves.has(kind));
+    this.grid.append(...shown.map(([kind]) => shelves.get(kind)!.parentElement!));
+    this.kinds.hidden = !!this.context || shown.length < 2;
+    this.kinds.replaceChildren(
+      ...shown.map(([kind, label]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.kind = kind;
+        b.textContent = label;
+        b.title = kind;
+        b.onclick = () => this.jump(kind);
+        return b;
+      }),
+    );
+    if (!shown.length) {
       const empty = document.createElement('div');
       empty.className = 'empty';
-      empty.innerHTML =
-        this.filter.value === 'My variants' && !this.query.value
-          ? '<strong>No saved variants yet</strong><p>Open a model and choose Save as variant to keep your finish here.</p>'
-          : '<strong>No matching models</strong><p>Try a model name or running number.</p>';
+      empty.innerHTML = '<strong>No matching models</strong><p>Try a model name or running number.</p>';
       const clear = document.createElement('button');
-      clear.textContent = 'Clear filters';
+      clear.className = 'plain';
+      clear.textContent = 'Clear search';
       clear.onclick = () => {
         this.query.value = '';
-        if (!this.context) this.filter.selectedIndex = 0;
         this.draw(selected, candidate);
       };
       empty.append(clear);
       this.grid.append(empty);
     }
     this.grid.scrollTop = scroll;
+    this.mark();
   }
 }

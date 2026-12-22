@@ -3,22 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#292c26" />
+    <meta name="theme-color" content="#262b28" />
     <link
       rel="icon"
       type="image/svg+xml"
       href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20style%3D%22background%3A%23132d26%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23ffdf99%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%2016h15l2%202M5%2015V7h7v8M4%207h9m-1%204h7v5m-2-5V7m-1%200h2m-2-3c-3-2-4%201-8-1M2%2021h20%22%2F%3E%3Ccircle%20cx%3D%227%22%20cy%3D%2218.2%22%20r%3D%222.2%22%2F%3E%3Ccircle%20cx%3D%2215%22%20cy%3D%2218.2%22%20r%3D%222.2%22%2F%3E%3C%2Fsvg%3E"
     />
-    <title>Layout Yard — Falkenried Model Railway</title>
+    <title>Layout Yard — Model railways in your browser</title>
     <meta
       name="description"
-      content="Build a miniature railway in your browser. Choose a locomotive, arrange wagons, place buildings and people, then ride around Falkenried in 3D."
+      content="Pick a miniature railway and run it in your browser. Ride a steam train through Falkenried or the Bernina Express over the pass, then rebuild the train and the village in 3D."
     />
     <link rel="canonical" href="https://layoutyard.com/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Layout Yard" />
-    <meta property="og:title" content="Falkenried Model Railway" />
-    <meta property="og:description" content="Assemble a train, build a village and take a ride in 3D." />
+    <meta property="og:title" content="Layout Yard" />
+    <meta property="og:description" content="Miniature railways to run and rebuild in 3D." />
     <meta property="og:url" content="https://layoutyard.com/" />
     <meta property="og:image" content="https://layoutyard.com/falkenried.jpg" />
     <meta property="og:image:alt" content="A green tank engine at Falkenried station" />
@@ -26,7 +26,7 @@
     <style>
       body {
         margin: 0;
-        background: #292c26;
+        background: #0c100e;
         overflow: hidden;
       }
       canvas {
@@ -39,7 +39,7 @@
   <body>
     <canvas id="railway" tabindex="0" aria-label="Interactive miniature railway"></canvas>
     <div id="desk"></div>
-    <div id="boot" role="status">Layout Yard<small>Building the miniature railway…</small></div>
+    <div id="boot" role="status">Layout Yard</div>
     <noscript>Enable JavaScript to run this railway.</noscript>
     <script type="module" src="/src/entry.ts"></script>
   </body>

@@ -230,7 +230,9 @@ try {
     await p.setViewportSize({ width: w, height: h });
     await p.waitForTimeout(240);
     const bad = await p.evaluate(() => {
-      const all = [...document.querySelectorAll('header .tools,header #brand,#subject,.panel')]
+      const all = [
+        ...document.querySelectorAll('#desk .plate,#desk .switch,#desk .bar-tools,#subject,.panel'),
+      ]
         .map((e) => e.getBoundingClientRect())
         .filter((b) => b.width > 0);
       return all.some(
@@ -263,7 +265,7 @@ try {
   if (process.argv.includes('--lap')) {
     // Read the same four vehicle markers that the user sees on the route map.
     await p.keyboard.press('2');
-    await p.focus('#slider');
+    await p.focus('#slider input');
     await p.keyboard.press('End');
     assert.equal(await p.textContent('#speed'), '60');
     await p.keyboard.press('KeyH');

@@ -1,57 +1,74 @@
-import { activeProject, projects, trackPlans } from './railway/projects.ts';
+import './interface/livery.css';
+import { activeProject, projects } from './railway/projects.ts';
 import { initialLayout, readTrain } from './railway/layout.ts';
-import { layouts, switchView } from './interface/layouts.ts';
-import './interface/layouts.css';
+import { switchView } from './interface/layouts.ts';
+
 const query = new URLSearchParams(location.search);
+// Links into a layout carry at least one of these. Any other address,
+// including one with a campaign tag, is the start page.
+const views =
+  'layout track build run model place car view s cam frame front route pending reverse speed still clean dusk fullres adaptive';
+const inside = !query.has('layouts') && views.split(' ').some((name) => query.has(name));
 const id = activeProject(query),
   project = projects[id];
-document.title =
-  'Layout Yard — ' +
-  (query.has('track') ? trackPlans[project.track].title : project.title) +
-  ' Model Railway';
-document.getElementById('boot')!.firstChild!.textContent = project.title;
-async function start() {
+const boot = document.getElementById('boot')!;
+document.documentElement.dataset.livery = id;
+
+async function theme(load: Promise<{ default: string }>) {
   const style = document.createElement('style');
-  if (query.has('track')) {
-    const [{ study }, theme] = await Promise.all([
-      import('./track/study.ts'),
-      import('./track/study.css?inline'),
-    ]);
-    style.textContent = theme.default;
-    document.head.append(style);
-    const base = initialLayout([], project.service);
-    let train = base.train;
-    try {
-      train = readTrain(localStorage.getItem(project.rules.key), base, project.rules);
-    } catch {
-      /* private mode */
-    }
-    study({
-      title: project.title,
-      single: project.track === 'single',
-      train,
-      choose: () => layouts(id),
-      scenery: (d, speed, framing) =>
-        switchView(id, false, {
-          front: d.front,
-          route: d.route.name,
-          pending: d.pending,
-          direction: d.direction,
-          still: !d.playing,
-          speed,
-          framing,
-        }),
-    });
-  } else {
-    const [app, theme] = await Promise.all([import('./main.ts'), import('./interface/app.css?inline')]);
-    style.textContent = theme.default;
-    document.head.append(style);
-    app.launch();
-    if (query.has('layouts')) layouts(id);
-  }
+  style.textContent = (await load).default;
+  document.head.append(style);
 }
-start().catch((e) => {
+async function openStart() {
+  document.documentElement.classList.add('at-start');
+  document.getElementById('railway')!.remove();
+  document.getElementById('desk')!.remove();
+  const [{ start }] = await Promise.all([
+    import('./start/start.ts'),
+    theme(import('./start/start.css?inline')),
+  ]);
+  start(query);
+  boot.remove();
+}
+async function openTrack() {
+  document.title = project.title + ' track plan — Layout Yard';
+  const [{ study }] = await Promise.all([
+    import('./track/study.ts'),
+    theme(import('./track/study.css?inline')),
+  ]);
+  const base = initialLayout([], project.service);
+  let train = base.train;
+  try {
+    train = readTrain(localStorage.getItem(project.rules.key), base, project.rules);
+  } catch {
+    /* private mode */
+  }
+  study({
+    id,
+    single: project.track === 'single',
+    train,
+    scenery: (d, speed, framing) =>
+      switchView(id, false, {
+        front: d.front,
+        route: d.route.name,
+        pending: d.pending,
+        direction: d.direction,
+        still: !d.playing,
+        speed,
+        framing,
+      }),
+  });
+}
+async function openLayout() {
+  document.title = project.title + ' — Layout Yard';
+  const [app] = await Promise.all([import('./main.ts'), theme(import('./interface/app.css?inline'))]);
+  app.launch();
+}
+if (inside) boot.innerHTML = project.title + '<small>Setting up the layout…</small>';
+document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = inside
+  ? getComputedStyle(document.documentElement).getPropertyValue('--body')
+  : '#262b28';
+(inside ? (query.has('track') ? openTrack() : openLayout()) : openStart()).catch((e) => {
   console.error(e);
-  const boot = document.getElementById('boot');
-  if (boot) boot.textContent = 'Unable to open the railway. Please reload this page.';
+  boot.textContent = 'Unable to open the railway. Please reload this page.';
 });

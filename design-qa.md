@@ -2,6 +2,8 @@
 
 20 December 2026 · [Open Build](http://127.0.0.1:5187/?build) · [Inspect the tank engine](http://127.0.0.1:5187/?model=engine) · [Place a cottage](http://127.0.0.1:5187/?place=cottage) · [Place a stationmaster](http://127.0.0.1:5187/?place=master)
 
+This review records the first version of these screens. Their colors, type and controls have changed since. See [the interface guide](docs/interface.md).
+
 **Findings**
 
 No open P0, P1 or P2 findings for the three studies. All three screens use the same navigable railway and catalog models. The scenery review covers both the placement preview and subsequent changes to individual copies.

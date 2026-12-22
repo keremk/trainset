@@ -53,7 +53,12 @@ export class Studio {
   private moved = false;
   private height = 1;
 
-  constructor(overlay: HTMLElement, library: ModelLibrary, environment: T.Texture | null) {
+  constructor(
+    overlay: HTMLElement,
+    library: ModelLibrary,
+    environment: T.Texture | null,
+    [wall, floor]: readonly [wall: number, floor: number],
+  ) {
     this.library = library;
     const c = (this.controls = new OrbitControls(this.camera, overlay));
     c.maxPolarAngle = 0.496 * PI;
@@ -74,11 +79,11 @@ export class Studio {
     lamp.radius = 3;
     lamp.bias = -0.0002;
     lamp.normalBias = 0.007;
-    this.scene.background = new T.Color(0xe2cbbc);
-    this.scene.fog = new T.FogExp2(0xe2cbbc, 0.007);
+    this.scene.background = new T.Color(wall);
+    this.scene.fog = new T.FogExp2(wall, 0.007);
     this.floor = new T.Mesh(
       new T.PlaneGeometry(1200, 1200),
-      new T.MeshStandardMaterial({ color: 0xc8ab95, roughness: 0.88 }),
+      new T.MeshStandardMaterial({ color: floor, roughness: 0.88 }),
     );
     this.floor.rotation.x = -PI / 2;
     this.floor.receiveShadow = true;

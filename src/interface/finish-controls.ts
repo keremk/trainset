@@ -12,6 +12,12 @@ import {
   type Part,
   type Patina,
 } from '../railway/finish.ts';
+import {
+  options,
+  type UiDialogElement,
+  type UiSelectElement,
+  type UiSliderElement,
+} from './controls.ts';
 import { icon } from './icons.ts';
 import { $ } from './workspace.ts';
 
@@ -60,8 +66,8 @@ export class FinishControls {
   private current!: Part;
   private comparing = false;
   private buttons = new Map<Part, HTMLButtonElement>();
-  private weather = $<HTMLInputElement>('weather');
-  private effect = $<HTMLSelectElement>('patina');
+  private weather = $<UiSliderElement>('weather');
+  private effect = $<UiSelectElement>('patina');
   private code = $<HTMLInputElement>('color-code');
   private compare = $<HTMLButtonElement>('compare-finish');
   private reset = $<HTMLButtonElement>('reset-finish');
@@ -69,13 +75,13 @@ export class FinishControls {
   constructor(studio: Studio, portraits: Portraits, events: Events) {
     this.studio = studio;
     this.events = events;
-    const dialog = $<HTMLDialogElement>('preset-dialog');
-    $('close-presets').onclick = () => dialog.close();
+    const dialog = $<UiDialogElement>('preset-dialog');
     $('finish-presets').onclick = () => {
       const { parts } = studio.finish;
       const group = $('preset-choices');
       group.replaceChildren();
       const kind = catalog[this.item.model].kind;
+      const pictures: Array<[HTMLImageElement, Item]> = [];
       $('preset-note').textContent =
         'Choose a starting point, then fine-tune each part. ' +
         (kind === 'People'
@@ -85,31 +91,38 @@ export class FinishControls {
             : 'Your running number stays the same.');
       for (const { name, detail, item } of presetsFor(this.item, parts)) {
         const button = paintButton('');
-        const image = new Image();
+        const stand = document.createElement('span'),
+          image = new Image();
+        stand.className = 'case';
+        stand.append(image);
         image.alt = '';
         const title = document.createElement('strong'),
           note = document.createElement('span');
         title.textContent = name;
         note.textContent = detail;
-        button.append(image, title, note);
+        button.append(stand, title, note);
         button.onclick = () => {
-          dialog.close();
+          dialog.open = false;
           events.change(item);
         };
         group.append(button);
-        portraits.fill(image, item);
+        pictures.push([image, item]);
       }
-      dialog.showModal();
+      dialog.open = true;
+      // Portraits are drawn only for pictures on screen, so let the dialog open first.
+      requestAnimationFrame(() => pictures.forEach(([image, item]) => portraits.fill(image, item)));
     };
-    this.weather.oninput = () =>
-      events.change({ ...this.item, weather: Number(this.weather.value) }, 'weather');
-    this.weather.onchange = events.end;
-    this.effect.onchange = () => {
-      const patina = this.effect.value as Patina;
+    this.weather.format = (amount) => this.effect.value + ' ' + amount + '%';
+    this.weather.addEventListener('valuechange', (e) =>
+      events.change({ ...this.item, weather: Number(e.detail.value) }, 'weather'),
+    );
+    this.weather.addEventListener('valuecommit', events.end);
+    this.effect.addEventListener('valuechange', (e) => {
+      const patina = e.detail.value as Patina;
       const next: Item = { ...this.item, weather: this.item.weather || 45, patina };
       if (patina === treatments(next.model)[0]) delete next.patina;
       events.change(next);
-    };
+    });
     this.code.oninput = () => {
       const partial = this.code.value.trim().replace(/^#/, '');
       this.code.setAttribute('aria-invalid', String(!/^[a-f0-9]{0,6}$/i.test(partial)));
@@ -198,7 +211,9 @@ export class FinishControls {
       group.append(b);
       this.buttons.set(part, b);
     }
-    this.effect.replaceChildren(...treatments(item.model).map((name) => new Option(name, name)));
+    this.effect.querySelector('ui-select-content')!.innerHTML = options(
+      treatments(item.model).map((name) => [name, name]),
+    );
     this.palette();
   }
 
@@ -248,12 +263,9 @@ export class FinishControls {
     }
     custom.parentElement!.classList.toggle('picked', !known);
     custom.parentElement!.style.setProperty('--color', known ? 'transparent' : hex(color));
-    this.weather.value = String(item.weather);
-    this.weather.style.setProperty('--pos', item.weather + '%');
     this.effect.value = item.patina ?? treatments(item.model)[0];
-    const amount = item.weather + '%';
-    $('wear-amount').textContent = amount;
-    this.weather.setAttribute('aria-valuetext', this.effect.value + ' ' + amount);
+    this.weather.value = item.weather;
+    $('wear-amount').textContent = item.weather + '%';
     this.display();
   }
 

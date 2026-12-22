@@ -1,5 +1,6 @@
 import { brand } from './layouts.ts';
 import { activeProject } from '../railway/projects.ts';
+import { modal, modalHead, picker, slider } from './controls.ts';
 import { icon, type Icon } from './icons.ts';
 
 export const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
@@ -20,16 +21,14 @@ export function workspace() {
   root.id = 'workshop';
   root.hidden = true;
   root.innerHTML = `
-    <div class="build-header">
-      <div class="build-brand"><div class="crest">${icon('steam')}</div>
-        <div>${brand(activeProject(new URLSearchParams(location.search)))}</div>
-      </div>
+    <div class="bar build-header">
+      <div class="plate">${brand(activeProject(new URLSearchParams(location.search)), 'build')}</div>
       <div class="switch" aria-label="Mode" role="group">
-        <button id="build-tab" aria-pressed="true" title="Return to the layout">${icon('build')}Build</button>
-        <button id="run-tab" aria-pressed="false" title="Run the train (B)">${icon('run')}Run</button>
+        <button id="build-tab" aria-pressed="true" title="Return to the layout">Build</button>
+        <button id="run-tab" aria-pressed="false" title="Run the train (B)">Run</button>
       </div>
-      <div class="edit-tools">
-        <button class="track-view" data-track title="Preview track without scenery" aria-label="Preview track">${icon('cab')}<span>Track</span></button>
+      <div class="bar-tools">
+        <button class="track-view" data-track title="Preview the track without scenery">Track plan</button>
         ${button('enter-placement', 'addScenery', 'Place scenery', 'Place scenery')}${button('place-light', 'sun', 'Switch to dusk')}${button('undo', 'undo', 'Undo')}${button('redo', 'redo', 'Redo')}${button('build-help', 'help', 'Builder controls')}
       </div>
     </div>
@@ -42,18 +41,15 @@ export function workspace() {
         <div id="intent" hidden><span></span>${button('stop-intent', 'close', 'Cancel selection')}</div>
         <div class="filters">
           <label class="find">${icon('search')}<input type="search" id="find-model" placeholder="Find a model" aria-label="Find a model" autocomplete="off"></label>
-          <label class="filter-kind"><select id="category" aria-label="Model category">
-            <option>All models</option><option>Locomotives</option><option>Wagons</option><option>Buildings</option><option>People</option><option>My variants</option>
-          </select>${icon('down')}</label>
+          <div id="kinds" class="segments" role="group" aria-label="Jump to"></div>
         </div>
         <div id="collection"></div>
       </aside>
       <div id="board-window">
         <div id="car-tools" hidden></div>
-        <div id="car-menu" hidden></div>
       </div>
       <div class="train-strip" aria-label="My train" role="group">
-        <div class="train-title"><strong>My train</strong><small id="span" hidden></small></div>
+        <div class="train-title"><h2>My train</h2><small id="span"></small></div>
         <div id="lineup"></div>
         ${button('append', 'add', 'Add a wagon')}
       </div>
@@ -129,16 +125,14 @@ export function workspace() {
               <div id="colors" role="group" aria-labelledby="paint-label"></div>
             </div>
             <div class="control" id="sheen-control">
-              <span id="sheen-heading">Sheen</span><div id="sheens" role="group" aria-labelledby="sheen-heading"></div>
+              <span id="sheen-heading">Sheen</span><div id="sheens" class="segments" role="group" aria-labelledby="sheen-heading"></div>
             </div>
             <div class="control wear">
-              <div class="finish-heading"><label for="weather">Weathering</label><output id="wear-amount" for="weather"></output></div>
-              <div class="wear-line"><select id="patina" aria-label="Weathering effect"></select>
-                <input id="weather" type="range" min="0" max="100" step="1">
-              </div>
+              <div class="finish-heading"><span>Weathering</span><output id="wear-amount"></output></div>
+              <div class="wear-line">${picker('patina', 'Weathering effect')}${slider('weather', 'Weathering', 0, 100)}</div>
             </div>
             <label id="number-control" class="control">Number
-              <input id="model-number" type="text" maxlength="12" spellcheck="false" autocomplete="off">
+              <input id="model-number" class="field-text" type="text" maxlength="12" spellcheck="false" autocomplete="off">
             </label>
           </div>
           <div id="details-pane" hidden></div>
@@ -146,33 +140,40 @@ export function workspace() {
         </div>
         <div class="commit-actions">
           <button id="apply-model" class="primary"></button>
-          <button id="save-variant" class="under">Save as variant</button>
-          <button id="forget-variant" class="under" hidden>Remove variant</button>
+          <button id="save-variant" class="plain">Save as variant</button>
+          <button id="forget-variant" class="warning" hidden>Remove variant</button>
         </div>
       </aside>
-      <div class="alternatives"><h3 id="other-heading"></h3><div id="other-models"></div>${button('more-models', 'next', 'Browse more models')}</div>
+      <div class="alternatives"><h2 id="other-heading"></h2><div id="other-models"></div>${button('more-models', 'next', 'Browse more models')}</div>
     </div>
     <div id="builder-toast" role="status" hidden></div>
     <p id="storage-warning" role="alert" hidden></p>
-    <dialog id="preset-dialog" aria-labelledby="preset-title">
-      <div class="dialog-row"><h2 id="preset-title">Finish presets</h2>${button('close-presets', 'close', 'Close presets')}</div>
+    ${modal(
+      'preset-dialog',
+      `${modalHead('Finish presets', 'close-presets', 'Close presets')}
       <p id="preset-note"></p>
-      <div id="preset-choices"></div>
-    </dialog>
-    <dialog id="save-dialog" aria-labelledby="save-title">
-      <form><div class="dialog-row"><h2 id="save-title">Save as variant</h2>${button('close-save', 'close', 'Cancel saving')}</div>
+      <div id="preset-choices"></div>`,
+    )}
+    ${modal(
+      'save-dialog',
+      `<form>${modalHead('Save as variant', 'close-save', 'Cancel saving')}
         <p>This creates a reusable catalog model. Existing copies stay as they are.</p>
-        <label class="control">Variant name<input id="variant-name" type="text" required maxlength="32" autocomplete="off"></label>
-        <p id="save-error" role="alert" hidden></p><button class="primary" type="submit">Save variant</button>
-      </form>
-    </dialog>
-    <dialog id="discard-dialog" aria-labelledby="discard-title">
-      <h2 id="discard-title">Leave this edit?</h2>
-      <p>Your changes to this model haven't been applied.</p>
-      <div class="dialog-row"><button id="discard">Discard changes</button><button id="stay" class="primary" autofocus>Keep editing</button></div>
-    </dialog>
-    <dialog id="build-guide" aria-labelledby="guide-title">
-      <div class="dialog-row"><h2 id="guide-title">Build your layout</h2>${button('close-guide', 'close', 'Close help')}</div>
+        <label class="control">Variant name<input id="variant-name" class="field-text" type="text" required maxlength="32" autocomplete="off"></label>
+        <p id="save-error" class="warning" role="alert" hidden></p>
+        <div class="actions"><button class="primary" type="submit">Save variant</button></div>
+      </form>`,
+      '#variant-name',
+    )}
+    ${modal(
+      'discard-dialog',
+      `<ui-dialog-title>Leave this edit?</ui-dialog-title>
+      <ui-dialog-description><p>Your changes to this model haven't been applied.</p></ui-dialog-description>
+      <div class="actions"><button id="stay" class="primary">Keep editing</button><button id="discard" class="plain">Discard changes</button></div>`,
+      '#stay',
+    )}
+    ${modal(
+      'build-guide',
+      `${modalHead('Build your layout', 'close-guide', 'Close help')}
       <p>Pick a model in the catalog or choose <b>On layout</b> to edit a specific copy. Tap a part to paint it. Double-tap to zoom in, then drag with two fingers or hold Shift and drag to pan. Home resets the view.</p>
       <dl>
         <div><dt>Select a car</dt><dd>Click the scene or train strip</dd></div>
@@ -189,8 +190,8 @@ export function workspace() {
       </dl>
       <p>Select a building or person to move, rotate, duplicate, edit or remove it. Changes save in this browser.</p>
       <p>H0 models are visual approximations. Dimensions and fit are unverified.</p>
-      <button id="reset-layout" class="under">Restore starting layout</button>
-    </dialog>`;
+      <div class="actions"><button id="reset-layout" class="plain">Restore starting layout</button></div>`,
+    )}`;
   document.body.append(root);
   return root;
 }

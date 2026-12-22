@@ -1,7 +1,8 @@
-<header>
-  <div class="brand"><i data-icon="steam"></i> Layout Yard</div>
-  <span class="dept">Track study 02 &nbsp; / &nbsp; H0</span>
-  <button id="notes"><i data-icon="help"></i> Fit notes</button>
+<header class="bar">
+  <div class="plate"><b class="brand">Layout Yard</b></div>
+  <div class="bar-tools">
+    <button id="notes"><span>Fit&nbsp;</span>notes</button>
+  </div>
 </header>
 <main>
   <section id="stage" aria-label="Interactive railway">
@@ -12,7 +13,7 @@
     ></canvas>
     <div class="top">
       <div class="title">
-        <h1>High Crossing</h1>
+        <h2 id="plan-name">High Crossing</h2>
         <p>2.20 × 1.61 m &nbsp; · &nbsp; Two station tracks, two sidings</p>
       </div>
       <div id="views" role="group" aria-label="View">
@@ -57,24 +58,17 @@
         <div class="profile-heading"><span class="label">Elevation</span><span id="readout"></span></div>
         <div id="chart">
           <svg preserveAspectRatio="none" viewBox="0 0 1000 60" aria-hidden="true">
-            <path id="area" fill="rgba(248,191,103,.13)"></path>
-            <path
-              id="line"
-              stroke="#f8bf67"
-              fill="none"
-              stroke-width="2"
-              vector-effect="non-scaling-stroke"
-            ></path>
+            <path id="area"></path>
+            <path id="line" stroke-width="2" vector-effect="non-scaling-stroke"></path>
           </svg>
           <div id="marker"><i></i></div>
-          <input
-            id="position"
-            type="range"
-            min="0"
-            max="10000"
-            value="0"
-            aria-label="Move the train along the route"
-          />
+          <ui-slider id="position" min="0" max="10000" step="1" large-step="500" value="0">
+            <ui-slider-control>
+              <ui-slider-track>
+                <ui-slider-thumb aria-label="Move the train along the route"></ui-slider-thumb>
+              </ui-slider-track>
+            </ui-slider-control>
+          </ui-slider>
         </div>
       </div>
       <div id="info"><strong id="location" aria-live="polite"></strong><span id="status"></span></div>
@@ -82,42 +76,46 @@
   </section>
   <p id="error" role="alert" hidden>3D preview unavailable. Open in a browser with WebGL 2 enabled.</p>
 </main>
-<dialog id="fit" aria-labelledby="fitTitle">
-  <div class="modal-head">
-    <span class="label">Track study &nbsp; / &nbsp; 02</span
-    ><button id="close" aria-label="Close"><i data-icon="close"></i></button>
-  </div>
-  <h2 id="fitTitle">High Crossing</h2>
-  <p>
-    This running study adapts the track arrangement of the
-    <a
-      href="https://www.noch.com/easy-track-railway-route-kit-st.-andreas/53620/"
-      target="_blank"
-      rel="noopener"
-      >NOCH St. Andreas kit</a
-    >. We added a pair of switches between the station tracks. The exposed supports show which routes
-    pass over others.
-  </p>
-  <h3>What to try</h3>
-  <p>
-    Choose <b>High siding</b> and <b>Go to approach</b>. Watch the train pass over the lower line, stop
-    and back out. Try <b>Crossover</b> to see it change tracks. Route changes wait for the whole train to
-    clear the switches.
-  </p>
-  <h3>Fit still needs checking</h3>
-  <ul>
-    <li id="counts"></li>
-    <li id="gap"></li>
-    <li id="grade"></li>
-  </ul>
-  <p>
-    Use this preview for running tests. Before buying parts, check the
-    <a
-      href="https://www.noch.com/media/e7/ea/02/1751981087/rs_24518_Anleitung_53620_St_Andreas.pdf?ts=1751981088#page=6"
-      target="_blank"
-      rel="noopener"
-      >original plan and support schedule</a
-    >
-    against physical track.
-  </p>
-</dialog>
+<ui-dialog id="fit">
+  <ui-dialog-backdrop hidden></ui-dialog-backdrop>
+  <ui-dialog-content class="modal" initial-focus="content" hidden>
+    <div class="modal-head">
+      <ui-dialog-title>High Crossing</ui-dialog-title>
+      <ui-dialog-close
+        ><button id="close" aria-label="Close"><i data-icon="close"></i></button
+      ></ui-dialog-close>
+    </div>
+    <p>
+      This running study adapts the track arrangement of the
+      <a
+        href="https://www.noch.com/easy-track-railway-route-kit-st.-andreas/53620/"
+        target="_blank"
+        rel="noopener"
+        >NOCH St. Andreas kit</a
+      >. We added a pair of switches between the station tracks. The exposed supports show which routes
+      pass over others.
+    </p>
+    <h3>What to try</h3>
+    <p>
+      Choose <b>High siding</b> and <b>Go to approach</b>. Watch the train pass over the lower line, stop
+      and back out. Try <b>Crossover</b> to see it change tracks. Route changes wait for the whole train
+      to clear the switches.
+    </p>
+    <h3>Fit still needs checking</h3>
+    <ul>
+      <li id="counts"></li>
+      <li id="gap"></li>
+      <li id="grade"></li>
+    </ul>
+    <p>
+      Use this preview for running tests. Before buying parts, check the
+      <a
+        href="https://www.noch.com/media/e7/ea/02/1751981087/rs_24518_Anleitung_53620_St_Andreas.pdf?ts=1751981088#page=6"
+        target="_blank"
+        rel="noopener"
+        >original plan and support schedule</a
+      >
+      against physical track.
+    </p>
+  </ui-dialog-content>
+</ui-dialog>

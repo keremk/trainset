@@ -1,6 +1,7 @@
 // Build a self-contained alternative for file:// use. The normal static site
 // keeps its separate, cacheable engine and app modules.
 import { build } from 'vite';
+import { resolve } from 'node:path';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
@@ -15,8 +16,22 @@ const result = await build({
   configFile: false,
   publicDir: false,
   logLevel: 'error',
+  plugins: [
+    // The start page keeps one picture of each kind and no clips, so that the
+    // file stays small enough to pass around.
+    {
+      name: 'offline-start',
+      enforce: 'pre',
+      resolveId: (source, importer) =>
+        source === './media.ts' && importer?.endsWith('/src/start/start.ts')
+          ? resolve('src/start/media-offline.ts')
+          : null,
+    },
+  ],
   build: {
     write: false,
+    // Fonts and pictures become part of the page.
+    assetsInlineLimit: Number.MAX_SAFE_INTEGER,
     modulePreload: false,
     cssCodeSplit: false,
     rollupOptions: { input, output: { inlineDynamicImports: true } },

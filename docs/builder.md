@@ -2,7 +2,7 @@
 
 **Train, model and scenery editors · 21 December 2026**
 
-After [starting the project](../README.md#start-here), open [the train builder](http://127.0.0.1:5187/?build), [the model inspector](http://127.0.0.1:5187/?model=engine) or [the scenery editor](http://127.0.0.1:5187/?place=cottage). The three illustrations below are the original design studies. Compare them with browser captures of [the train](images/live-train.png), [the inspector](images/live-model.png) and [the cottage preview](images/live-place.png).
+After [starting the project](../README.md#start-here), open [the train builder](http://127.0.0.1:5187/?build), [the model inspector](http://127.0.0.1:5187/?model=engine) or [the scenery editor](http://127.0.0.1:5187/?place=cottage). The three illustrations below are the original design studies. Compare them with the first browser captures of [the train](images/live-train.png), [the inspector](images/live-model.png) and [the cottage preview](images/live-place.png). The screens have kept this structure and now take their colors from the layout. See [the interface guide](interface.md).
 
 ## One table, two modes
 
@@ -14,7 +14,7 @@ For a quick trial, add a second tanker with **+**, choose **Edit**, paint it cre
 
 ![A selected red tank wagon at Falkenried, with the catalog beside the layout and the train in order below](images/builder-train.png)
 
-**Catalog** shows what you can use. Search by name or filter by Locomotives, Wagons, Buildings and People. A tanker appears once, with a count such as “2 on layout.” This is a count of virtual copies. Physical ownership and purchasing can come later.
+**Catalog** shows what you can use. Search by name, or jump to Locomotives, Wagons, Buildings and People with the buttons above the list. A tanker appears once, with a count such as “2 on layout.” This is a count of virtual copies. Physical ownership and purchasing can come later.
 
 **On layout** lists individual copies with their car position or location. Two identical tankers have two entries. Select either one to bring it into view.
 
@@ -28,7 +28,7 @@ For a quick trial, add a second tanker with **+**, choose **Edit**, paint it cre
 | Change the order | Drag a car to a gap or use **Move earlier** and **Move later**. | The strip and the train update together. The engine stays at the head in the first version. |
 | Take a car off | Choose **Remove from train**. | The remaining cars close the gap. The catalog still holds the model. **Undo** restores the car and its customizations. |
 
-The replacement picker filters by type. The preview updates the train length in model millimetres beside **My train** on larger screens. **Details** also shows the resulting train length. The builder rejects a train that would overlap its own tail. This is a geometric check on the current virtual loop. Physical fit remains unverified.
+The replacement picker shows only matching types. The preview updates the train length in model millimetres beside **My train** on larger screens. **Details** also shows the resulting train length. The builder rejects a train that would overlap its own tail. This is a geometric check on the current virtual loop. Physical fit remains unverified.
 
 ## 2 · Inspect and personalize a single model
 

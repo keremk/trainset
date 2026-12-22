@@ -1,139 +1,58 @@
-:root {
-  --ink: #15362d;
-  --paper: #f9f4e9;
-  --gold: #ffbf64;
-  --gutter: clamp(18px, 3.4vw, 66px);
-  font:
-    15px/1.35 -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif;
-  color: var(--ink);
-  background: var(--paper);
-  -webkit-font-smoothing: antialiased;
-}
-* {
-  box-sizing: border-box;
-}
-[hidden] {
-  display: none !important;
-}
-body,
-h1,
-h2,
-p {
-  margin: 0;
-}
+/* The track preview sits in a display case, like the models in the catalog. */
 body {
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow: auto;
+  color: var(--ink);
+  background: var(--panel);
 }
-main {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
+.bar {
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
-button {
-  font: inherit;
-  font-size: 14px;
-  font-weight: 580;
-  color: inherit;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  border-radius: 30px;
-  min-height: 38px;
-  padding: 8px 17px;
-  display: inline-flex;
-  gap: 7px;
-  justify-content: center;
-  align-items: center;
-  white-space: nowrap;
+.brand {
+  padding-left: 4px;
+  font-size: 22px;
+  font-weight: 660;
+  font-stretch: 118%;
+  letter-spacing: -0.025em;
 }
-button:hover {
-  background: #92876226;
+.bar-tools button {
+  padding: 0 14px;
+  font-weight: 620;
 }
-button:focus-visible,
-input:focus-visible {
-  outline: 3px solid #d87f1a;
-  outline-offset: 3px;
+.bar-tools :is(#show-scenery, #try-bernina) {
+  margin-left: 6px;
+  padding: 0 18px;
+  color: var(--sel-on);
+  background: var(--sel);
+}
+.bar-tools :is(#show-scenery, #try-bernina):hover {
+  background: color-mix(in srgb, var(--sel) 86%, #fff);
 }
 i {
   display: inline-flex;
-  width: 18px;
-  height: 18px;
 }
-i svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-header,
-.brand,
-.routes,
-#routes,
-.top,
-.caption,
-.transport,
-#motion,
-.profile-heading,
-.modal-head {
+main {
   display: flex;
-  align-items: center;
-}
-header,
-.desk {
-  background: var(--ink);
-  color: var(--paper);
-  padding-inline: var(--gutter);
-}
-header {
-  gap: 24px;
-  min-height: 58px;
-}
-.brand {
-  font:
-    bold 22px/1 Georgia,
-    serif;
-  gap: 12px;
-  letter-spacing: -0.8px;
-}
-.brand i {
-  color: var(--gold);
-  width: 29px;
-  height: 29px;
-}
-.dept,
-.label {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 1.65px;
-  font-weight: 640;
-}
-.dept {
-  padding-left: 24px;
-  border-left: 1px solid #aeb4a985;
-  color: #e4dcc7;
-}
-#notes {
-  margin-left: auto;
-  margin-right: -12px;
+  flex: 1;
+  flex-direction: column;
 }
 #stage {
+  --gutter: clamp(14px, 1.9vw, 28px);
   position: relative;
   flex: 1;
-  min-height: 440px;
-  isolation: isolate;
-  background: radial-gradient(ellipse at 42% 34%, #fffaf0, #f8f2e7 56%, #e8dfce);
+  min-height: 360px;
+  background: radial-gradient(ellipse at 46% 38%, var(--case-1), var(--case-2) 58%, var(--case-3));
 }
 #railway {
-  display: block;
   position: absolute;
+  display: block;
   width: 100%;
   height: 100%;
   cursor: grab;
-  outline-offset: -3px;
+  outline-offset: -4px;
 }
 #railway:active {
   cursor: grabbing;
@@ -141,519 +60,504 @@ header {
 .top,
 .caption {
   position: absolute;
-  inset-inline: var(--gutter);
+  inset-inline: max(var(--cut-l), var(--gutter)) max(var(--cut-r), var(--gutter));
+  display: flex;
   justify-content: space-between;
+  gap: 12px;
   pointer-events: none;
-  gap: 10px;
 }
 .top {
-  top: clamp(15px, 2.8vh, 30px);
-  align-items: flex-start;
+  top: 22px;
 }
-.top button,
-.caption button {
+.caption {
+  bottom: 18px;
+  align-items: center;
+}
+:is(.top, .caption) :is(button, #views) {
   pointer-events: auto;
 }
-h1,
-h2 {
-  font:
-    bold clamp(29px, 3.15vw, 48px) / 1.07 Georgia,
-    serif;
-  letter-spacing: -0.05em;
+.title {
+  text-shadow: 0 1px 12px var(--case-3);
+}
+#plan-name {
+  font-size: clamp(28px, 3vw, 42px);
 }
 .title p {
-  font-size: 14px;
-  margin-top: 7px;
-  color: #4a584f;
+  margin-top: 8px;
 }
 .near .title {
   visibility: hidden;
 }
-.near .top {
-  align-items: flex-end;
-  justify-content: flex-end;
-}
-.near #hint {
-  display: none;
-}
-#views,
-.caption button,
-#hint {
-  background: #fffaf0ef;
-  border: 1px solid #d3cab8;
-  color: var(--ink);
-  border-radius: 28px;
-  box-shadow: 0 2px 6px #62462009;
-}
-#views {
-  display: flex;
-  align-items: center;
-  padding: 4px;
-}
-#views button[aria-pressed='true'],
-#path[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--paper);
-}
-.caption {
-  bottom: 15px;
-}
-#hint {
-  font-size: 12px;
-  padding: 6px 12px;
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  white-space: nowrap;
-}
-.sample {
-  border-radius: 3px;
-  width: 17px;
-  height: 4px;
-  background: #f0a335;
-}
-#path {
-  font-size: 13px;
-}
+.near #hint,
 .picked #hint {
   display: none;
 }
+#views,
+.caption > :is(button, #hint, #selection) {
+  color: var(--ink);
+  background: var(--raise);
+  border: 1px solid var(--edge);
+  border-radius: 15px;
+  box-shadow: var(--lift);
+}
+#views {
+  display: flex;
+  gap: 2px;
+  height: fit-content;
+  padding: 4px;
+}
+#views button {
+  gap: 7px;
+  height: 40px;
+  padding: 0 15px;
+  border-radius: 11px;
+  font-weight: 620;
+}
+#views button[aria-pressed='true'],
+.caption #path[aria-pressed='true'] {
+  color: var(--on);
+  background: var(--act);
+}
+.caption > button {
+  gap: 9px;
+  height: 46px;
+  min-width: 46px;
+  padding: 0 15px;
+  font-weight: 620;
+}
+.caption > button:hover {
+  background: color-mix(in srgb, var(--raise) 86%, var(--ink));
+}
+.caption #home {
+  padding: 0;
+}
+.sample {
+  width: 20px;
+  height: 5px;
+  border-radius: 3px;
+  background: #f0a335;
+}
+#hint,
 #selection {
   position: absolute;
   left: 50%;
-  transform: translateX(-50%);
-  pointer-events: auto;
+  translate: -50%;
+  white-space: nowrap;
+}
+#hint {
+  padding: 10px 16px;
+  color: var(--mute);
+  font-size: 15px;
+}
+#selection {
   display: flex;
   align-items: center;
+  gap: 4px;
   padding: 3px 4px 3px 16px;
-  gap: 7px;
-  background: #103931;
-  color: var(--paper);
-  border-radius: 35px;
-  white-space: nowrap;
-  font-size: 13px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 #selection button {
-  min-height: 32px;
-  padding: 6px 9px;
-  font-size: 12px;
+  height: 38px;
+  min-width: 38px;
+  padding: 0 11px;
+  border-radius: 11px;
 }
 #selection #unpick {
-  background: transparent;
-  color: inherit;
-  border: 0;
-  padding: 6px;
-}
-#home,
-#close {
-  padding: 10px;
-}
-.caption button:hover {
-  border-color: var(--ink);
+  padding: 0;
 }
 .desk {
-  padding-block: 15px 20px;
-  background: linear-gradient(104deg, #132f26, #193930);
+  --ground: var(--panel);
+  flex: none;
+  padding: 15px max(var(--cut-r), clamp(14px, 1.9vw, 28px)) max(18px, env(safe-area-inset-bottom))
+    max(var(--cut-l), clamp(14px, 1.9vw, 28px));
+  background: var(--panel);
+  box-shadow: inset 0 3px var(--lining);
+}
+.routes,
+#routes,
+.transport,
+#motion,
+.profile-heading {
+  display: flex;
+  align-items: center;
 }
 .routes {
   justify-content: space-between;
-  gap: 10px;
-  padding-bottom: 13px;
-  border-bottom: 1px solid #f9edd238;
+  gap: 12px;
+}
+.label {
+  color: var(--mute);
 }
 #routes {
-  gap: 4px;
-}
-#routes button {
-  color: #f6f1e4;
-}
-#routes button.pending {
-  box-shadow: inset 0 0 0 1px var(--gold);
-  color: var(--gold);
-}
-#routes button[aria-pressed='true'],
-#play {
-  color: #222b20;
-  background: var(--gold);
+  gap: 2px;
 }
 #routes .label {
-  margin-right: 17px;
+  margin-right: 14px;
 }
-.desk .label {
-  color: #c4cfbf;
+#routes button,
+#start {
+  gap: 8px;
+  height: 42px;
+  padding: 0 15px;
+  border-radius: 12px;
+  font-weight: 620;
+  white-space: nowrap;
+}
+#routes button.pending {
+  color: var(--tint);
+  box-shadow: inset 0 0 0 1.5px;
+}
+#routes button[aria-pressed='true'] {
+  color: var(--on);
+  background: var(--act);
 }
 #start {
-  font-size: 13px;
-  border: 1px solid #e8e1c65e;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 40%, transparent);
 }
 .transport {
-  padding-top: 13px;
-  gap: clamp(14px, 3vw, 50px);
+  gap: clamp(16px, 2.6vw, 40px);
+  padding-top: 14px;
 }
 #motion {
-  gap: 9px;
+  gap: 7px;
 }
 #motion button {
-  width: 42px;
-  height: 42px;
-  border: 1px solid #f9f0d648;
-  padding: 8px;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  font-weight: 640;
 }
 #motion button[aria-pressed='true'] {
-  color: var(--gold);
-  border-color: var(--gold);
+  color: var(--tint);
 }
 #motion #play {
-  width: 48px;
-  height: 48px;
+  width: 54px;
+  height: 54px;
+  color: var(--on);
+  background: var(--act);
 }
-#play i {
-  width: 21px;
-  height: 21px;
+#motion #play:hover {
+  background: color-mix(in srgb, var(--act) 87%, #fff);
 }
 #scrub {
   flex: 1;
+  min-width: 0;
 }
 .profile-heading {
   justify-content: space-between;
-  font-size: 13px;
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
 #chart {
-  height: 43px;
-  margin-top: 5px;
-  background: linear-gradient(transparent 97%, #ddd7b548 97%);
   position: relative;
+  height: 48px;
+  margin-top: 6px;
+  border-radius: 10px;
+  background: var(--well);
 }
-#chart svg,
-#chart input {
+#chart svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  margin: 0;
+  border-radius: inherit;
 }
-#chart input {
-  opacity: 0;
+#area {
+  fill: color-mix(in srgb, var(--tint) 20%, transparent);
+}
+#line {
+  fill: none;
+  stroke: var(--tint);
+}
+/* The slider lies over the whole chart. Our own marker shows its value. */
+#position,
+#position :is(ui-slider-control, ui-slider-track) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: none;
   cursor: ew-resize;
 }
-#chart:focus-within {
-  outline: 2px solid #fee09d;
-  outline-offset: 4px;
+#position ui-slider-thumb {
+  opacity: 0;
+}
+#chart:has(:focus-visible) {
+  outline: 3px solid var(--lining);
+  outline-offset: 3px;
 }
 #marker {
   position: absolute;
+  width: 2px;
   height: 100%;
-  width: 1px;
-  background: #fff5d5b3;
+  margin-left: -1px;
+  background: color-mix(in srgb, var(--ink) 70%, transparent);
 }
 #marker i {
   position: absolute;
-  width: 11px;
-  height: 11px;
-  background: var(--gold);
-  border: 2px solid white;
-  border-radius: 100%;
-  transform: translate(-50%, -50%);
+  left: 50%;
+  width: 15px;
+  height: 15px;
+  translate: -50% -50%;
+  border: 3px solid var(--well);
+  border-radius: 50%;
+  background: var(--tint);
 }
 #info {
-  width: 197px;
+  width: 216px;
   font-variant-numeric: tabular-nums;
 }
-#info strong,
-#info span {
+#info :is(strong, span) {
   display: block;
 }
+#info strong {
+  font-weight: 640;
+}
 #info span {
-  font-size: 13px;
-  margin-top: 5px;
-  color: #cfdbcd;
+  margin-top: 3px;
+  color: var(--mute);
+  font-size: 15px;
 }
-dialog {
-  background: var(--paper);
-  color: var(--ink);
-  width: min(94vw, 510px);
-  border: 0;
-  padding: 22px 30px;
-  border-radius: 18px;
-  line-height: 1.5;
+.modal h3 {
+  margin-top: 20px;
+  font-size: 18px;
+  font-weight: 640;
 }
-dialog::backdrop {
-  background: #10251eba;
-  backdrop-filter: blur(4px);
+.modal ul {
+  margin: 10px 0;
+  padding-left: 20px;
 }
-.modal-head {
-  justify-content: space-between;
-}
-h2 {
-  font-size: 32px;
-  margin: 5px 0 11px;
-}
-h3 {
-  font-size: 16px;
-  margin: 17px 0 5px;
-}
-dialog ul {
-  margin: 7px 0 12px;
-  padding-left: 18px;
-}
-dialog li {
+.modal li {
   margin-bottom: 7px;
-}
-dialog a {
-  color: inherit;
-  text-underline-offset: 2px;
 }
 #error {
   position: absolute;
   top: 45%;
-  left: 10%;
-  right: 10%;
+  inset-inline: 10%;
   text-align: center;
 }
-@media (max-width: 950px) {
+@media (max-width: 1080px) {
   #routes .label,
   #hint {
     display: none;
   }
-  #routes button,
-  #views button {
-    padding-inline: 12px;
-    font-size: 13px;
+  #routes button {
+    padding: 0 11px;
+    font-size: 15px;
   }
   #info {
-    width: 171px;
-  }
-  #readout {
-    font-size: 12px;
+    width: 180px;
   }
   .transport {
-    gap: 14px;
+    gap: 18px;
   }
 }
-@media (max-width: 770px) {
-  header {
-    min-height: 50px;
-  }
-  .brand {
-    font-size: 19px;
-  }
-  .dept {
-    display: none;
-  }
+@media (max-width: 840px) {
   .top {
-    align-items: center;
+    top: 12px;
     flex-direction: column;
-    text-align: center;
-    top: 13px;
-  }
-  .near .top {
     align-items: center;
+    text-align: center;
   }
   .near .title {
     display: none;
   }
   .title p {
-    font-size: 12px;
     margin-top: 4px;
-  }
-  #views button {
-    min-height: 36px;
-  }
-  #stage {
-    min-height: 365px;
+    font-size: 14px;
   }
   .caption {
-    bottom: 9px;
-  }
-  .desk {
-    padding: 11px 15px max(14px, env(safe-area-inset-bottom));
-  }
-  .routes {
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 8px;
-    padding-bottom: 9px;
-  }
-  #routes {
-    width: 100%;
-    display: flex;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 5px;
-  }
-  #routes button {
-    min-height: 37px;
-    border: 1px solid #c1ceb439;
-    padding-inline: 8px;
-    flex-grow: 1;
-  }
-  #start {
-    position: absolute;
-    top: -50px;
-    right: 60px;
-    padding-inline: 11px;
-    background: var(--paper);
-    color: var(--ink);
-    border-color: #d3cab8;
+    bottom: 10px;
   }
   .desk {
     position: relative;
+    padding: 11px 13px max(13px, env(safe-area-inset-bottom));
+  }
+  .routes {
+    display: contents;
+  }
+  #routes {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  #routes button {
+    flex: 1 0 auto;
+    height: 40px;
+    background: var(--well);
+  }
+  #start {
+    position: absolute;
+    top: -56px;
+    right: calc(clamp(14px, 1.9vw, 28px) + 56px);
+    height: 46px;
+    background: var(--raise);
+    border: 1px solid var(--edge);
+    border-radius: 15px;
+    box-shadow: var(--lift);
   }
   .transport {
     flex-wrap: wrap;
-    padding-top: 8px;
     justify-content: space-between;
-    gap: 7px;
+    gap: 10px 14px;
+    padding-top: 10px;
   }
   #motion {
-    gap: 5px;
+    gap: 2px;
   }
-  #motion button,
-  #motion #play {
-    width: 39px;
-    height: 39px;
+  #motion :is(button, #play) {
+    width: 44px;
+    height: 44px;
   }
   #scrub {
     order: 1;
     flex: 0 0 100%;
   }
   #chart {
-    height: 32px;
+    height: 38px;
   }
   #info {
     flex: 1;
-    text-align: right;
     width: auto;
-    font-size: 13px;
+    text-align: right;
+    font-size: 15px;
   }
   #info span {
-    font-size: 11px;
-    margin-top: 2px;
-  }
-  .title {
-    text-shadow: 0 1px 4px #fff;
-  }
-  #path {
-    padding-inline: 12px;
-  }
-  #selection {
-    bottom: 46px;
-    font-size: 12px;
+    font-size: 14px;
   }
 }
-@media (max-width: 365px) {
-  #views button {
-    padding-inline: 9px;
-  }
+@media (max-width: 560px) {
   #notes {
-    margin-right: -6px;
+    text-transform: capitalize;
   }
-  #path,
-  #start {
-    font-size: 12px;
-    padding-inline: 8px;
-  }
-  #routes button {
-    font-size: 12px;
-    padding-inline: 6px;
-  }
-  #selection {
-    font-size: 11px;
-    gap: 4px;
-    padding-left: 9px;
-  }
-  #selection #other {
-    padding-inline: 6px;
-  }
-  :root {
-    --gutter: 10px;
-  }
-}
-.in-app {
-  background: var(--paper);
-  height: 100dvh;
-  overflow: auto;
-}
-.in-app #choose-layout,
-.in-app #show-scenery {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-}
-.in-app #choose-layout {
-  margin-left: -13px;
-}
-.in-app #choose-layout svg,
-.in-app #show-scenery svg {
-  width: 19px;
-  height: 19px;
-}
-.in-app #show-scenery {
-  background: var(--gold);
-  color: var(--ink);
-  font-weight: 680;
-}
-.in-app #show-scenery:hover {
-  background: #ffd293;
-}
-.in-app header {
-  gap: 14px;
-}
-.in-app #notes {
-  margin-right: 0;
-}
-.in-app .transport {
-  padding-bottom: 2px;
-}
-@media (max-width: 540px) {
-  .in-app header {
-    gap: 3px;
-  }
-  .in-app #choose-layout,
-  .in-app #show-scenery,
-  .in-app #notes {
-    font-size: 13px;
-    padding: 8px 11px;
-    gap: 5px;
-  }
-  .in-app #choose-layout {
-    margin-left: -6px;
-  }
-  .in-app #show-scenery svg,
-  .in-app #notes i {
+  #notes span {
     display: none;
+  }
+  .bar-tools button {
+    padding: 0 9px;
+    font-size: 15px;
+  }
+  .bar-tools :is(#show-scenery, #try-bernina) {
+    margin-left: 2px;
+    padding: 0 12px;
+  }
+  .plate:has(.brand) .brand {
+    font-size: 18px;
+  }
+  #views button {
+    padding: 0 11px;
+  }
+  :is(#path, #start) {
+    font-size: 15px;
+  }
+  .caption #path,
+  #start {
+    padding: 0 12px;
+  }
+  .caption #selection {
+    bottom: 54px;
   }
 }
 @media (max-height: 680px) {
-  .in-app #stage {
-    min-height: 312px;
+  #stage {
+    min-height: 300px;
   }
 }
-
-#try-bernina {
-  background: var(--gold);
-  color: var(--ink);
-}
-#try-bernina:hover {
-  background: #ffd293;
-}
-@media (max-width: 570px) {
-  header:has(#try-bernina) {
+/* A phone on its side: the routes and the elevation go beside the table. */
+@media (max-height: 540px) and (min-width: 560px) {
+  main {
+    flex-direction: row;
+    min-height: 0;
+  }
+  #stage {
+    min-height: 0;
+  }
+  .top {
+    top: 10px;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+    gap: 8px;
+  }
+  #plan-name {
+    font-size: 22px;
+  }
+  .title p,
+  .near .title {
+    display: none;
+  }
+  #views button {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 15px;
+  }
+  .caption {
+    bottom: 10px;
+  }
+  .caption > button,
+  #start {
+    height: 40px;
+    min-width: 40px;
+  }
+  .desk {
+    position: static;
+    flex: 0 0 calc(clamp(270px, 38vw, 340px) + var(--cut-r));
+    padding: 10px calc(12px + var(--cut-r)) max(10px, env(safe-area-inset-bottom)) 12px;
+    overflow-y: auto;
+    box-shadow: inset 3px 0 var(--lining);
+  }
+  .routes {
+    display: flex;
+    flex-wrap: wrap;
     gap: 6px;
   }
-  header:has(#try-bernina) .brand {
-    font-size: 0;
-    gap: 0;
+  #routes {
+    flex-wrap: wrap;
+    gap: 4px;
   }
-  header:has(#try-bernina) #notes {
-    margin-right: 0;
+  #routes button {
+    flex: 1 0 auto;
+    height: 34px;
+    padding: 0 9px;
+    background: var(--well);
   }
-  #try-bernina,
-  header:has(#try-bernina) #notes {
+  #start {
+    position: static;
+    width: 100%;
+    height: 34px;
+    background: none;
+    border: 0;
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 40%, transparent);
+  }
+  .transport {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px 10px;
+    padding-top: 8px;
+  }
+  #motion {
+    gap: 2px;
+  }
+  #motion :is(button, #play) {
+    width: 40px;
+    height: 40px;
+  }
+  #scrub {
+    order: 1;
+    flex: 0 0 100%;
+  }
+  #chart {
+    height: 34px;
+    margin-top: 4px;
+  }
+  #info {
+    flex: 1;
+    width: auto;
+    text-align: right;
+    font-size: 14px;
+  }
+  #info span {
+    margin-top: 0;
     font-size: 13px;
-    padding: 8px 10px;
   }
 }

@@ -83,8 +83,8 @@ export class TrainStrip {
     this.cars = train;
     const prev = this.root.scrollLeft;
     this.root.replaceChildren();
-    $('span').textContent = millimetres(trainLength(train));
-    $('span').hidden = !previewing;
+    const count = train.length + (train.length === 1 ? ' vehicle' : ' vehicles');
+    $('span').textContent = previewing ? millimetres(trainLength(train)) : count;
     $('append').title = 'Add a wagon · Train length ' + millimetres(trainLength(train));
     $<HTMLButtonElement>('append').disabled = previewing;
     const total = train.reduce((n, car) => n + catalog[car.model].length, 0);
@@ -92,7 +92,8 @@ export class TrainStrip {
       const part = catalog[car.model],
         slot = document.createElement('div');
       slot.className = 'slot';
-      slot.style.setProperty('--fraction', String((part.length / Math.max(41, total)) * 100) + '%');
+      slot.style.setProperty('--fraction', (part.length / total) * 100 + '%');
+      slot.style.setProperty('--length', String(part.length));
       const el = document.createElement('button');
       el.className = 'side-view';
       el.dataset.id = car.id;

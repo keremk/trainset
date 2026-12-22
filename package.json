@@ -13,7 +13,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
-    "covers": "node tools/layout-covers.mjs",
+    "start-media": "node tools/start-media.mjs",
+    "check:start": "node tools/start-check.mjs",
     "check:bernina": "node tools/bernina-check.mjs",
     "check:browser": "node tools/browser-check.mjs",
     "check:builder": "node tools/builder-check.mjs",
@@ -26,6 +27,8 @@
     "check:live": "node tools/check-live.mjs"
   },
   "dependencies": {
+    "@ui-sdk/core": "0.1.0-beta.26",
+    "@ui-sdk/web": "0.1.0-beta.26",
     "three": "0.180.0"
   },
   "devDependencies": {

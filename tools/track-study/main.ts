@@ -1,3 +1,4 @@
+import '../../src/interface/livery.css';
 import '../../src/track/study.css';
 import { study } from '../../src/track/study.ts';
 

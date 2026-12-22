@@ -8,6 +8,7 @@ import { catalog, modelIds, isEngine, isVehicle, originalTrain } from '../src/ra
 import { catalogChoices } from '../src/railway/choices.ts';
 import { storageKey } from '../src/railway/layout.ts';
 import { partsFor, treatments } from '../src/railway/finish.ts';
+import { controls, cutout } from './controls.mjs';
 
 const dir = '.local/builder';
 const shots = process.argv.includes('--shots');
@@ -36,10 +37,10 @@ function assertSameStop(before, after) {
   const [nextX, nextZ] = marker(after);
   assert.ok(Math.hypot(nextX - x, nextZ - z) <= 1, 'Train moved from ' + before + ' to ' + after);
 }
+const ui = () => controls(p);
 const click = (selector) => p.locator(selector).click();
 const clickMenu = async (label) => {
-  await click('#more-actions');
-  await p.locator('#car-menu').getByRole('button', { name: label }).click();
+  await ui().fromMenu('#more-actions', label);
 };
 async function ready() {
   await p.waitForSelector('#boot.ready', { state: 'attached', timeout: 20000 });
@@ -88,6 +89,8 @@ async function checkModels() {
     const surface = await p.locator('#railway').boundingBox();
     const photo = () =>
       p.screenshot({
+        // Buttons over the model come and go with edits.
+        style: '.breadcrumbs, .compare-view, .viewer-controls { visibility: hidden; }',
         clip: {
           x: surface.x + 8,
           y: surface.y + 56,
@@ -120,25 +123,25 @@ async function checkModels() {
       assert(!before.equals(await photo()), id + ' has no visible number plate');
       await click('#undo');
     }
-    await p.fill('#weather', '85');
+    await ui().slide('#weather', 85);
     await settle();
     assert(!before.equals(await photo()), id + ' did not respond to weathering');
     await click('#undo');
     if (['house', 'tank', 'master'].includes(id)) {
       const looks = [];
       for (const effect of treatments(model)) {
-        await p.selectOption('#patina', effect);
-        await p.fill('#weather', '24');
+        await ui().choose('#patina', effect);
+        await ui().slide('#weather', 24);
         await settle();
         const low = await photo();
         assert(!before.equals(low), id + ' ' + effect + ' low');
-        await p.fill('#weather', '76');
+        await ui().slide('#weather', 76);
         await settle();
         const high = await photo();
         assert(!low.equals(high), id + ' ' + effect + ' high');
         assert(!looks.some((previous) => previous.equals(high)), effect + ' should be distinct');
         looks.push(high);
-        await p.fill('#weather', '0');
+        await ui().slide('#weather', 0);
         await settle();
         assert(before.equals(await photo()), id + ' zero should be clean');
       }
@@ -150,6 +153,8 @@ async function checkModels() {
       assert.equal(await p.locator('#preset-choices button').count(), 3);
       await shot('presets-' + id);
       await click('#preset-choices button:last-child');
+      for (const part of ['content', 'backdrop'])
+        await p.waitForSelector('#preset-dialog ui-dialog-' + part, { state: 'hidden' });
       await settle();
       const edited = await photo();
       assert(!before.equals(edited));
@@ -188,11 +193,141 @@ async function checkModels() {
   await click('#catalog-tab');
 }
 
+// Keys belong to an open list, menu or dialog, or to the slider in focus.
+// Safari's bars leave an iPhone 714 px of height upright and as little as 292 px
+// on its side, where the camera cutout also covers 62 px at each end.
+async function phones() {
+  const views = {
+    '?build': '.build-header button, .library-tabs button, #find-model, #append',
+    '?model=tank': '.build-header button, #back-to-layout, .inspect-tabs button, .commit-actions button',
+    '?place=cottage':
+      '.build-header button, .plot-nav button, .shelf-top > button, #plot-toolbar button',
+    '?layout=bernina&view=follow&still': '#desk button, #run-route',
+    '?layout=bernina&track':
+      '.bar button, #views button, #routes button, #motion button, .caption button, #start',
+  };
+  for (const [width, height, cut] of [
+    [402, 714, 0],
+    [874, 292, 62],
+  ]) {
+    const narrow = { width: width - 2 * cut, height };
+    p = await browser.newPage({ viewport: narrow, hasTouch: true, isMobile: true });
+    monitor(p);
+    await cutout(p, cut);
+    // Safari widens the page under the cutout without a resize event the page can use.
+    await p.addInitScript(() => addEventListener('resize', (e) => e.stopImmediatePropagation(), true));
+    for (const [query, buttons] of Object.entries(views)) {
+      await p.setViewportSize(narrow);
+      await p.goto(url + query);
+      if (query.endsWith('track')) await p.waitForSelector('#routes button');
+      else await ready();
+      if (/build|model|place/.test(query)) await settle();
+      await p.setViewportSize({ width, height });
+      await p.waitForFunction(() => {
+        const canvas = [...document.querySelectorAll('canvas')].find((el) => el.checkVisibility());
+        const { width, height, right } = canvas.getBoundingClientRect();
+        const view = ['#board-window', '#model-window', '#place-view', '#stage']
+          .map((id) => document.querySelector(id))
+          .find((el) => el?.checkVisibility());
+        return (
+          Math.abs(right - (view?.getBoundingClientRect().right ?? innerWidth)) < 1 &&
+          Math.abs(canvas.width / canvas.height / (width / height) - 1) < 0.02
+        );
+      });
+      const covered = await p.evaluate(
+        ([buttons, cut]) =>
+          [...document.querySelectorAll(buttons)]
+            .filter((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+            .filter((el) => {
+              const r = el.getBoundingClientRect();
+              const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+              const inside =
+                r.left >= cut - 0.5 &&
+                r.right <= innerWidth - cut + 0.5 &&
+                r.bottom <= innerHeight + 0.5;
+              return !inside || !(el.contains(top) || top?.contains(el));
+            })
+            .map((el) => el.id || el.textContent.trim()),
+        [buttons, cut],
+      );
+      assert.deepEqual(covered, [], 'Out of reach at ' + width + ' × ' + height + ' on ' + query);
+      if (query === '?build') {
+        // Chimneys and cab roofs stay inside the display case.
+        const cropped = await p.evaluate(async () => {
+          const top = document.querySelector('#lineup').getBoundingClientRect().top;
+          const out = [];
+          for (const img of document.querySelectorAll('#lineup img')) {
+            await img.decode();
+            const c = new OffscreenCanvas(img.naturalWidth, img.naturalHeight).getContext('2d');
+            c.drawImage(img, 0, 0);
+            const { data, width } = c.getImageData(0, 0, img.naturalWidth, img.naturalHeight);
+            let i = 3;
+            while (i < data.length && data[i] < 128) i += 4;
+            const r = img.getBoundingClientRect();
+            const y = r.top + (Math.floor(i / 4 / width) / img.naturalHeight) * r.height;
+            if (y < top) out.push([img.alt, Math.round(top - y)]);
+          }
+          return out;
+        });
+        assert.deepEqual(cropped, [], 'Cut off in the train strip at ' + width + ' × ' + height);
+      }
+      await shot('phone-' + width + '-' + Object.keys(views).indexOf(query));
+    }
+    await p.close();
+  }
+  console.log('Phone sizes and the camera cutout passed');
+}
+
+async function overlays() {
+  await click(entry('tank'));
+  await click('#patina button');
+  await p.waitForSelector('#patina ui-select-content[data-open]');
+  await p.keyboard.press('b');
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('#patina ui-select-content', { state: 'hidden' });
+  assert.ok(await p.isVisible('#model-view'), 'Escape closed the model along with the list');
+  await p.focus('#weather input');
+  await p.keyboard.press('ArrowRight');
+  await p.keyboard.press('PageUp');
+  const wear = Number(await ui().value('#weather'));
+  assert.ok(wear > 1, 'The keyboard should move the slider');
+  assert.equal(await p.textContent('#wear-amount'), wear + '%');
+  // An unsaved finish asks before leaving, for the start page and other layouts.
+  for (const leave of [
+    () => ui().fromMenu('#workshop .project-switch', 'Bernina Pass'),
+    () => click('#workshop .home'),
+  ]) {
+    await leave();
+    await p.waitForSelector('#discard-dialog ui-dialog-content[data-open]');
+    await p.keyboard.press('b');
+    await click('#stay');
+    await p.waitForSelector('#discard-dialog ui-dialog-content', { state: 'hidden' });
+  }
+  assert.equal(await ui().value('#weather'), String(wear));
+  while (await p.isEnabled('#undo')) await click('#undo');
+  await click('#back-to-layout');
+  await click('#build-help');
+  await p.waitForSelector('#build-guide ui-dialog-content[data-open]');
+  await p.keyboard.press('b');
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('#build-guide ui-dialog-content', { state: 'hidden' });
+  assert.ok(await p.isVisible('#board-view'));
+  await click('#run-tab');
+  await p.focus('#slider input');
+  const speed = Number(await p.textContent('#speed'));
+  await p.keyboard.press('ArrowRight');
+  assert.equal(Number(await p.textContent('#speed')), speed + 1);
+  await p.keyboard.press('ArrowLeft');
+  assert.equal(await p.textContent('#speed'), String(speed));
+  await click('#enter-build');
+  await click(car('car-2'));
+}
+
 try {
   browser = await chromium.launch({ channel: 'chrome', headless: true });
   p = await browser.newPage({ viewport: { width: 1487, height: 1058 } });
   monitor(p);
-  await p.goto(url);
+  await p.goto(url + '?build');
   await ready();
   await settle();
   console.log(
@@ -265,9 +400,20 @@ try {
   await p.fill('#find-model', '24 136');
   assert.equal(await p.locator('.tile').count(), 1);
   await p.fill('#find-model', '');
-  await p.selectOption('#category', 'Locomotives');
-  assert.equal(await p.locator('.tile').count(), modelIds.filter(isEngine).length);
-  await p.selectOption('#category', 'All models');
+  // The list stays whole. A category button jumps to its group.
+  assert.equal(
+    await p.locator('[data-group=Locomotives] .tile').count(),
+    modelIds.filter(isEngine).length,
+  );
+  await click('#kinds [data-kind=Buildings]');
+  await p.waitForFunction(
+    () =>
+      document.querySelector('#kinds [aria-pressed=true]').dataset.kind === 'Buildings' &&
+      document.querySelector('#collection').scrollTop > 0,
+  );
+  await click('#kinds [data-kind=Locomotives]');
+  await p.waitForFunction(() => document.querySelector('#collection').scrollTop === 0);
+  await overlays();
   if (allModels) await checkModels();
   console.log('Catalog, canvas selection and inspection passed');
 
@@ -300,8 +446,8 @@ try {
   await click('#colors button:nth-child(2)');
   await click('[data-part="trim"]');
   await click('#sheens [value="Satin"]');
-  await p.selectOption('#patina', 'Soot');
-  await p.fill('#weather', '42');
+  await ui().choose('#patina', 'Soot');
+  await ui().slide('#weather', 42);
   await p.fill('#model-number', '42 001');
   await click('#back-to-layout');
   await click('#stay');
@@ -330,14 +476,13 @@ try {
   assert.notEqual(edited.train[1].id, second.id);
   await settle();
   await shot('assembled');
-  await p.selectOption('#category', 'My variants');
+  await click('#kinds [data-kind="My variants"]');
   await click(entry(edited.variants[0].id));
   assert.equal(await p.inputValue('#model-number'), '42 001');
   await click('[data-part="trim"]');
-  assert.equal(await p.inputValue('#patina'), 'Soot');
+  assert.equal(await ui().value('#patina'), 'Soot');
   assert.equal(await p.getAttribute('#sheens [aria-pressed=true]', 'value'), 'Satin');
   await click('#back-to-layout');
-  await p.selectOption('#category', 'All models');
   await click('#layout-tab');
   await click(entry(second.id));
   await click('#edit');
@@ -425,7 +570,7 @@ try {
   await click('[data-cam=follow]');
   await click('#play');
   if (lap) {
-    await p.fill('#slider', '60');
+    await ui().slide('#slider', 60);
     const data = await p.evaluate(async () => {
       const read = () =>
         Array.from(document.querySelectorAll('#dots circle'), (n) =>
@@ -492,25 +637,25 @@ try {
   }
   await tap('#finish-presets');
   await tap('#preset-choices button:nth-child(2)');
-  assert.equal(await p.inputValue('#weather'), '32');
+  assert.equal(await ui().value('#weather'), '32');
   await tap('#undo');
-  assert.equal(await p.inputValue('#weather'), '0');
+  assert.equal(await ui().value('#weather'), '0');
   await p.locator('#other-models button').filter({ hasText: 'Shunter' }).tap();
   await tap('#apply-model');
   assert.equal((await models())[0], 'shunter');
   await tap('#append');
   await tap(entry('timber'));
   await tap('#accept');
-  await tap('#more-actions');
-  await p.getByRole('button', { name: 'Move earlier' }).tap();
+  await ui().fromMenu('#more-actions', 'Move earlier', true);
   assert.equal((await models())[3], 'timber');
-  await tap('#more-actions');
-  await p.getByRole('button', { name: 'Remove from train' }).tap();
+  await ui().fromMenu('#more-actions', 'Remove from train', true);
   assert.equal((await models()).length, 4);
   await tap('#run-tab');
   await tap('#enter-build');
   await settle();
   await p.close();
+
+  await phones();
   p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   monitor(p);
   await p.route(/^https?:/, (request) => request.abort());

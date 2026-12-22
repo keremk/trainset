@@ -4,6 +4,7 @@ import type { Copy, Pose } from '../railway/layout.ts';
 import { contains, footprint, onPlot, type Plots } from '../world/plots.ts';
 import type { ModelLibrary } from '../vehicles/library.ts';
 import type { Navigation } from './navigation.ts';
+import { headerEnd } from './selection.ts';
 import fragmentShader from '../shaders/footprint.glsl?raw';
 
 // One small tessellated patch follows the ground triangles and platform surface.
@@ -158,9 +159,7 @@ export class PlacementView {
       const fit = Math.max(1, 1.4 / aspect);
       center.set(16.35, 2.38 - Math.min(4.5, (fit - 1) * 7.4), 29.2);
       const headroom =
-        (document.querySelector('.build-header')!.getBoundingClientRect().height +
-          document.getElementById('plot-toolbar')!.offsetHeight +
-          15) /
+        (headerEnd() + document.getElementById('plot-toolbar')!.offsetHeight + 15) /
         this.canvas.clientHeight;
       const clearance = 0.343 / Math.max(0.224, 0.5 - headroom);
       eye.set(-29.31, 38.93, 71.94).multiplyScalar(Math.max(fit, clearance));
@@ -265,7 +264,7 @@ export class PlacementView {
     if (!this.item?.pose) return false;
     const foot = this.screen(this.item.pose),
       peak = this.screen(this.top);
-    const head = document.querySelector('.build-header')!.getBoundingClientRect().height;
+    const head = headerEnd();
     return (
       foot.visible &&
       peak.visible &&
@@ -283,7 +282,7 @@ export class PlacementView {
     const w = this.canvas.clientWidth,
       h = this.canvas.clientHeight;
     const bottom = shelf.getBoundingClientRect().top;
-    const head = document.querySelector('.build-header')!.getBoundingClientRect().height;
+    const head = headerEnd();
     const pad = toolbar.offsetWidth * 0.5 + 7;
     const min = head + toolbar.offsetHeight + 1;
     // In the overview, dock outside the board to leave the entire map tappable.
@@ -317,6 +316,10 @@ export class PlacementView {
       if (anchor.x + gap <= w - pad) tx = anchor.x + gap;
       else if (anchor.x - gap >= pad) tx = anchor.x - gap;
     }
+    // The warning can be wider than the toolbar it hangs from.
+    const reach = warning.offsetWidth * 0.5 + 7;
+    const shift = Math.max(reach, Math.min(w - reach, tx)) - tx;
+    toolbar.style.setProperty('--shift', Math.round(shift) + 'px');
     toolbar.style.left = Math.round(tx) + 'px';
     toolbar.style.top = Math.round(ty) + 'px';
     // Choose the visible end of the right-hand edge for any orbit angle.

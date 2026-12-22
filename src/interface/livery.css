@@ -1,0 +1,667 @@
+/* Livery: every layout brings its own colors. All other rules are shared.
+   White is for lettering and thin lines. No surface is white. */
+@import '@ui-sdk/core/layer.css';
+
+@font-face {
+  font-family: Archivo;
+  src: url('./fonts/archivo.woff2') format('woff2');
+  font-weight: 400 700;
+  font-stretch: 100% 122%;
+  font-display: swap;
+}
+/* --body, --band and --lining are the coach side. --sel marks the main button
+   or current mode on it. --act does the same on a dark panel. */
+:root,
+[data-livery='falkenried'] {
+  --body: #1d3f2c;
+  --band: #1d3f2c;
+  --lining: #e2b94f;
+  --letter: #f6e6b8;
+  --soft: #c4d2bd;
+  --sel: #f2ca5c;
+  --sel-on: #17301f;
+  --panel: #152c1d;
+  --well: #0d2015;
+  --raise: #28503a;
+  --edge: #f6e6b82e;
+  --ink: #f3ecd6;
+  --mute: #adc0ab;
+  --act: #f2ca5c;
+  --on: #17301f;
+  --tint: #f2ca5c;
+  --rim: #08130c;
+  --floor: #2c4934;
+  --case-1: #8aa58c;
+  --case-2: #557660;
+  --case-3: #36573f;
+}
+[data-livery='bernina'] {
+  --body: #c01024;
+  --band: #13171a;
+  --lining: #d8d2c6;
+  --letter: #fbf3ea;
+  --soft: #ffd9d3;
+  --sel: #15191c;
+  --sel-on: #fbf3ea;
+  --panel: #14181b;
+  --well: #090c0e;
+  --raise: #2b3237;
+  --edge: #ffffff24;
+  --ink: #f1ece4;
+  --mute: #aab3b8;
+  --act: #d9182d;
+  --on: #fff6ef;
+  --tint: #ff8d88;
+  --rim: #000;
+  --floor: #333d43;
+  --case-1: #98a5ad;
+  --case-2: #5d6a72;
+  --case-3: #3b464d;
+}
+:root {
+  --bar: clamp(58px, 4.8vw, 72px);
+  /* Room for the camera cutout when a phone lies on its side */
+  --cut-l: env(safe-area-inset-left, 0px);
+  --cut-r: env(safe-area-inset-right, 0px);
+  --warn: #ff9d88;
+  --lift: 0 18px 44px #00000073, 0 2px 6px #0000004d;
+  color-scheme: dark;
+  color: var(--ink);
+  font:
+    500 16px/1.35 Archivo,
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1,
+h2,
+ui-dialog-title {
+  font-weight: 660;
+  font-stretch: 118%;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+}
+svg {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+button,
+input {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  touch-action: manipulation;
+}
+button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    transform 0.12s;
+}
+button:hover {
+  background: color-mix(in srgb, currentColor 13%, transparent);
+}
+button:active {
+  transform: scale(0.97);
+}
+button:disabled {
+  opacity: 0.42;
+  cursor: default;
+  transform: none;
+  background: none;
+}
+:focus-visible {
+  outline: 3px solid var(--lining);
+  outline-offset: 2px;
+}
+
+/* One header for building, running and looking at the track. */
+.bar {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  height: var(--bar);
+  padding: 0 max(var(--cut-r), clamp(10px, 1.3vw, 20px)) 0 max(var(--cut-l), clamp(10px, 1.3vw, 20px));
+  color: var(--letter);
+  background: var(--body);
+  box-shadow: inset 0 -3px var(--lining);
+  pointer-events: auto;
+}
+.plate,
+.bar-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.plate h1 {
+  min-width: 0;
+  font-size: clamp(21px, 1.95vw, 28px);
+}
+.home,
+.bar-tools button {
+  flex: none;
+  height: 44px;
+  min-width: 44px;
+  border-radius: 11px;
+}
+.project-switch {
+  gap: 8px;
+  height: 46px;
+  max-width: 100%;
+  padding: 0 10px;
+  border-radius: 11px;
+  font: inherit;
+  white-space: nowrap;
+}
+.project-switch span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+}
+.project-switch svg {
+  width: 0.76em;
+  height: 0.76em;
+  stroke-width: 2.4;
+  transition: rotate 0.2s;
+}
+.project-switch[data-open] svg {
+  rotate: 180deg;
+}
+.switch {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #0000003d;
+}
+.switch button {
+  height: 38px;
+  padding: 0 clamp(14px, 1.7vw, 24px);
+  border-radius: 9px;
+  font-weight: 620;
+}
+.switch button[aria-pressed='true'] {
+  color: var(--sel-on);
+  background: var(--sel);
+}
+.bar-tools {
+  justify-content: flex-end;
+}
+.bar-tools .track-view {
+  padding: 0 14px;
+  font-weight: 620;
+}
+
+/* A row of choices, one of them pressed. */
+.segments {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--well);
+}
+.segments button {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  padding: 0 7px;
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.segments button[aria-pressed='true'] {
+  color: var(--on);
+  background: var(--act);
+}
+.field-text {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 11px;
+  background: var(--well);
+  cursor: text;
+  user-select: text;
+}
+input::placeholder {
+  color: var(--mute);
+  opacity: 1;
+}
+
+/* UI SDK supplies the behavior of drop-downs, menus, dialogs and sliders.
+   These are its parts in our colors. */
+.pop {
+  margin: 0;
+  padding: 6px;
+  min-width: max(var(--anchor-width, 0px), 150px);
+  max-height: var(--available-height);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  color: var(--ink);
+  background: var(--raise);
+  border: 1px solid var(--edge);
+  border-radius: 15px;
+  box-shadow: var(--lift);
+  font-size: 16px;
+  letter-spacing: normal;
+  pointer-events: auto;
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 0.13s,
+    scale 0.13s;
+}
+.pop:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  scale: 0.97;
+}
+:is(ui-menu-item, ui-menu-radio-item, ui-select-item) {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-weight: 560;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+}
+ui-menu-item[data-highlighted],
+ui-menu-radio-item[data-highlighted],
+ui-select-item[data-highlighted] {
+  background: color-mix(in srgb, var(--ink) 13%, transparent);
+}
+ui-menu-radio-item[data-checked],
+ui-select-item[data-selected] {
+  color: var(--on);
+  background: var(--act);
+}
+:is(ui-menu-radio-item[data-checked], ui-select-item[data-selected])[data-highlighted] {
+  background: color-mix(in srgb, var(--act) 86%, #fff);
+}
+ui-menu-item[data-disabled] {
+  opacity: 0.42;
+  cursor: default;
+}
+ui-menu-item.remove {
+  color: var(--warn);
+}
+ui-menu-separator {
+  display: block;
+  height: 1px;
+  margin: 6px 10px;
+  background: var(--edge);
+}
+.layout-menu {
+  min-width: 268px;
+}
+.layout-menu small {
+  margin-left: auto;
+  padding-left: 22px;
+  font-size: 15px;
+  opacity: 0.8;
+}
+.picker {
+  gap: 10px;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 11px 0 14px;
+  border-radius: 11px;
+  background: var(--well);
+  font-weight: 600;
+  text-align: left;
+}
+.picker:hover {
+  background: color-mix(in srgb, var(--well) 82%, var(--ink));
+}
+.picker svg {
+  width: 17px;
+  height: 17px;
+  transition: rotate 0.2s;
+}
+.picker[data-open] svg {
+  rotate: 180deg;
+}
+ui-select-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+ui-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: #050907a8;
+  pointer-events: auto;
+  transition: opacity 0.18s;
+}
+ui-dialog-backdrop:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+.modal {
+  display: block;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(500px, calc(100vw - 24px));
+  height: fit-content;
+  max-height: calc(100dvh - 32px);
+  padding: 24px 26px 26px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  color: var(--ink);
+  background: var(--raise);
+  border: 1px solid var(--edge);
+  border-radius: 20px;
+  box-shadow: var(--lift);
+  font-size: 16px;
+  line-height: 1.5;
+  user-select: text;
+  pointer-events: auto;
+  outline: none;
+  transition:
+    opacity 0.18s,
+    translate 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.modal:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  translate: 0 10px;
+}
+ui-dialog-title {
+  display: block;
+  font-size: 27px;
+}
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.modal-head button {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  margin: -6px -8px -6px 0;
+  border-radius: 11px;
+}
+.modal p {
+  margin: 12px 0;
+  color: color-mix(in srgb, var(--ink) 84%, var(--raise));
+  text-wrap: pretty;
+}
+.modal dl {
+  margin: 16px 0;
+}
+.modal dl div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 18px;
+  padding: 8px 0;
+  border-top: 1px solid var(--edge);
+}
+.modal dt {
+  font-weight: 600;
+}
+.modal dd {
+  margin: 0;
+  text-align: right;
+  color: var(--tint);
+}
+.modal .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 20px;
+}
+.primary,
+.plain {
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 19px;
+  border-radius: 12px;
+  font-weight: 640;
+}
+.primary,
+.primary:disabled {
+  color: var(--on);
+  background: var(--act);
+}
+.primary:hover:enabled {
+  background: color-mix(in srgb, var(--act) 87%, #fff);
+}
+.plain {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 40%, transparent);
+}
+.warning {
+  color: var(--warn);
+}
+.modal a {
+  color: var(--tint);
+  text-underline-offset: 3px;
+}
+ui-slider {
+  display: block;
+  min-width: 0;
+}
+ui-slider-control {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  cursor: pointer;
+  touch-action: none;
+}
+ui-slider-track {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 26%, transparent);
+}
+ui-slider-indicator {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--act);
+}
+ui-slider-thumb {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--act);
+  box-shadow:
+    0 0 0 3px var(--ground, var(--raise)),
+    0 2px 5px #0006;
+}
+ui-slider-thumb:has(:focus-visible) {
+  outline: 3px solid var(--lining);
+  outline-offset: 3px;
+}
+
+/* Models stand in a lit display case. Portraits are drawn standing on their
+   lower edge, so they rest on the floor of any case. */
+.case {
+  position: relative;
+  display: block;
+  border-radius: 14px;
+  background:
+    linear-gradient(transparent 76%, var(--floor) 76%),
+    radial-gradient(86% 92% at 50% 34%, var(--case-1), var(--case-2) 52%, var(--case-3));
+  box-shadow:
+    0 0 0 4px var(--rim),
+    inset 0 6px 12px #00000040;
+  transition: box-shadow 0.15s;
+}
+.case img {
+  position: absolute;
+  bottom: 14%;
+  left: 5%;
+  width: 90%;
+  height: 82%;
+  object-fit: contain;
+  object-position: 50% 100%;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 2px #00000059);
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.case img:not([src]) {
+  visibility: hidden;
+}
+:is(button, a):hover > .case img {
+  transform: translateY(-3px) scale(1.025);
+}
+[aria-pressed='true'] > .case {
+  box-shadow:
+    0 0 0 4px var(--rim),
+    0 0 0 7px var(--act),
+    inset 0 6px 12px #00000040;
+}
+
+/* Safari shows the root beside the loading screen until the page has its full width. */
+:root:has(#boot:not(.ready)) {
+  background: var(--body);
+}
+#boot {
+  position: fixed;
+  z-index: 9;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 0 24px;
+  color: var(--letter);
+  background: var(--body);
+  font-weight: 660;
+  font-stretch: 122%;
+  font-size: clamp(34px, 5vw, 62px);
+  letter-spacing: -0.035em;
+  line-height: 1;
+  text-align: center;
+  transition: opacity 0.34s;
+}
+#boot small {
+  max-width: 420px;
+  color: var(--soft);
+  font-size: 16px;
+  font-weight: 500;
+  font-stretch: 100%;
+  letter-spacing: 0;
+  line-height: 1.45;
+}
+#boot.ready {
+  opacity: 0;
+  pointer-events: none;
+}
+/* The menu beside the layout's name leads there too. */
+@media (max-width: 900px) {
+  .bar-tools .track-view {
+    display: none;
+  }
+}
+@media (max-width: 760px), (max-height: 540px) {
+  :root {
+    --bar: 54px;
+  }
+  .bar {
+    gap: 6px;
+    padding: 0 max(var(--cut-r), 6px) 0 max(var(--cut-l), 6px);
+  }
+  .plate {
+    gap: 0;
+  }
+  .plate h1 {
+    font-size: 19px;
+  }
+  .home,
+  .bar-tools button {
+    height: 40px;
+    min-width: 38px;
+  }
+  .bar-tools {
+    gap: 0;
+  }
+  .switch {
+    padding: 3px;
+  }
+  .switch button {
+    height: 36px;
+    font-size: 15px;
+  }
+}
+/* A phone has room for the name and the mode. The tools move below them. */
+@media (max-width: 560px) {
+  .bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .bar .home {
+    min-width: 34px;
+  }
+  .project-switch {
+    gap: 6px;
+    padding: 0 5px;
+  }
+  .switch button {
+    padding: 0 clamp(9px, 3.2vw, 14px);
+  }
+  .bar:has(.switch) .bar-tools {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: 10px;
+    padding: 3px;
+    color: var(--ink);
+    background: var(--raise);
+    border: 1px solid var(--edge);
+    border-radius: 14px;
+    box-shadow: var(--lift);
+  }
+}
+@media (max-height: 540px) {
+  :root {
+    --bar: 46px;
+  }
+  .switch button {
+    height: 32px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

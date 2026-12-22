@@ -6,7 +6,7 @@ A navigable H0 model railway workshop. Run a steam train around Falkenried or ri
 
 ![Falkenried with the tank engine and its train at the station](docs/images/falkenried.jpg)
 
-The browser builds the models, scenery, lettering and materials from code, with Three.js as the only runtime package. All vehicle designs are original approximations. Dimensions and compatibility with specific products such as Märklin models remain unverified.
+The browser builds the models, scenery, lettering and materials from code. Three.js renders them, and [UI SDK](https://ui-sdk.dev/) runs the menus, drop-downs, dialogs and sliders. All vehicle designs are original approximations. Dimensions and compatibility with specific products such as Märklin models remain unverified.
 
 ## Start here
 
@@ -17,18 +17,20 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [the builder](http://127.0.0.1:5187/), [place a cottage](http://127.0.0.1:5187/?place=cottage), [inspect the tank engine](http://127.0.0.1:5187/?model=engine) or [start the train](http://127.0.0.1:5187/?run). Vite prints a different port if that one is busy. The same query strings work on the portable file.
+Open [the start page](http://127.0.0.1:5187/), [build](http://127.0.0.1:5187/?build), [place a cottage](http://127.0.0.1:5187/?place=cottage), [inspect the tank engine](http://127.0.0.1:5187/?model=engine) or [start the train](http://127.0.0.1:5187/?run). Vite prints a different port if that one is busy. The same query strings work on the portable file.
 
 ## Choose a railway
 
-Open [Layouts](http://127.0.0.1:5187/?layouts) from the layout name in **Build** or **Run**. Use **Preview track** to inspect the bare railway or **Run scene** to go straight to scenery.
+The [start page](http://127.0.0.1:5187/) shows each layout as a railway coach in its own colors. The train runs behind the window and the whole table stands below it. Drag the table to turn it, then choose **Run the train**, **Build** or **Track plan**. The bottom row and [All layouts](http://127.0.0.1:5187/?layouts) show every table from above at the same scale.
 
-| Starter project | Track | Try it locally |
+Inside a layout, open the menu on its name to change to another one. The arrow beside it returns to the start page.
+
+| Layout | Track | Try it locally |
 | --- | --- | --- |
 | Falkenried · Bavaria, steam era | Single Loop · one continuous circuit with a decorative siding in the finished scene | [Track](http://127.0.0.1:5187/?layout=falkenried&track) · [Run](http://127.0.0.1:5187/?layout=falkenried&view=follow) |
 | Bernina Pass · Swiss Alps, modern era | High Crossing · three circuits, two shuttles, a crossover and a viaduct | [Track](http://127.0.0.1:5187/?layout=bernina&track) · [Run](http://127.0.0.1:5187/?layout=bernina&view=follow) · [Build](http://127.0.0.1:5187/?layout=bernina&build) |
 
-Select **Plan** in the track preview and scrub along the elevation profile. Press **Show scenery** to see how the railway fits into its landscape. **Track** returns to the exposed rails. See the [Bernina Pass guide](docs/bernina.md) for routes, cameras, inspiration and physical limits.
+Select **Plan** in the track preview and scrub along the elevation profile. Press **Show scenery** to see how the railway fits into its landscape. **Track plan** returns to the exposed rails. See the [Bernina Pass guide](docs/bernina.md) for routes, cameras, inspiration and physical limits.
 
 ## Build
 
@@ -40,7 +42,7 @@ Start with the parked train. The catalog holds seven powered models, ten types o
 | Change a specific copy | Pick it in **On layout**, the 3D scene or **My train**, then choose **Edit**. Pick a finish, adjust weathering, and change the number on vehicles. **Apply** changes only that copy. |
 | Repaint a part | Click the part on the model or use **Parts**. Choose a color and sheen. Try a slate roof with cream woodwork on [the house](http://127.0.0.1:5187/?model=house). |
 | Try a whole finish | **Presets** previews three schemes on this model. Adjust weathering from 0 to 100%, then switch between **Show original** and **Show edits**. |
-| Keep a favorite finish | **Save as variant** creates a named entry in the **My variants** filter. Use **Apply** or **Add to train** separately. |
+| Keep a favorite finish | **Save as variant** creates a named entry under **My variants** in the catalog. Use **Apply** or **Add to train** separately. |
 | Switch engines or wagons | Select the current vehicle and choose **Replace**. Preview compatible choices on the rails, then accept the replacement or cancel. |
 | Add a wagon | Choose **+** at the tail or between cars, use **Insert wagon after** in the selected car’s menu, or drag an item from the catalog onto the train strip. |
 | Rearrange or remove | Drag an existing wagon, press Alt + Left or Right on a focused wagon or choose **Move earlier**, **Move later**, **Duplicate wagon** or **Remove from train** from its menu. The locomotive stays first. |
@@ -82,6 +84,7 @@ While paused, let the camera settle for a moment. On supported devices the view 
 - [High Crossing geometry notes](docs/plans/high-crossing.md) explain the overpass, crossover and unresolved physical fit. The [standalone study](http://127.0.0.1:5187/tools/track-study/) runs the same track with a short freight train.
 - [Finishes, figures and motion checks](docs/finishes.md) explains the paint controls and records comparisons with the previous build.
 - [Turn the figures side by side](http://127.0.0.1:5187/tools/figures.html) with the development server running. This page shows the seven original platform figures.
+- [Interface guide](docs/interface.md) explains the start page, layout colors, shared controls and how to add a layout.
 - [Builder guide and design studies](docs/builder.md) cover the train, inspector and scenery editor.
 - [Adding a model](docs/assets.md) walks through a new wagon, a building or figure, the reusable components and checks for future assets.
 - [Compare six landscape views](docs/comparison.html#meadow) from the same camera before and after the scenery update. Each pair links to the corresponding spot in the railway. See the [square capture alongside the original artwork](docs/comparison.html#reference).
@@ -99,18 +102,21 @@ pnpm build
 pnpm preview
 ```
 
-The build type-checks the app and creates a cacheable static site in `dist/`, plus the self-contained `dist/falkenried.html`. This file includes both layouts. Use the printed preview URL for the normal web build. The generated folder is ignored by Git.
+The build type-checks the app and creates a cacheable static site in `dist/`, plus the self-contained `dist/falkenried.html`. This file includes both layouts. Its start page shows still pictures in place of the moving windows and turning tables. Use the printed preview URL for the normal web build. The generated folder is ignored by Git.
 
 With Google Chrome installed, run the browser checks against the production build in another terminal.
 
 ```sh
 pnpm check:builder --models --shots --lap
 pnpm check:placement --shots --lap
+pnpm check:start --shots
 pnpm check:bernina --shots --lap
 pnpm check:browser --profile --shots --lap
 ```
 
-The Bernina check switches layouts, inspects track, tries all seven cameras, edits a train and places winter scenery. It checks mobile widths and an offline round trip. Add `--shots` for screenshots under `.local/bernina/` and `--lap` for a timed station circuit. Run `pnpm covers` after a build to refresh the two menu pictures from the actual default scenes, then rebuild to include them.
+The Bernina check switches layouts, inspects track, tries all seven cameras, edits a train and places winter scenery. It checks mobile widths and an offline round trip. Add `--shots` for screenshots under `.local/bernina/` and `--lap` for a timed station circuit.
+
+The start page check turns a table, visits every coach and link, and tries six window sizes. It serves the build with the published headers, so a blocked font, picture or clip fails the check. Screenshots go to `.local/start/`. After changing a scene, build, run `pnpm start-media` to refresh its pictures and clips, then build again. See [the interface guide](docs/interface.md#pictures-and-clips).
 
 These checks start and stop a private preview server. They use the installed Chrome through `playwright-core`. All flags are optional. The builder check exercises mouse, keyboard and touch, verifies edits after reloading, and opens the portable inspector offline. Its `--models` flag checks each catalog entry, `--shots` saves PNGs in `.local/builder/`, and `--lap` runs an edited train for a full circuit.
 
@@ -148,8 +154,9 @@ pnpm check:live
 | [src/world](src/world) | Landscape, water, buildings, track, vegetation, people and workshop |
 | [src/render](src/render) | Camera, lighting, geometry batching, render resolution and photographic effects |
 | [src/shaders](src/shaders) | GLSL for paint, foliage, ground, placement outlines, water, shadows and the lens |
-| [src/interface](src/interface) | Builder, catalog, placement controls, train strip, inspector, driver controls, keyboard and touch |
+| [src/start](src/start) | Start page, its pictures and window clips |
+| [src/interface](src/interface) | Layout colors, shared controls, builder, catalog, placement controls, train strip, inspector, driver controls, keyboard and touch |
 | [tests](tests) · [tools](tools) | Simulation, landscape and placement tests, browser checks, lap comparisons and offline packaging |
 | [docs](docs) | Product, design and visual review material |
 
-The local shader skill installation is optional for building the project. Its source revision is recorded in [skills-lock.json](skills-lock.json). See [third-party notices](public/third-party.txt) for Three.js, Tabler Icons and the adapted GLSL functions.
+The local shader skill installation is optional for building the project. Its source revision is recorded in [skills-lock.json](skills-lock.json). See [third-party notices](public/third-party.txt) for Three.js, UI SDK, the Archivo typeface, Tabler Icons and the adapted GLSL functions.
