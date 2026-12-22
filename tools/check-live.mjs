@@ -57,7 +57,11 @@ try {
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
   });
-  page.on('requestfailed', (r) => errors.push(r.url()));
+  page.on('requestfailed', (r) => {
+    // Leaving a page cancels the pictures it is still loading.
+    const { errorText } = r.failure();
+    if (errorText !== 'net::ERR_ABORTED') errors.push(errorText + ' ' + r.url());
+  });
   page.on('response', (r) => {
     if (r.status() >= 400) errors.push(r.status() + ' ' + r.url());
   });
