@@ -1,7 +1,7 @@
-import { buildingShelf, catalog, isScenery, peopleShelf, type Category } from '../railway/catalog.ts';
+import { buildingShelf, catalog, peopleShelf, type Category } from '../railway/catalog.ts';
 import type { Copy, Workshop } from '../railway/layout.ts';
 import type { Portraits } from '../render/portraits.ts';
-import { catalogChoices, catalogKey, modelDescription, type Choice } from '../railway/choices.ts';
+import { choiceList, catalogKey, modelDescription, type Choice } from '../railway/choices.ts';
 import { icon } from './icons.ts';
 import { $ } from './workspace.ts';
 
@@ -137,10 +137,7 @@ export class SceneryShelf {
     for (const button of this.tabs.querySelectorAll('button'))
       button.setAttribute('aria-pressed', String(button.dataset.kind === this.category));
     const query = this.search.value.toLowerCase().trim().split(/\s+/);
-    const entries: Choice[] = [
-      ...catalogChoices([...buildingShelf, ...peopleShelf]),
-      ...this.db.current.variants.filter((v) => isScenery(v.model)),
-    ];
+    const entries = choiceList(this.db, [...buildingShelf, ...peopleShelf]);
     const old = this.list.scrollLeft;
     this.list.replaceChildren();
     for (const entry of entries) {

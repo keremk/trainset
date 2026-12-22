@@ -1,5 +1,13 @@
 import * as T from 'three';
-import { catalog, isEngine, isVehicle, type EngineId, type VehicleId } from '../railway/catalog.ts';
+import {
+  catalog,
+  isEngine,
+  isSwiss,
+  isVehicle,
+  type EngineId,
+  type SwissId,
+  type VehicleId,
+} from '../railway/catalog.ts';
 import { original, type Copy, type Item, type Vehicle } from '../railway/layout.ts';
 import { track, type Frame } from '../railway/line.ts';
 import type { Site } from '../world/sites.ts';
@@ -10,10 +18,12 @@ import { locomotive } from './locomotive.ts';
 import { branchEngine } from './branch.ts';
 import { electric } from './electric.ts';
 import { shunter } from './shunter.ts';
+import { swissVehicle } from './swiss.ts';
+import { rollSwiss } from './swiss-gear.ts';
 import { wagon } from './wagons.ts';
 
 type Motion = (s: number, frame: Frame) => void;
-const engines: Record<EngineId, (group: T.Group) => Motion> = {
+const engines: Record<Exclude<EngineId, SwissId>, (group: T.Group) => Motion> = {
   engine: locomotive,
   shunter,
   branch: branchEngine,
@@ -38,8 +48,8 @@ export class ModelLibrary {
   get sites() {
     return this.village.sites;
   }
-  constructor(sites: Site[], scene?: T.Scene) {
-    this.village = new Settlement(sites, scene);
+  constructor(sites: Site[], scene?: T.Scene, originals?: () => Settlement) {
+    this.village = new Settlement(sites, scene, originals);
   }
 
   private kit(id: VehicleId) {
@@ -49,7 +59,8 @@ export class ModelLibrary {
         runner = new T.Group();
       runner.name = car.name;
       let spin: Motion | undefined;
-      if (isEngine(id)) {
+      if (isSwiss(id)) swissVehicle(runner, id);
+      else if (isEngine(id)) {
         spin = engines[id](runner);
         spin(0, track(0));
       } else wagon(runner, id);
@@ -70,11 +81,12 @@ export class ModelLibrary {
     const root = kit.spin ? kit.runner : kit.runner.clone();
     const axles = root.children.filter((node) => node.userData.axle);
     const r = catalog[item.model].wheelRadius;
-    const spin =
-      kit.spin ??
-      ((distance: number) => {
-        for (const axle of axles) axle.rotation.z = -distance / r;
-      });
+    const spin = isSwiss(item.model)
+      ? rollSwiss(root, item.model)
+      : (kit.spin ??
+        ((distance: number) => {
+          for (const axle of axles) axle.rotation.z = -distance / r;
+        }));
     const finish = new Appearance(root, original(item.model));
     finish.set(item);
     return { root, spin, finish };

@@ -43,6 +43,7 @@ assert.equal(preview.status, 200);
 assert.match(preview.headers.get('content-type'), /image\/jpeg/);
 assert.equal((await get(origin + '/third-party.txt')).status, 200);
 assert.equal((await get(origin + '/falkenried.html')).status, 404);
+assert.equal((await get(origin + '/.vite/manifest.json')).status, 404);
 assert.equal((await get(origin + '/assets/missing.js')).status, 404);
 console.log('Verified both HTTPS hosts, redirects, bundles, caching, link preview, notices and 404s.');
 
@@ -55,7 +56,17 @@ try {
     if (m.type() === 'error') errors.push(m.text());
   });
   page.on('requestfailed', (r) => errors.push(r.url()));
+  page.on('response', (r) => {
+    if (r.status() >= 400) errors.push(r.status() + ' ' + r.url());
+  });
   const saved = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  const moving = async () => {
+    const start = await page.getAttribute('#dot0', 'transform');
+    await page.waitForFunction(
+      (first) => document.getElementById('dot0').getAttribute('transform') !== first,
+      start,
+    );
+  };
   await page.goto('https://www.layoutyard.com' + deepLink);
   assert.equal(page.url(), origin + deepLink);
   await page.waitForSelector('#accept-site:enabled');
@@ -68,13 +79,31 @@ try {
   await page.waitForSelector('#boot.ready', { state: 'attached' });
   assert.deepEqual((await saved()).scenery.at(-1), copy);
   await page.click('#run-tab');
-  const start = await page.getAttribute('#dot0', 'transform');
-  await page.waitForFunction(
-    (first) => document.getElementById('dot0').getAttribute('transform') !== first,
-    start,
-  );
-  assert.deepEqual(errors, []);
+  await moving();
   console.log('The public railway opened, saved a cottage, reloaded and ran the train in Chrome.');
+
+  // Exercise the on-demand bundles through the same links visitors use.
+  await page.click('#desk [data-layouts]');
+  await page.waitForFunction(() =>
+    document.querySelector('#layouts .bernina .layout-photo')?.style.backgroundImage.startsWith('url('),
+  );
+  await page.click('#layouts .bernina .open-track');
+  await page.waitForSelector('#show-scenery');
+  assert.equal(await page.textContent('h1'), 'High Crossing');
+  await page.click('[data-view=follow]');
+  await page.click('#show-scenery');
+  await page.waitForSelector('#boot.ready', { state: 'attached' });
+  assert.equal(await page.getAttribute('[data-cam=follow]', 'aria-pressed'), 'true');
+  assert.equal(await page.textContent('#carname'), 'Allegra ABe 8/12');
+  assert.equal(await page.locator('#dots circle').count(), 5);
+  await moving();
+  for (let i = 0; i < 3; i++) await page.click('#next');
+  assert.equal(await page.textContent('#carname'), 'Bernina Panorama 1');
+  assert.deepEqual((await saved()).scenery.at(-1), copy);
+  assert.deepEqual(errors, []);
+  console.log(
+    'High Crossing opened from Layouts. Follow ran on the Allegra and switched to a panorama coach.',
+  );
 } finally {
   await browser.close();
 }

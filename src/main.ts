@@ -1,5 +1,8 @@
 import * as T from 'three';
-import { Movement } from './railway/line.ts';
+import { activeProject, projects } from './railway/projects.ts';
+import { layouts, switchView } from './interface/layouts.ts';
+import { MountainService, halfEngine, unit, serviceSpeed } from './track/running.ts';
+import { Movement, wrap } from './railway/line.ts';
 import { Train } from './vehicles/train.ts';
 import { ModelLibrary } from './vehicles/library.ts';
 import { initialLayout, Workshop, type Copy } from './railway/layout.ts';
@@ -16,51 +19,74 @@ import { foliage } from './world/foliage.ts';
 import { platformProps, lampPositions } from './world/platform.ts';
 import { workshop as buildRoom } from './world/workshop.ts';
 import { lens, stillSamples } from './render/lens.ts';
-import { Navigation, views, type View } from './render/navigation.ts';
+import { Navigation, viewsFor, type View } from './render/navigation.ts';
 import { desk } from './interface/desk.ts';
 import { Resolution } from './render/resolution.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#railway')!;
 const boot = document.getElementById('boot')!;
 const query = new URLSearchParams(location.search);
-const motion = new Movement();
-motion.paused = query.has('still');
+const id = activeProject(query),
+  project = projects[id],
+  mountain = project.landscape === 'alps';
 
-function start() {
-  const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
-  renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.info.autoReset = false;
-  const scene = new T.Scene();
-  const light = lighting(scene, renderer),
-    room = buildRoom(scene);
+function countryside(scene: T.Scene) {
   const ground = new Ground();
   const woodland = plantWoodland(ground);
   const { time, grade } = land(scene, ground);
   rails(scene);
   const plots = new Plots(ground);
   const library = new ModelLibrary([...buildings(scene), ...platformProps(scene)], scene);
-  const initial = initialLayout(library.sites.map((s) => s.base));
+  const scenery = library.sites.map((s) => s.base);
+  const update = foliage(scene, ground, woodland);
+  function settle(items: Copy[], invalid?: string) {
+    const changed = clearings(invalid ? items.filter((c) => c.id !== invalid) : items, scenery);
+    update.clear(changed);
+    grade(changed, items);
+  }
+  return {
+    time,
+    plots,
+    grade: settle,
+    library,
+    scenery,
+    update,
+    region: undefined,
+    lamps: lampPositions,
+  };
+}
+
+async function start() {
+  const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.info.autoReset = false;
+  const scene = new T.Scene();
+  const light = lighting(scene, renderer, mountain),
+    room = buildRoom(scene, mountain);
+  const railway = mountain ? (await import('./alps/scene.ts')).alps(scene) : countryside(scene);
+  const { time, plots, library, update: updateMeadow, grade: settleGround } = railway;
+  const initial = initialLayout(railway.scenery, project.service);
   let workshop: Workshop;
   try {
-    workshop = new Workshop(initial, window.localStorage, plots.validate);
+    workshop = new Workshop(initial, window.localStorage, plots.validate, project.rules);
   } catch {
-    workshop = new Workshop(initial, undefined, plots.validate);
+    workshop = new Workshop(initial, undefined, plots.validate, project.rules);
     workshop.warning = 'Browser storage is unavailable. Changes last for this session.';
   }
   library.repaint(workshop.current.scenery);
-  const updateMeadow = foliage(scene, ground, woodland);
-  const settleGround = (scenery: Copy[], invalid?: string) => {
-    const plots = clearings(
-      invalid ? scenery.filter((c) => c.id !== invalid) : scenery,
-      initial.scenery,
-    );
-    updateMeadow.clear(plots);
-    grade(plots, scenery);
-  };
   settleGround(workshop.current.scenery);
+  const service =
+    project.track === 'high' ? new MountainService(workshop.current.train, query) : undefined;
+  const motion = service ?? new Movement();
+  motion.paused = query.has('still');
+  if (!service) motion.speed = serviceSpeed(query, motion.speed);
+  if (!service && query.has('reverse')) motion.direction = -1;
+  if (!service && query.has('front') && Number.isFinite(Number(query.get('front'))))
+    motion.distance = Number(query.get('front')) * unit - halfEngine(workshop.current.train);
   // Finish all static shadow casters before adding the train.
-  const updateSun = bakeScenery(scene, renderer, light.sun);
+  const updateSun = bakeScenery(scene, renderer, light.sun, mountain);
   const train = new Train(scene, library, workshop.current.train);
+  train.path = service?.path;
   const closeDetails = scene.children.filter((child) => child.userData.chips) as T.InstancedMesh[];
   let dusk = false,
     focus = true,
@@ -72,6 +98,7 @@ function start() {
     room(dusk);
     interior(dusk);
   };
+  const region = railway.region;
   const nav = new Navigation(
     canvas,
     scene,
@@ -80,9 +107,14 @@ function start() {
       ui.view(v, i);
     },
     train,
+    region &&
+      service && {
+        ...region,
+        follow: (s, lead, portrait) => region.follow(service.drive.route, s, lead, portrait),
+      },
   );
   const camera = nav.camera;
-  const render = lens(renderer, camera, lampPositions);
+  const render = lens(renderer, camera, railway.lamps, railway.region?.bounds);
   let builder: Builder | undefined;
   let resume:
     | { view: View; id: string; paused: boolean; eye: T.Vector3; center: T.Vector3; fov: number }
@@ -101,14 +133,39 @@ function start() {
       key: (code, down) => nav.key(code, down),
       seek: (s) => {
         dirty = true;
-        motion.distance = s;
+        if (service) service.seek(s);
+        else motion.distance = s;
         train.steam.reset();
-        train.update(s, time.value, 0);
-        nav.move(0, train.frames, s);
+        train.update(motion.distance, time.value, 0);
+        nav.move(0, train.frames, motion.distance);
       },
     },
     { dusk: query.has('dusk'), clean: query.has('clean') },
   );
+  document.addEventListener('click', (e) => {
+    if (!(e.target instanceof Element)) return;
+    if (e.target.closest('[data-layouts]')) {
+      if (builder?.active) builder.beforeSwitch(() => layouts(id));
+      else layouts(id);
+    }
+    if (e.target.closest('[data-track]')) {
+      const front = service
+        ? service.drive.front
+        : wrap(motion.distance + halfEngine(train.items)) / unit;
+      const show = () =>
+        switchView(id, true, {
+          front,
+          route: service?.drive.route.name ?? 'station',
+          pending: service?.drive.pending,
+          direction: motion.direction,
+          still: builder?.active ? !!resume?.paused : motion.paused,
+          dusk,
+          speed: motion.speed,
+        });
+      if (builder?.active) builder.beforeSwitch(show);
+      else show();
+    }
+  });
   const resolution = new Resolution(
     query.has('fullres') ? 'fullres' : query.has('adaptive') ? 'adaptive' : 'fixed',
   );
@@ -168,6 +225,7 @@ function start() {
       },
       show: (layout, invalid) => {
         if (train.items !== layout.train) {
+          service?.setTrain(layout.train);
           train.configure(layout.train);
           train.update(motion.distance, time.value, 0);
           ui.setStock(train.stock);
@@ -211,16 +269,21 @@ function start() {
   resize();
   window.addEventListener('resize', resize);
   // Deterministic linkable views also make it possible to review the same frame repeatedly.
-  if (query.has('s') && Number.isFinite(Number(query.get('s'))))
-    motion.distance = Number(query.get('s'));
+  if (query.has('s') && Number.isFinite(Number(query.get('s')))) {
+    const s = Number(query.get('s'));
+    if (service) service.seek(s);
+    else motion.distance = s;
+  }
   const requested = query.get('view') as View;
   train.update(motion.distance, 0, 0);
   nav.move(0, train.frames, motion.distance);
   const subject = Number(query.get('car'));
   nav.mode(
-    views.includes(requested) ? requested : 'follow',
+    viewsFor(mountain).includes(requested) ? requested : 'follow',
     Number.isInteger(subject) && subject >= 0 && subject < train.frames.length ? subject : 0,
   );
+  if (requested === 'layout' && query.has('frame'))
+    nav.frameTable(query.get('frame')!.split(',').map(Number));
   if (query.has('cam')) {
     const ar = query.get('cam')!.split(',').map(Number);
     if (ar.length === 6 && ar.every(Number.isFinite)) {
@@ -247,7 +310,13 @@ function start() {
   const frame = (now: number) => {
     const dt = last === 0 ? 0 : Math.min(0.1, (now - last) / 1000);
     last = now;
-    motion.advance(dt);
+    const modal = document.getElementById('layouts') as HTMLDialogElement | null;
+    // No animation or GPU work behind the layout picker once the first frame is ready.
+    if (modal?.open && frames > 0 && !dirty) {
+      requestAnimationFrame(frame);
+      return;
+    }
+    if (!modal?.open) motion.advance(dt);
     if (!motion.paused && wasMoving) resolution.observe(dt);
     setResolution();
     if (!motion.paused) {
@@ -277,7 +346,8 @@ function start() {
       renderer.info.reset();
       if (!studio) {
         if (builder?.active && changed) builder.update();
-        if (changed) light.workDistance(nav.building ? focusDistance : 0);
+        if (changed)
+          light.workDistance(nav.building || nav.mountain || nav.view === 'layout' ? focusDistance : 0);
         updateMeadow(camera);
         updateSun(train.frames);
         // Tiny chips disappear into the continuous textured bed beyond a pixel.
@@ -319,7 +389,7 @@ function start() {
     wasMoving = !motion.paused;
     if (frames === 0) {
       boot.classList.add('ready');
-      if (!motion.paused && !query.has('clean')) ui.welcome();
+      if (!motion.paused && !query.has('clean') && !modal?.open) ui.welcome();
       performance.mark('railway-ready');
       if (import.meta.env.DEV)
         console.info('Railway ready', renderer.info.render.calls, renderer.info.render.triangles);
@@ -339,13 +409,15 @@ function start() {
   frame(performance.now());
 }
 
-function load() {
+async function load() {
   try {
-    start();
+    await start();
   } catch (e) {
     console.error(e);
     boot.innerHTML =
       'Unable to start the railway<small>This scene needs WebGL 2. Try a current browser with hardware acceleration enabled, then reload.</small>';
   }
 }
-requestAnimationFrame(() => requestAnimationFrame(load));
+export function launch() {
+  requestAnimationFrame(() => requestAnimationFrame(load));
+}

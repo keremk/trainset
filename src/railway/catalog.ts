@@ -12,6 +12,112 @@ const steamGear = {
   headlight: 4.42,
 } as const;
 const freightGear = { length: 9.5, wheelbase: 5.2, wheelRadius: 0.49 };
+// Shortened H0 display models, including a common wheel gauge. The three
+// Allegra vehicles are independent so the train can be rearranged in Build.
+const rhbGear = { wheelbase: 10.1, wheelRadius: 0.405, truckSpan: 2.14 };
+export const swiss = {
+  allegra: {
+    kind: 'Locomotives',
+    name: 'Allegra ABe 8/12',
+    number: '3507',
+    color: 0xcf1426,
+    description: 'RhB · Bernina Express lead motor car · Dual voltage',
+    ...rhbGear,
+    length: 16.15,
+    cab: [7.85, 3.48, 0, 0],
+    headlight: 7.6,
+  },
+  berninaFirst: {
+    kind: 'Wagons',
+    name: 'Bernina Panorama 1',
+    number: 'Api 1301',
+    color: 0xce1125,
+    description: 'Bernina Express · First class · Panoramic roof glazing',
+    ...rhbGear,
+    length: 16.8,
+    wheelbase: 11.28,
+  },
+  berninaSecond: {
+    kind: 'Wagons',
+    name: 'Bernina Panorama 2',
+    number: 'Bp 2504',
+    color: 0xce1125,
+    description: 'Bernina Express · Second class · Wide picture windows',
+    ...rhbGear,
+    length: 16.8,
+    wheelbase: 11.28,
+  },
+  albula: {
+    kind: 'Locomotives',
+    name: 'RhB Ge 4/4 III',
+    number: '642',
+    color: 0xb61824,
+    description: 'Albula line · Electric locomotive · Ribbed sides and twin cabs',
+    ...rhbGear,
+    length: 15.4,
+    wheelbase: 9.5,
+    wheelRadius: 0.49,
+    cab: [7.54, 3.57, 0, 0],
+    headlight: 7.2,
+  },
+  re460: {
+    kind: 'Locomotives',
+    name: 'SBB Re 460',
+    number: '460 033-4',
+    color: 0xdb1626,
+    description: 'Swiss Federal Railways · InterCity locomotive · Streamlined nose',
+    length: 17.65,
+    wheelbase: 11.79,
+    wheelRadius: 0.535,
+    truckSpan: 2.78,
+    cab: [8.6, 3.65, 0, 0],
+    headlight: 8.29,
+  },
+  intercity: {
+    kind: 'Wagons',
+    name: 'SBB IC2000',
+    number: 'B 26-94',
+    color: 0xe9ebea,
+    description: 'InterCity double-decker · Two decks and red vestibules',
+    length: 20.25,
+    wheelbase: 15.26,
+    wheelRadius: 0.449,
+    truckSpan: 2.35,
+  },
+  allegraCentre: {
+    kind: 'Wagons',
+    name: 'Allegra centre car',
+    number: '35607',
+    color: 0xcf1426,
+    description: 'RhB · Low-floor intermediate coach · Accessible double doors',
+    ...rhbGear,
+    length: 14.45,
+    wheelbase: 9.35,
+  },
+  allegraTail: {
+    kind: 'Wagons',
+    name: 'Allegra driving car',
+    number: '35107',
+    color: 0xcf1426,
+    description: 'RhB · Rear driving cab · Pair with the Allegra motor car',
+    ...rhbGear,
+    length: 16.15,
+  },
+  regio: {
+    kind: 'Wagons',
+    name: 'RhB Regio',
+    number: 'B 2467',
+    color: 0xbb1422,
+    description: 'Regional passenger coach · Silver roof and divided windows',
+    ...rhbGear,
+    length: 16.55,
+    wheelbase: 10.955,
+  },
+} as const;
+export type SwissId = keyof typeof swiss;
+export function isSwiss(id: string): id is SwissId {
+  return Object.hasOwn(swiss, id);
+}
 export const catalog = {
   engine: {
     kind: 'Locomotives',
@@ -162,6 +268,31 @@ export const catalog = {
     color: 0x74452a,
     description: 'Sawmill · Sliding doors and horizontal timber cladding',
   },
+  ...swiss,
+  chalet: {
+    kind: 'Buildings',
+    name: 'Engadin chalet',
+    color: 0x965132,
+    description: 'Swiss Alps · Carved balconies, shutters and a snow-covered roof',
+  },
+  alpineStation: {
+    kind: 'Buildings',
+    name: 'Alpine station',
+    color: 0xd8b892,
+    description: 'Alp Grüm · Mountain station with a clock and timber canopy',
+  },
+  skiGuest: {
+    kind: 'People',
+    name: 'Ski passenger',
+    color: 0x148484,
+    description: 'At the station · Quilted jacket, knit cap, backpack and skis',
+  },
+  skier: {
+    kind: 'People',
+    name: 'Skier',
+    color: 0xe54926,
+    description: 'On the piste · Carving skis, poles and mirrored goggles',
+  },
 } as const;
 export type ModelId = keyof typeof catalog;
 export type Model = (typeof catalog)[ModelId];
@@ -184,8 +315,10 @@ export const buildingShelf: SceneryId[] = [
   'station',
   'house',
   'mill',
+  'chalet',
+  'alpineStation',
 ];
-export const peopleShelf: SceneryId[] = ['master', 'passenger', 'porter'];
+export const peopleShelf: SceneryId[] = ['master', 'passenger', 'porter', 'skier', 'skiGuest'];
 export function isScenery(id: ModelId): id is SceneryId {
   return !isVehicle(id);
 }

@@ -1,3 +1,5 @@
+import { brand } from './layouts.ts';
+import { activeProject } from '../railway/projects.ts';
 import { icon, type Icon } from './icons.ts';
 
 export const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
@@ -20,13 +22,14 @@ export function workspace() {
   root.innerHTML = `
     <div class="build-header">
       <div class="build-brand"><div class="crest">${icon('steam')}</div>
-        <div><h1>Falkenried</h1><p>Trainset <span></span> H0 &nbsp;1:87</p></div>
+        <div>${brand(activeProject(new URLSearchParams(location.search)))}</div>
       </div>
       <div class="switch" aria-label="Mode" role="group">
         <button id="build-tab" aria-pressed="true" title="Return to the layout">${icon('build')}Build</button>
         <button id="run-tab" aria-pressed="false" title="Run the train (B)">${icon('run')}Run</button>
       </div>
       <div class="edit-tools">
+        <button class="track-view" data-track title="Preview track without scenery" aria-label="Preview track">${icon('cab')}<span>Track</span></button>
         ${button('enter-placement', 'addScenery', 'Place scenery', 'Place scenery')}${button('place-light', 'sun', 'Switch to dusk')}${button('undo', 'undo', 'Undo')}${button('redo', 'redo', 'Redo')}${button('build-help', 'help', 'Builder controls')}
       </div>
     </div>

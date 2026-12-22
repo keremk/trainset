@@ -2,7 +2,7 @@ import * as T from 'three';
 import { texture, random, TAU, PI } from '../render/kit.ts';
 
 // A distant, defocused workshop panorama painted locally. The actual model and tabletop are 3D.
-export function workshop(scene: T.Scene) {
+export function workshop(scene: T.Scene, mountain = false) {
   const w = 4096,
     h = 768,
     r = random(3546);
@@ -67,7 +67,7 @@ export function workshop(scene: T.Scene) {
       rect(x + 15, 177, shelfWidth - 30, 389, '#201e1c');
       for (let j = 0; j < 4; j++) {
         const y = 275 + j * 83;
-        for (let xx = x + 23; xx < x + shelfWidth - 42;) {
+        for (let xx = x + 23; xx < x + shelfWidth - 42; ) {
           const width = 15 + r() * 19,
             height = 18 + r() * 49;
           rect(
@@ -123,8 +123,14 @@ export function workshop(scene: T.Scene) {
     c.filter = 'none';
   });
   const mat = new T.MeshBasicMaterial({ map: mural, side: T.BackSide, fog: false });
-  const room = new T.Mesh(new T.CylinderGeometry(171, 171, 211, 96, 1, true), mat);
-  room.position.y = 44;
+  const backdrop = new T.CylinderGeometry(171, 171, 811, 96, 1, true);
+  // A portrait overview can look across the top of the original panorama.
+  // Extend its top row above the shelves without stretching the room.
+  const uv = backdrop.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setY(i, (uv.getY(i) * 811) / 211);
+  mural.wrapT = T.ClampToEdgeWrapping;
+  const room = new T.Mesh(backdrop, mat);
+  room.position.y = 344;
   room.rotation.y = -0.09;
   room.renderOrder = 8;
   scene.add(room);
@@ -140,10 +146,10 @@ export function workshop(scene: T.Scene) {
       }
     }
   });
-  top.repeat.set(3, 3);
+  top.repeat.set(10, 10);
   scene.userData.worktop = top.image;
   const floor = new T.Mesh(
-    new T.PlaneGeometry(432, 432),
+    new T.PlaneGeometry(1440, 1440),
     new T.MeshStandardMaterial({ map: top, roughness: 0.65 }),
   );
   floor.rotation.x = -PI / 2;
@@ -155,10 +161,20 @@ export function workshop(scene: T.Scene) {
     c.shadowBlur = 24;
     c.shadowColor = 'black';
     c.fillStyle = 'black';
-    c.fillRect(45, 40, 422, 240);
+    if (mountain) {
+      c.beginPath();
+      c.moveTo(34, 21);
+      c.lineTo(478, 21);
+      c.lineTo(478, 221);
+      c.lineTo(236, 221);
+      c.lineTo(236, 299);
+      c.lineTo(34, 299);
+      c.closePath();
+      c.fill();
+    } else c.fillRect(45, 40, 422, 240);
   });
   const contact = new T.Mesh(
-    new T.PlaneGeometry(195, 124),
+    mountain ? new T.PlaneGeometry(220.72, 161.23) : new T.PlaneGeometry(195, 124),
     new T.MeshBasicMaterial({ map: occlusion, transparent: true, opacity: 0.85, depthWrite: false }),
   );
   contact.position.y = -10.203;

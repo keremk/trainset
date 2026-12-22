@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { consist, offsets, railTop, type Frame } from '../railway/line.ts';
+import { consist, offsets, railTop, type Frame, type Path } from '../railway/line.ts';
 import { catalog, type Car } from '../railway/catalog.ts';
 import { initialLayout, type Vehicle } from '../railway/layout.ts';
 import { Batch } from '../render/kit.ts';
@@ -29,6 +29,7 @@ export class Train {
   items: Vehicle[] = [];
   frames: Frame[] = [];
   steam: Exhaust;
+  path?: Path;
   private couplers: T.Group[] = [];
 
   constructor(scene: T.Scene, library = new ModelLibrary([]), items = initialLayout().train) {
@@ -75,12 +76,13 @@ export class Train {
   }
 
   update(s: number, time: number, dt: number) {
-    this.frames = consist(s, this.stock, this.offsets);
+    this.frames = consist(s, this.stock, this.offsets, this.path);
     this.frames.forEach(({ x, z, dx, dz }, i) => {
       const root = this.cars[i];
-      root.position.set(x, railTop, z);
-      root.rotation.y = -Math.atan2(dz, dx);
-      this.models[i].spin(s, this.frames[i]);
+      const f = this.frames[i];
+      root.position.set(x, f.y ?? railTop, z);
+      root.rotation.set(0, -Math.atan2(dz, dx), f.pitch ?? 0, 'YXZ');
+      this.models[i].spin(s - this.offsets[i], f);
     });
     // Each end stays pinned to its own chassis as the cars turn through different angles.
     this.couplers.forEach((bar, i) => {
@@ -92,9 +94,11 @@ export class Train {
         z = a.z - u * a.dz;
       const dx = b.x + v * b.dx - x,
         dz = b.z + v * b.dz - z;
-      bar.position.set(x + dx * 0.5, railTop + 1.084, z + dz * 0.5);
-      bar.scale.x = Math.hypot(dx, dz);
-      bar.rotation.y = -Math.atan2(dz, dx);
+      const y = (a.y ?? railTop) - u * Math.sin(a.pitch ?? 0),
+        dy = (b.y ?? railTop) + v * Math.sin(b.pitch ?? 0) - y;
+      bar.position.set(x + dx * 0.5, y + dy * 0.5 + 1.084, z + dz * 0.5);
+      bar.scale.x = Math.hypot(dx, dz, dy);
+      bar.rotation.set(0, -Math.atan2(dz, dx), Math.atan2(dy, Math.hypot(dx, dz)), 'YXZ');
     });
     if ('chimney' in this.engine) this.steam.update(this.frames[0], time, dt, this.engine.chimney);
   }

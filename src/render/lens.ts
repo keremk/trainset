@@ -16,7 +16,14 @@ const jitter = [
 ];
 export const stillSamples = jitter.length;
 
-export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lamps: number[]) {
+export function lens(
+  renderer: T.WebGLRenderer,
+  camera: T.PerspectiveCamera,
+  lamps: number[],
+  mountainBounds?: typeof board,
+) {
+  const mountain = !!mountainBounds,
+    bounds = mountainBounds ?? board;
   const hdr = !!renderer.extensions.get('EXT_color_buffer_float');
   const rt = new T.WebGLRenderTarget(1, 1, {
     type: hdr ? T.HalfFloatType : T.UnsignedByteType,
@@ -33,6 +40,8 @@ export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lam
     frameIndex: { value: 0 },
     worldFromCamera: { value: camera.matrixWorld },
     lamps: { value: lamps },
+    lampHeight: { value: mountain ? new T.Vector2(9.73, 6.688) : new T.Vector2(4.47, 28.37) },
+    beamHeight: { value: 2.6 },
     engine: { value: new T.Vector4() },
     headlight: { value: 4.42 },
     image: { value: rt.texture },
@@ -141,8 +150,8 @@ export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lam
     const eyePosition = activeCamera.position;
     const outside = Math.max(
       0,
-      Math.abs(eyePosition.x) - (board.x + 3),
-      Math.abs(eyePosition.z) - (board.z + 3),
+      Math.abs(eyePosition.x) - (bounds.x + 3),
+      Math.abs(eyePosition.z) - (bounds.z + 3),
       eyePosition.y - 42,
     );
     const near =
@@ -162,9 +171,10 @@ export function lens(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, lam
     uniforms.focus.value = focus;
     uniforms.strength.value = strength;
     uniforms.lightLevel.value = dusk ? 0.39 : 1;
-    uniforms.exposure.value = dusk ? 1.79 : 1.069;
+    uniforms.exposure.value = dusk ? 1.79 : mountain ? 0.963 : 1.069;
     uniforms.engine.value.set(engine.x, engine.z, engine.dx, engine.dz);
     uniforms.headlight.value = headlight;
+    uniforms.beamHeight.value = (engine.y ?? 0.6) + 2 + headlight * (engine.pitch ?? 0);
     uniforms.projection.value = h * activeCamera.projectionMatrix.elements[5] * 0.5;
     // The light direction, scenery and shadow frustum are fixed. Reuse the
     // shadow until movement is visible at this scale. Always catch up on pause.

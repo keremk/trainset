@@ -14,6 +14,8 @@ uniform mat4 worldFromCamera;
 uniform vec4 engine;
 uniform float headlight;
 uniform float lamps[5];
+uniform vec2 lampHeight;
+uniform float beamHeight;
 #ifdef ORBIT
   uniform mat4 lastClip;
   uniform sampler2D previousFrame;
@@ -95,9 +97,9 @@ vec3 eveningLight(vec3 color,vec2 uv,float depth){
   vec3 ray=vec3((uv-.5)/pixel/projection,-1.);
   vec3 p=(worldFromCamera*vec4(ray*depth,1.)).xyz;
   float pool=0.;
-  if (abs(p.z-28.37)<7. && p.y<4.64) {
+  if (abs(p.z-lampHeight.y)<7. && p.y<lampHeight.x+.17) {
     for(int i=0;i<5;i++){
-      vec3 delta=p-vec3(lamps[i],4.47,28.37);
+      vec3 delta=p-vec3(lamps[i],lampHeight);
       float d=dot(delta,delta);
       float cone=1.-smoothstep(.45,4.01,length(delta.xz)+.33*delta.y);
       pool+=cone*min(2.,27./(2.5+d));
@@ -108,7 +110,7 @@ vec3 eveningLight(vec3 color,vec2 uv,float depth){
   float side=dot(rel,vec2(-engine.w,engine.z));
   float beam=0.;
   if(along>0. && along<17.){
-    vec2 delta=vec2(abs(side)-1.07,p.y-2.6+.227*along);
+    vec2 delta=vec2(abs(side)-1.07,p.y-beamHeight+.227*along);
     float cone=length(delta)/(.24+.33*along);
     beam=(1.-smoothstep(.07,1.,cone))*(1.-smoothstep(3.,17.,along));
   }

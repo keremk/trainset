@@ -1,0 +1,370 @@
+// Exercise a complete user journey on the built site, including page changes.
+// Uses the same local Chrome and Vite preview as the other browser checks.
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright-core';
+import { preview } from 'vite';
+import { makeRoute } from '../src/track/plan.ts';
+import { unit } from '../src/track/running.ts';
+import { projects } from '../src/railway/projects.ts';
+
+const dir = '.local/bernina';
+const shots = process.argv.includes('--shots');
+if (shots) await mkdir(dir, { recursive: true });
+const server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } });
+const url = server.resolvedUrls.local[0];
+let browser, p;
+const failures = [];
+async function page(mobile = false) {
+  await p?.close();
+  p = await browser.newPage({
+    viewport: mobile ? { width: 393, height: 852 } : { width: 1360, height: 875 },
+    deviceScaleFactor: 1,
+    hasTouch: mobile,
+  });
+  p.setDefaultTimeout(16000);
+  p.on('pageerror', (err) => failures.push(err.stack));
+  p.on('console', (m) => {
+    if (m.type() === 'error' || /GL_INVALID|GL_OUT_OF_MEMORY|shader error/i.test(m.text()))
+      failures.push(m.text());
+  });
+  p.on('requestfailed', (req) => failures.push(req.url()));
+}
+const ready = () =>
+  p.waitForFunction(
+    () =>
+      document.querySelector('#boot.ready') &&
+      getComputedStyle(document.getElementById('boot')).opacity === '0',
+  );
+const settled = () =>
+  p.waitForFunction(() => document.querySelector('#railway')?.dataset.settled === 'true');
+const table = () => p.waitForSelector('#show-scenery');
+const click = (s) => p.locator(s).click();
+const cam = (id) => '[data-cam="' + id + '"]';
+const entry = (id) => '.tile[data-entry="' + id + '"]';
+const selected = async (s) => assert.equal(await p.getAttribute(s, 'aria-pressed'), 'true', s);
+const state = async (id) =>
+  p.evaluate((k) => JSON.parse(localStorage.getItem(k)), projects[id].rules.key);
+const train = () =>
+  p.locator('.side-view').evaluateAll((elements) => elements.map((i) => i.dataset.model));
+const shot = async (label) => {
+  if (shots) await p.screenshot({ path: dir + '/' + label + '.png', animations: 'disabled' });
+};
+const paused = async () => assert.match(await p.getAttribute('#play', 'aria-label'), /^Resume/);
+const marks = () =>
+  p.locator('#dots circle').evaluateAll((els) => els.map((el) => el.getAttribute('transform')));
+const jig = async () => {
+  const old = await marks();
+  await p.waitForFunction(
+    (prev) => document.querySelector('#dot0').getAttribute('transform') !== prev,
+    old[0],
+  );
+};
+async function menu(s) {
+  await click(s);
+  await p.waitForFunction(
+    () =>
+      [...document.querySelectorAll('#layouts .layout-photo')].filter((el) =>
+        getComputedStyle(el).backgroundImage.startsWith('url('),
+      ).length === 2,
+  );
+}
+async function controlsFit() {
+  const problems = await p.evaluate(() => {
+    const controls = document.querySelectorAll('button:enabled,select:enabled,a');
+    return [...controls]
+      .filter(
+        (el) =>
+          el.getClientRects().length &&
+          el.getBoundingClientRect().width &&
+          !el.closest(
+            '[hidden],.hidden,#collection,#place-items,#other-models,#layouts,.library,.train-strip,.shelf,.inspector,#guide,#fit,.product,.swatches,.dialog,[inert]',
+          ),
+      )
+      .flatMap((el) => {
+        const r = el.getBoundingClientRect();
+        if (!r.height || getComputedStyle(el).visibility !== 'visible') return [];
+        const visible = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        if (r.left < -0.5 || r.right > innerWidth + 0.5 || r.top < -0.5 || r.bottom > innerHeight + 0.5)
+          return [el.id || el.title || el.textContent, 'outside viewport'];
+        if (!visible || !el.contains(visible))
+          return [el.id || el.getAttribute('title') || el.textContent];
+        return [];
+      });
+  });
+  assert.deepEqual(
+    problems,
+    [],
+    'Unreachable controls in ' + p.viewportSize().width + ' px ' + p.url() + ' ' + problems.join(', '),
+  );
+}
+// Optional real-time pass. Measure rendered positions rather than a synthetic
+// timer so a frozen vehicle, jump at a join or invalid camera stops the test.
+async function circuit() {
+  await page();
+  await p.goto(url + '?layout=bernina&view=follow&speed=60&clean');
+  await ready();
+  const metres = makeRoute('station').length * unit;
+  const result = await p.evaluate(async (target) => {
+    const dot = document.querySelector('#dot0');
+    const point = () =>
+      dot
+        .getAttribute('transform')
+        .match(/[-\d.]+/g)
+        .map(Number);
+    let last = point(),
+      count = 0,
+      distance = 0,
+      jump = 0;
+    const samples = [];
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    let time = await frame();
+    const start = time;
+    while (distance < target && time - start < 115000) {
+      const t = await frame(),
+        pos = point(),
+        delta = Math.hypot(pos[0] - last[0], pos[1] - last[1]);
+      if (!Number.isFinite(delta)) throw new Error('Invalid map position');
+      samples.push(t - time);
+      time = t;
+      last = pos;
+      count++;
+      jump = Math.max(jump, delta);
+      distance += delta;
+    }
+    samples.sort((a, b) => a - b);
+    return {
+      distance: Math.round(distance),
+      frames: count,
+      fps: +((1000 * count) / (time - start)).toFixed(1),
+      p95ms: Math.round(samples[Math.floor(0.95 * count)]),
+      maxStep: +jump.toFixed(2),
+    };
+  }, metres);
+  assert.ok(result.distance >= Math.floor(metres), 'Did not finish one station circuit');
+  assert.ok(result.maxStep < 1.8, 'Train skipped a section of the track');
+  console.log('Full Bernina station circuit at 60 km/h, desktop Chrome, 1360 × 875', result);
+}
+try {
+  browser = await chromium.launch({ channel: 'chrome', headless: true });
+  await page();
+  await p.goto(url);
+  await ready();
+  await settled();
+  assert.deepEqual(await train(), projects.falkenried.service);
+  assert.equal(
+    await p.evaluate(() => performance.getEntriesByType('resource').some((r) => /covers-/.test(r.name))),
+    false,
+  );
+  await menu('#workshop [data-layouts]');
+  await shot('layouts');
+  // The dialog lives outside the builder root. Keystrokes must not edit the train underneath.
+  await p.keyboard.press('Delete');
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('#layouts', { state: 'hidden' });
+  assert.deepEqual(await train(), projects.falkenried.service);
+  assert.equal(await state('falkenried'), null);
+  await menu('#workshop [data-layouts]');
+  await click('#layouts .bernina .open-track');
+  await table();
+  await click('#play');
+  assert.equal(await p.textContent('h1'), 'High Crossing');
+  await click('[data-view=plan]');
+  await selected('#path');
+  await click('[data-route=transfer]');
+  await p.fill('#position', '3419');
+  await click('#reverse');
+  await p.waitForFunction(() => document.querySelector('#status').textContent === 'Paused');
+  await shot('track-plan');
+  await click('#show-scenery');
+  await ready();
+  await settled();
+  await selected(cam('layout'));
+  await paused();
+  await selected('#reverse');
+  assert.equal(await p.inputValue('#run-route'), 'transfer');
+  assert.equal((await marks()).length, 5);
+  await shot('snow-plan');
+  await click(cam('piste'));
+  await settled();
+  await shot('ski-run');
+  await click(cam('bridge'));
+  await click('#bring');
+  await settled();
+  await shot('bridge');
+  await click(cam('follow'));
+  await settled();
+  await shot('allegra');
+  await click('#next');
+  await click('#next');
+  await click('#next');
+  assert.equal(await p.textContent('#carname'), 'Bernina Panorama 1');
+  await click(cam('cab'));
+  await selected(cam('cab'));
+  await click(cam('platform'));
+  await click('#bring');
+  await settled();
+  await shot('station');
+  await p.selectOption('#run-route', 'high');
+  assert.equal(await p.textContent('.run-route>span'), 'Next route');
+  await click('#restart');
+  await p.waitForFunction(() => document.querySelector('.run-route>span').textContent === 'Route');
+  await p.fill('#slider', '26');
+  await click('#reverse');
+  const where = await marks();
+  await click('#desk [data-track]');
+  await table();
+  await selected('[data-route=high]');
+  await selected('#reverse');
+  await click('[data-view=follow]');
+  await click('#show-scenery');
+  await ready();
+  await settled();
+  await selected(cam('follow'));
+  await paused();
+  await selected('#reverse');
+  assert.equal(await p.inputValue('#slider'), '26');
+  assert.deepEqual(await marks(), where);
+  await click('#play');
+  await jig();
+  await click('#play');
+  console.log(
+    'Layout picker, crossover, elevated plan, seven cameras, paused handoff and playback passed.',
+  );
+  await click('#enter-build');
+  await settled();
+  assert.deepEqual(await train(), projects.bernina.service);
+  await shot('builder');
+  await click('#layout-tab');
+  await click(entry('ski-8'));
+  await settled();
+  assert.ok(
+    await p.isVisible('#car-tools:not(.outside)'),
+    'Skier near the far corner should be in frame.',
+  );
+  await shot('far-skier');
+  await click('#catalog-tab');
+
+  await click(entry('re460'));
+  await settled();
+  await shot('re460');
+  await click('#apply-model');
+  await click(entry('intercity'));
+  await click('#apply-model');
+  const formation = ['re460', ...projects.bernina.service.slice(1), 'intercity'];
+  assert.deepEqual(await train(), formation);
+  await click(entry('skier'));
+  await click('#apply-model');
+  assert.ok(await p.isEnabled('#accept-site'), await p.textContent('#plot-problem'));
+  await click('#accept-site');
+  await click('#exit-placement');
+  const saved = await state('bernina');
+  assert.equal(saved.scenery.at(-1).model, 'skier');
+  assert.deepEqual(
+    saved.train.map((c) => c.model),
+    formation,
+  );
+  assert.equal(await state('falkenried'), null);
+  await click('#workshop [data-track]');
+  await table();
+  await click('[data-view=follow]');
+  await click('#show-scenery');
+  await ready();
+  assert.equal(await p.textContent('#carname'), 'SBB Re 460');
+  assert.equal((await marks()).length, 6);
+  await click('#enter-build');
+  assert.deepEqual(await train(), formation);
+  assert.equal(await p.isVisible('#storage-warning'), false);
+  await menu('#workshop [data-layouts]');
+  await click('#layouts .falkenried .open-track');
+  await table();
+  assert.equal(await p.textContent('h1'), 'Single Loop');
+  assert.equal(await p.isVisible('#routes'), false);
+  await p.fill('#position', '7789');
+  await click('#notes');
+  assert.match(await p.textContent('#fit'), /continuous oval/);
+  await click('#close');
+  await click('#show-scenery');
+  await ready();
+  await paused();
+  assert.equal(await p.isVisible('#run-route'), false);
+  await click('#enter-build');
+  assert.deepEqual(await train(), projects.falkenried.service);
+  assert.deepEqual(await state('bernina'), saved);
+  console.log(
+    'Swiss replacements, wagon insertion, skier placement, persistence and Single Loop passed.',
+  );
+  await page(true);
+  for (const width of [320, 393, 768, 1024]) {
+    await p.setViewportSize({ width, height: width === 320 ? 660 : 852 });
+    await p.goto(url + '?layout=bernina&track&still');
+    await table();
+    await controlsFit();
+    await shot('table-' + width);
+    await p.tap('#show-scenery');
+    await ready();
+    await settled();
+    await controlsFit();
+    await p.tap(cam('follow'));
+    await selected(cam('follow'));
+    await settled();
+    await controlsFit();
+    await shot('follow-' + width);
+    await p.tap('#enter-build');
+    await settled();
+    await controlsFit();
+    await shot('build-' + width);
+    if (width === 393) {
+      await p.tap('#enter-placement');
+      await settled();
+      assert.equal(
+        await p.locator('#place-items [data-entry]').first().getAttribute('data-entry'),
+        'chalet',
+      );
+      await p.tap('#accept-site');
+      await p.tap('#exit-placement');
+      assert.equal((await state('bernina')).scenery.at(-1).model, 'chalet');
+    }
+  }
+  console.log('Touch controls passed at phone and tablet sizes.');
+  await page();
+  await p.route(/^https?:/, (r) => r.abort());
+  const file = pathToFileURL('dist/falkenried.html').href;
+  await p.goto(file + '?layouts&still');
+  await ready();
+  await p.waitForFunction(() =>
+    getComputedStyle(document.querySelector('.bernina .layout-photo')).backgroundImage.startsWith(
+      'url(',
+    ),
+  );
+  await click('#layouts .bernina .open-track');
+  await table();
+  await p.fill('#position', '5000');
+  await click('#show-scenery');
+  await ready();
+  await settled();
+  assert.equal((await marks()).length, 5);
+  await click('#enter-build');
+  await click(entry('albula'));
+  await click('#apply-model');
+  await click('#workshop [data-track]');
+  await table();
+  await click('#show-scenery');
+  await ready();
+  await settled();
+  assert.equal((await state('bernina')).train[0].model, 'albula');
+  await click('#enter-build');
+  assert.equal((await train())[0], 'albula');
+  console.log('Offline chooser, train replacement, track and scene passed.');
+  if (process.argv.includes('--lap')) await circuit();
+  assert.deepEqual(failures, []);
+  console.log('No failed requests or WebGL errors.');
+} catch (e) {
+  if (failures.length) console.error(failures);
+  if (shots && p && !p.isClosed()) await shot('failed').catch(() => {});
+  throw e;
+} finally {
+  await browser?.close();
+  await server.close();
+}

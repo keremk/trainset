@@ -5,6 +5,12 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 
+// Keep the experimental table out of the production asset directory.
+const study = process.argv.includes('--track-study');
+const input = study ? 'tools/track-study/index.html' : 'index.html';
+const directory = study ? '.local' : 'dist';
+const file = study ? '.local/high-crossing.html' : 'dist/falkenried.html';
+
 const result = await build({
   configFile: false,
   publicDir: false,
@@ -13,13 +19,13 @@ const result = await build({
     write: false,
     modulePreload: false,
     cssCodeSplit: false,
-    rollupOptions: { output: { inlineDynamicImports: true } },
+    rollupOptions: { input, output: { inlineDynamicImports: true } },
   },
 });
 const output = result.output;
 const chunks = output.filter((x) => x.type === 'chunk');
 const css = output.filter((x) => x.fileName.endsWith('.css'));
-const html = output.find((x) => x.fileName === 'index.html').source;
+const html = output.find((x) => x.fileName === input).source;
 const notices = await readFile('public/third-party.txt', 'utf8');
 assert.equal(chunks.length, 1);
 assert.equal(chunks[0].imports.length, 0);
@@ -34,10 +40,12 @@ const bundled = html
   .replace(/<link[^>]*rel="stylesheet"[^>]*>/, () => '<style>' + css[0].source + '</style>')
   .replace('</body>', () => '<script type="text/plain" id="licenses">' + notices + '</script></body>');
 assert.ok(bundled.includes(code) && bundled.includes(css[0].source));
-await mkdir('dist', { recursive: true });
-await writeFile('dist/falkenried.html', bundled);
+await mkdir(directory, { recursive: true });
+await writeFile(file, bundled);
 console.log(
-  'Portable file written to dist/falkenried.html (' +
+  'Portable file written to ' +
+    file +
+    ' (' +
     Math.round(Buffer.byteLength(bundled) / 1000) +
     ' kB, ' +
     Math.round(gzipSync(bundled).length / 1000) +

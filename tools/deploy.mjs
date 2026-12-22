@@ -77,8 +77,21 @@ function checkPackage() {
   } else {
     const html = read(assets + 'index.html');
     assert.ok(html.includes('rel="canonical" href="https://' + domain + '/"'));
-    const bundles = [...html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)].map((m) => m[1]);
-    assert.ok(bundles.length && bundles.every((name) => /^assets\/[\w-]+-[\w-]+\.(js|css)$/.test(name)));
+    // The railway scenes, track preview and layout photos load on demand.
+    // Follow the build graph from the page, including its dynamic imports.
+    const manifest = JSON.parse(read('dist/.vite/manifest.json'));
+    const chunks = new Set(['index.html']);
+    const bundles = new Set();
+    for (const id of chunks) {
+      const chunk = manifest[id];
+      assert.ok(chunk, 'Missing build manifest entry for ' + id);
+      bundles.add(chunk.file);
+      for (const css of chunk.css ?? []) bundles.add(css);
+      for (const dep of [...(chunk.imports ?? []), ...(chunk.dynamicImports ?? [])]) chunks.add(dep);
+    }
+    const linked = [...html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)].map((m) => m[1]);
+    assert.ok(linked.includes(manifest['index.html'].file) && linked.every((path) => bundles.has(path)));
+    for (const name of bundles) assert.match(name, /^assets\/[\w-]+-[\w-]+\.(js|css)$/);
     // No local saves, source maps, standalone build or unrelated public files.
     assert.deepEqual(
       files.sort(),

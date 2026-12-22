@@ -172,18 +172,26 @@ function roughBark() {
 }
 
 export function foliage(scene: T.Scene, ground: Ground, plants: { trees: Plant[]; bushes: Plant[] }) {
+  return Object.assign(meadow(scene, ground), { clear: plantGroves(scene, plants) });
+}
+
+export function plantGroves(
+  scene: T.Scene,
+  plants: { trees: Plant[]; bushes: Plant[] },
+  winter = false,
+) {
   const chunks: {
     plants: Plant[];
     draw: T.InstancedMesh[];
     matrices: Float32Array;
     hidden: Set<number>;
   }[] = [];
-  const fir = leafSurface(sprig(true)),
-    oak = leafSurface(sprig(false));
+  const fir = leafSurface(sprig(true, winter)),
+    oak = winter ? fir : leafSurface(sprig(false));
   const bark = roughBark();
   const obj = new T.Object3D(),
     tint = new T.Color();
-  for (let kind = 0; kind <= 6; kind++) {
+  for (let kind = 0; kind <= (winter ? 2 : 6); kind++) {
     const model = new Surface(),
       wood = new Batch();
     if (kind < 3) spruce(model, wood, kind);
@@ -252,5 +260,5 @@ export function foliage(scene: T.Scene, ground: Ground, plants: { trees: Plant[]
       }
     }
   };
-  return Object.assign(meadow(scene, ground), { clear });
+  return clear;
 }

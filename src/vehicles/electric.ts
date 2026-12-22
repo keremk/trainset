@@ -180,8 +180,8 @@ function truck(root: T.Group, sign: number) {
   b.build(g, 'Truck springs and journals');
   return (distance: number, frame: Frame) => {
     const p = truckPose(distance, frame, (sign * spec.wheelbase) / 2, spec.truckSpan);
-    g.position.set(p.x, 0, p.z);
-    g.rotation.y = p.yaw;
+    g.position.set(p.x, p.y, p.z);
+    g.rotation.set(0, p.yaw, p.pitch, 'YXZ');
     for (const axle of axles) axle.rotation.z = -distance / spec.wheelRadius;
   };
 }

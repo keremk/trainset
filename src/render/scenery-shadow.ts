@@ -1,11 +1,16 @@
 import * as T from 'three';
-import { length, track, type Point } from '../railway/line.ts';
+import { length, track, type Point, type Frame } from '../railway/line.ts';
 
 // The direction of the workshop sun is fixed. Cache the scenery depths
 // before the moving stock joins the scene and on changes to the village.
 // On each shadow update, restore the rectangle under the old and new train,
 // then let Three render all moving parts into it at full resolution.
-export function bakeScenery(scene: T.Scene, renderer: T.WebGLRenderer, sun: T.DirectionalLight) {
+export function bakeScenery(
+  scene: T.Scene,
+  renderer: T.WebGLRenderer,
+  sun: T.DirectionalLight,
+  mountain = false,
+) {
   const shadow = sun.shadow;
   const emptyView = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 1);
   emptyView.position.y = 1000;
@@ -17,19 +22,19 @@ export function bakeScenery(scene: T.Scene, renderer: T.WebGLRenderer, sun: T.Di
     target.width / (camera.right - camera.left),
     target.height / (camera.top - camera.bottom),
   );
-  // An 8 m radius covers the longest half-coach, end buffers, width
-  // and height. Project centres with the same matrix the sun samples.
-  const margin = Math.ceil(8 * pixelsPerMetre);
+  // Allow for longer InterCity cars and raised current collectors.
+  const margin = Math.ceil(12 * pixelsPerMetre);
   const point = new T.Vector3(),
     uv = new T.Vector2();
-  const project = (car: Point) => {
-    point.set(car.x, 2.7, car.z).applyMatrix4(shadow.matrix);
+  const project = (car: Point & { y?: number }) => {
+    point.set(car.x, (car.y ?? 0.6) + 2.1, car.z).applyMatrix4(shadow.matrix);
     return uv.set(point.x * target.width, point.y * target.height);
   };
   // Only the route's rectangle can ever be erased. Save that part of
   // the depth image, allowing for sample spacing and curve overhang.
   const crop = new T.Box2();
-  for (let s = 0; s < length; s += 1) crop.expandByPoint(project(track(s)));
+  if (mountain) crop.set(new T.Vector2(), new T.Vector2(target.width, target.height));
+  else for (let s = 0; s < length; s += 1) crop.expandByPoint(project(track(s)));
   crop.expandByScalar(margin + pixelsPerMetre);
   crop.min.floor().max(new T.Vector2(0, 0));
   crop.max.ceil().min(new T.Vector2(target.width, target.height));
@@ -119,7 +124,7 @@ export function bakeScenery(scene: T.Scene, renderer: T.WebGLRenderer, sun: T.Di
       renderer.shadowMap.needsUpdate = true;
     }
   }
-  const update = (cars: Point[]) => {
+  const update = (cars: Frame[]) => {
     if (outdated) rebuild();
     region.makeEmpty();
     for (const car of cars) region.expandByPoint(project(car));

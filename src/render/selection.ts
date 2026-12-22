@@ -112,22 +112,31 @@ export class Selection {
     const widen = Math.max(1, 1.51 / nav.camera.aspect);
     if (index >= 0) {
       const car = this.train.stock[index];
-      const { x, z, dx, dz } = this.train.frames[index];
-      const height = 'truckSpan' in car ? 6.01 : copy.model === 'timber' ? 3.26 : 4.517;
+      const { x, z, dx, dz, y = railTop, pitch = 0 } = this.train.frames[index];
+      const height =
+        'truckSpan' in car && car.kind === 'Locomotives' ? 6.01 : copy.model === 'timber' ? 3.26 : 4.517;
       const span = this.train.stock[0].length + car.length * 0.5;
       const lead = index === 1 ? span * 0.323 : index === 0 ? -1.902 : 0;
       const forward = index === 1 ? 19.23 : index === 0 ? 17 : 12,
         side = index === 1 ? 23.58 : 25;
-      center.set(x + dx * lead, railTop + height * (index === 1 ? 0.593 : 0.46), z + dz * lead);
+      center.set(x + dx * lead, y + height * (index === 1 ? 0.593 : 0.46), z + dz * lead);
       const framing =
-        index === 1 ? widen * Math.max(0.96, span / 14.75) : Math.max(0.86, 1.16 / nav.camera.aspect);
+        index === 1
+          ? widen * Math.max(0.96, span / 14.75)
+          : Math.max(0.86, 1.16 / nav.camera.aspect) * Math.max(1, car.length / 13.7);
       eye
-        .set(dx * forward + dz * side, index === 1 ? 4.81 : 5.12, dz * forward - dx * side)
+        .set(
+          dx * forward + dz * side,
+          nav.mountain ? 8.23 : index === 1 ? 4.81 : 5.12,
+          dz * forward - dx * side,
+        )
         .multiplyScalar(framing);
-      this.anchor = new T.Vector3(x, railTop + height + (index === 1 ? 0.932 : 0.336), z);
-      this.marker.position.set(x, railTop + 0.017, z);
+      if (nav.mountain && z > 14)
+        eye.set(dx * forward - dz * side, 7.16, dz * forward + dx * side).multiplyScalar(framing);
+      this.anchor = new T.Vector3(x, y + height + (index === 1 ? 0.932 : 0.336), z);
+      this.marker.position.set(x, y + 0.017, z);
       this.marker.scale.x = car.length - 0.5;
-      this.marker.rotation.y = -Math.atan2(dz, dx);
+      this.marker.rotation.set(0, -Math.atan2(dz, dx), pitch, 'YXZ');
       this.marker.visible = true;
     } else {
       const site = this.library.sites.find((s) => s.base.id === copy.id);
@@ -147,7 +156,7 @@ export class Selection {
           starter.x !== copy.pose.x ||
           starter.z !== copy.pose.z ||
           starter.yaw !== copy.pose.yaw);
-      if (moved) {
+      if (moved || nav.mountain) {
         const size = box.getSize(new T.Vector3());
         const distance = isPerson ? 5.31 : Math.max(size.x, size.y, size.z) * 2.34;
         eye
@@ -171,7 +180,10 @@ export class Selection {
           .applyAxisAngle(new T.Vector3(0, 1, 0), group.rotation.y + (villageView[copy.id] ?? 0.36))
           .multiplyScalar(widen);
     }
-    if (reframe) nav.frameModel(center, eye, 29);
+    if (reframe) {
+      if (index >= 0) nav.clearView(center, eye);
+      nav.frameModel(center, eye, 29);
+    }
   }
   place(toolbar: HTMLElement) {
     if (!this.anchor || toolbar.hidden) return;

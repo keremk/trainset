@@ -240,7 +240,7 @@ function feltHat(b: Batch, crown: number, woman: boolean) {
   b.ball(woman ? 0xa6371c : 0x4c3021, [-0.105, 0.168, 0], [0.008, 0.014, 0.032]);
 }
 
-export function head(parent: T.Group, figure: Figure) {
+export function head(parent: T.Group, figure: Figure, knit = false) {
   const { skin, hat: crown, model, hair, moustache = false, skirt: woman = false, prop } = figure;
   const { position, rotation, shape } = headPose(figure);
   const master = model === 'master',
@@ -337,7 +337,32 @@ export function head(parent: T.Group, figure: Figure) {
       satin,
     );
   }
-  if (master || porter) peakedCap(b, crown, master);
+  if (knit) {
+    loft(
+      b,
+      crown,
+      [
+        [0.124, 0.092, 0.116],
+        [0.129, 0.105, 0.126],
+        [0.165, 0.105, 0.124],
+        [0.173, 0.095, 0.113],
+        [0.221, 0.082, 0.096, 0, -0.013],
+        [0.245, 0.036, 0.069, 0, -0.013],
+        [0.252, 0, 0],
+      ],
+      28,
+    );
+    loft(
+      b,
+      0xf5ebd6,
+      [
+        [0.147, 0.106, 0.127],
+        [0.159, 0.106, 0.126],
+      ],
+      28,
+    );
+    b.ball(crown, [0, 0.262, -0.024], [0.043, 0.038, 0.043]);
+  } else if (master || porter) peakedCap(b, crown, master);
   else if (prop === 'cane') {
     // Rounded felt bowler with a rolled edge.
     loft(

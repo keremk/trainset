@@ -1,3 +1,4 @@
+import { firstBuilding } from '../railway/projects.ts';
 import type * as T from 'three';
 import { catalog, isScenery, type Category } from '../railway/catalog.ts';
 import { original, type Workshop, type Item, type Copy, type Edit } from '../railway/layout.ts';
@@ -111,7 +112,7 @@ export class Placement {
     document.addEventListener('dragend', () => {
       this.dragged = undefined;
     });
-    $('enter-placement').onclick = () => this.add(original('cottage'));
+    $('enter-placement').onclick = () => this.add(original(firstBuilding(this.db.rules)));
     $('exit-placement').onclick = () => this.close();
     $('overview').onclick = () => {
       this.frame(true);

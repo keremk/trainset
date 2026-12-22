@@ -1,5 +1,5 @@
 import { catalog, isVehicle, isEngine } from '../railway/catalog.ts';
-import { catalogChoices, catalogKey, modelDescription, modelName } from '../railway/choices.ts';
+import { choiceList, catalogKey, modelDescription, modelName } from '../railway/choices.ts';
 import {
   millimetres,
   copyItem,
@@ -16,9 +16,6 @@ import { FinishControls } from './finish-controls.ts';
 import { sameFinish } from '../railway/finish.ts';
 import { $ } from './workspace.ts';
 
-export function choiceList(office: Workshop) {
-  return [...catalogChoices(), ...office.current.variants];
-}
 interface Callbacks {
   redraw: () => void;
   close: (edit?: Edit) => void;

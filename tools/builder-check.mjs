@@ -234,7 +234,21 @@ try {
   await settle();
   assert(!front.equals(await studio.screenshot()), 'Zoom should change the view');
   await click('#frame-model');
+  // Six alternatives now overflow the carousel at this viewport. The same
+  // arrow inspects the next model on wider screens where all cards fit.
+  const overflow = await p
+    .locator('#other-models')
+    .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+  assert.equal(
+    await p.getAttribute('#more-models', 'aria-label'),
+    overflow ? 'Browse more models' : 'Inspect next model',
+  );
   await click('#more-models');
+  if (overflow) {
+    await p.waitForFunction(() => document.querySelector('#other-models').scrollLeft > 0);
+    assert.equal(await p.textContent('#model-name'), 'Tank engine');
+    await click('#other-models [data-entry="shunter"]');
+  }
   assert.equal(await p.textContent('#model-name'), 'Shunter');
   await p.locator('#other-models [data-entry="engine"]').click();
   assert.equal(await p.textContent('#model-name'), 'Tank engine');

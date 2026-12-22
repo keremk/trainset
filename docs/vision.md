@@ -2,12 +2,12 @@
 
 The long-term goal is a browser-based model railway workshop. Someone should be able to describe a dream layout, see it from the table edge, walk the platform, run trains through it, and take home a plan that respects the physical products they can buy.
 
-Falkenried is a visual and motion study. Its locomotive, wagons and scenery are original, generically styled models. The current stock numbers and painted markings are decorative. No vehicle, turnout or structure in this study represents a verified catalogue item.
+Two playable starter projects pair a track with a place, era, service and scenery. Falkenried runs a steam train on Single Loop. [Bernina Pass](bernina.md) runs modern Swiss rolling stock through a snowy version of High Crossing. Both open in track view before scenery if desired. Users can already mix catalog items between them. Choosing a different place and era for the entire landscape remains a future step. The models and markings are visual interpretations. Product compatibility has not been verified.
 
 ## A first experience worth building toward
 
-1. **Measure the space.** Start with a spare-room footprint, door swing, access aisle, reach constraints, scale and track system. Mark the areas that cannot be occupied.
-2. **Sketch a journey.** Ask for a station with a passing loop, a stream crossing, a small sawmill and a line that vanishes behind a hill. Show the proposed changes before applying them.
+1. **Start with a railway.** Run a complete example in one tap or describe a journey. Any track plan can be used with any location and era. Example projects combine those independent choices with a suggested service. For a real room, include the table dimensions, door swing, access aisles, reach constraints, scale and track system.
+2. **Point and ask.** Select the station approach and ask for a passing loop that leaves the sawmill in place. A rough sketch or photo can also explain the idea. Preview the changes, check the fit and keep or undo the result.
 3. **Run it.** Test the longest intended coach through the curves and points. Inspect clearance under bridges and past platforms. Walk the track at ground level or watch from the edge of the table.
 4. **Personalise the scene.** Hand-place details, change colours and weathering, vary the season, add figures and generate custom building finishes. Keep these changes editable when the track moves.
 5. **Build in the real world.** Export a dimensioned plan and a bill of materials with quantities, compatible alternatives, sources and checked dates. Let the user review availability and initiate purchases separately.
@@ -30,15 +30,13 @@ Falkenried is a visual and motion study. Its locomotive, wagons and scenery are 
 | Is a model economically repeatable? | Build a second substantially different engine and record how many components can be reused, how much needs special art work, and whether it meets the same detail bar. |
 | Can it become a physical plan? | Try a small closed loop of known real track pieces with verified connectors and a reproducible parts count. This remains future work. |
 
-## Next decisions
+## Next iterations
 
 The [builder](builder.md) supports catalog browsing, individual finishes, one editable train, movable buildings and figures, and browser-local saves. The tracks and station furniture stay in place. Placement checks use the approximate footprints of the virtual models.
 
-1. Review visual quality with a fixed set of close-ups and a lap on actual target devices. Pick a level of detail for the moving view and the model inspector.
-2. Build the first verified track family with straight pieces, curves and one turnout. Test closure, clearances and an invalid placement before a large catalogue.
-3. Compare a second procedural locomotive against a compact, separately authored GLB at equal scale, lighting and fidelity. Measure download size, build time, memory, accuracy and effort per variation.
-4. Add named layout revisions and reviewable groups of train, finish and scenery changes. Then connect a conversational assistant to those commands.
-5. Introduce live supplier data and ordering only after compatibility, provenance and review flows are credible.
+The [iteration proposal](plans/README.md) starts with three independent [track plans](plans/starter-railways.md). The [High Crossing study](plans/high-crossing.md) tests multiple levels, switching, dead ends and pointing at overlapping rails before integration into the main app. The [conversation plan](plans/conversation.md) covers reviewable revisions, external agents, new railways, scissors crossovers and input as simple as a few pen strokes.
+
+Keep using fixed close-ups and timed laps on target devices. Compare a second procedural locomotive against a compact, separately authored GLB at equal scale, lighting and fidelity. Measure download size, build time, memory, accuracy and effort per variation. Introduce live supplier data and ordering only after compatibility, provenance and review flows are credible.
 
 Figures are painted static miniatures for the current study. Walking cycles, multiple independently routed trains, operational signals, purchases and generated scene edits are separate experiments.
 

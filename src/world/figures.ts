@@ -60,7 +60,7 @@ const broadcloth = new T.MeshStandardMaterial({
     for (let i = 0; i < 256; i++) c.fillRect(i * 2, 316, 1, 0.96);
   }),
 });
-function legs(b: Batch, figure: Figure) {
+export function legs(b: Batch, figure: Figure) {
   const { trousers, skin, skirt } = figure;
   for (const s of [-1, 1]) {
     const { x, z, knee, bend, toe } = legPose(figure, s);

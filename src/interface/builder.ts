@@ -11,14 +11,12 @@ import { Portraits } from '../render/portraits.ts';
 import { Selection } from '../render/selection.ts';
 import { Collection } from './collection.ts';
 import { TrainStrip } from './train-strip.ts';
-import { ModelEditor, choiceList } from './model-editor.ts';
+import { firstBuilding } from '../railway/projects.ts';
+import { choiceList } from '../railway/choices.ts';
+import { ModelEditor } from './model-editor.ts';
 import { modelName, type Choice } from '../railway/choices.ts';
 import { $, button, workspace } from './workspace.ts';
 import { icon, type Icon } from './icons.ts';
-import './builder.css';
-import './inspector.css';
-import './compact.css';
-import './placement.css';
 
 interface Actions {
   resize: () => void;
@@ -168,9 +166,19 @@ export class Builder {
     const model = modelId && choiceList(this.db).find((c) => c.id === modelId);
     if (model) this.inspect(model);
     else if (placeId != null) {
-      const entry = choiceList(this.db).find((c) => c.id === (placeId || 'cottage'));
+      const entry = choiceList(this.db).find((c) => c.id === (placeId || firstBuilding(this.db.rules)));
       if (entry && isScenery(entry.model)) this.placement.add(entry);
     }
+  }
+  beforeSwitch(action: () => void) {
+    const proceed = () => {
+      if (this.inspecting) this.exitViewer();
+      if (this.placement.previewing) this.placement.cancel();
+      if (this.intent) this.cancel();
+      action();
+    };
+    if (this.inspecting) this.editor.leave(proceed);
+    else proceed();
   }
   private leave() {
     const run = () => {
@@ -194,7 +202,7 @@ export class Builder {
     else this.select(this.selected);
   }
   private hotkeys(e: KeyboardEvent) {
-    if (e.defaultPrevented || !this.active || this.root.querySelector('dialog[open]')) return;
+    if (e.defaultPrevented || !this.active || document.querySelector('dialog[open]')) return;
     if (this.placement.active && !this.inspecting && !e.metaKey && !e.ctrlKey && !e.altKey) {
       this.placement.key(e);
       if (e.defaultPrevented) return;

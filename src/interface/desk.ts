@@ -1,7 +1,10 @@
+import { MountainService, unit, world } from '../track/running.ts';
+import { routeNames, runs, onLink, type RouteId } from '../track/plan.ts';
+import { brand } from './layouts.ts';
+import { activeProject, projects } from '../railway/projects.ts';
 import { Movement, length, stationStart, track, type Car, type Frame } from '../railway/line.ts';
-import { views, type View } from '../render/navigation.ts';
+import { viewsFor, type View } from '../render/navigation.ts';
 import { icon, type Icon } from './icons.ts';
-import './style.css';
 
 const names = {
   free: 'Orbit',
@@ -10,6 +13,7 @@ const names = {
   platform: 'Station',
   bridge: 'Bridge',
   layout: 'Layout',
+  piste: 'Ski run',
 };
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const button = (id: string, name: Icon, title: string) =>
@@ -22,14 +26,14 @@ const button = (id: string, name: Icon, title: string) =>
   '">' +
   icon(name) +
   '</button>';
-const help = [
+const help = (mountain: boolean) => [
   ['Orbit the view', 'Drag'],
   ['Zoom', 'Scroll or pinch'],
   ['Pan the board', 'Right drag or two fingers'],
   ['Inspect a detail', 'Double click or tap twice'],
   ['Move freely', 'W A S D'],
   ['Build and edit models', 'B'],
-  ['Change camera', '1 – 6'],
+  ['Change camera', '1 – ' + viewsFor(mountain).length],
   ['Follow another car', '←   →'],
   ['Pause / resume', 'Space'],
   ['Change speed', '↑   ↓'],
@@ -54,9 +58,12 @@ export function desk(
   initial = { dusk: false, clean: false },
 ) {
   const root = $('desk');
+  const service = motion instanceof MountainService ? motion : undefined;
+  const drive = service?.drive;
+  const views = viewsFor(!!service);
   root.innerHTML = `
  <header>
-   <div id="brand"><div class="crest">${icon('steam')}</div><div><h1>Falkenried</h1><p>Trainset <span></span> H0 &nbsp;1:87</p></div></div>
+   <div id="brand"><div class="crest">${icon('steam')}</div><div>${brand(activeProject(new URLSearchParams(location.search)))}</div></div>
    <div id="subject" hidden>
       ${button('previous', 'prev', 'Follow previous car (←)')}
       <span id="carname" aria-live="polite"></span>
@@ -64,6 +71,7 @@ export function desk(
    </div>
    <button id="bring" hidden></button>
    <div class="tools">
+     <button class="track-view" data-track title="Preview track without scenery" aria-label="Preview track">${icon('cab')}<span>Track</span></button>
      <button id="enter-build" aria-label="Build" title="Build (B)">${icon('build')}<span>Build</span></button>
      ${button('daylight', 'sun', 'Switch to dusk (L)')}
      ${button('aperture', 'focus', 'Turn off miniature focus (F)')}
@@ -100,9 +108,89 @@ export function desk(
  <dialog id="guide">
    <div class="guide-head"><h2>Controls</h2>${button('dismiss', 'close', 'Close')}</div>
    <p>Click the route map to place the train anywhere on the loop. Use the arrows around the car name to follow a different wagon.</p>
-   <dl>${help.map(([action, key]) => '<div><dt>' + action + '</dt><dd>' + key + '</dd></div>').join('')}</dl>
+   <dl>${help(!!service)
+     .map(([action, key]) => '<div><dt>' + action + '</dt><dd>' + key + '</dd></div>')
+     .join('')}</dl>
    <p>Double-click a car to follow it. Double-click a detail on that car to keep it in view as it moves. In Cab, drag to look around. Choose Follow again to return to the locomotive.</p>
  </dialog>`;
+  let trace: SVGPathElement | undefined;
+  let active = '';
+  let lastDirection = motion.direction;
+  let choice: HTMLSelectElement | undefined;
+  if (service && drive) {
+    const map = $('map');
+    map.setAttribute('viewBox', '-103 -76 206 152');
+    map.setAttribute('aria-label', 'Click to move the train along the selected route');
+    const parts = Object.values(runs).map((run) => {
+      const n = Math.ceil(run.length / 35);
+      return (
+        'M' +
+        Array.from({ length: n + 1 }, (_, i) => {
+          const p = world(onLink(run, (i * run.length) / n));
+          return p.x.toFixed(2) + ' ' + p.z.toFixed(2);
+        }).join('L')
+      );
+    });
+    map.innerHTML =
+      '<path fill="none" stroke="#fff9" stroke-width="2.8" d="' +
+      parts.join('') +
+      '"/><path id="active-route" fill="none" stroke="#ffca68" stroke-width="3"/><g id="dots"></g>';
+    trace = $<SVGPathElement & HTMLElement>('active-route');
+    const shell = map.parentElement!;
+    shell.classList.add('route-panel');
+    shell.insertAdjacentHTML(
+      'afterbegin',
+      '<label class="run-route"><span>Route</span><select id="run-route" aria-label="Train route">' +
+        Object.entries(routeNames)
+          .map(([id, title]) => '<option value="' + id + '">' + title + '</option>')
+          .join('') +
+        '</select>' +
+        icon('down') +
+        '</label>',
+    );
+    choice = $<HTMLSelectElement>('run-route');
+    choice.value = drive.route.name;
+    choice.onchange = () => {
+      drive.select(choice!.value as RouteId);
+      tell(
+        drive.pending
+          ? 'Route changes when the last car clears the points'
+          : routeNames[drive.route.name],
+        3000,
+      );
+      updateRoute();
+    };
+    $('restart').title = 'Go to approach (Home)';
+    $('restart').setAttribute('aria-label', 'Go to approach');
+    $('guide').querySelector('p')!.textContent =
+      'Choose a route by the map. Route changes wait for all cars to clear the switches. Use the reset arrow to go straight to the approach. Click the map to move the train. Both sidings end at buffer stops and reverse automatically.';
+  }
+  function updateRoute() {
+    if (!service || !drive || !choice) return;
+    const token = [drive.route.name, drive.pending, !!drive.wait].join('/');
+    if (active !== token) {
+      active = token;
+      choice.value = drive.pending ?? drive.route.name;
+      choice.previousElementSibling!.textContent = drive.pending
+        ? 'Next route'
+        : drive.wait
+          ? 'Reversing'
+          : 'Route';
+      const n = 296;
+      trace!.setAttribute(
+        'd',
+        'M' +
+          Array.from({ length: n + 1 }, (_, i) => {
+            const p = service.path((drive.route.length * unit * i) / n);
+            return p.x.toFixed(2) + ' ' + p.z.toFixed(2);
+          }).join('L'),
+      );
+    }
+    if (lastDirection !== motion.direction) {
+      lastDirection = motion.direction;
+      sync();
+    }
+  }
   const slider = $<HTMLInputElement>('slider'),
     guide = $<HTMLDialogElement>('guide');
   const cams = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-cam]'));
@@ -127,7 +215,7 @@ export function desk(
     subject = 0;
   let current: View = 'follow';
   $('bring').onclick = () => {
-    hooks.seek(current === 'bridge' ? 67 : 31);
+    hooks.seek(service ? (current === 'bridge' ? 119 : 764) : current === 'bridge' ? 67 : 31);
     hooks.change(current);
   };
   root.classList.toggle('hidden', initial.clean);
@@ -180,9 +268,19 @@ export function desk(
     tell(motion.direction === -1 ? 'Reverse' : 'Forward');
   };
   $('restart').onclick = () => {
+    if (service) {
+      const paused = service.paused;
+      service.approach();
+      service.paused = paused;
+      hooks.seek(service.distance);
+      sync();
+      hooks.change('follow');
+      tell('Station approach');
+      return;
+    }
     hooks.seek(stationStart);
     hooks.change('follow');
-    tell('Falkenried station');
+    tell(projects[activeProject(new URLSearchParams(location.search))].title);
   };
   function setLight() {
     hooks.light(dusk);
@@ -249,8 +347,9 @@ export function desk(
     const hit = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
     let closest = Infinity,
       s = 0;
-    for (let i = 0; i < length; i += 0.25) {
-      const p = track(i),
+    const span = drive ? drive.route.length * unit : length;
+    for (let i = 0; i < span; i += 0.25) {
+      const p = service ? service.path(i) : track(i),
         d = Math.hypot(p.x - hit.x, p.z - hit.y);
       if (d < closest) {
         closest = d;
@@ -261,6 +360,7 @@ export function desk(
   });
   svg.parentElement!.title = 'Click the loop to move the train';
   window.addEventListener('keydown', (e) => {
+    if (e.target === choice || document.querySelector('#layouts[open]')) return;
     if (e.defaultPrevented || root.hidden || guide.open || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.target === slider && e.key.startsWith('Arrow')) return;
     if (
@@ -270,7 +370,7 @@ export function desk(
     )
       return;
     const n = Number(e.key);
-    if (n >= 1 && n <= 6) {
+    if (n >= 1 && n <= views.length) {
       hooks.change(views[n - 1]);
       return;
     }
@@ -323,6 +423,7 @@ export function desk(
       for (const c of cams) c.setAttribute('aria-pressed', String(c.dataset.cam === v));
     },
     update(frames: Frame[]) {
+      if (service) updateRoute();
       frames.forEach((f, i) =>
         dots[i].setAttribute('transform', 'translate(' + f.x.toFixed(2) + ' ' + f.z.toFixed(2) + ')'),
       );

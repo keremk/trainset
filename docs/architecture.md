@@ -39,6 +39,8 @@ The practical comparison for this project is the cost of our own camera, picking
 
 ## The current program
 
+[The entry point](../src/entry.ts) reads the [starter project](../src/railway/projects.ts) and loads either the [track preview](../src/track/study.ts) or the [scenic app](../src/main.ts). Both build the selected train with the same model code. The optional [Bernina Pass scene](../src/alps/scene.ts) supplies the winter ground, vegetation, platform, buildings, people and camera obstacles. See [the handoff and coordinate conventions](bernina.md#one-railway-in-two-views).
+
 ```text
 Browser controls ──→ movement, camera selection, time of day
                               │
@@ -57,7 +59,7 @@ world/ ──────────→ Three.js scene ←───────
                      final display image
 ```
 
-- **Railway** holds the closed path, distances, gauge, vehicle dimensions and motion in plain TypeScript. It imports no rendering code. The same functions feed the track mesh, train, cameras, route map and tests.
+- **Railway** holds the original closed path, distances, gauge, vehicle dimensions and motion in plain TypeScript. The [track plan](../src/track/plan.ts) and [driver](../src/track/drive.ts) add branches, elevation, route locking and reversals for High Crossing. It imports no rendering code. The same functions feed the track mesh, train, cameras, route map and tests.
 - **Vehicles** generate assemblies from shared parts. The boiler, cab, rods, axles and each wagon are separate where they need to move. A batch groups static parts by material. Repeated wheelsets reuse geometry. The drawbars keep their ends fixed to neighbouring frames.
 - **World** constructs terrain, board edges, workshop, stonework, track, viaducts, vegetation, people and buildings from fixed seeds. Instanced groups share meshes across foliage, small stones and grass.
 - **Render** supplies geometry helpers, reflection lighting, shadow setup, camera movement, picking and the lens pass. The scene uses a procedural reflection environment with bright strips that appear as highlights on boiler and tank. The background workshop is drawn separately. A fixed pixel budget keeps small parts readable as the train travels. A separate low-resolution pass estimates contact shading, then the lens combines it with the scene using depth to keep nearby surfaces apart. The steam accumulates in the scene's alpha channel so distant foliage cannot punch a sharp pattern through it.
@@ -66,11 +68,11 @@ world/ ──────────→ Three.js scene ←───────
 
 ### The first editable layout
 
-The [catalog](../src/railway/catalog.ts) defines the reusable models. [Layout data](../src/railway/layout.ts) holds ordered vehicles, scenery copies and saved variants. Two tankers can reference the same catalog key while retaining different IDs, colors, weathering and painted numbers. The leftmost item in the train must be an engine. The remaining items must be wagons. The train and its coupling gaps must fit on the loop.
+The [catalog](../src/railway/catalog.ts) defines the reusable models. [Layout data](../src/railway/layout.ts) holds ordered vehicles, scenery copies and saved variants. Two tankers can reference the same catalog key while retaining different IDs, colors, weathering and painted numbers. The leftmost item in the train must be an engine. The remaining items must be wagons. The train and its coupling gaps must fit on the loop at Falkenried or on the shared approach before the junction at High Crossing.
 
 The editor uses the same validated commands for preview and commit. A preview returns a proposed layout without writing storage. Accepting it adds one entry to the undo history. Cancel restores the committed layout. The [inspector](../src/interface/model-editor.ts) has its own draft and local undo while a model is open. Saving a variant adds a reusable template. Placing or modifying a copy is a separate action. A future assistant could propose these same commands.
 
-The browser stores the last committed data under `falkenried.layout.v1`. The key stays stable across versions. The current payload carries `version: 2`. For older saves the loader matches scenery finishes to the original positions by ID, includes the newly editable timber mill and retains the train and variants. It writes the updated format on the next committed change. The loader checks model keys, IDs, field ranges, positions, siding and train before rendering. Unreadable data stays untouched and a warning explains that the fresh layout lasts for this session. Undo holds up to 80 revisions in memory. Camera state, speed, unsaved drafts and generated meshes stay out of storage.
+The browser stores the last committed data under `falkenried.layout.v1` for Falkenried and `layoutyard.bernina.v1` for Bernina Pass. The keys stay stable across versions. The current payload carries `version: 2`. For older saves the loader matches scenery finishes to the original positions by ID, includes the newly editable timber mill and retains the train and variants. It writes the updated format on the next committed change. The loader checks model keys, IDs, field ranges, positions, siding and train before rendering. Unreadable data stays untouched and a warning explains that the fresh layout lasts for this session. Undo holds up to 80 revisions in memory. Camera state, speed, unsaved drafts and generated meshes stay out of storage.
 
 The [train](../src/vehicles/train.ts) reuses the unchanged cars. After an edit it recomputes offsets from the vehicle lengths, updates the couplings and uses the same distance along the line. The map and cameras use that same list. A cab viewpoint belongs to a specific locomotive. Steam emission depends on a chimney. The electric engine's trucks have their own poses on curves.
 

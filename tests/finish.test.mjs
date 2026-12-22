@@ -25,11 +25,16 @@ function memory() {
 }
 const pose = { x: 5, y: 1, z: 25, yaw: 0.52 };
 
-test('all seven platform figures are reusable from the catalog, even after the last one is removed', () => {
+test('the platform and winter figures are reusable from the catalog, even after the last one is removed', () => {
   const models = catalogChoices();
   assert.equal(new Set(models.map((m) => m.id)).size, models.length);
   const people = models.filter((c) => catalog[c.model].kind === 'People');
-  assert.equal(people.length, Object.keys(figures).length);
+  assert.equal(
+    people.filter((c) => c.model !== 'skier' && c.model !== 'skiGuest').length,
+    Object.keys(figures).length,
+  );
+  assert.equal(people.filter((c) => c.model === 'skier').length, 1);
+  assert.equal(people.filter((c) => c.model === 'skiGuest').length, 1);
   const platform = Object.entries(figures).map(([id, f]) => ({
     ...original(f.model),
     id,

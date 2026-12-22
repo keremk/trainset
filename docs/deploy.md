@@ -1,6 +1,6 @@
 # Publishing Layout Yard
 
-[Layout Yard](https://layoutyard.com/) serves Falkenried from Cloudflare Workers Static Assets. These releases run from the project directory on a maintainer's computer. GitHub pushes and pushes to Cloudflare are independent.
+[Layout Yard](https://layoutyard.com/) serves Falkenried and [Bernina Pass](https://layoutyard.com/?layout=bernina&view=follow) from Cloudflare Workers Static Assets. These releases run from the project directory on a maintainer's computer. GitHub pushes and pushes to Cloudflare are independent.
 
 | Host | Worker | Purpose |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ pnpm deploy:production --dry-run
 pnpm deploy:www --dry-run
 ```
 
-Dry runs need no credentials and work with uncommitted changes. The [release script](../tools/deploy.mjs) tests and builds the app, copies the existing station screenshot for link previews and checks the [generated upload](https://developers.cloudflare.com/cf/projects/#deploy-a-static-assets-directory). It verifies the Worker name, host, exposure settings and exact public file list. The [asset exclusion](../public/.assetsignore) keeps the standalone HTML file local. The [headers](../public/_headers) allow browsers to retain versioned JS and CSS for a year. The HTML revalidates so it can point to new bundles.
+Dry runs need no credentials and work with uncommitted changes. The [release script](../tools/deploy.mjs) tests and builds the app, copies the existing station screenshot for link previews and checks the [generated upload](https://developers.cloudflare.com/cf/projects/#deploy-a-static-assets-directory). It verifies the Worker name, host, exposure settings and exact public file list. The script follows the Vite manifest from the homepage to include the scenes, track preview and layout photos loaded on demand. The [asset exclusions](../public/.assetsignore) keep the manifest and standalone HTML file local. The [headers](../public/_headers) allow browsers to retain versioned JS and CSS for a year. The HTML revalidates so it can point to new bundles.
 
 After local review, commit the intended changes. Run these commands in sequence. Both deploy commands use the same local build directory.
 
@@ -38,7 +38,7 @@ pnpm check:live
 
 For later app releases, skip `pnpm deploy:www` unless the redirect or its settings changed. Each release starts from a clean working tree and tags the uploaded version with the Git revision. The script repeats the dry run and publishes that checked package. It does not publish a preview or set up automatic deployment.
 
-[The live check](../tools/check-live.mjs) uses local Chrome. It tests HTTPS, HTTP and www redirects with a query and a path, current JS and CSS, cache headers, the link preview, notices and real 404s. It opens a new disposable browser context, places a cottage, reloads the layout and checks that the locomotive moves. A new hostname can take time to resolve or receive its certificate. Check both hostnames before announcing a release.
+[The live check](../tools/check-live.mjs) uses local Chrome. It tests HTTPS, HTTP and www redirects with a query and a path, current JS and CSS, cache headers, the link preview, notices and real 404s. It opens a new disposable browser context, places a cottage, reloads Falkenried and checks that the locomotive moves. It then opens the High Crossing preview, switches to the snowy scene in Follow, checks the moving Allegra and selects a panorama coach. A new hostname can take time to resolve or receive its certificate. Check both hostnames before announcing a release.
 
 ## Roll back a release
 

@@ -1,4 +1,5 @@
 import { catalog, isEngine, isVehicle, originalTrain, type ModelId, type VehicleId } from './catalog.ts';
+import { figures } from './figures.ts';
 import { board, gap, length, scale } from './line.ts';
 import { validPaint, isColor, type Paints, type Patina } from './finish.ts';
 
@@ -46,10 +47,13 @@ export function original<K extends ModelId>(model: K): Item & { model: K } {
   const part = catalog[model];
   return { model, color: part.color, weather: 0, number: 'number' in part ? part.number : '' };
 }
-export function initialLayout(scenery: Copy[] = []): Layout {
+export function initialLayout(
+  scenery: Copy[] = [],
+  models: readonly VehicleId[] = originalTrain,
+): Layout {
   return {
     version: 2,
-    train: originalTrain.map((model, i) => ({ ...original(model), id: 'car-' + (i + 1) })),
+    train: models.map((model, i) => ({ ...original(model), id: 'car-' + (i + 1) })),
     scenery,
     variants: [],
   };
@@ -93,12 +97,19 @@ function validFinish(c: Copy) {
   );
 }
 
-function validPose(p?: Pose) {
+export interface LayoutRules {
+  key: string;
+  x: number;
+  z: number;
+  length: number;
+}
+const defaultRules: LayoutRules = { key: storageKey, ...board, length };
+function validPose(p: Pose | undefined, rules: LayoutRules) {
   return (
     p &&
     [p.x, p.y, p.z, p.yaw].every(Number.isFinite) &&
-    Math.abs(p.x) < board.x &&
-    Math.abs(p.z) < board.z &&
+    Math.abs(p.x) < rules.x &&
+    Math.abs(p.z) < rules.z &&
     p.y >= -6.5 &&
     p.y < 45 &&
     Math.abs(p.yaw) <= Math.PI * 2
@@ -125,7 +136,7 @@ function migrate(saved: Layout, base: Layout): Layout {
   };
 }
 
-function check(data: Layout, base: Layout): void {
+function check(data: Layout, base: Layout, rules: LayoutRules): void {
   if (
     !data ||
     !Array.isArray(data.train) ||
@@ -148,14 +159,19 @@ function check(data: Layout, base: Layout): void {
         c.name.length > 32,
     ) ||
     all.some(
-      (c) => c.style !== undefined && !base.scenery.some((s) => s.id === c.style && s.model === c.model),
+      (c) =>
+        c.style !== undefined &&
+        !(
+          Object.hasOwn(figures, c.style) && figures[c.style as keyof typeof figures].model === c.model
+        ) &&
+        !base.scenery.some((s) => s.id === c.style && s.model === c.model),
     ) ||
     data.scenery.some((c) => {
       const fixed = base.scenery.find((s) => s.id === c.id);
       if (fixed && !fixed.pose) return c.model !== fixed.model || c.pose !== undefined;
       return (
         isVehicle(c.model) ||
-        !validPose(c.pose) ||
+        !validPose(c.pose, rules) ||
         (fixed ? c.model !== fixed.model || c.style !== fixed.style : !c.id.startsWith('piece-'))
       );
     }) ||
@@ -172,8 +188,25 @@ function check(data: Layout, base: Layout): void {
     )
   )
     throw Error('A locomotive must lead the train, followed only by wagons.');
-  if (trainLength(data.train) + gap > length)
-    throw Error('This train would overlap its own tail. Remove a wagon first.');
+  if (trainLength(data.train) + gap > rules.length)
+    throw Error(
+      rules.length === length
+        ? 'This train would overlap its own tail. Remove a wagon first.'
+        : 'The train must fit before the junction. Remove a wagon first.',
+    );
+}
+
+// A bare track view can restore a consist without loading scenery models or
+// performing a new terrain survey. It never writes to the project save.
+export function readTrain(data: string | null, base: Layout, rules: LayoutRules): Vehicle[] {
+  if (!data) return base.train;
+  try {
+    const { train } = JSON.parse(data);
+    check({ ...base, train }, base, rules);
+    return train;
+  } catch {
+    return base.train;
+  }
 }
 
 function nextId(prefix: string, items: Copy[], first = 1) {
@@ -201,7 +234,13 @@ function values(item: Item) {
 }
 
 // Commands never modify an existing copy. Previews, edits and undo all use the same validation.
-export function preview(layout: Layout, edit: Edit, base: Layout, firstId = 1): Layout {
+export function preview(
+  layout: Layout,
+  edit: Edit,
+  base: Layout,
+  firstId = 1,
+  rules = defaultRules,
+): Layout {
   const train = layout.train.slice(),
     scenery = layout.scenery.slice(),
     variants = layout.variants.slice();
@@ -293,13 +332,14 @@ export function preview(layout: Layout, edit: Edit, base: Layout, firstId = 1): 
     scenery: same(scenery, layout.scenery),
     variants: same(variants, layout.variants),
   };
-  check(changed, base);
+  check(changed, base, rules);
   return changed;
 }
 
 export class Workshop {
   current: Layout;
   readonly base: Layout;
+  readonly rules: LayoutRules;
   private past: Layout[] = [];
   private future: Layout[] = [];
   // Avoid reassigning the camera target to a different copy after a removal or undo.
@@ -314,15 +354,17 @@ export class Workshop {
     base: Layout,
     storage?: Pick<Storage, 'getItem' | 'setItem'>,
     validateSite?: (item: Copy, others: Copy[]) => string,
+    rules = defaultRules,
   ) {
+    this.rules = rules;
     this.base = this.current = base;
     this.validateSite = validateSite;
     this.storage = storage;
     try {
-      const saved = storage?.getItem(storageKey);
+      const saved = storage?.getItem(rules.key);
       if (saved) {
         const data = migrate(JSON.parse(saved), base);
-        check(data, base);
+        check(data, base, rules);
         // Original scenery has hand-fitted foundations. Validate user placements
         // against the same survey used for previews, including other saved copies.
         if (validateSite)
@@ -355,7 +397,7 @@ export class Workshop {
   private open(layout: Layout) {
     this.current = layout;
     try {
-      this.storage?.setItem(storageKey, JSON.stringify(layout));
+      this.storage?.setItem(this.rules.key, JSON.stringify(layout));
     } catch {
       this.warning = 'Browser storage is full or unavailable. Changes last for this session.';
     }
@@ -371,6 +413,7 @@ export class Workshop {
         : command.type === 'place'
           ? this.nextPiece
           : this.nextCar,
+      this.rules,
     );
     if (this.validateSite && (command.type === 'place' || command.type === 'relocate')) {
       const item =

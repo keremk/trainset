@@ -38,7 +38,10 @@ export class Settlement {
   readonly starters: Copy[];
   private patterns = new Map<string, Pattern>();
   private scene?: T.Scene;
-  constructor(sites: Site[], scene?: T.Scene) {
+  private originals?: () => Settlement;
+  private references?: Settlement;
+  constructor(sites: Site[], scene?: T.Scene, originals?: () => Settlement) {
+    this.originals = originals;
     this.scene = scene;
     this.starters = sites.map((site) => site.base);
     for (const site of sites) {
@@ -55,13 +58,17 @@ export class Settlement {
     }
   }
 
-  pattern(item: Item, site?: string) {
+  pattern(item: Item, site?: string): Pattern {
     const source = item.style ?? this.sites.find((s) => s.base.id === site)?.current.style ?? item.model;
     if (!this.patterns.has(source) && Object.hasOwn(village, item.model)) {
       const sample = village[item.model as keyof typeof village]();
       this.patterns.set(item.model, { base: original(item.model), sample });
     }
     const pattern = this.patterns.get(source);
+    if (!pattern && this.originals) {
+      this.references ??= this.originals();
+      return this.references.pattern(item, site);
+    }
     if (!pattern || pattern.base.model !== item.model)
       throw Error('Missing scenery model ' + item.model);
     return pattern;

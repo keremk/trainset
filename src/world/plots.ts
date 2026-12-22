@@ -3,11 +3,15 @@ import { modelName } from '../railway/choices.ts';
 import { board, length, offset, track, type Point } from '../railway/line.ts';
 import type { Copy, Item, Pose } from '../railway/layout.ts';
 import { bank, height, riverY } from './fields.ts';
-import { railwayDistance, type Ground } from './habitat.ts';
+import { railwayDistance } from './habitat.ts';
 
 // Ground-level widths and depths, in the same full-size metres as the track.
 // A little space for steps is included. High eaves can overhang the pavement.
 const sizes: Record<SceneryId, [number, number]> = {
+  chalet: [9.18, 7.95],
+  alpineStation: [12.4, 6.6],
+  skier: [1.08, 1.98],
+  skiGuest: [0.879, 0.774],
   cottage: [8.8, 7.2],
   house: [9.1, 7.63],
   station: [13.15, 8.05],
@@ -92,8 +96,13 @@ for (let i = 1; i < 32; i += 2) {
 }
 export type Survey = { pose: Pose; issue: string; plot: Plot };
 export class Plots {
-  ground: Ground;
-  constructor(ground: Ground) {
+  ground: { at(x: number, z: number): { y: number }; roots: Point[] };
+  readonly surfaces: ReadonlyArray<readonly [Plot, number]> = [
+    [platform, 1.026],
+    [dock, 1.186],
+  ];
+  readonly mountain: boolean = false;
+  constructor(ground: Plots['ground']) {
     this.ground = ground;
   }
   level(x: number, z: number) {

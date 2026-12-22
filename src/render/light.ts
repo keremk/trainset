@@ -45,9 +45,10 @@ export function makeWorkshopReflections(renderer: T.WebGLRenderer) {
   return map;
 }
 
-export function lighting(scene: T.Scene, renderer: T.WebGLRenderer) {
+export function lighting(scene: T.Scene, renderer: T.WebGLRenderer, mountain = false) {
   const sun = new T.DirectionalLight();
   sun.position.set(103, 83, 45);
+  if (mountain) sun.position.set(113, 108, 66);
   const fill = new T.HemisphereLight(0xfff6e1, 0xc3a080);
   const side = new T.DirectionalLight(0xffedda);
   side.position.set(-9, 3, 7);
@@ -55,6 +56,8 @@ export function lighting(scene: T.Scene, renderer: T.WebGLRenderer) {
   const n = Math.min(renderer.capabilities.maxTextureSize, 3072);
   sun.shadow.mapSize.set(n, n);
   Object.assign(sun.shadow.camera, { left: -80, right: 80, bottom: -70, top: 70, near: 1, far: 282 });
+  if (mountain)
+    Object.assign(sun.shadow.camera, { left: -124, right: 124, bottom: -109, top: 109, far: 360 });
   sun.shadow.bias = -0.000047;
   sun.shadow.normalBias = 0.021;
   sun.shadow.radius = 1.28;
@@ -80,6 +83,17 @@ export function lighting(scene: T.Scene, renderer: T.WebGLRenderer) {
     glow.opacity = dusk ? 1 : 0.64;
     fog.color.set(dusk ? 0x364059 : 0xeac292);
     fog.density = density = dusk ? 0.0032 : 0.00157;
+    if (mountain) {
+      fog.color.set(dusk ? 0x536187 : 0xb5c9e0);
+      sun.color.set(dusk ? 0x879bd3 : 0xffe6cd);
+      sun.intensity = dusk ? 0.939 : 3.59;
+      scene.environmentIntensity = dusk ? 0.142 : 0.369;
+      fill.color.set(dusk ? 0xbdcefa : 0xafceff);
+      fill.groundColor.set(dusk ? 0x766082 : 0xcdd1da);
+      fill.intensity = dusk ? 0.732 : 0.969;
+      side.color.set(dusk ? 0xffaf7b : 0xafceff);
+      side.intensity = dusk ? 0.206 : 0.72;
+    }
   }
   set(false);
   // Keep the entire work surface legible when backing out to arrange it.

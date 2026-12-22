@@ -31,12 +31,15 @@ export function leafSurface(map: T.Texture) {
 
 // Paint a hierarchy of twigs with small, uneven lobes and sparse tips.
 // Their local brightness survives mip filtering apart from leaf coverage.
-export function sprig(fir: boolean) {
+export function sprig(fir: boolean, winter = false) {
   return texture(384, 384, (c) => {
     const rn = random(fir ? 834 : 792);
     c.lineCap = 'round';
+    const frost: number[][] = [];
     const ink = (v: number) =>
-      'rgb(' + Math.round(v) + ',' + Math.round(v * 0.98) + ',' + Math.round(v * 0.83) + ')';
+      winter
+        ? 'rgb(' + Math.round(v * 0.26) + ',' + Math.round(v * 0.465) + ',' + Math.round(v * 0.381) + ')'
+        : 'rgb(' + Math.round(v) + ',' + Math.round(v * 0.98) + ',' + Math.round(v * 0.83) + ')';
     const line = (x: number, y: number, u: number, v: number, t: number, w: number) => {
       c.strokeStyle = ink(t);
       c.lineWidth = w;
@@ -58,6 +61,7 @@ export function sprig(fir: boolean) {
       const u = x + len * side,
         v = y - dy;
       line(x, y, u, v, 97, 2.4);
+      if (winter) frost.push([x, y, u, v]);
       const n = fir ? 10 : 9;
       for (let j = 0; j < n; j++) {
         const s = (j + 0.75) / n;
@@ -89,6 +93,22 @@ export function sprig(fir: boolean) {
             c.fill();
           }
         }
+      }
+    }
+    // Broad, uneven caps on the upper side of the bough. Keep tips dark
+    // and leave pockets of needles between drifts, even from a distance.
+    for (const [x, y, u, v] of frost) {
+      const size = 9 + rn() * 10;
+      for (let j = 0; j < 20; j++) {
+        const t = rn() * 0.937;
+        const a = x + (u - x) * t,
+          b = y + (v - y) * t - rn() * 23;
+        const r = (0.47 + rn() * 0.66) * size * (1 - t * 0.53);
+        const lum = 132 + rn() * 99;
+        c.fillStyle = 'rgb(' + lum * 0.91 + ',' + lum * 0.984 + ',' + lum * 1.07 + ')';
+        c.beginPath();
+        c.ellipse(a, b, r, 0.71 * r, Math.atan2(v - y, u - x), 0, TAU);
+        c.fill();
       }
     }
   });

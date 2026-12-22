@@ -1,7 +1,7 @@
 import { catalog, isEngine, isVehicle, type Category } from '../railway/catalog.ts';
 import type { Workshop } from '../railway/layout.ts';
 import type { Portraits } from '../render/portraits.ts';
-import { choiceList } from './model-editor.ts';
+import { choiceList } from '../railway/choices.ts';
 import { catalogKey, modelDescription, modelName, type Choice } from '../railway/choices.ts';
 import type { TrainStrip } from './train-strip.ts';
 import { $ } from './workspace.ts';

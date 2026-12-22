@@ -104,7 +104,7 @@ export class Exhaust {
       this.timer += 0.061 + 0.009 * Math.sin(time * 16);
       p.age = 0;
       p.x = engine.x + chimney[0] * engine.dx;
-      p.y = railTop + chimney[1];
+      p.y = (engine.y ?? railTop) + chimney[1];
       p.z = engine.z + chimney[0] * engine.dz;
     }
     let i = 0;

@@ -1,0 +1,123 @@
+<header>
+  <div class="brand"><i data-icon="steam"></i> Layout Yard</div>
+  <span class="dept">Track study 02 &nbsp; / &nbsp; H0</span>
+  <button id="notes"><i data-icon="help"></i> Fit notes</button>
+</header>
+<main>
+  <section id="stage" aria-label="Interactive railway">
+    <canvas
+      id="railway"
+      tabindex="0"
+      aria-label="High Crossing model railway. Drag to orbit. Use scroll or pinch to zoom."
+    ></canvas>
+    <div class="top">
+      <div class="title">
+        <h1>High Crossing</h1>
+        <p>2.20 × 1.61 m &nbsp; · &nbsp; Two station tracks, two sidings</p>
+      </div>
+      <div id="views" role="group" aria-label="View">
+        <button data-view="table" aria-pressed="true">Table</button>
+        <button data-view="plan" aria-pressed="false">Plan</button>
+        <button data-view="side" aria-pressed="false">Side</button>
+        <button data-view="follow" aria-pressed="false"><i data-icon="follow"></i>Follow</button>
+      </div>
+    </div>
+    <div class="caption">
+      <button id="path" aria-pressed="false"><span class="sample"></span>Trace route</button>
+      <span id="hint">Drag to orbit · Scroll to zoom · Tap a rail to inspect</span>
+      <div id="selection" hidden>
+        <span id="picked" role="status"></span>
+        <button id="other" hidden>Other level</button>
+        <button id="unpick" aria-label="Clear selection"><i data-icon="close"></i></button>
+      </div>
+      <button id="home" aria-label="Fit whole table"><i data-icon="expand"></i></button>
+    </div>
+  </section>
+  <section class="desk" aria-label="Run the train">
+    <div class="routes">
+      <div id="routes" role="group" aria-label="Choose a path through the station">
+        <span class="label">Route</span>
+        <button data-route="station" aria-pressed="true">Station line</button>
+        <button data-route="bypass" aria-pressed="false">Passing loop</button>
+        <button data-route="transfer" aria-pressed="false">Crossover</button>
+        <button data-route="high" aria-pressed="false">High siding</button>
+        <button data-route="short" aria-pressed="false">Short siding</button>
+      </div>
+      <button id="start"><i data-icon="reset"></i> Go to approach</button>
+    </div>
+    <div class="transport">
+      <div id="motion">
+        <button id="play" aria-label="Pause"><i data-icon="pause"></i></button>
+        <button id="reverse" aria-label="Reverse direction" aria-pressed="false">
+          <i data-icon="reverse"></i>
+        </button>
+        <button id="speed" aria-label="Change playback speed">1×</button>
+      </div>
+      <div id="scrub">
+        <div class="profile-heading"><span class="label">Elevation</span><span id="readout"></span></div>
+        <div id="chart">
+          <svg preserveAspectRatio="none" viewBox="0 0 1000 60" aria-hidden="true">
+            <path id="area" fill="rgba(248,191,103,.13)"></path>
+            <path
+              id="line"
+              stroke="#f8bf67"
+              fill="none"
+              stroke-width="2"
+              vector-effect="non-scaling-stroke"
+            ></path>
+          </svg>
+          <div id="marker"><i></i></div>
+          <input
+            id="position"
+            type="range"
+            min="0"
+            max="10000"
+            value="0"
+            aria-label="Move the train along the route"
+          />
+        </div>
+      </div>
+      <div id="info"><strong id="location" aria-live="polite"></strong><span id="status"></span></div>
+    </div>
+  </section>
+  <p id="error" role="alert" hidden>3D preview unavailable. Open in a browser with WebGL 2 enabled.</p>
+</main>
+<dialog id="fit" aria-labelledby="fitTitle">
+  <div class="modal-head">
+    <span class="label">Track study &nbsp; / &nbsp; 02</span
+    ><button id="close" aria-label="Close"><i data-icon="close"></i></button>
+  </div>
+  <h2 id="fitTitle">High Crossing</h2>
+  <p>
+    This running study adapts the track arrangement of the
+    <a
+      href="https://www.noch.com/easy-track-railway-route-kit-st.-andreas/53620/"
+      target="_blank"
+      rel="noopener"
+      >NOCH St. Andreas kit</a
+    >. We added a pair of switches between the station tracks. The exposed supports show which routes
+    pass over others.
+  </p>
+  <h3>What to try</h3>
+  <p>
+    Choose <b>High siding</b> and <b>Go to approach</b>. Watch the train pass over the lower line, stop
+    and back out. Try <b>Crossover</b> to see it change tracks. Route changes wait for the whole train to
+    clear the switches.
+  </p>
+  <h3>Fit still needs checking</h3>
+  <ul>
+    <li id="counts"></li>
+    <li id="gap"></li>
+    <li id="grade"></li>
+  </ul>
+  <p>
+    Use this preview for running tests. Before buying parts, check the
+    <a
+      href="https://www.noch.com/media/e7/ea/02/1751981087/rs_24518_Anleitung_53620_St_Andreas.pdf?ts=1751981088#page=6"
+      target="_blank"
+      rel="noopener"
+      >original plan and support schedule</a
+    >
+    against physical track.
+  </p>
+</dialog>

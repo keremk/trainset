@@ -9,6 +9,7 @@ const drawing = {
     '<path d="M3 19h18M4 13h16l-1-3h-5V5H6v8M4 5h11M16 10V7h2v3M5 13v2m14-2v2"/><circle cx="8" cy="15.5" r="2.5"/><circle cx="16" cy="15.5" r="2.5"/>',
   cab: '<path d="m8 3-5 18m13-18 5 18M6 17h12M7.5 12h9M9 8h6M10 5h4"/>',
   platform: '<path d="M2 9l10-6 10 6M5 8v12h14V8M9 20v-6h6v6"/><circle cx="12" cy="9" r="2"/>',
+  piste: '<path d="m2 18 7-13 4 7 3-4 6 10H2Zm4-7 3 2 3-2m2 1 3 2 2-1"/>',
   bridge: '<path d="M2 8h20M2 11h20M3 8V5m6 3V5m6 3V5m6 3V5M2 18c0-7 10-7 10 0 0-7 10-7 10 0M3 21h18"/>',
   layout: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
   play: '<path stroke="none" fill="currentColor" d="M6.5 4.8q0-2 2-1l12 7q1.9 1.2 0 2.4l-12 7q-2 1-2-1Z"/>',

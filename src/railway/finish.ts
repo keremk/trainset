@@ -1,11 +1,19 @@
-import { catalog, type ModelId } from './catalog.ts';
+import { catalog, isSwiss, type ModelId } from './catalog.ts';
 import { figureFor } from './figures.ts';
 import type { Item } from './layout.ts';
 
 export const sheens = ['Matte', 'Satin', 'Gloss'] as const;
 export type Sheen = (typeof sheens)[number];
 export type Region =
-  'body' | 'roof' | 'trim' | 'gear' | 'shutters' | 'base' | 'trousers' | 'hat' | 'skin';
+  | 'body'
+  | 'roof'
+  | 'trim'
+  | 'gear'
+  | 'shutters'
+  | 'base'
+  | 'trousers'
+  | 'hat'
+  | 'skin';
 export type Paint = { color?: number; sheen?: Sheen };
 export type Paints = Partial<Record<Region, Paint>>;
 export interface Part {
@@ -49,7 +57,30 @@ const green = [0x16271c, 0x111914, 0x3e4c36, 0x3c4733, 0x414d39, 0x415340, 0x485
 export function partsFor(base: Item): Part[] {
   const { model, color, style } = base;
   const body = (label: string, ...shades: number[]) => part('body', label, color, ...shades);
+  if (isSwiss(model)) return [body('Body'), roof(0x69717a), part('trim', 'Stripe', 0xe8e5db), iron()];
   switch (model) {
+    case 'chalet':
+    case 'alpineStation':
+      return [
+        body(model === 'chalet' ? 'Timber' : 'Walls'),
+        part('trim', 'Balcony', 0x593320),
+        part('shutters', 'Shutters', 0x63302a),
+        part('base', 'Stone', 0x968579),
+      ];
+    case 'skiGuest':
+      return [
+        body('Jacket'),
+        part('trousers', 'Trousers', 0x2a3649),
+        part('hat', 'Knit cap', 0xec611f),
+        part('skin', 'Skin tone', 0xd6a07a),
+      ];
+    case 'skier':
+      return [
+        body('Jacket'),
+        part('trousers', 'Ski pants', 0x203951),
+        part('hat', 'Helmet', 0x163352),
+        part('skin', 'Skin tone', 0xda9565),
+      ];
     case 'engine':
     case 'branch': {
       const enamel = body('Body', ...green);

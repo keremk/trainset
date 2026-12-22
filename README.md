@@ -1,8 +1,8 @@
-# Trainset · Falkenried
+# Layout Yard · Trainset
 
-A small, navigable H0 railway in a sunlit workshop. Assemble your train, place houses and figures, then ride past the station and across the viaduct. Switch to dusk to see the lamps and the cottage windows.
+A navigable H0 model railway workshop. Run a steam train around Falkenried or ride a red Swiss electric train through the snow on Bernina Pass. Preview the track and its elevations, assemble a train, place houses and figures, then follow it through the finished scene.
 
-[Open Layout Yard](https://layoutyard.com/) · [Place a cottage](https://layoutyard.com/?place=cottage) · [Watch the train](https://layoutyard.com/?run)
+[Open Layout Yard](https://layoutyard.com/) · [Ride the Bernina Express](https://layoutyard.com/?layout=bernina&view=follow) · [Preview High Crossing](https://layoutyard.com/?layout=bernina&track) · [Place a cottage](https://layoutyard.com/?place=cottage) · [Watch the steam train](https://layoutyard.com/?run)
 
 ![Falkenried with the tank engine and its train at the station](docs/images/falkenried.jpg)
 
@@ -19,9 +19,20 @@ pnpm dev
 
 Open [the builder](http://127.0.0.1:5187/), [place a cottage](http://127.0.0.1:5187/?place=cottage), [inspect the tank engine](http://127.0.0.1:5187/?model=engine) or [start the train](http://127.0.0.1:5187/?run). Vite prints a different port if that one is busy. The same query strings work on the portable file.
 
+## Choose a railway
+
+Open [Layouts](http://127.0.0.1:5187/?layouts) from the layout name in **Build** or **Run**. Use **Preview track** to inspect the bare railway or **Run scene** to go straight to scenery.
+
+| Starter project | Track | Try it locally |
+| --- | --- | --- |
+| Falkenried · Bavaria, steam era | Single Loop · one continuous circuit with a decorative siding in the finished scene | [Track](http://127.0.0.1:5187/?layout=falkenried&track) · [Run](http://127.0.0.1:5187/?layout=falkenried&view=follow) |
+| Bernina Pass · Swiss Alps, modern era | High Crossing · three circuits, two shuttles, a crossover and a viaduct | [Track](http://127.0.0.1:5187/?layout=bernina&track) · [Run](http://127.0.0.1:5187/?layout=bernina&view=follow) · [Build](http://127.0.0.1:5187/?layout=bernina&build) |
+
+Select **Plan** in the track preview and scrub along the elevation profile. Press **Show scenery** to see how the railway fits into its landscape. **Track** returns to the exposed rails. See the [Bernina Pass guide](docs/bernina.md) for routes, cameras, inspiration and physical limits.
+
 ## Build
 
-Start with the parked train. The catalog holds four locomotives, four types of rolling stock, nine buildings and seven individually selectable figures. **On layout** lists the individual copies. Choose the train, a building or a figure on the table to select it. Drag the railway to orbit and zoom with the wheel or a pinch.
+Start with the parked train. The catalog holds seven powered models, ten types of trailing vehicles, eleven buildings and nine individually selectable figures. **On layout** lists the individual copies. Choose the train, a building or a figure on the table to select it. Drag the railway to orbit and zoom with the wheel or a pinch.
 
 | Action | How to do it |
 | --- | --- |
@@ -41,7 +52,7 @@ Start with the parked train. The catalog holds four locomotives, four types of r
 | Undo and redo | Use the header arrows, Ctrl or ⌘ + Z, and Shift for redo. The inspector has its own draft history. |
 | Return or cancel | Escape leaves the current edit or preview. B switches between **Build** and **Run**. Use **?** for help and **Restore starting layout** to reset the train and scenery while keeping variants. |
 
-Applied edits and saved variants are stored locally for this browser and address. The development server, preview server and standalone file have separate storage. A warning appears if storage fails. Undo history lasts for this session. The builder supports one train on the current loop. The original buildings and figures are editable. The track, platform, loading dock, platform furniture and parked timber wagon remain fixed.
+Applied edits and saved variants are stored locally for this browser and address. The development server, preview server and standalone file have separate storage. A warning appears if storage fails. Undo history lasts for this session. Each layout has its own save and supports one moving train. The editor can move buildings and figures. The railway and landscape remain fixed, including platforms, the ski lift and the parked timber wagon at Falkenried. Switching layouts or opening the separate track preview reloads the page and clears in-memory undo history.
 
 ## Run
 
@@ -54,7 +65,7 @@ The normal view keeps a fixed rendering resolution. Try [tracking the tanker](ht
 | Orbit, zoom, pan | Drag, scroll or pinch, right-drag or Shift-drag |
 | Explore the table | Select Orbit, then use W A S D. Select Orbit again for the wide view. |
 | Inspect | Double-click or double-tap. Pick another car to follow it, or a detail on the current car to keep it centred. |
-| Choose a camera | 1 Orbit · 2 Follow · 3 Cab · 4 Station · 5 Bridge · 6 Layout |
+| Choose a camera | 1 Orbit · 2 Follow · 3 Cab · 4 Station · 5 Bridge · 6 Layout · 7 Ski run on Bernina Pass |
 | Follow the next or previous car | Left or right arrow, or the arrows beside the car name |
 | Pause, reverse, adjust speed | Space, R, up or down arrow, or the speed slider |
 | Reposition the train | Click the small route map. Station and Bridge have a placement button. Home returns to the starting composition. |
@@ -67,8 +78,10 @@ While paused, let the camera settle for a moment. On supported devices the view 
 
 ## Review and design notes
 
+- [Proposed iterations](docs/plans/README.md) start with three playable railways, then cover editing by conversation, external agents and sketch input.
+- [High Crossing geometry notes](docs/plans/high-crossing.md) explain the overpass, crossover and unresolved physical fit. The [standalone study](http://127.0.0.1:5187/tools/track-study/) runs the same track with a short freight train.
 - [Finishes, figures and motion checks](docs/finishes.md) explains the paint controls and records comparisons with the previous build.
-- [Turn the figures side by side](http://127.0.0.1:5187/tools/figures.html) with the development server running. This review page uses the same seven models as the editor.
+- [Turn the figures side by side](http://127.0.0.1:5187/tools/figures.html) with the development server running. This page shows the seven original platform figures.
 - [Builder guide and design studies](docs/builder.md) cover the train, inspector and scenery editor.
 - [Adding a model](docs/assets.md) walks through a new wagon, a building or figure, the reusable components and checks for future assets.
 - [Compare six landscape views](docs/comparison.html#meadow) from the same camera before and after the scenery update. Each pair links to the corresponding spot in the railway. See the [square capture alongside the original artwork](docs/comparison.html#reference).
@@ -86,15 +99,18 @@ pnpm build
 pnpm preview
 ```
 
-The build type-checks the app and creates a cacheable static site in `dist/`, plus the self-contained `dist/falkenried.html`. Use the printed preview URL for the normal web build. The generated folder is ignored by Git.
+The build type-checks the app and creates a cacheable static site in `dist/`, plus the self-contained `dist/falkenried.html`. This file includes both layouts. Use the printed preview URL for the normal web build. The generated folder is ignored by Git.
 
 With Google Chrome installed, run the browser checks against the production build in another terminal.
 
 ```sh
 pnpm check:builder --models --shots --lap
 pnpm check:placement --shots --lap
+pnpm check:bernina --shots --lap
 pnpm check:browser --profile --shots --lap
 ```
+
+The Bernina check switches layouts, inspects track, tries all seven cameras, edits a train and places winter scenery. It checks mobile widths and an offline round trip. Add `--shots` for screenshots under `.local/bernina/` and `--lap` for a timed station circuit. Run `pnpm covers` after a build to refresh the two menu pictures from the actual default scenes, then rebuild to include them.
 
 These checks start and stop a private preview server. They use the installed Chrome through `playwright-core`. All flags are optional. The builder check exercises mouse, keyboard and touch, verifies edits after reloading, and opens the portable inspector offline. Its `--models` flag checks each catalog entry, `--shots` saves PNGs in `.local/builder/`, and `--lap` runs an edited train for a full circuit.
 
@@ -127,6 +143,8 @@ pnpm check:live
 | --- | --- |
 | [src/railway](src/railway) | Catalog, layout commands, local save format, route, gauge, vehicle poses, crank geometry and motion |
 | [src/vehicles](src/vehicles) | Individual models, common running gear, finishes, coupling and exhaust |
+| [src/track](src/track) | The track plan, elevations, routes, shared train movement, preview controls and tabletop |
+| [src/alps](src/alps) | Winter terrain, forest, structures, ski run, travelers and camera sight lines |
 | [src/world](src/world) | Landscape, water, buildings, track, vegetation, people and workshop |
 | [src/render](src/render) | Camera, lighting, geometry batching, render resolution and photographic effects |
 | [src/shaders](src/shaders) | GLSL for paint, foliage, ground, placement outlines, water, shadows and the lens |

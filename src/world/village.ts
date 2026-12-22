@@ -1,4 +1,7 @@
 import * as T from 'three';
+import { chalet, alpineStation } from '../alps/chalet.ts';
+import { skiGuest } from '../alps/passenger.ts';
+import { skier } from '../alps/skier.ts';
 import { catalog } from '../railway/catalog.ts';
 import {
   Batch,
@@ -461,6 +464,10 @@ function chapel() {
 }
 
 export const village = {
+  chalet,
+  alpineStation,
+  skier,
+  skiGuest,
   cottage,
   shed: goodsShed,
   signal: signalBox,

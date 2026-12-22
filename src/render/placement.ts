@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { catalog } from '../railway/catalog.ts';
 import type { Copy, Pose } from '../railway/layout.ts';
-import { contains, dock, footprint, onPlot, platform, type Plots } from '../world/plots.ts';
+import { contains, footprint, onPlot, type Plots } from '../world/plots.ts';
 import type { ModelLibrary } from '../vehicles/library.ts';
 import type { Navigation } from './navigation.ts';
 import fragmentShader from '../shaders/footprint.glsl?raw';
@@ -118,6 +118,15 @@ export class PlacementView {
     const eye = new T.Vector3(),
       center = new T.Vector3();
     const person = item && catalog[item.model].kind === 'People';
+    if (this.plots.mountain && (wide || !p)) {
+      const portrait = aspect < 0.75;
+      eye
+        .set(portrait ? 0.14 : 0, 1, portrait ? 0 : 0.165)
+        .setLength(Math.max(248, (portrait ? 191 : 251) / aspect));
+      center.set(portrait ? 11 : 0, 3, portrait ? 0 : 16);
+      n.frameModel(center, eye, 48);
+      return;
+    }
     if (wide) {
       // Allow for the header, navigation and shelf above the near table edge.
       // In portrait, run the long side of the table down the display.
@@ -135,7 +144,8 @@ export class PlacementView {
     }
     if (
       !p ||
-      (station &&
+      (!this.plots.mountain &&
+        station &&
         !person &&
         p.x >= 26 &&
         p.x < 44 &&
@@ -228,10 +238,7 @@ export class PlacementView {
     if (level !== undefined) return flat(level);
     const surface = this.caster.intersectObjects(this.terrain, false)[0];
     const hit = surface?.point;
-    for (const [plot, h] of [
-      [platform, 1.026],
-      [dock, 1.186],
-    ] as const) {
+    for (const [plot, h] of this.plots.surfaces) {
       const p = flat(h);
       if (
         p &&

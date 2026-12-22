@@ -16,7 +16,8 @@ const turn = Math.PI * radius;
 export const length = 2 * (straight + turn);
 
 export type Point = { x: number; z: number };
-export type Frame = Point & { dx: number; dz: number };
+export type Frame = Point & { dx: number; dz: number; y?: number; pitch?: number; line?: Path };
+export type Path = (s: number) => Frame;
 export const wrap = (s: number) => ((s % length) + length) % length;
 
 // The front straight runs west. One formula covers each half of the line by point reflection.
@@ -48,26 +49,38 @@ export function siding(t: number): Frame {
 }
 
 // Solve for a rigid chassis spanning two points of the line, even across a tangent/arc join.
-export function pose(s: number, wheelbase: number): Frame {
+export function pose(s: number, wheelbase: number, path: Path = track): Frame {
   let half = wheelbase / 2;
   for (let i = 0; i < 3; i++) {
-    const a = track(s + half),
-      b = track(s - half);
-    half += (wheelbase - Math.hypot(a.x - b.x, a.z - b.z)) / 2;
+    const a = path(s + half),
+      b = path(s - half);
+    half += (wheelbase - Math.hypot(a.x - b.x, a.z - b.z, (a.y ?? 0) - (b.y ?? 0))) / 2;
   }
-  const a = track(s + half),
-    b = track(s - half);
+  const a = path(s + half),
+    b = path(s - half);
   const span = Math.hypot(a.x - b.x, a.z - b.z);
+  if (a.y !== undefined && b.y !== undefined) {
+    const dir = span > 1e-8 ? { dx: (a.x - b.x) / span, dz: (a.z - b.z) / span } : a;
+    return {
+      x: (a.x + b.x) / 2,
+      z: (a.z + b.z) / 2,
+      y: (a.y + b.y) / 2,
+      dx: dir.dx,
+      dz: dir.dz,
+      pitch: Math.atan2(a.y - b.y, span),
+      line: path,
+    };
+  }
   return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, dx: (a.x - b.x) / span, dz: (a.z - b.z) / span };
 }
 
 // Buffer-to-buffer distance along the track centreline. Recompute only on a formation change.
 export const gap = 0.54;
 export function offsets(cars: readonly Car[]) {
-  let start = -cars[0].length / 2;
-  return cars.map((car) => {
-    const center = start + car.length / 2;
-    start += car.length + gap;
+  let end = 0;
+  return cars.map((car, i) => {
+    const center = i === 0 ? 0 : end + gap + car.length / 2;
+    end = center + car.length / 2;
     return center;
   });
 }
@@ -75,12 +88,14 @@ export const carOffsets = offsets(stock);
 
 // Each truck has its own rigid chord. Express both wheelsets in the body frame.
 export function truckPose(s: number, frame: Frame, center: number, span: number) {
-  const truck = pose(s + center, span);
+  const truck = pose(s + center, span, frame.line);
   const x = truck.x - frame.x,
     z = truck.z - frame.z;
   return {
     x: x * frame.dx + z * frame.dz,
     z: z * frame.dx - x * frame.dz,
+    y: (truck.y ?? railTop) - (frame.y ?? railTop) - center * Math.sin(frame.pitch ?? 0),
+    pitch: (truck.pitch ?? 0) - (frame.pitch ?? 0),
     yaw: -Math.atan2(
       truck.dz * frame.dx - truck.dx * frame.dz,
       truck.dx * frame.dx + truck.dz * frame.dz,
@@ -92,12 +107,14 @@ export function consist(
   s: number,
   cars: readonly Car[] = stock,
   distances = cars === stock ? carOffsets : offsets(cars),
+  path: Path = track,
 ) {
   return cars.map((car, i) => {
     const axleCenter = 'axleCenter' in car ? car.axleCenter : 0;
-    const p = pose(s - distances[i] + axleCenter, car.wheelbase);
+    const p = pose(s - distances[i] + axleCenter, car.wheelbase, path);
     p.x -= p.dx * axleCenter;
     p.z -= p.dz * axleCenter;
+    if (p.y !== undefined) p.y -= Math.sin(p.pitch ?? 0) * axleCenter;
     return p;
   });
 }
@@ -105,12 +122,13 @@ export function consist(
 // The leading axle swings under the cylinders. Find the point on the curved rail
 // whose projection onto the locomotive's longitudinal axis is in the pilot slot.
 export function pilotPose(s: number, frame: Frame) {
+  const sample = frame.line ?? track;
   let ahead = pilot.x;
   for (let i = 0; i < 3; i++) {
-    const p = track(s + ahead);
+    const p = sample(s + ahead);
     ahead += pilot.x - (p.x - frame.x) * frame.dx - (p.z - frame.z) * frame.dz;
   }
-  const p = track(s + ahead);
+  const p = sample(s + ahead);
   return {
     offset: (p.z - frame.z) * frame.dx - (p.x - frame.x) * frame.dz,
     yaw: Math.atan2(frame.dz * p.dx - frame.dx * p.dz, frame.dx * p.dx + frame.dz * p.dz),
