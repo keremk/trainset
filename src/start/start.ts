@@ -10,7 +10,7 @@ import { sketchToTrack } from './sketch.ts';
 
 // Where to crop the window, how large the table stands under it, and whether
 // the window band has its own color and belt line.
-const framing: Record<string, { focus: number; zoom: number; belt?: boolean }> = {
+const framing: Record<keyof typeof starters, { focus: number; zoom: number; belt?: boolean }> = {
   falkenried: { focus: 62, zoom: 1.16 },
   bernina: { focus: 46, zoom: 1, belt: true },
   kyoto: { focus: 50, zoom: 0.98, belt: true },
@@ -112,7 +112,7 @@ export async function start(query: URLSearchParams) {
   const root = document.createElement('div');
   root.id = 'start';
   const own = await ownCoaches();
-  const all = [...own, starterCoach('falkenried'), starterCoach('bernina'), starterCoach('kyoto')];
+  const all = [...own, ...(Object.keys(starters) as (keyof typeof starters)[]).map(starterCoach)];
   if (own.length) {
     const { installThemes } = await import('../project/theme.ts');
     installThemes(Object.values(projects), projects.falkenried.theme);

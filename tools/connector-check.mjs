@@ -111,6 +111,11 @@ try {
   await page.goto(link);
   await page.waitForFunction(() => !location.hash.includes('draft='));
 
+  // Earlier forms of these calls still work, but the list shows only today's.
+  const schema = (name) => tools.find((t) => t.name === name).inputSchema;
+  assert.ok(schema('write_scenery').type === 'object' && schema('write_scenery').required.includes('about'));
+  assert.deepEqual(Object.keys(schema('get_status').properties), ['project', 'detail']);
+
   // The questions, answered in the conversation
   const talk = await chat(context, client);
   const questions = {
@@ -184,6 +189,9 @@ try {
   // The scenery, from a mistake to a finished layout
   assert.match((await tool('write_scenery', write({ file: 'landscape.js', code: 'export default (kit) => {\n  const a = ;\n}' }))).text, /\(2:12\)/);
   for (const file of files) await good('write_scenery', write(file));
+  // As the first release of the connector was called
+  await good('write_scenery', { project, ...files.find((f) => f.file === 'landscape.js') });
+  await good('get_status', { project, wait: 0 });
   // The page goes from the plan to the landscape by itself.
   await page.waitForURL((url) => url.searchParams.get('view') === 'follow');
   await page.waitForSelector('#notice', { state: 'attached' });

@@ -117,7 +117,7 @@ pnpm check:builder --models --shots --lap
 pnpm check:placement --shots --lap
 pnpm check:start --shots
 pnpm check:bernina --shots --lap
-pnpm check:kyoto
+pnpm check:starters
 pnpm check:browser --profile --shots --lap
 pnpm check:connector
 ```

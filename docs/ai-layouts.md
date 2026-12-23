@@ -36,7 +36,7 @@ The browser keeps drafts in [IndexedDB](../src/project/store.ts) and asks for pe
 
 A loop that the main train can't reach gets [a train of its own](../src/vehicles/others.ts). It starts and stops with the main one. Build and the cameras deal with the main train only.
 
-Kyoto in Spring is a starter that Claude designed through the connector. [Its project](../src/project/kyoto.ts) is the finished draft as plain data, and [its files](../src/kyoto) are the scenery code that the box builds when someone opens it. They load only then. To turn another draft into a starter, add both, list the project in [projects.ts](../src/railway/projects.ts), reserve its name in `draft.ts` and make its pictures with `pnpm start-media`.
+Kyoto in Spring is a starter that Claude designed through the connector. [Its project](../src/project/kyoto.ts) is the finished draft as plain data, and [its files](../src/kyoto) are the scenery code that the box builds when someone opens it. They load only then. To turn another draft into a starter, download its layout file and run [the import](../tools/starter.mjs), which writes both. Then list the project in [projects.ts](../src/railway/projects.ts), reserve its name in `draft.ts`, set the crop of its window in `start.ts`, choose the scene of its clip in [start-media.mjs](../tools/start-media.mjs) and make its pictures. The tests and `pnpm check:starters` name whatever is missing.
 
 ### Adding a track system or scale
 
@@ -68,6 +68,8 @@ The owner's yes is a step in the work and not a lock. `start_scenery` records it
 ### Working while the owner is away
 
 Building a landscape takes dozens of calls. Claude and Codex stop for a confirmation at each call of a tool that is marked as destructive, even in their automatic modes. One such tool is enough to stop a build overnight. So no tool here is destructive, and that has to stay true and not only be claimed: before a scenery file changes or goes, the room [keeps the text it had](../connector/room.ts), up to 20 versions of each file, and `restore` brings one back. A test fails if a tool gets the label.
+
+AI apps refresh their list of tools only now and then. After a release, the connector still accepts scenery and status calls in their earlier form, so a build that is under way goes on.
 
 Every change also comes with one plain sentence about what it does. An AI app that does ask shows it beside the code, and the owner's page shows it as progress.
 

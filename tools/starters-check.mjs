@@ -1,13 +1,21 @@
-// Kyoto in Spring on the built site, with its production headers: from the start page to a
-// changed train, the track plan, the parts list and the offline file. Pictures: .local/kyoto
+// The starters that were designed with an AI model, on the built site with its production headers:
+// from the start page to a changed train, the track plan, the parts list and the offline file.
+//   node tools/starters-check.mjs [kyoto]      Pictures: .local/starters
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
-import { kyoto } from '../src/project/kyoto.ts';
+import { starters } from '../src/railway/projects.ts';
 import { serveSite } from './site.mjs';
 
-const dir = '.local/kyoto';
+// What the pages must say
+const expected = {
+  kyoto: { engine: 'Shinkansen N700S', parts: [/53 pieces/, /Doctor Yellow/] },
+};
+const made = Object.keys(starters).filter((id) => starters[id].scene.kind === 'made');
+assert.deepEqual(Object.keys(expected), made, 'Say here what the pages of every such starter must show');
+const chosen = made.filter((id) => process.argv.length < 3 || process.argv.includes(id));
+const dir = '.local/starters';
 await mkdir(dir, { recursive: true });
 const { origin, close } = await serveSite();
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -30,70 +38,72 @@ async function moving(p) {
   await p.waitForFunction((was) => document.getElementById('dot0').getAttribute('transform') !== was, first);
 }
 
-const parts = {
+const parts = (id, layout = starters[id]) => ({
   // Start page, ride, every camera
   async ride() {
-    const p = await open(origin + '/#kyoto');
-    await p.waitForSelector('[data-coach=kyoto] video.playing');
-    await shot(p, 'start');
-    await p.click('[data-coach=kyoto] .go .main');
+    const p = await open(origin + '/#' + id);
+    await p.waitForSelector(`[data-coach=${id}] video.playing`);
+    await shot(p, id + '-start');
+    await p.click(`[data-coach=${id}] .go .main`);
     await ready(p);
-    assert.equal(await p.title(), 'Kyoto in Spring — Layout Yard');
-    assert.equal(await p.textContent('#carname'), 'Shinkansen N700S');
+    assert.equal(await p.title(), layout.title + ' — Layout Yard');
+    assert.equal(await p.textContent('#carname'), expected[id].engine);
     await moving(p);
     const names = await p.locator('[data-cam]').allTextContents();
-    for (const { name } of kyoto.look.cameras.shots) {
+    for (const { name } of layout.look.cameras.shots) {
       assert.ok(names.some((n) => n.trim() === name), 'No camera for ' + name);
       await p.locator('[data-cam]', { hasText: name }).first().click();
       await p.waitForTimeout(300);
     }
-    await shot(p, 'ride');
+    await shot(p, id + '-ride');
   },
   // A change in Build stays, under a name of its own
   async build() {
-    const p = await open(origin + '/?layout=kyoto&build');
+    const p = await open(origin + `/?layout=${id}&build`);
     await ready(p);
     await p.waitForSelector('#workshop .project-switch');
     const saved = () => p.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
     await p.waitForTimeout(800);
     await p.keyboard.press('Delete');
-    await p.waitForFunction((key) => localStorage.getItem(key), kyoto.save);
+    await p.waitForFunction((key) => localStorage.getItem(key), layout.save);
     const after = await saved();
     // The second entry holds what the layout started from, for a later version of its scenery.
-    assert.ok(Object.keys(after).every((key) => [kyoto.save, kyoto.save + '.base'].includes(key)), Object.keys(after).join());
-    const cars = JSON.parse(after[kyoto.save]).train.map((c) => c.model);
-    assert.equal(cars.length, kyoto.service.length - 1);
+    assert.ok(Object.keys(after).every((key) => [layout.save, layout.save + '.base'].includes(key)), Object.keys(after).join());
+    const cars = JSON.parse(after[layout.save]).train.map((c) => c.model);
+    assert.equal(cars.length, layout.service.length - 1);
     await p.reload();
     await ready(p);
     await p.waitForTimeout(500);
-    assert.deepEqual(JSON.parse((await saved())[kyoto.save]).train.map((c) => c.model), cars);
-    await shot(p, 'build');
+    assert.deepEqual(JSON.parse((await saved())[layout.save]).train.map((c) => c.model), cars);
+    await shot(p, id + '-build');
   },
   async track() {
-    const p = await open(origin + '/?layout=kyoto&track');
+    const p = await open(origin + `/?layout=${id}&track`);
     await p.waitForSelector('#show-scenery');
-    assert.equal(await p.textContent('#plan-name'), kyoto.track.title);
-    await p.goto(origin + '/?layout=kyoto&parts');
+    assert.equal(await p.textContent('#plan-name'), layout.track.title);
+    await p.goto(origin + `/?layout=${id}&parts`);
     await p.waitForSelector('#parts');
     const text = await p.textContent('#parts');
-    assert.match(text, /53 pieces/);
-    assert.match(text, /Doctor Yellow/);
-    await shot(p, 'parts');
+    for (const words of expected[id].parts) assert.match(text, words);
+    await shot(p, id + '-parts');
   },
   async phone() {
-    const p = await open(origin + '/?layout=kyoto&view=layout', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true });
+    const p = await open(origin + `/?layout=${id}&view=layout`, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true });
     await ready(p);
     const bar = await p.locator('.cameras').boundingBox();
     assert.ok(bar.x >= 0 && bar.x + bar.width <= 390, 'The cameras reach past the screen');
-    assert.ok(await p.isVisible('#map'));
+    // A choice of routes takes the place of the small map.
+    assert.ok(await p.locator('#map:visible, .run-route:visible').count());
     await p.waitForTimeout(700);
-    await shot(p, 'phone');
+    await shot(p, id + '-phone');
   },
   async offline() {
-    const p = await open(pathToFileURL('dist/falkenried.html').href + '?layout=kyoto&view=follow');
+    const p = await open(pathToFileURL('dist/falkenried.html').href + `?layout=${id}&view=follow`);
     await ready(p);
     await moving(p);
   },
+});
+const broken = {
   // Scenery that can't be built needs an answer instead of an empty table.
   async broken() {
     const context = await browser.newContext(),
@@ -108,7 +118,7 @@ const parts = {
 };
 try {
   // Two at a time. More would only wait for each other's graphics.
-  const queue = Object.entries(parts);
+  const queue = [...chosen.flatMap((id) => Object.entries(parts(id)).map(([name, run]) => [id + ' ' + name, run])), ...Object.entries(broken)];
   await Promise.all(
     [0, 1].map(async () => {
       for (let next; (next = queue.shift()); ) {
@@ -118,7 +128,7 @@ try {
     }),
   );
   assert.deepEqual(failures, []);
-  console.log('Kyoto in Spring opened from the start page, kept a change and worked offline.');
+  console.log(chosen.map((id) => starters[id].title).join(' and ') + ' opened from the start page, kept a change and worked offline.');
 } finally {
   await browser.close();
   close();

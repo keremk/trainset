@@ -86,6 +86,9 @@ function planting(plants: T.InstancedMesh[]) {
   };
 }
 
+// The scenery files of the starters that were designed with an AI model
+const starterFiles = import.meta.glob<{ files: Record<string, string> }>('../*/files.ts');
+
 // "alone": no AI model is working on it, so nobody asks what is wrong with the scenery.
 export async function made(scene: T.Scene, project: OpenProject, alone = false) {
   const line = project.line,
@@ -94,7 +97,7 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false) 
   const time = { value: 0 },
     night = { value: 0 };
   const files =
-      project.scene.kind === 'made' ? (project.scene.files ?? (await import('../kyoto/files.ts')).files) : {},
+      project.scene.kind === 'made' ? (project.scene.files ?? (await starterFiles[`../${project.id}/files.ts`]()).files) : {},
     places = project.scene.kind === 'made' ? project.scene.places : [];
   let outcome: Outcome | undefined, pack: Pack | undefined, landscape: Unpacked | undefined;
   const bodies = new Map<string, Unpacked>(),

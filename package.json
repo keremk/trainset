@@ -21,7 +21,7 @@
     "check:placement": "node tools/placement-check.mjs",
     "check:orbit": "node tools/orbit-check.mjs",
     "check:landscape": "node tools/landscape-check.mjs",
-    "check:kyoto": "node tools/kyoto-check.mjs",
+    "check:starters": "node tools/starters-check.mjs",
     "check:made": "node tools/made-check.mjs",
     "check:connector": "node tools/connector-check.mjs",
     "deploy:production": "node tools/deploy.mjs production",

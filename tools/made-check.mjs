@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 import { design } from '../src/track/design.ts';
 import { highCrossing } from '../src/track/high-crossing.ts';
-import { kyoto } from '../src/project/kyoto.ts';
+import { starters } from '../src/railway/projects.ts';
 
 const read = (dir) =>
   Object.fromEntries(
@@ -52,12 +52,13 @@ const cases = {
     assert.ok(report.drawn.triangles > 400_000 && report.drawn.triangles < 4_000_000, 'Triangles: ' + report.drawn.triangles);
     assert.ok(report.drawn.calls < 900, 'Draw calls: ' + report.drawn.calls);
   }],
-  // The starter that was designed with the tools, with the search for faults that visitors skip
-  'Kyoto in Spring': [{ plan: kyoto.track, places: kyoto.scene.places }, read('src/kyoto'), ({ report, models }) => {
+  // The starters that were designed with the tools, with the search for faults that visitors skip
+  ...Object.fromEntries(Object.values(starters).filter(({ scene }) => scene.kind === 'made').map((layout) => [layout.title, [{ plan: layout.track, places: layout.scene.places }, read('src/' + layout.id), ({ report, models }) => {
     assert.deepEqual(report.problems, []);
-    for (const id of [kyoto, ...kyoto.others].flatMap((train) => train.service)) assert.ok(models.includes(id.slice(5)), id);
+    for (const id of [layout, ...(layout.others ?? [])].flatMap((train) => train.service ?? []))
+      if (id.startsWith('made/')) assert.ok(models.includes(id.slice(5)), id);
     assert.ok(report.drawn.calls < 750, 'Draw calls: ' + report.drawn.calls);
-  }],
+  }]])),
   // The browser doesn't say where. The connector finds the line before a file gets this far.
   'a typing mistake': [small, { 'landscape.js': page + '  const a = ;\n}' }, /SyntaxError.*landscape\.js/],
   'a mistake while running': [small, { ...hut, 'landscape.js': page + '\n  kit.ground({ height: () => 1 });\n  kit.nothing.here();\n}' }, /landscape\.js \| 4/],

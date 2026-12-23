@@ -30,11 +30,9 @@ export function open(project: Project): OpenProject {
 
 // The starters are part of the app. Others are added from this browser's storage.
 export const starters = { falkenried, bernina, kyoto };
-export const projects: Record<string, OpenProject> = {
-  falkenried: open(falkenried),
-  bernina: open(bernina),
-  kyoto: open(kyoto),
-};
+export const projects: Record<string, OpenProject> = Object.fromEntries(
+  Object.entries(starters).map(([id, project]) => [id, open(project)]),
+);
 export function activeProject(query: URLSearchParams) {
   const id = query.get('layout');
   return id && Object.hasOwn(projects, id) ? id : 'falkenried';

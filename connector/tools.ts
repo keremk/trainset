@@ -227,6 +227,11 @@ function trackReport(track: Network, result: { places: Parameters<typeof placesO
   };
 }
 
+// AI apps refresh their list of tools only now and then, so a long build may call them the way
+// they were. What earlier versions of these two allowed still works, but is not on the list.
+const earlier = <T extends z.ZodType>(shape: T, change: (input: Record<string, unknown>) => Record<string, unknown>) =>
+  z.preprocess((input) => (input && typeof input === 'object' ? change(input as Record<string, unknown>) : input), shape);
+
 export function register(server: McpServer, { env, rooms, site, address, agent }: Caller) {
   // A project value is its public name, a dot and the secret half.
   const find = async (value: string) => {
@@ -601,7 +606,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
       title: 'Build scenery',
       description:
         'Write one JavaScript file of the scenery, once the owner has agreed to the track. landscape.js shapes the land and places models. models/<name>.js builds one building, person or vehicle. shared/<name>.js holds helpers. Read the guide topics "scenery" and "kit" first. Send code for a whole file, replace for small changes, restore for an earlier version, or remove. Nothing is lost: the last versions of every file are kept, also of a removed one.',
-      inputSchema: z.strictObject({
+      inputSchema: earlier(z.strictObject({
         about: z.string().min(1).max(140).describe('What this adds or changes, in plain words for the owner, such as: Adds the stone bridge and the path along the river'),
         project,
         base,
@@ -614,7 +619,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
           .describe('Exact text to replace. Each old text must occur once.'),
         restore: z.number().int().optional().describe('Bring back the file as it was at this revision. get_status lists them when detail names the file.'),
         remove: z.boolean().optional().describe('Take the file out of the scenery. restore brings it back.'),
-      }),
+      }), (input) => ({ about: `${input.remove ? 'Removes' : 'Works on'} ${String(input.file).slice(0, 80)}`, ...input })),
       annotations: change,
     },
     async ({ about, project: value, base: from, file, code, replace, restore, remove }) => {
@@ -712,10 +717,13 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
       title: 'See where the layout stands',
       description:
         "Where the layout stands: the owner's answers, the track version and whether they agreed to it, the scenery files and whether their page is open. With detail it also returns the design, the track path for scenery, the settings or one scenery file with its earlier versions. It gives you the owner's link again, too.",
-      inputSchema: z.strictObject({
-        project,
-        detail: z.string().max(60).optional().describe('design, path, settings, or the name of a scenery file'),
-      }),
+      inputSchema: earlier(
+        z.strictObject({
+          project,
+          detail: z.string().max(60).optional().describe('design, path, settings, or the name of a scenery file'),
+        }),
+        ({ wait: _, ...input }) => input,
+      ),
       annotations: read,
     },
     async ({ project: value, detail }) =>
