@@ -1,0 +1,231 @@
+/* The proposal stands beside the track on a wide screen and below it on a narrow one. */
+#proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px max(22px, var(--cut-r)) 0 24px;
+  background: var(--panel);
+}
+#proposal h2 {
+  font-size: 25px;
+}
+#proposal h3 {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 660;
+}
+#proposal :is(header p, h4, .ideas span) {
+  color: var(--mute);
+}
+#proposal header p {
+  margin-top: 6px;
+}
+.facts {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 0;
+}
+.facts div + div {
+  border-top: 1px solid var(--edge);
+}
+.facts dd {
+  margin: 0;
+  font-weight: 640;
+  text-align: right;
+}
+.findings {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  list-style: none;
+  color: var(--warn);
+  background: var(--well);
+  border-radius: 12px;
+  font-size: 15px;
+}
+.ideas {
+  display: grid;
+  gap: 12px;
+}
+.ideas div {
+  display: grid;
+  grid-template-columns: 86px 1fr;
+}
+.ideas h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.ideas ul {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ideas b {
+  font-weight: 620;
+}
+.ideas span {
+  display: block;
+  font-size: 14px;
+}
+#proposal footer {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 12px;
+  margin-top: auto;
+  padding: 14px 0 max(20px, env(safe-area-inset-bottom));
+  background: var(--panel);
+}
+#reply:empty {
+  display: none;
+}
+#reply {
+  font-size: 15px;
+}
+#answer,
+#wish div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+#wish {
+  display: grid;
+  gap: 10px;
+}
+#wish label {
+  font-weight: 620;
+}
+#wish textarea {
+  width: 100%;
+  padding: 11px 13px;
+  resize: vertical;
+  color: var(--ink);
+  background: var(--well);
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+}
+#wish textarea::placeholder {
+  color: var(--mute);
+}
+#proposal footer button {
+  gap: 8px;
+  height: 50px;
+  padding: 0 12px;
+  border-radius: 14px;
+  font-weight: 640;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 32%, transparent);
+}
+#proposal footer .main {
+  color: var(--on);
+  background: var(--act);
+  box-shadow: none;
+}
+#proposal footer .main:hover {
+  background: color-mix(in srgb, var(--act) 87%, #fff);
+}
+#proposal footer #save-file {
+  height: 40px;
+  box-shadow: none;
+  color: var(--mute);
+}
+#sketch {
+  position: absolute;
+  z-index: 1;
+  bottom: 78px;
+  left: max(var(--cut-l), var(--gutter));
+  color: var(--ink);
+  background: var(--raise);
+  border: 1px solid var(--edge);
+  border-radius: 15px;
+  box-shadow: var(--lift);
+}
+#sketch label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 44px;
+  padding: 0 16px 0 13px;
+  border-radius: inherit;
+  font-weight: 620;
+  cursor: pointer;
+}
+#sketch label:hover {
+  background: color-mix(in srgb, currentColor 13%, transparent);
+}
+#sketch label:has(:focus-visible) {
+  outline: 3px solid var(--lining);
+}
+#sketch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+#sketch.filled {
+  width: clamp(150px, 19vw, 250px);
+  padding: 9px 9px 0;
+}
+#sketch img {
+  display: block;
+  width: 100%;
+  max-height: 210px;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 9px;
+}
+#sketch p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 4px;
+  font-size: 15px;
+}
+#sketch p button {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+@media (min-width: 1000px) and (min-height: 541px) {
+  body.proposed {
+    overflow: hidden;
+  }
+  .proposed main {
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) clamp(320px, 27vw, 390px);
+    min-height: 0;
+  }
+  .proposed #proposal {
+    grid-area: 1 / 2 / 3 / 3;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+  .proposed .desk {
+    grid-area: 2 / 1;
+  }
+  .proposed #stage {
+    grid-area: 1 / 1;
+  }
+}
+@media (max-width: 999px) {
+  #sketch.filled {
+    width: 132px;
+  }
+}
+/* A phone on its side has no room for the drawing. */
+@media (max-height: 540px) {
+  #sketch {
+    display: none;
+  }
+}

@@ -34,8 +34,8 @@ const destination = new T.MeshStandardMaterial({ color: 0x101715, emissive: 0x13
 
 // Loft rounded horizontal profiles. Endpoints vary with height for the
 // reclining windscreen, projecting buffer skirt and narrower roof.
-type Slice = [y: number, back: number, front: number, w: number, r: number];
-function hull(b: Batch, c: number, rows: Slice[], skin: T.Material = paint) {
+export type Slice = [y: number, back: number, front: number, w: number, r: number];
+export function hull(b: Batch, c: number, rows: Slice[], skin: T.Material = paint) {
   const g = new Surface();
   const steps = 5,
     n = 4 * (steps + 1);
@@ -658,5 +658,5 @@ export function swissVehicle(root: T.Group, id: SwissId) {
       powered(b, id);
   }
   b.build(root, swiss[id].name);
-  trucks(root, id);
+  trucks(root, swiss[id]);
 }

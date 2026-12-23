@@ -7,7 +7,7 @@ import { railwayDistance } from './habitat.ts';
 
 // Ground-level widths and depths, in the same full-size metres as the track.
 // A little space for steps is included. High eaves can overhang the pavement.
-const sizes: Record<SceneryId, [number, number]> = {
+export const sizes: Record<SceneryId, [number, number]> = {
   chalet: [9.18, 7.95],
   alpineStation: [12.4, 6.6],
   skier: [1.08, 1.98],
@@ -101,7 +101,8 @@ export class Plots {
     [platform, 1.026],
     [dock, 1.186],
   ];
-  readonly mountain: boolean = false;
+  // Where a ray lands that misses the modelled land
+  readonly base: number = 0;
   constructor(ground: Plots['ground']) {
     this.ground = ground;
   }

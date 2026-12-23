@@ -1,16 +1,20 @@
 import * as T from 'three';
-import { activeProject, projects } from './railway/projects.ts';
+import { activeProject, openingTrain, projects } from './railway/projects.ts';
+import type { Kept } from './project/store.ts';
 import { switchView } from './interface/layouts.ts';
-import { MountainService, halfEngine, unit, serviceSpeed } from './track/running.ts';
+import { RouteService, halfEngine, unit, serviceSpeed } from './track/running.ts';
+import { catalog, isVehicle, modelIds } from './railway/catalog.ts';
 import { Movement, wrap } from './railway/line.ts';
 import { Train } from './vehicles/train.ts';
+import { framesOf, otherTrains, runOthers } from './vehicles/others.ts';
 import { ModelLibrary } from './vehicles/library.ts';
-import { initialLayout, Workshop, type Copy } from './railway/layout.ts';
+import { initialLayout, trainLength, Workshop, type Copy } from './railway/layout.ts';
 import { Builder } from './interface/builder.ts';
 import { Ground, plantWoodland } from './world/habitat.ts';
 import { Plots } from './world/plots.ts';
 import { clearings } from './world/settlement.ts';
 import { land } from './world/land.ts';
+import { height } from './world/fields.ts';
 import { rails } from './world/track.ts';
 import { bakeScenery } from './render/scenery-shadow.ts';
 import { lighting } from './render/light.ts';
@@ -28,7 +32,7 @@ const boot = document.getElementById('boot')!;
 const query = new URLSearchParams(location.search);
 const id = activeProject(query),
   project = projects[id],
-  mountain = project.landscape === 'alps';
+  { look, line } = project;
 
 function countryside(scene: T.Scene) {
   const ground = new Ground();
@@ -51,23 +55,45 @@ function countryside(scene: T.Scene) {
     library,
     scenery,
     update,
-    region: undefined,
+    region: { bounds: line.extent, height },
     lamps: lampPositions,
   };
 }
 
-async function start() {
+// The table of this page, whatever it is made of
+async function table(scene: T.Scene, alone: boolean) {
+  const { kind } = project.scene;
+  if (kind === 'alps') return (await import('./alps/scene.ts')).alps(scene);
+  if (kind === 'meadow') return countryside(scene);
+  return (await import('./made/scene.ts')).made(scene, project, alone);
+}
+
+async function start(kept?: Kept) {
   const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.info.autoReset = false;
+  const live = kept?.draft ? await import('./made/live.ts') : undefined;
+  const shaderErrors = live?.watchShaders(renderer);
   const scene = new T.Scene();
-  const light = lighting(scene, renderer, mountain),
-    room = buildRoom(scene, mountain);
-  const railway = mountain ? (await import('./alps/scene.ts')).alps(scene) : countryside(scene);
+  const light = lighting(scene, renderer, look.light),
+    room = buildRoom(scene, look.shade, line.extent);
+  const railway = await table(scene, !kept?.key);
+  const made = 'outcome' in railway ? railway : undefined;
+  // An owner's layout says what went wrong and whom to ask. A starter has nobody to ask.
+  if (!kept && made?.outcome && 'error' in made.outcome) {
+    console.error(made.outcome.error);
+    boot.innerHTML =
+      project.title + ' could not be built<small>Close other pages that keep this computer busy, then reload.</small>';
+    return;
+  }
   const { time, plots, library, update: updateMeadow, grade: settleGround } = railway;
-  const initial = initialLayout(railway.scenery, project.service);
+  const initial = initialLayout(railway.scenery, openingTrain(project));
   let workshop: Workshop;
   try {
+    if (made) {
+      const { reconcile } = await import('./made/reconcile.ts');
+      reconcile(localStorage, project.rules, initial, plots, (model) => Object.hasOwn(catalog, model));
+    }
     workshop = new Workshop(initial, window.localStorage, plots.validate, project.rules);
   } catch {
     workshop = new Workshop(initial, undefined, plots.validate, project.rules);
@@ -75,18 +101,21 @@ async function start() {
   }
   library.repaint(workshop.current.scenery);
   settleGround(workshop.current.scenery);
-  const service =
-    project.track === 'high' ? new MountainService(workshop.current.train, query) : undefined;
+  const service = line.single
+    ? undefined
+    : new RouteService(workshop.current.train, query, line, project.speed);
   const motion = service ?? new Movement();
   motion.paused = query.has('still');
-  if (!service) motion.speed = serviceSpeed(query, motion.speed);
+  if (!service) motion.speed = serviceSpeed(query, project.speed);
   if (!service && query.has('reverse')) motion.direction = -1;
   if (!service && query.has('front') && Number.isFinite(Number(query.get('front'))))
     motion.distance = Number(query.get('front')) * unit - halfEngine(workshop.current.train);
   // Finish all static shadow casters before adding the train.
-  const updateSun = bakeScenery(scene, renderer, light.sun, mountain);
+  const longest = made ? Math.max(...modelIds.map((id) => (isVehicle(id) ? catalog[id].length : 0))) / 2 : 12;
+  const updateSun = bakeScenery(scene, renderer, light.sun, !line.single, longest);
   const train = new Train(scene, library, workshop.current.train);
   train.path = service?.path;
+  const others = otherTrains(scene, library, project);
   const closeDetails = scene.children.filter((child) => child.userData.chips) as T.InstancedMesh[];
   let dusk = false,
     focus = true,
@@ -97,8 +126,9 @@ async function start() {
     light.set(dusk);
     room(dusk);
     interior(dusk);
+    made?.dusk(dusk);
   };
-  const region = railway.region;
+  const { region } = railway;
   const nav = new Navigation(
     canvas,
     scene,
@@ -107,14 +137,17 @@ async function start() {
       ui.view(v, i);
     },
     train,
-    region &&
-      service && {
-        ...region,
-        follow: (s, lead, portrait) => region.follow(service.drive.route, s, lead, portrait),
-      },
+    look.cameras,
+    {
+      ...region,
+      follow:
+        service && 'follow' in region
+          ? (s, lead, portrait) => region.follow(service.drive.route, s, lead, portrait)
+          : undefined,
+    },
   );
   const camera = nav.camera;
-  const render = lens(renderer, camera, railway.lamps, railway.region?.bounds);
+  const render = lens(renderer, camera, railway.lamps, region.bounds, look);
   let builder: Builder | undefined;
   let resume:
     | { view: View; id: string; paused: boolean; eye: T.Vector3; center: T.Vector3; fov: number }
@@ -282,10 +315,11 @@ async function start() {
   }
   const requested = query.get('view') as View;
   train.update(motion.distance, 0, 0);
+  runOthers(others, 0, 0);
   nav.move(0, train.frames, motion.distance);
   const subject = Number(query.get('car'));
   nav.mode(
-    viewsFor(mountain).includes(requested) ? requested : 'follow',
+    viewsFor(look.cameras).includes(requested) ? requested : 'follow',
     Number.isInteger(subject) && subject >= 0 && subject < train.frames.length ? subject : 0,
   );
   if (requested === 'layout' && query.has('frame'))
@@ -301,6 +335,27 @@ async function start() {
     }
   }
   if (query.has('model') || query.has('build') || query.has('place')) build(true);
+  // Fit the light, the plants and the smallest stones to this camera.
+  function prepare(changed: boolean) {
+    if (changed)
+      light.workDistance(nav.building || nav.relief || nav.view === 'layout' ? nav.focus : 0);
+    updateMeadow(camera);
+    updateSun(framesOf(train, others));
+    // Tiny chips disappear into the continuous textured bed beyond a pixel.
+    const detailRange = canvas.height * camera.projectionMatrix.elements[5] * 0.023;
+    // The material already includes gravel texture. Once the lens blurs
+    // fine detail, taper the extra stones behind the subject.
+    const chipRange = focus
+      ? Math.min(detailRange, (nav.focus * 2.1 + 15) / Math.max(0.01, nav.blur))
+      : detailRange;
+    for (const detail of closeDetails) {
+      const bounds = detail.boundingSphere!;
+      const near = camera.position.distanceTo(bounds.center) - bounds.radius;
+      const density = T.MathUtils.smoothstep(chipRange - near, 0, chipRange * 0.49);
+      detail.count = Math.round(detail.userData.chips * density);
+      detail.visible = detail.count > 0;
+    }
+  }
   const lastView = new T.Matrix4();
   let lastFocus = -1,
     lastFov = -1,
@@ -308,15 +363,22 @@ async function start() {
   let last = 0;
   let stillIndex = 0;
   let frames = 0;
+  let travelled = 0;
   const frame = (now: number) => {
     const dt = last === 0 ? 0 : Math.min(0.1, (now - last) / 1000);
     last = now;
+    const before = motion.distance;
     motion.advance(dt);
     if (!motion.paused && wasMoving) resolution.observe(dt);
     setResolution();
     if (!motion.paused) {
       time.value += dt;
       train.update(motion.distance, time.value, dt);
+      if (others.length) {
+        runOthers(others, dt, time.value, motion.speed / project.speed);
+        // Shadows are drawn again after this much movement, whichever way the trains go.
+        travelled += Math.max(Math.abs(motion.distance - before), (motion.speed / 3.6) * dt);
+      }
       dirty = true;
     }
     const studio = builder?.active && builder.inspecting ? builder.studio : undefined;
@@ -341,34 +403,17 @@ async function start() {
       renderer.info.reset();
       if (!studio) {
         if (builder?.active && changed) builder.update();
-        if (changed)
-          light.workDistance(nav.building || nav.mountain || nav.view === 'layout' ? focusDistance : 0);
-        updateMeadow(camera);
-        updateSun(train.frames);
-        // Tiny chips disappear into the continuous textured bed beyond a pixel.
-        const detailRange = canvas.height * camera.projectionMatrix.elements[5] * 0.023;
-        // The material already includes gravel texture. Once the lens blurs
-        // fine detail, taper the extra stones behind the subject.
-        const chipRange = focus
-          ? Math.min(detailRange, (nav.focus * 2.1 + 15) / Math.max(0.01, nav.blur))
-          : detailRange;
-        for (const detail of closeDetails) {
-          const bounds = detail.boundingSphere!;
-          const near = camera.position.distanceTo(bounds.center) - bounds.radius;
-          const density = T.MathUtils.smoothstep(chipRange - near, 0, chipRange * 0.49);
-          detail.count = Math.round(detail.userData.chips * density);
-          detail.visible = detail.count > 0;
-        }
+        prepare(changed);
       }
       const sampled = render(
         studio?.scene ?? scene,
         focusDistance,
         studio ? 0 : focus ? nav.blur : 0,
         studio ? false : dusk,
-        motion.distance,
+        others.length ? travelled : motion.distance,
         motion.paused,
         refine ? stillIndex : -1,
-        train.frames,
+        framesOf(train, others),
         train.engine.headlight,
         activeCamera,
         dirty && motion.paused,
@@ -402,17 +447,77 @@ async function start() {
   });
   canvas.addEventListener('webglcontextrestored', () => location.reload());
   frame(performance.now());
+  if (made && live)
+    live.connect(kept!, project, shaderErrors!, {
+      renderer,
+      scene,
+      nav,
+      library,
+      outcome: made.outcome,
+      building: () => !!builder?.active,
+      settle() {
+        dirty = true;
+        renderer.shadowMap.needsUpdate = true;
+      },
+      // One finished picture, drawn between two frames of the page
+      photograph(w, h, evening, aim, sharp, at) {
+        const before = dusk,
+          home = motion.distance;
+        const park = (s: number) => {
+          motion.distance = s;
+          train.update(s, time.value, 0);
+          travelled++;
+        };
+        if (at !== undefined) park(at);
+        return nav.borrow(w / h, () => {
+          if (evening !== before) applyLight(evening);
+          renderer.setDrawingBufferSize(w, h, 1);
+          aim();
+          camera.updateMatrixWorld();
+          prepare(true);
+          renderer.shadowMap.needsUpdate = true;
+          for (let i = 0; i < stillSamples; i++)
+            render(scene, nav.focus, sharp ? 0 : nav.blur, evening, others.length ? travelled : motion.distance, true, i, framesOf(train, others), train.engine.headlight, camera, true);
+          const picture = copyCanvas(canvas);
+          if (evening !== before) applyLight(before);
+          if (at !== undefined) park(home);
+          return picture;
+        });
+      },
+      frames: () => train.frames,
+      distance: () => motion.distance,
+      route: () => service?.drive.route,
+      lead: () => trainLength(train.items) / 2 - halfEngine(train.items),
+      state: () => ({
+        view: nav.view,
+        eye: camera.position.toArray(),
+        center: nav.controls.target.toArray(),
+        still: motion.paused,
+        dusk,
+        s: motion.distance,
+        route: service?.drive.route.name,
+      }),
+    });
+}
+function copyCanvas(source: HTMLCanvasElement) {
+  const copy = document.createElement('canvas');
+  copy.width = source.width;
+  copy.height = source.height;
+  copy.getContext('2d')!.drawImage(source, 0, 0);
+  return copy;
 }
 
-async function load() {
+async function load(kept?: Kept) {
   try {
-    await start();
+    await start(kept);
   } catch (e) {
     console.error(e);
     boot.innerHTML =
       'Unable to start the railway<small>This scene needs WebGL 2. Try a current browser with hardware acceleration enabled, then reload.</small>';
   }
 }
-export function launch() {
-  requestAnimationFrame(() => requestAnimationFrame(load));
+export function launch(kept?: Kept) {
+  // A page in the background gets no animation frames, but its AI app may still ask for a picture.
+  if (document.hidden) setTimeout(load, 0, kept);
+  else requestAnimationFrame(() => requestAnimationFrame(() => load(kept)));
 }

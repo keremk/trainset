@@ -1,61 +1,75 @@
-import { originalTrain } from './catalog.ts';
-import { initialLayout, storageKey, type LayoutRules } from './layout.ts';
-import { extent } from '../track/running.ts';
-import { approachCapacity } from '../track/drive.ts';
-import { board, length, scale } from './line.ts';
+import { catalog, isEngine, isVehicle, type ModelId, type VehicleId } from './catalog.ts';
+import { initialLayout, type LayoutRules } from './layout.ts';
+import { gap, scale } from './line.ts';
+import { bernina } from '../project/bernina.ts';
+import { falkenried } from '../project/falkenried.ts';
+import { kyoto } from '../project/kyoto.ts';
+import type { Project } from '../project/format.ts';
+import type { Track } from '../track/network.ts';
+import { trackOf, unit } from '../track/running.ts';
 
-export const trackPlans = {
-  single: { title: 'Single Loop', bounds: board, capacity: length },
-  high: { title: 'High Crossing', bounds: extent, capacity: approachCapacity },
-} as const;
-type TrackId = keyof typeof trackPlans;
+export interface OpenProject extends Project {
+  line: Track;
+  rules: LayoutRules;
+}
+// Work out what the interface asks of every project: its track, and the limits
+// for a saved train and scenery.
+export function open(project: Project): OpenProject {
+  const line = trackOf(project.track);
+  return {
+    ...project,
+    line,
+    rules: {
+      key: project.save,
+      ...line.extent,
+      length: line.capacity * unit,
+      loop: line.shared === Infinity,
+    },
+  };
+}
+
+// The starters are part of the app. Others are added from this browser's storage.
+export const starters = { falkenried, bernina, kyoto };
+export const projects: Record<string, OpenProject> = {
+  falkenried: open(falkenried),
+  bernina: open(bernina),
+  kyoto: open(kyoto),
+};
+export function activeProject(query: URLSearchParams) {
+  const id = query.get('layout');
+  return id && Object.hasOwn(projects, id) ? id : 'falkenried';
+}
+const byRules = (rules: LayoutRules) =>
+  Object.values(projects).find((project) => project.rules.key === rules.key);
+export const firstBuilding = (rules: LayoutRules) => byRules(rules)?.first ?? 'cottage';
+// Models of this setting come first, group by group.
+export function preference(rules: LayoutRules) {
+  const groups = byRules(rules)?.prefer ?? [];
+  if (!groups.length) return;
+  return (model: ModelId) => {
+    const i = groups.findIndex((group) => group.includes(model));
+    return i < 0 ? groups.length : i;
+  };
+}
 
 // Table size in metres.
-export function tableSize(track: TrackId) {
-  const { x, z } = trackPlans[track].bounds;
+export function tableSize({ line }: OpenProject) {
+  const { x, z } = line.extent;
   return [(2 * x) / scale, (2 * z) / scale] as const;
 }
-
-function railway<T extends TrackId>(track: T, key: string) {
-  const { bounds, capacity } = trackPlans[track];
-  return { track, rules: { key, ...bounds, length: capacity } };
+// The first train as far as this page can draw it. Vehicles that come with the scenery are
+// known only once it has been built. The track page shows a similar train instead.
+export function openingTrain({ service, rules }: OpenProject): VehicleId[] {
+  const cars: VehicleId[] = [];
+  let length = gap;
+  service.forEach((id, i) => {
+    const known = Object.hasOwn(catalog, id) && isVehicle(id);
+    const car: VehicleId = known && isEngine(id) === !i ? id : i ? (known ? 'coach' : 'regio') : 'electric';
+    length += catalog[car].length + gap;
+    if (!i || length <= rules.length) cars.push(car);
+  });
+  return cars;
 }
-
-// A starter project pairs a track with a setting and a service. None of those
-// choices are stored in the list of track pieces. Keep Falkenried saves intact.
-export const projects = {
-  falkenried: {
-    title: 'Falkenried',
-    ...railway('single', storageKey),
-    landscape: 'meadow',
-    description: 'Ride a steam train past a village station, through a meadow and over a river.',
-    place: 'Bavaria',
-    era: 'Steam era',
-    service: originalTrain,
-  },
-  bernina: {
-    title: 'Bernina Pass',
-    ...railway('high', 'layoutyard.bernina.v1'),
-    landscape: 'alps',
-    description: 'Ride the Bernina Express past a ski run and alpine chalets, then over the viaduct.',
-    place: 'Swiss Alps',
-    era: 'Modern',
-    service: ['allegra', 'allegraCentre', 'allegraTail', 'berninaFirst', 'berninaSecond'],
-  },
-} as const;
-export type ProjectId = keyof typeof projects;
-export function activeProject(query: URLSearchParams): ProjectId {
-  const id = query.get('layout');
-  return id && Object.hasOwn(projects, id) ? (id as ProjectId) : 'falkenried';
-}
-export function alpine(rules: LayoutRules) {
-  return (
-    Object.values(projects).find((project) => project.rules.key === rules.key)?.landscape === 'alps'
-  );
-}
-export function firstBuilding(rules: LayoutRules) {
-  return alpine(rules) ? 'chalet' : 'cottage';
-}
-export function startingTrain(id: ProjectId) {
-  return initialLayout([], projects[id].service).train;
+export function startingTrain(id: string) {
+  return initialLayout([], openingTrain(projects[id])).train;
 }

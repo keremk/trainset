@@ -7,6 +7,7 @@ import { buildings } from '../world/buildings.ts';
 import { platformProps } from '../world/platform.ts';
 import { PI } from '../render/kit.ts';
 import { buildTable } from '../track/table.ts';
+import { network } from '../track/plan.ts';
 import { centerX, centerZ, baseY, extent, unit } from '../track/running.ts';
 import { Snowfield, inside, homeSites, piste } from './terrain.ts';
 import { MountainPlots } from './plots.ts';
@@ -25,7 +26,7 @@ export function alps(scene: T.Scene) {
   railway.scale.setScalar(unit);
   railway.position.set(-centerX * unit, baseY, -centerZ * unit);
   scene.add(railway);
-  buildTable(railway, false, true);
+  buildTable(railway, network, true);
   valley(scene, field);
   station(scene, field);
   skiRun(scene, field);

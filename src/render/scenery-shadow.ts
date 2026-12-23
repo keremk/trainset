@@ -9,7 +9,10 @@ export function bakeScenery(
   scene: T.Scene,
   renderer: T.WebGLRenderer,
   sun: T.DirectionalLight,
-  mountain = false,
+  // The oval can only ever shade a ring of the table. Other routes may cover it all.
+  whole = true,
+  // Half the length of the longest car
+  reach = 12,
 ) {
   const shadow = sun.shadow;
   const emptyView = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 1);
@@ -23,7 +26,7 @@ export function bakeScenery(
     target.height / (camera.top - camera.bottom),
   );
   // Allow for longer InterCity cars and raised current collectors.
-  const margin = Math.ceil(12 * pixelsPerMetre);
+  const margin = Math.ceil(Math.max(12, reach + 2) * pixelsPerMetre);
   const point = new T.Vector3(),
     uv = new T.Vector2();
   const project = (car: Point & { y?: number }) => {
@@ -33,7 +36,7 @@ export function bakeScenery(
   // Only the route's rectangle can ever be erased. Save that part of
   // the depth image, allowing for sample spacing and curve overhang.
   const crop = new T.Box2();
-  if (mountain) crop.set(new T.Vector2(), new T.Vector2(target.width, target.height));
+  if (whole) crop.set(new T.Vector2(), new T.Vector2(target.width, target.height));
   else for (let s = 0; s < length; s += 1) crop.expandByPoint(project(track(s)));
   crop.expandByScalar(margin + pixelsPerMetre);
   crop.min.floor().max(new T.Vector2(0, 0));

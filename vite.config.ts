@@ -1,8 +1,23 @@
 import { defineConfig } from 'vite';
+import { box } from './tools/box.mjs';
 
 export default defineConfig({
   base: './',
+  plugins: [box()],
   server: { host: '127.0.0.1', port: 5187 },
+  // Pages load these on demand. Preparing one late would make Vite reload the page.
+  optimizeDeps: {
+    include: [
+      '@ui-sdk/web/dialog',
+      '@ui-sdk/web/menu',
+      '@ui-sdk/web/select',
+      '@ui-sdk/web/slider',
+      'three',
+      'three/addons/controls/OrbitControls.js',
+      'three/addons/geometries/RoundedBoxGeometry.js',
+      'three/addons/utils/BufferGeometryUtils.js',
+    ],
+  },
   build: {
     // The release check needs the chunks loaded on demand as well as the entry point.
     manifest: true,

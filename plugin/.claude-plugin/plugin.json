@@ -1,0 +1,18 @@
+{
+  "name": "layout-yard",
+  "displayName": "Layout Yard",
+  "version": "1.0.0",
+  "description": "Design a model railway with AI. Turn a sketch into real Märklin H0 track with a parts list, then a full 3D landscape.",
+  "author": {
+    "name": "Layout Yard",
+    "url": "https://layoutyard.com"
+  },
+  "homepage": "https://layoutyard.com",
+  "keywords": [
+    "model railway",
+    "track plan",
+    "Märklin",
+    "H0",
+    "3D"
+  ]
+}

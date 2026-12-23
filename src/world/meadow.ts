@@ -5,7 +5,7 @@ import { cell, builtUp, railwayDistance, type Ground } from './habitat.ts';
 import { wildflowers } from './wildflowers.ts';
 import { leafSurface } from './leaves.ts';
 
-function grass() {
+export function grass() {
   // Paint grouped, curved blades and a few fine seed heads. Long stems are
   // sparse above a dense root mat. Ambient shade also varies with height.
   return texture(384, 192, (c) => {

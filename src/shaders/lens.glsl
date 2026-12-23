@@ -13,8 +13,14 @@ uniform float frameIndex;
 uniform mat4 worldFromCamera;
 uniform vec4 engine;
 uniform float headlight;
-uniform float lamps[5];
-uniform vec2 lampHeight;
+#ifdef SPOTS
+  // Lamps anywhere on a made layout: place and reach, then color
+  uniform vec4 spots[SPOTS];
+  uniform vec3 spotColors[SPOTS];
+#else
+  uniform float lamps[5];
+  uniform vec2 lampHeight;
+#endif
 uniform float beamHeight;
 #ifdef ORBIT
   uniform mat4 lastClip;
@@ -96,6 +102,16 @@ vec3 lensBlur(vec2 uv, vec3 base, float depth, float radius) {
 vec3 eveningLight(vec3 color,vec2 uv,float depth){
   vec3 ray=vec3((uv-.5)/pixel/projection,-1.);
   vec3 p=(worldFromCamera*vec4(ray*depth,1.)).xyz;
+  vec3 lamplight=vec3(0.);
+  #ifdef SPOTS
+  for(int i=0;i<SPOTS;i++){
+    vec3 delta=p-spots[i].xyz;
+    float reach=spots[i].w, flat2=dot(delta.xz,delta.xz);
+    if(flat2>reach*reach*1.96 || delta.y>.4 || delta.y<-3.-2.6*reach) continue;
+    float cone=1.-smoothstep(.1,1.,(sqrt(flat2)+.33*delta.y)/reach);
+    lamplight+=spotColors[i]*cone*1.9*(1.-smoothstep(reach,3.+2.6*reach,-delta.y));
+  }
+  #else
   float pool=0.;
   if (abs(p.z-lampHeight.y)<7. && p.y<lampHeight.x+.17) {
     for(int i=0;i<5;i++){
@@ -105,6 +121,8 @@ vec3 eveningLight(vec3 color,vec2 uv,float depth){
       pool+=cone*min(2.,27./(2.5+d));
     }
   }
+  lamplight=vec3(1.,.452,.123)*pool;
+  #endif
   vec2 rel=p.xz-engine.xy;
   float along=dot(rel,engine.zw)-headlight;
   float side=dot(rel,vec2(-engine.w,engine.z));
@@ -114,7 +132,7 @@ vec3 eveningLight(vec3 color,vec2 uv,float depth){
     float cone=length(delta)/(.24+.33*along);
     beam=(1.-smoothstep(.07,1.,cone))*(1.-smoothstep(3.,17.,along));
   }
-  vec3 light=vec3(1.,.452,.123)*pool+vec3(1.,.57,.22)*beam*1.76;
+  vec3 light=lamplight+vec3(1.,.57,.22)*beam*1.76;
   return color+(color+.024)*light;
 }
 

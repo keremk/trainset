@@ -86,7 +86,7 @@ function spruce(model: Surface, wood: Batch, seed: number) {
 
 // Each fork carries several smaller fans. Leaving space between forks
 // keeps sky and branches visible through the irregular edge of the crown.
-function broadleaf(model: Surface, wood: Batch, seed: number) {
+export function broadleaf(model: Surface, wood: Batch, seed: number) {
   const rn = random(5431 + seed);
   foot(wood, 0.0161, 0x604432);
   wood.cyl(0x6a5240, [0, 0.262, 0], 0.018, 0.81, 'y', undefined, 8, 0.005);
@@ -152,7 +152,7 @@ function shrub(model: Surface, low = false) {
   }
 }
 
-function roughBark() {
+export function roughBark() {
   const rn = random(1899);
   const map = texture(128, 512, (c) => {
     c.fillStyle = '#b9b3a5';

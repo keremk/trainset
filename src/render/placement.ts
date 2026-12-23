@@ -94,7 +94,7 @@ export class PlacementView {
     this.library = library;
     this.plots = plots;
     this.ring = new Footprint(scene);
-    this.terrain = scene.children.filter((m) => m.name === 'Sculpted terrain');
+    this.terrain = scene.getObjectsByProperty('name', 'Sculpted terrain');
   }
   save() {
     const n = this.nav;
@@ -119,12 +119,14 @@ export class PlacementView {
     const eye = new T.Vector3(),
       center = new T.Vector3();
     const person = item && catalog[item.model].kind === 'People';
-    if (this.plots.mountain && (wide || !p)) {
-      const portrait = aspect < 0.75;
+    const { arrange } = n.cameras;
+    if (arrange && (wide || !p)) {
+      const portrait = aspect < 0.75,
+        [least, across, tall] = arrange.height;
       eye
         .set(portrait ? 0.14 : 0, 1, portrait ? 0 : 0.165)
-        .setLength(Math.max(248, (portrait ? 191 : 251) / aspect));
-      center.set(portrait ? 11 : 0, 3, portrait ? 0 : 16);
+        .setLength(Math.max(least, (portrait ? tall : across) / aspect));
+      center.set(...(portrait ? arrange.tall : arrange.wide));
       n.frameModel(center, eye, 48);
       return;
     }
@@ -145,7 +147,7 @@ export class PlacementView {
     }
     if (
       !p ||
-      (!this.plots.mountain &&
+      (!arrange &&
         station &&
         !person &&
         p.x >= 26 &&
@@ -246,7 +248,7 @@ export class PlacementView {
       )
         return p;
     }
-    return hit ? { x: hit.x, z: hit.z } : flat(0);
+    return hit ? { x: hit.x, z: hit.z } : flat(this.plots.base);
   }
 
   screen(pos: Pick<Pose, 'x' | 'y' | 'z'>, height = 0) {

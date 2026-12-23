@@ -1,12 +1,12 @@
 # Layout Yard · Trainset
 
-A navigable H0 model railway workshop. Run a steam train around Falkenried or ride a red Swiss electric train through the snow on Bernina Pass. Preview the track and its elevations, assemble a train, place houses and figures, then follow it through the finished scene.
+A navigable H0 model railway workshop. Run a steam train around Falkenried ride a red Swiss electric train through the snow on Bernina Pass, or watch the Shinkansen pass Kyoto in cherry blossom. Preview the track and its elevations, assemble a train, place houses and figures, then follow it through the finished scene.
 
-[Open Layout Yard](https://layoutyard.com/) · [Ride the Bernina Express](https://layoutyard.com/?layout=bernina&view=follow) · [Preview High Crossing](https://layoutyard.com/?layout=bernina&track) · [Place a cottage](https://layoutyard.com/?place=cottage) · [Watch the steam train](https://layoutyard.com/?run)
+[Open Layout Yard](https://layoutyard.com/) · [Ride the Bernina Express](https://layoutyard.com/?layout=bernina&view=follow) · [Visit Kyoto](https://layoutyard.com/?layout=kyoto&view=layout) · [Preview High Crossing](https://layoutyard.com/?layout=bernina&track) · [Place a cottage](https://layoutyard.com/?place=cottage) · [Watch the steam train](https://layoutyard.com/?run)
 
 ![Falkenried with the tank engine and its train at the station](docs/images/falkenried.jpg)
 
-The browser builds the models, scenery, lettering and materials from code. Three.js renders them, and [UI SDK](https://ui-sdk.dev/) runs the menus, drop-downs, dialogs and sliders. All vehicle designs are original approximations. Dimensions and compatibility with specific products such as Märklin models remain unverified.
+The browser builds the models, scenery, lettering and materials from code. Three.js renders them, and [UI SDK](https://ui-sdk.dev/) runs the menus, drop-downs, dialogs and sliders. All vehicle designs are original approximations. Their dimensions and compatibility with specific products such as Märklin models remain unverified.
 
 ## Start here
 
@@ -29,6 +29,11 @@ Inside a layout, open the menu on its name to change to another one. The arrow b
 | --- | --- | --- |
 | Falkenried · Bavaria, steam era | Single Loop · one continuous circuit with a decorative siding in the finished scene | [Track](http://127.0.0.1:5187/?layout=falkenried&track) · [Run](http://127.0.0.1:5187/?layout=falkenried&view=follow) |
 | Bernina Pass · Swiss Alps, modern era | High Crossing · three circuits, two shuttles, a crossover and a viaduct | [Track](http://127.0.0.1:5187/?layout=bernina&track) · [Run](http://127.0.0.1:5187/?layout=bernina&view=follow) · [Build](http://127.0.0.1:5187/?layout=bernina&build) |
+| Kyoto in Spring · Japan, modern era | Double Loop · two level circuits with a train each, an island platform and four river bridges | [Track](http://127.0.0.1:5187/?layout=kyoto&track) · [Run](http://127.0.0.1:5187/?layout=kyoto&view=follow) · [Build](http://127.0.0.1:5187/?layout=kyoto&build) |
+
+### Design your own
+
+**Design with AI** on the start page connects Claude, ChatGPT or Codex to Layout Yard. Give it a drawing of a track and describe the place and time. It proposes Märklin H0 track on the table. Once you approve it, it builds the landscape, trains and colors around it. The layout then works like the ones above, and **Parts list** shows the track to order with prices. [How it works](docs/ai-layouts.md).
 
 Select **Plan** in the track preview and scrub along the elevation profile. Press **Show scenery** to see how the railway fits into its landscape. **Track plan** returns to the exposed rails. See the [Bernina Pass guide](docs/bernina.md) for routes, cameras, inspiration and physical limits.
 
@@ -54,7 +59,7 @@ Start with the parked train. The catalog holds seven powered models, ten types o
 | Undo and redo | Use the header arrows, Ctrl or ⌘ + Z, and Shift for redo. The inspector has its own draft history. |
 | Return or cancel | Escape leaves the current edit or preview. B switches between **Build** and **Run**. Use **?** for help and **Restore starting layout** to reset the train and scenery while keeping variants. |
 
-Applied edits and saved variants are stored locally for this browser and address. The development server, preview server and standalone file have separate storage. A warning appears if storage fails. Undo history lasts for this session. Each layout has its own save and supports one moving train. The editor can move buildings and figures. The railway and landscape remain fixed, including platforms, the ski lift and the parked timber wagon at Falkenried. Switching layouts or opening the separate track preview reloads the page and clears in-memory undo history.
+Applied edits and saved variants are stored locally for this browser and address. The development server, preview server and standalone file have separate storage. A warning appears if storage fails. Undo history lasts for this session. Each layout has its own save and one train that you drive. A layout from an AI app can have more trains on separate loops. The editor can move buildings and figures. The railway and landscape remain fixed, including platforms, the ski lift and the parked timber wagon at Falkenried. Switching layouts or opening the separate track preview reloads the page and clears in-memory undo history.
 
 ## Run
 
@@ -85,6 +90,7 @@ While paused, let the camera settle for a moment. On supported devices the view 
 - [Finishes, figures and motion checks](docs/finishes.md) explains the paint controls and records comparisons with the previous build.
 - [Turn the figures side by side](http://127.0.0.1:5187/tools/figures.html) with the development server running. This page shows the seven original platform figures.
 - [Interface guide](docs/interface.md) explains the start page, layout colors, shared controls and how to add a layout.
+- [Designing a layout with an AI app](docs/ai-layouts.md) explains the project format, the track solver, how scenery code is kept apart and the connector.
 - [Builder guide and design studies](docs/builder.md) cover the train, inspector and scenery editor.
 - [Adding a model](docs/assets.md) walks through a new wagon, a building or figure, the reusable components and checks for future assets.
 - [Compare six landscape views](docs/comparison.html#meadow) from the same camera before and after the scenery update. Each pair links to the corresponding spot in the railway. See the [square capture alongside the original artwork](docs/comparison.html#reference).
@@ -102,7 +108,7 @@ pnpm build
 pnpm preview
 ```
 
-The build type-checks the app and creates a cacheable static site in `dist/`, plus the self-contained `dist/falkenried.html`. This file includes both layouts. Its start page shows still pictures in place of the moving windows and turning tables. Use the printed preview URL for the normal web build. The generated folder is ignored by Git.
+The build type-checks the app and creates a cacheable static site in `dist/`, plus the self-contained `dist/falkenried.html`. This file includes all three layouts. Its start page shows still pictures in place of the moving windows and turning tables. Use the printed preview URL for the normal web build. The generated folder is ignored by Git.
 
 With Google Chrome installed, run the browser checks against the production build in another terminal.
 
@@ -111,7 +117,9 @@ pnpm check:builder --models --shots --lap
 pnpm check:placement --shots --lap
 pnpm check:start --shots
 pnpm check:bernina --shots --lap
+pnpm check:kyoto
 pnpm check:browser --profile --shots --lap
+pnpm check:connector
 ```
 
 The Bernina check switches layouts, inspects track, tries all seven cameras, edits a train and places winter scenery. It checks mobile widths and an offline round trip. Add `--shots` for screenshots under `.local/bernina/` and `--lap` for a timed station circuit.
@@ -139,6 +147,7 @@ The orbit check runs matched turns at two rates, then times real motion without 
 
 ```sh
 pnpm deploy:production --dry-run
+pnpm deploy:connector
 pnpm deploy:production
 pnpm check:live
 ```
@@ -150,6 +159,10 @@ pnpm check:live
 | [src/railway](src/railway) | Catalog, layout commands, local save format, route, gauge, vehicle poses, crank geometry and motion |
 | [src/vehicles](src/vehicles) | Individual models, common running gear, finishes, coupling and exhaust |
 | [src/track](src/track) | The track plan, elevations, routes, shared train movement, preview controls and tabletop |
+| [src/project](src/project) | The format of a layout, drafts from AI apps, their storage and the approval panel |
+| [src/box](src/box) · [src/made](src/made) | The scenery kit and its isolated worker · building, placing, lighting and photographing what comes out of it |
+| [src/parts](src/parts) | The parts list with order numbers and budget |
+| [connector](connector) · [plugin](plugin) | The MCP connector for AI apps · the guides and the plugin for Claude and Codex |
 | [src/alps](src/alps) | Winter terrain, forest, structures, ski run, travelers and camera sight lines |
 | [src/world](src/world) | Landscape, water, buildings, track, vegetation, people and workshop |
 | [src/render](src/render) | Camera, lighting, geometry batching, render resolution and photographic effects |

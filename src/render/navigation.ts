@@ -1,13 +1,16 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { clamp, PI, smooth } from './kit.ts';
-import { board, track, railTop, type Frame } from '../railway/line.ts';
+import { track, railTop, type Frame } from '../railway/line.ts';
 import type { Train } from '../vehicles/train.ts';
-import { height } from '../world/fields.ts';
+import type { Cameras } from '../project/format.ts';
 
-export const views = ['free', 'follow', 'cab', 'platform', 'bridge', 'layout'] as const;
-export type View = (typeof views)[number] | 'piste';
-export const viewsFor = (mountain: boolean): readonly View[] => (mountain ? [...views, 'piste'] : views);
+// Every layout has these four. Its own shots have names from the project.
+export type View = 'free' | 'follow' | 'cab' | 'layout' | (string & {});
+export function viewsFor({ shots }: Cameras): readonly View[] {
+  const own = shots.map((shot) => shot.id);
+  return ['free', 'follow', 'cab', ...own.slice(0, 2), 'layout', ...own.slice(2)];
+}
 const up = new T.Vector3(0, 1, 0);
 const center = new T.Vector3(),
   v = new T.Vector3(),
@@ -40,6 +43,8 @@ function heading(distance: number) {
   return -Math.atan2(z, x);
 }
 
+// The lowest that the camera goes around its target
+const level = PI * 0.505;
 export class Navigation {
   camera = new T.PerspectiveCamera(38, 1, 0.09, 870);
   controls: OrbitControls;
@@ -61,7 +66,9 @@ export class Navigation {
   private train: Train;
   building = false;
   readonly bounds: { x: number; z: number };
-  readonly mountain: boolean;
+  readonly cameras: Cameras;
+  // Ground that can hide the train from a low camera
+  readonly relief: boolean;
   private angle?: (x: number, y: number, z: number, u: number, v: number, range: number) => number;
   private follow?: (s: number, lead: boolean, portrait: boolean) => FollowShot;
   private followAxis?: T.Vector3;
@@ -87,18 +94,21 @@ export class Navigation {
     scene: T.Scene,
     onChange: (v: View, car: number) => void,
     train: Train,
-    region?: {
+    cameras: Cameras,
+    region: {
       bounds: { x: number; z: number };
-      follow: Navigation['follow'];
-      angle: Navigation['angle'];
       height: (x: number, z: number) => number;
+      follow?: Navigation['follow'];
+      angle?: Navigation['angle'];
     },
   ) {
-    this.bounds = region?.bounds ?? board;
-    this.mountain = !!region;
-    this.follow = region?.follow;
-    this.angle = region?.angle;
-    this.terrain = region?.height ?? height;
+    this.cameras = cameras;
+    this.bounds = region.bounds;
+    this.camera.far = Math.max(870, 4.4 * Math.hypot(region.bounds.x, region.bounds.z));
+    this.relief = !!region.angle;
+    this.follow = region.follow;
+    this.angle = region.angle;
+    this.terrain = region.height;
     this.train = train;
     this.canvas = canvas;
     this.scene = scene;
@@ -106,7 +116,7 @@ export class Navigation {
     const c = (this.controls = new OrbitControls(this.camera, canvas));
     c.enableDamping = true;
     c.dampingFactor = 0.14;
-    c.maxPolarAngle = PI * 0.505;
+    c.maxPolarAngle = level;
     c.minPolarAngle = 0.009;
     c.minDistance = 2.45;
     c.maxDistance = 340;
@@ -164,11 +174,14 @@ export class Navigation {
       !this.touched &&
       (this.view === 'layout' ||
         this.view === 'follow' ||
-        this.view === 'piste' ||
-        (this.mountain && this.view === 'bridge')) &&
+        this.shot?.portrait ||
+        this.shot?.offset) &&
       this.positioned
     )
       this.mode(this.view, this.subject);
+  }
+  private get shot() {
+    return this.cameras.shots.find((shot) => shot.id === this.view);
   }
   private inspect(x: number, y: number) {
     if (this.building) return;
@@ -264,6 +277,7 @@ export class Navigation {
     this.panKeys.clear();
     c.enabled = view !== 'cab';
     c.maxDistance = Math.max(315, Math.min(600, 214 / cam.aspect));
+    c.maxPolarAngle = level;
     const portrait = cam.aspect < 0.95;
     const ar = clamp(1.33 / cam.aspect, 1, 1.73);
     const shot =
@@ -291,33 +305,32 @@ export class Navigation {
       v.multiplyScalar(widen);
       if (!shot) v.applyAxisAngle(up, this.previous);
       cam.position.copy(c.target).add(v);
-    } else if (this.mountain && view === 'bridge') {
-      c.target.set(35.84, 0.438, 20);
-      cam.position.set(35.84 + 14 * ar, 0.438 + 9.1 * ar, 20 + 57 * ar);
-      cam.fov = portrait ? 50 : 34;
-      cam.updateProjectionMatrix();
-    } else if (this.mountain && view === 'platform') {
-      c.target.set(-5.431, 8.1, 5.981);
-      cam.position.set(10, 9.87, 8.17);
-    } else if (this.mountain && view === 'piste') {
-      c.target.set(-55.34, 12.827, 30.798);
-      cam.position.set(-49.82, 15.87, 57.4);
-      if (portrait) cam.position.z += 8;
-    } else if (this.mountain && view === 'layout') {
-      const d = Math.max(89, 118 / cam.aspect) / Math.tan((cam.fov * PI) / 360);
-      c.maxDistance = Math.max(340, d + 8);
-      c.target.set(0, 4, -1);
-      cam.position.set(-d * 0.156, d * 0.734, d * 0.662);
-    } else if (view === 'platform') {
-      c.target.set(3.2, 2.52, 31.72);
-      cam.position.set(-11.49, 3.04, 29.28);
-    } else if (view === 'bridge') {
-      c.target.set(-29.26, 0.527, 32.11);
-      cam.position.set(-40.2, 6.32, 54.46);
+    } else if (this.shot) {
+      const { target, from, offset, portrait: aside, fov } = this.shot;
+      c.target.set(...target);
+      if (offset)
+        cam.position.set(
+          target[0] + offset[0] * ar,
+          target[1] + offset[1] * ar,
+          target[2] + offset[2] * ar,
+        );
+      else cam.position.set(...from!);
+      if (aside && portrait) cam.position.add(v.set(...aside));
+      // A view may look up at a tower. Turning the camera by hand can go as far as that.
+      const polar = v.subVectors(cam.position, c.target).angleTo(up);
+      if (polar > level) c.maxPolarAngle = Math.min(PI * 0.75, polar + 0.01);
+      if (fov) {
+        cam.fov = fov[portrait ? 1 : 0];
+        cam.updateProjectionMatrix();
+      }
     } else if (view === 'layout') {
-      const d = Math.max(66, 92 / cam.aspect) / Math.tan((cam.fov * PI) / 360);
-      c.target.set(0, 1, 0);
-      cam.position.set(0, d * 0.96, d * 0.31);
+      const { table } = this.cameras,
+        { target, limit } = table,
+        { fit, from } = (portrait && table.upright) || table;
+      const d = Math.max(fit[0], fit[1] / cam.aspect) / Math.tan((cam.fov * PI) / 360);
+      if (limit) c.maxDistance = Math.max(limit, d + 8);
+      c.target.set(...target);
+      cam.position.set(d * from[0], d * from[1], d * from[2]);
     } else if (view === 'free' && was === 'free') {
       c.target.set(0, 2, 1);
       cam.position.set(-47 * ar, 56 * ar, 95 * ar);
@@ -326,6 +339,33 @@ export class Navigation {
     c.update();
   }
 
+  // Use the camera for a picture from somewhere else, then give the owner their view back.
+  borrow<R>(aspect: number, work: () => R): R {
+    const { camera: cam, controls: c, view, subject, touched, previous, trail, pinned, building } = this,
+      { cabPan, cabTilt, cabZoom, onChange } = this,
+      axis = this.followAxis?.clone();
+    const { fov, aspect: shape } = cam,
+      { maxDistance, maxPolarAngle, enabled } = c,
+      eye = cam.position.clone(),
+      turn = cam.quaternion.clone(),
+      target = c.target.clone();
+    this.onChange = () => {};
+    this.building = false;
+    cam.aspect = aspect;
+    try {
+      return work();
+    } finally {
+      Object.assign(this, { view, subject, touched, previous, trail, pinned, building, cabPan, cabTilt, cabZoom });
+      Object.assign(this, { onChange, followAxis: axis });
+      Object.assign(cam, { fov, aspect: shape });
+      cam.updateProjectionMatrix();
+      cam.position.copy(eye);
+      cam.quaternion.copy(turn);
+      cam.updateMatrixWorld();
+      c.target.copy(target);
+      Object.assign(c, { maxDistance, maxPolarAngle, enabled });
+    }
+  }
   frameTable(frame: number[]) {
     if (frame.length !== 6 || !frame.every(Number.isFinite)) return;
     const [dx, dy, dz, x, z, zoom] = frame;
@@ -335,7 +375,7 @@ export class Navigation {
     c.maxDistance = Math.max(340, range + 2);
     c.target.set(
       clamp(x, -this.bounds.x, this.bounds.x),
-      this.mountain ? 4 : 1,
+      this.cameras.table.target[1],
       clamp(z, -this.bounds.z, this.bounds.z),
     );
     v.set(clamp(dx, -1, 1), clamp(dy, 0.144, 1), clamp(dz, -1, 1)).setLength(range);
@@ -424,11 +464,11 @@ export class Navigation {
     const board = this.bounds;
     const tx = clamp(c.target.x, -board.x, board.x),
       tz = clamp(c.target.z, -board.z, board.z);
-    const ty = clamp(c.target.y, -5, this.mountain ? 43 : 25);
+    const ty = clamp(c.target.y, -5, this.cameras.ceiling);
     v.set(tx - c.target.x, ty - c.target.y, tz - c.target.z);
     c.target.add(v);
     cam.position.add(v);
-    let floor = this.mountain ? -4.86 : 0.185;
+    let floor = this.cameras.floor;
     if (Math.abs(cam.position.x) < board.x && Math.abs(cam.position.z) < board.z) {
       floor = Math.max(-4.83, this.terrain(cam.position.x, cam.position.z) + 0.49);
     }
@@ -449,6 +489,6 @@ export class Navigation {
   get blur() {
     if (this.view === 'cab') return 0.08;
     if (this.view === 'layout' && !this.touched) return 0;
-    return (this.view === 'follow' ? 0.91 : 0.67) * (1 - smooth(31, 117, this.focus));
+    return (this.view === 'follow' ? 0.91 : 0.67 * (this.shot?.blur ?? 1)) * (1 - smooth(31, 117, this.focus));
   }
 }

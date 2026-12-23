@@ -2,9 +2,8 @@ import * as T from 'three';
 import { Batch, Surface, texture, type V } from '../render/kit.ts';
 import { random } from '../math.ts';
 import { pebbles, masonry } from '../world/materials.ts';
-import { bridge, onLink, runs, table, type Part, type RailPoint, type Run } from './plan.ts';
+import type { Part, RailPoint, Run, Track } from './network.ts';
 
-import { oval, ovalTable } from './running.ts';
 const vertex = (p: RailPoint, offset = 0, height = 0): V => [
   p.x - Math.sin(p.yaw) * offset,
   p.y + height,
@@ -13,24 +12,19 @@ const vertex = (p: RailPoint, offset = 0, height = 0): V => [
 const frame = (p: RailPoint) =>
   new T.Quaternion().setFromEuler(new T.Euler(0, -p.yaw, Math.atan(p.grade), 'YXZ'));
 
-function board(scene: T.Object3D, single: boolean, scenery: boolean) {
-  const { left, right, back, front, elbow, inset } = table;
+// How a layout made with an AI model wants its track to look
+export interface TableStyle {
+  ballast?: number;
+  sleepers?: number;
+  deck?: number;
+  piers?: 'stone' | 'concrete' | 'none';
+  // Height of the land in table millimetres, and its lowest point
+  ground: (x: number, z: number) => number;
+  lowest: number;
+}
+function board(scene: T.Object3D, track: Track, scenery: boolean, style?: TableStyle) {
   const outline = new T.Shape();
-  outline.moveTo(single ? ovalTable.left : left, -(single ? ovalTable.back : back));
-  for (const [x, z] of single
-    ? [
-        [ovalTable.right, ovalTable.back],
-        [ovalTable.right, ovalTable.front],
-        [ovalTable.left, ovalTable.front],
-      ]
-    : [
-        [right, back],
-        [right, inset],
-        [elbow, inset],
-        [elbow, front],
-        [left, front],
-      ])
-    outline.lineTo(x, -z);
+  track.outline.forEach(([x, z], i) => (i ? outline.lineTo(x, -z) : outline.moveTo(x, -z)));
   outline.closePath();
   function slab(top: number, depth: number, color: number, topMaterial?: T.Material) {
     const geometry = new T.ExtrudeGeometry(outline, { depth, bevelEnabled: false });
@@ -40,6 +34,14 @@ function board(scene: T.Object3D, single: boolean, scenery: boolean) {
     o.position.y = top - depth;
     o.castShadow = o.receiveShadow = true;
     scene.add(o);
+  }
+  if (style) {
+    // The scenery has its own wooden edge down to the lowest land.
+    const top = Math.max(-40, style.lowest - 1.5);
+    slab(top, 8, 0x513328);
+    slab(top - 8, 45.55 + top - 8 > 1 ? 45.55 + top - 8 : 1, 0x6a4532);
+    slab(-45.55, 9.76, 0x3e291d);
+    return;
   }
   if (scenery) {
     // Deeper, stained fascia goes down to the work surface in scenic mode.
@@ -99,7 +101,46 @@ function sweep(points: RailPoint[], strip: number[][], material: T.Material, lif
   return new T.Mesh(g.data(), material);
 }
 
-function viaduct(b: Batch, scenery: boolean) {
+// Round columns and a smooth girder, as under a modern line
+function girder(b: Batch, track: Track, bridge: Track['bridges'][number], style: TableStyle) {
+  const length = bridge.end - bridge.start,
+    bays = Math.max(1, Math.round(length / 150)),
+    tone = 0xb9b7b0,
+    dark = 0x9d9b95;
+  const steps = Math.ceil(length / 12);
+  for (let i = 0; i < steps; i++) {
+    const p = track.sample(bridge.run, bridge.start + ((i + 0.5) * length) / steps),
+      q = frame(p),
+      long = length / steps + 0.4;
+    b.box(tone, vertex(p, 0, -20.4), [long, 4.8, 57], undefined, q);
+    b.box(dark, vertex(p, 0, -26.5), [long, 8, 28], undefined, q);
+    for (const k of [-1, 1]) {
+      b.box(tone, vertex(p, k * 27.6, -13), [long, 13, 1.8], undefined, q);
+      b.box(dark, vertex(p, k * 27.6, -6), [long, 1.1, 2.8], undefined, q);
+    }
+  }
+  for (let i = 0; i <= bays; i++) {
+    const p = track.sample(bridge.run, bridge.start + (length * i) / bays),
+      foot = style.ground(p.x, p.z) - 3,
+      h = p.y - 30 - foot;
+    if (h > 6) column(b, p, foot, h, tone, dark);
+  }
+}
+function column(b: Batch, p: RailPoint, foot: number, h: number, tone: number, dark: number) {
+  b.stamp([p.x, foot, p.z], -p.yaw, [1, 1, 1], () => {
+    b.round(dark, [0, h - 3.5, 0], [17, 7, 40], 2);
+    b.cyl(tone, [0, h / 2 - 2, 0], 8.4, h - 4, 'y', undefined, 20);
+    b.round(dark, [0, 2.5, 0], [26, 5, 30], 1);
+  });
+}
+
+function viaduct(
+  b: Batch,
+  track: Track,
+  bridge: Track['bridges'][number],
+  scenery: boolean,
+  style?: TableStyle,
+) {
   const ashlar = scenery ? masonry(17, 14, 832) : undefined;
   if (ashlar) {
     // Use the same stone course height for the arch, the piers and the
@@ -115,19 +156,32 @@ function viaduct(b: Batch, scenery: boolean) {
       );
     };
   }
-  const position = onLink(runs.pass, bridge.start);
+  const position = track.sample(bridge.run, bridge.start);
   const length = bridge.end - bridge.start;
-  const h = position.y - 17.5,
-    count = 7,
+  // The piers of a made layout stand on its land, wherever that is.
+  let foot = 0;
+  if (style)
+    for (let i = 0; i <= 20; i++) {
+      const p = track.sample(bridge.run, bridge.start + (length * i) / 20);
+      foot = Math.min(foot, style.ground(p.x, p.z) - 2);
+    }
+  const h = position.y - 17.5 - foot;
+  let count = bridge.bays,
     bay = length / count;
-  b.stamp([position.x, 0, position.z], -position.yaw, [1, 1, 1], () => {
+  if (style) {
+    count = Math.max(1, Math.ceil(length / Math.min(130, Math.max(46, 1.25 * h))));
+    bay = length / count;
+  }
+  // Tall legs carry the arches when a valley is deeper than half a bay.
+  const spring = style ? Math.max(4, h - (bay / 2 - 7) - 12) : 4;
+  b.stamp([position.x, foot, position.z], -position.yaw, [1, 1, 1], () => {
     const span = new T.Shape();
     const r = bay / 2 - 7;
     span.moveTo(0, h);
     span.lineTo(bay, h);
     span.lineTo(bay, 0);
     span.lineTo(bay - 7, 0);
-    span.absarc(bay / 2, 4, r, 0, Math.PI, false);
+    span.absarc(bay / 2, spring, r, 0, Math.PI, false);
     span.lineTo(7, 0);
     span.lineTo(0, 0);
     span.closePath();
@@ -140,7 +194,7 @@ function viaduct(b: Batch, scenery: boolean) {
         const center = r + 2.1;
         b.box(
           j % 2 ? 0xcbb8a4 : 0xb7a28d,
-          [x + bay / 2 + Math.cos(angle) * center, 4 + Math.sin(angle) * center, 0],
+          [x + bay / 2 + Math.cos(angle) * center, spring + Math.sin(angle) * center, 0],
           [j === 10 ? 6.6 : 4.7, 5.5, 45.4],
           undefined,
           [0, 0, angle],
@@ -149,14 +203,15 @@ function viaduct(b: Batch, scenery: boolean) {
     }
     for (let i = 0; i <= count; i++) {
       b.box(0x736458, [i * bay, 2, 0], [19, 4, 50]);
-      b.box(scenery ? 0xfcfaff : 0xad9d89, [i * bay, 26, 0], [9, 44, 46], ashlar);
+      const tall = style ? spring : 44;
+      b.box(scenery ? 0xfcfaff : 0xad9d89, [i * bay, 4 + tall / 2, 0], [9, tall, 46], ashlar);
       b.box(0xd0bfa5, [i * bay, h - 4, 0], [14, 4, 49]);
     }
     for (const k of [-1, 1]) {
       const z = k * 26;
       b.box(scenery ? 0xe1e1ea : 0x746556, [length / 2, h + 4, z], [length, 10, 4], ashlar);
       if (scenery) {
-        b.box(0xe4edf8, [length / 2, h + 10.72, z], [length, 1.14, 4.963]);
+        if (!style) b.box(0xe4edf8, [length / 2, h + 10.72, z], [length, 1.14, 4.963]);
         for (let i = 0; i < 42; i++) {
           b.box(0xc3bbc0, [((i + 0.5) * length) / 42, h - 1.6, z - k * 2], [2.06, 5.1, 5.036]);
         }
@@ -168,8 +223,7 @@ function viaduct(b: Batch, scenery: boolean) {
   });
 }
 
-function stop(b: Batch, run: Run) {
-  const p = onLink(run, run.length - 19);
+function stop(b: Batch, p: RailPoint) {
   b.stamp(vertex(p), -p.yaw, [1, 1, 1], () => {
     for (const k of [-1, 1]) {
       const z = k * 9;
@@ -184,13 +238,22 @@ function stop(b: Batch, run: Run) {
   });
 }
 
-export function buildTable(scene: T.Object3D, single = false, scenery = false) {
-  board(scene, single, scenery);
-  const sampleAt = single ? (_: Run, s: number) => oval.at(s) : onLink;
+export function buildTable(scene: T.Object3D, track: Track, scenery = false, style?: TableStyle) {
+  board(scene, track, scenery, style);
+  const sampleAt = track.sample;
   const b = new Batch(),
     ballast = pebbles(),
     rnd = random(204);
-  const deck = new T.MeshStandardMaterial({ color: scenery ? 0x766c61 : 0xd4a365, vertexColors: true });
+  const deck = new T.MeshStandardMaterial({
+    color: style?.deck ?? (scenery ? 0x766c61 : 0xd4a365),
+    vertexColors: true,
+  });
+  if (style?.ballast !== undefined) ballast.color.setHex(style.ballast);
+  const wood = new T.Color(style?.sleepers ?? 0x513a2b),
+    ties =
+      style?.sleepers === undefined
+        ? [0x513a2b, 0x453123]
+        : [wood.getHex(), wood.multiplyScalar(0.78).getHex()];
   const rail = new T.MeshStandardMaterial({
     roughness: 0.309,
     metalness: 0.69,
@@ -201,17 +264,7 @@ export function buildTable(scene: T.Object3D, single = false, scenery = false) {
   const ribbons = new Map<Run, T.Mesh>();
   const targets: T.Mesh[] = [];
   const picking = new T.MeshBasicMaterial({ side: T.DoubleSide });
-  const loop: Run = {
-    ...runs.pass,
-    length: oval.length,
-    parts: Array.from({ length: 32 }, (_, i) => ({
-      ...runs.pass.parts[0],
-      id: 'loop-' + i,
-      s: (oval.length * i) / 32,
-      length: oval.length / 32,
-    })),
-  };
-  const all = single ? [loop] : Object.values(runs);
+  const all = track.runs;
   const sample = (run: Run, step: number) => {
     const n = Math.ceil(run.length / step);
     return Array.from({ length: n + 1 }, (_, i) => sampleAt(run, (run.length * i) / n));
@@ -219,11 +272,15 @@ export function buildTable(scene: T.Object3D, single = false, scenery = false) {
   const tracks = all.flatMap((run) => sample(run, 10));
   const feet: V[] = [];
   function trestle(p: RailPoint) {
-    const h = p.y - 17.8;
+    const foot = style ? style.ground(p.x, p.z) - 2 : 0;
+    const h = p.y - 17.8 - foot;
+    // Land that reaches the track needs no support.
+    if (style && (h < 8 || style.piers === 'none')) return;
     if (feet.some(([x, , z]) => Math.hypot(x - p.x, z - p.z) < 54)) return;
     if (tracks.some((q) => p.y > q.y + 24 && Math.hypot(p.x - q.x, p.z - q.z) < 58)) return;
     feet.push(vertex(p));
-    b.stamp([p.x, 0, p.z], -p.yaw, [1, 1, 1], () => {
+    if (style?.piers === 'concrete') return column(b, p, foot, h, 0xb9b7b0, 0x9d9b95);
+    b.stamp([p.x, foot, p.z], -p.yaw, [1, 1, 1], () => {
       if (scenery) {
         b.box(0x736b64, [0, h / 2, 0], [16, h, 35]);
         b.box(0x938980, [0, h - 4, 0], [24, 8, 49]);
@@ -257,20 +314,9 @@ export function buildTable(scene: T.Object3D, single = false, scenery = false) {
       target.userData.run = run;
       targets.push(target);
     }
-    const lift = {
-      pass: 0,
-      arrival: 0,
-      bypass: 0.055,
-      station: 0,
-      throat: 0.075,
-      transfer: 0.07,
-      inner: 0,
-      outer: 0,
-      innerBend: 0,
-      outerBend: 0.055,
-      short: 0.03,
-      high: 0,
-    }[run.id];
+    const { lift = 0, sleepers = {} } = run.line;
+    const [skipFirst, skipLast] = sleepers.skip ?? [0, 0],
+      [wideFirst, wideLast] = sleepers.wide ?? [0, 0];
     const strip = (section: number[][], material: T.Material, casts = false) => {
       const m = sweep(points, section, material, lift);
       m.castShadow = casts;
@@ -323,16 +369,12 @@ export function buildTable(scene: T.Object3D, single = false, scenery = false) {
     const n = Math.round(run.length / 7.6);
     for (let i = 0; i < n; i++) {
       const s = ((i + 0.5) * run.length) / n;
-      if ((run.id === 'bypass' || run.id === 'transfer') && s < 130) continue;
-      if ((run.id === 'outerBend' || run.id === 'transfer') && run.length - s < 130) continue;
-      if ((run.id === 'high' || run.id === 'throat') && s < 120) continue;
+      if (s < skipFirst || run.length - s < skipLast) continue;
       const p = sampleAt(run, s);
       const q = frame(p);
-      const frog =
-        (s < 142 && ['arrival', 'station', 'short', 'inner'].includes(run.id)) ||
-        (run.length - s < 142 && ['innerBend', 'outer'].includes(run.id));
+      const frog = s < wideFirst || run.length - s < wideLast;
       b.box(
-        rnd() < 0.6 ? 0x513a2b : 0x453123,
+        rnd() < 0.6 ? ties[0] : ties[1],
         vertex(p, 0, -3.84 + lift),
         [2.85, 2.06, frog ? 38 : 28.5],
         undefined,
@@ -344,10 +386,15 @@ export function buildTable(scene: T.Object3D, single = false, scenery = false) {
     const count = Math.ceil(run.length / 188);
     for (let j = 0; j <= count; j++) {
       const s = (j * run.length) / count;
-      if (!single && run.id === 'pass' && s > bridge.start - 20 && s < bridge.end + 20) continue;
+      if (track.bridges.some((g) => g.run === run && s > g.start - 20 && s < g.end + 20)) continue;
       trestle(sampleAt(run, s));
     }
-    if (run.id === 'high' || run.id === 'short') stop(b, run);
+    // A line that ends in a buffer stop piece
+    if (run.parts.at(-1)!.sku === 24977) stop(b, sampleAt(run, run.length - 19));
+    if (run.parts[0].sku === 24977) {
+      const p = sampleAt(run, 19);
+      stop(b, { ...p, yaw: p.yaw + Math.PI });
+    }
     if (!scenery) {
       const ribbon = sweep(
         points,
@@ -363,10 +410,12 @@ export function buildTable(scene: T.Object3D, single = false, scenery = false) {
       scene.add(ribbon);
     }
   }
-  if (!single) viaduct(b, scenery);
+  for (const bridge of track.bridges)
+    if (style?.piers === 'concrete') girder(b, track, bridge, style);
+    else if (style?.piers !== 'none') viaduct(b, track, bridge, scenery, style);
   b.build(scene, 'Raised track and supports');
   function trace(selected: Run[], show: boolean) {
-    for (const [run, mesh] of ribbons) mesh.visible = show && (single || selected.includes(run));
+    for (const [run, mesh] of ribbons) mesh.visible = show && selected.includes(run);
   }
   const marker = new T.Mesh(
     new T.BufferGeometry(),

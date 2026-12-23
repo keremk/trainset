@@ -1,0 +1,18 @@
+// What one draft and one day may use. These keep the cost of the connector bounded.
+// Projects for the whole service, and how many of them one address may start. Calls and
+// solving steps for each project: a step is one combination of rails that the solver tries. A rich
+// track takes up to six million, and a million take up to half a second.
+export const perDay = { projects: 300, share: 100, calls: 600, steps: 400e6 };
+// Messages from one of the owner's pages
+export const perMinute = 240;
+export const keepDays = 30;
+// Pages that follow a draft, and connections that haven't shown their key yet
+export const sockets = 6;
+export const strangers = 12;
+export const greeting = 10_000;
+export const answerWait = 50_000;
+export const returnWait = 30_000;
+// A picture from the app, as base64
+export const pictureSize = 1_400_000;
+export const day = 86_400_000;
+export const today = () => Math.floor(Date.now() / day);

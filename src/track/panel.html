@@ -9,12 +9,11 @@
     <canvas
       id="railway"
       tabindex="0"
-      aria-label="High Crossing model railway. Drag to orbit. Use scroll or pinch to zoom."
     ></canvas>
     <div class="top">
       <div class="title">
-        <h2 id="plan-name">High Crossing</h2>
-        <p>2.20 × 1.61 m &nbsp; · &nbsp; Two station tracks, two sidings</p>
+        <h2 id="plan-name"></h2>
+        <p></p>
       </div>
       <div id="views" role="group" aria-label="View">
         <button data-view="table" aria-pressed="true">Table</button>
@@ -38,11 +37,6 @@
     <div class="routes">
       <div id="routes" role="group" aria-label="Choose a path through the station">
         <span class="label">Route</span>
-        <button data-route="station" aria-pressed="true">Station line</button>
-        <button data-route="bypass" aria-pressed="false">Passing loop</button>
-        <button data-route="transfer" aria-pressed="false">Crossover</button>
-        <button data-route="high" aria-pressed="false">High siding</button>
-        <button data-route="short" aria-pressed="false">Short siding</button>
       </div>
       <button id="start"><i data-icon="reset"></i> Go to approach</button>
     </div>
@@ -80,42 +74,10 @@
   <ui-dialog-backdrop hidden></ui-dialog-backdrop>
   <ui-dialog-content class="modal" initial-focus="content" hidden>
     <div class="modal-head">
-      <ui-dialog-title>High Crossing</ui-dialog-title>
+      <ui-dialog-title></ui-dialog-title>
       <ui-dialog-close
         ><button id="close" aria-label="Close"><i data-icon="close"></i></button
       ></ui-dialog-close>
     </div>
-    <p>
-      This running study adapts the track arrangement of the
-      <a
-        href="https://www.noch.com/easy-track-railway-route-kit-st.-andreas/53620/"
-        target="_blank"
-        rel="noopener"
-        >NOCH St. Andreas kit</a
-      >. We added a pair of switches between the station tracks. The exposed supports show which routes
-      pass over others.
-    </p>
-    <h3>What to try</h3>
-    <p>
-      Choose <b>High siding</b> and <b>Go to approach</b>. Watch the train pass over the lower line, stop
-      and back out. Try <b>Crossover</b> to see it change tracks. Route changes wait for the whole train
-      to clear the switches.
-    </p>
-    <h3>Fit still needs checking</h3>
-    <ul>
-      <li id="counts"></li>
-      <li id="gap"></li>
-      <li id="grade"></li>
-    </ul>
-    <p>
-      Use this preview for running tests. Before buying parts, check the
-      <a
-        href="https://www.noch.com/media/e7/ea/02/1751981087/rs_24518_Anleitung_53620_St_Andreas.pdf?ts=1751981088#page=6"
-        target="_blank"
-        rel="noopener"
-        >original plan and support schedule</a
-      >
-      against physical track.
-    </p>
   </ui-dialog-content>
 </ui-dialog>

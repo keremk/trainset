@@ -1,0 +1,93 @@
+# Designing a layout with an AI app
+
+Someone draws a track on paper, tells Claude, ChatGPT or Codex where and when it should be, and gets a finished layout in Layout Yard. This page explains how the pieces work together and where to change them. The [track guide](../plugin/skills/layout-yard/references/track.md), [scenery guide](../plugin/skills/layout-yard/references/scenery.md) and [kit reference](../plugin/skills/layout-yard/references/kit.md) are written for the AI model.
+
+## From a drawing to a landscape
+
+1. The owner connects their AI app once. [The start page](../src/start/design.ts) has the steps for each app.
+2. The model opens a project and gives the owner a link. The owner's page connects to that project and stays connected.
+3. The model reads the drawing and sends lines, stations and bridges in millimetres. The [solver](../src/track/design.ts) turns them into Märklin C Track pieces that close, adds ramps for overpasses and explains what doesn't fit. The model gets a picture of the result to compare with the drawing.
+4. The owner sees the track on a wooden table with suggested trains, buildings and people. They approve it or ask for changes. No tool can approve a track, and scenery is refused until the owner has.
+5. The model writes scenery code: the land, its own buildings, people and vehicles, lamps and planting. The owner's page builds it and sends back a check and pictures, so the model can correct what it sees.
+6. The finished layout opens in Run and Build like the starters. The owner can move and repaint everything, and the [parts list](../src/parts) shows what to order and what it costs.
+
+```text
+AI app ── MCP ──→ connector ←── WebSocket ──→ the owner's page
+                 (draft, limits)               solver · renderer · browser storage
+                                                     │ scenery files
+                                                     ▼
+                                               the box: a worker without
+                                               network, storage or page
+```
+
+## One format for every layout
+
+A [project](../src/project/format.ts) holds the track, setting, colors, cameras, light and opening train as plain data. The three starters use it too. A [draft](../src/project/draft.ts) is a project in the making. It keeps what the model asked for, and `compose()` works out the rest: positions, gaps, counts, contrast and camera limits. A design tool therefore can't send a track that doesn't close or text nobody can read.
+
+| Layer | Contents | Who decides |
+| --- | --- | --- |
+| Design | Lines, places and heights in millimetres | The model, from the drawing |
+| Piece plan | Catalog pieces, joints, turnouts, routes | The solver |
+| Setting | Era, place, five colors, light, trains, views | The model, within limits |
+| Scenery files | `landscape.js`, `models/*.js`, `shared/*.js` | The model |
+| Layout | Train, moved and repainted copies | The owner, in Build |
+
+The browser keeps drafts in [IndexedDB](../src/project/store.ts) and asks for persistent storage. **Download layout file** saves everything in one file that opens in any browser. Accounts can later replace this one module. When the model sends new scenery after the owner has edited the layout, [reconcile](../src/made/reconcile.ts) keeps the owner's changes.
+
+A loop that the main train can't reach gets [a train of its own](../src/vehicles/others.ts). It starts and stops with the main one. Build and the cameras deal with the main train only.
+
+Kyoto in Spring is a starter that Claude designed through the connector. [Its project](../src/project/kyoto.ts) is the finished draft as plain data, and [its files](../src/kyoto) are the scenery code that the box builds when someone opens it. They load only then. To turn another draft into a starter, add both, list the project in [projects.ts](../src/railway/projects.ts), reserve its name in `draft.ts` and make its pictures with `pnpm start-media`.
+
+### Adding a track system or scale
+
+Piece geometry is in [parts.ts](../src/track/parts.ts), prices and pack sizes in [shopping.ts](../src/track/shopping.ts). The plan names its system, currently always `maerklin-c`. A second system needs its own straights, curves and turnouts there, a choice in the design and a review of the solver's clearances, which use H0 dimensions. The prices are Märklin's list prices with the date they were read. They age, so the parts list shows that date.
+
+## How scenery code runs
+
+Scenery is real code, since that is what gives the built-in layouts their detail. It comes from outside, so it never runs in the page.
+
+- [The box](../public/box.html) is an iframe with an address of its own that nobody else shares. Its [headers](../public/_headers) allow no network at all. The code runs in a [worker](../src/box/worker.ts) inside it, without a page, storage or the site's address.
+- It uses [the kit](../src/box/kit.ts), which wraps the same batches, finishes, leaves and grass as the starters. Its own materials change a standard one at [fixed places](../src/box/dress.ts), so the app's light, shadows and evening keep working.
+- Only [plain data](../src/box/wire.ts) comes back. The page [checks every part](../src/made/unpack.ts) and refuses what it doesn't know. Limits: 40 seconds, 4 million triangles, 900 draw calls, 500 MB and 64 lamps.
+- Finished meshes go through the normal renderer, shadow cache and lens, at the same speed as built-in scenery.
+
+- Wheels and rods that a vehicle brings along are marked in that data and [turned by the app](../src/vehicles/library.ts) with the distance driven.
+
+A model could still write a shader that is slow. When the AI app asks for a check, the page [times large surfaces](../src/made/cost.ts) on the owner's graphics card, compares them with the app's own ground and names the slow ones. The box adds which parts need the most draw calls and triangles. Neither says how a weaker device will do.
+
+Scenery is built again each time the layout opens, which takes 3 to 4 seconds for a full one on an M-series Mac. A layout that no AI app can reach skips the search for faults.
+
+## The connector
+
+[A small Worker](../connector/index.ts) answers at `layoutyard.com/mcp` with nine tools and passes messages to the owner's page. One Durable Object holds each draft for 30 days after its last use. The website stays a set of static files and keeps working without the connector.
+
+Each project has two secrets: one in the value the AI app uses, one in the owner's link. The room stores only their hashes. Whoever has the owner's link can see and approve that draft, so it should be treated like a shared document link.
+
+The AI app passes that link on to the owner, so approval is a step in the work and not a lock. No tool approves a track and the guides tell the model to wait. But an app that can also run programs could open the link itself. What it could reach that way is this one draft, never the owner's other layouts, their account or anything they have to pay for.
+
+[Limits](../connector/limits.ts) bound the cost: 300 new projects a day for the whole service and at most 100 from one address, 600 calls a day for each project, plus limits per minute, on sizes and on processor time. The key is checked before anything else happens. Working out a track counts its steps, stops at a fixed number and has a daily total for each project.
+
+Text from the model or a layout file is cleaned in `readDraft()` and shown as text. The owner's remarks go to the model as data.
+
+## Working on it
+
+```sh
+pnpm dev
+pnpm exec vite --config connector/vite.config.ts
+```
+
+The app runs at port 5187 and the connector at 5188. Links from the local connector open `http://localhost:5187`. Browser storage belongs to one address, so a draft at `localhost` isn't visible at `127.0.0.1`.
+
+`pnpm check:made` runs landscapes, common mistakes and forged data through the box.
+
+`pnpm check:connector` builds the example from the guides over MCP, against the built site with its published headers. It covers the approval, the scenery check, pictures, a syntax error, the box and wrong keys. Its pictures go to `.local/connector/`. Because it reads the examples from the guides, an example that no longer works fails the check.
+
+The guides are the connector's instructions and part of the [plugin](../plugin/README.md) for Claude and Codex. When you change the kit, solver or a tool, change the guide in the same commit.
+
+## Known limits
+
+- Curved places aren't supported. A station needs straight rails.
+- Tracks that cross at the same height become an overpass, because the solver has no crossing piece.
+- The parts list covers track, turnouts, their motors and decoders, and control sets. It leaves out bridge supports, wiring, wood and scenery material.
+- Clearances follow NEM 102 and own slope limits: a note above 3.5% and an error above 5%.
+- Suggested real products come from the model's knowledge. The app doesn't check that they are in stock.

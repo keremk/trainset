@@ -1,0 +1,101 @@
+// The owner changes a layout in Build while an AI model goes on designing it. A new version
+// of the scenery must keep what the owner did, and still bring everything that is new.
+import type { Copy, Layout, LayoutRules, Pose, Vehicle } from '../railway/layout.ts';
+import { sameSpot } from '../railway/layout.ts';
+import type { Plots } from '../world/plots.ts';
+
+type Store = Pick<Storage, 'getItem' | 'setItem'>;
+const plainCopy = (c: Copy) => JSON.stringify({ ...c, pose: undefined });
+const same = (a: Copy, b: Copy) => plainCopy(a) === plainCopy(b) && sameSpot(a, b);
+const sameTrain = (a: Vehicle[], b: Vehicle[]) =>
+  a.length === b.length && a.every((car, i) => plainCopy(car) === plainCopy(b[i]));
+
+// The scenery numbers its models in the order they are placed. A new one at the start would
+// shift the numbers, so a model on the same spot as before keeps the name it had.
+export function align(scenery: Copy[], before: readonly Copy[]) {
+  const free = new Set(before),
+    names = new Map<Copy, string>();
+  for (const item of scenery)
+    for (const old of free)
+      if (old.model === item.model && Math.hypot(old.pose!.x - item.pose!.x, old.pose!.z - item.pose!.z) < 0.6) {
+        names.set(item, old.id);
+        free.delete(old);
+        break;
+      }
+  const taken = new Set([...before].filter((old) => !free.has(old)).map((old) => old.id));
+  for (const item of scenery) {
+    if (names.has(item)) continue;
+    let id = item.id;
+    for (let n = scenery.length; taken.has(id); n++) id = item.id.replace(/\d+$/, String(n));
+    taken.add(id);
+    names.set(item, id);
+  }
+  for (const [item, id] of names) item.id = id;
+}
+
+export function merge(
+  saved: Layout,
+  // What the saved changes were made to
+  before: Pick<Layout, 'train' | 'scenery'>,
+  base: Layout,
+  known: (model: string) => boolean,
+  // A place on the new land, or nothing if there is no room any more
+  settle: (item: Copy, others: Copy[]) => Pose | undefined,
+): Layout {
+  const old = new Map(before.scenery.map((c) => [c.id, c])),
+    mine = new Map(saved.scenery.map((c) => [c.id, c]));
+  const scenery: Copy[] = [],
+    loose: Copy[] = [];
+  for (const now of base.scenery) {
+    const was = old.get(now.id),
+      kept = mine.get(now.id);
+    // Something new, or another model under the same name
+    if (!was || was.model !== now.model) scenery.push(now);
+    // The owner took it away.
+    else if (!kept) continue;
+    else if (same(kept, was)) scenery.push(now);
+    else if (sameSpot(kept, was)) scenery.push({ ...kept, pose: now.pose, ...(now.style ? { style: now.style } : {}) });
+    else loose.push({ ...kept, ...(now.style ? { style: now.style } : {}) });
+  }
+  for (const item of saved.scenery)
+    if (item.id.startsWith('piece-') && known(item.model)) loose.push(item);
+  for (const item of loose) {
+    const others = [...scenery, ...loose.filter((o) => o !== item && !scenery.includes(o) && o.id > item.id)];
+    const pose = settle(item, others);
+    if (pose) scenery.push({ ...item, pose });
+    else {
+      const now = base.scenery.find((c) => c.id === item.id);
+      if (now) scenery.push({ ...item, pose: now.pose });
+    }
+  }
+  const train = sameTrain(saved.train, before.train) || !saved.train.every((c) => known(c.model)) ? base.train : saved.train;
+  return { version: 2, train, scenery, variants: saved.variants.filter((v) => known(v.model)) };
+}
+
+export function reconcile(storage: Store, rules: LayoutRules, base: Layout, plots: Plots, known: (model: string) => boolean) {
+  const name = rules.key + '.base',
+    before = storage.getItem(name),
+    saved = storage.getItem(rules.key);
+  if (before)
+    try {
+      align(base.scenery, JSON.parse(before).scenery);
+    } catch (e) {
+      console.warn('Could not read the earlier version', e);
+    }
+  const now = JSON.stringify({ train: base.train, scenery: base.scenery });
+  if (before === now) return;
+  if (saved && before)
+    try {
+      const next = merge(JSON.parse(saved), JSON.parse(before), base, known, (item, others) => {
+        const { x, z, yaw } = item.pose!;
+        const survey = plots.inspect(item, others, x, z, yaw, item.id);
+        if (!survey.issue) return survey.pose;
+        const near = plots.suggest(item, others, { x, z }, yaw);
+        return near.issue ? undefined : near.pose;
+      });
+      storage.setItem(rules.key, JSON.stringify(next));
+    } catch (e) {
+      console.warn('Could not carry changes over', e);
+    }
+  storage.setItem(name, now);
+}

@@ -1,8 +1,12 @@
 import * as T from 'three';
 import { texture, random, TAU, PI } from '../render/kit.ts';
+import type { Look } from '../project/format.ts';
+
+const isRectangle = (shape: Look['shade']['shape']): shape is readonly [number, number, number, number] =>
+  typeof shape[0] === 'number';
 
 // A distant, defocused workshop panorama painted locally. The actual model and tabletop are 3D.
-export function workshop(scene: T.Scene, mountain = false) {
+export function workshop(scene: T.Scene, shade: Look['shade'], half = { x: 0, z: 0 }) {
   const w = 4096,
     h = 768,
     r = random(3546);
@@ -133,6 +137,9 @@ export function workshop(scene: T.Scene, mountain = false) {
   room.position.y = 344;
   room.rotation.y = -0.09;
   room.renderOrder = 8;
+  // Keep the walls outside a table that is longer than the starters.
+  const wider = Math.max(1, (Math.hypot(half.x, half.z) * 1.3) / 171);
+  room.scale.set(wider, 1, wider);
   scene.add(room);
   const top = texture(1024, 512, (c) => {
     for (let i = 0; i < 8; i++) {
@@ -160,25 +167,25 @@ export function workshop(scene: T.Scene, mountain = false) {
     c.shadowBlur = 24;
     c.shadowColor = 'black';
     c.fillStyle = 'black';
-    if (mountain) {
-      c.beginPath();
-      c.moveTo(34, 21);
-      c.lineTo(478, 21);
-      c.lineTo(478, 221);
-      c.lineTo(236, 221);
-      c.lineTo(236, 299);
-      c.lineTo(34, 299);
-      c.closePath();
-      c.fill();
-    } else c.fillRect(45, 40, 422, 240);
+    const { shape } = shade;
+    if (isRectangle(shape)) {
+      c.fillRect(...shape);
+      return;
+    }
+    c.beginPath();
+    shape.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.closePath();
+    c.fill();
   });
   const contact = new T.Mesh(
-    mountain ? new T.PlaneGeometry(220.72, 161.23) : new T.PlaneGeometry(195, 124),
+    new T.PlaneGeometry(...shade.size),
     new T.MeshBasicMaterial({ map: occlusion, transparent: true, opacity: 0.85, depthWrite: false }),
   );
   contact.position.y = -10.203;
   contact.rotation.x = -PI / 2;
   scene.add(contact);
+  // Pictures of the table alone leave these out.
+  room.name = floor.name = contact.name = 'Workshop';
   return (dusk: boolean) => {
     mat.color.setScalar(dusk ? 0.126 : 0.71);
     floor.material.color.setScalar(dusk ? 0.38 : 0.77);

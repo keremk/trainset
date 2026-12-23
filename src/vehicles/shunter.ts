@@ -1,5 +1,5 @@
 import type * as T from 'three';
-import { Batch, PI, lettering } from '../render/kit.ts';
+import { Batch, PI, lettering, signs } from '../render/kit.ts';
 import { catalog } from '../railway/catalog.ts';
 import { crankRadius } from '../railway/gear.ts';
 import {
@@ -109,7 +109,7 @@ function drivingCab(b: Batch) {
     boardingSteps(b, door, s);
     rivets(b, [x - 0.963, 1.604, 1.357 * s], [0.111, 0, 0], 18, 'z', s, steel, 0.016);
     plate(b, x + 0.497, 2.155, 1.381 * s, s < 0 ? PI : 0, spec.number);
-    b.plane(0xffffff, [x + 0.498, 1.889, 1.366 * s], 0.773, 0.139, lettering('FALKENRIED', '#e5c185'), [
+    b.plane(0xffffff, [x + 0.498, 1.889, 1.366 * s], 0.773, 0.139, lettering(signs.station, '#e5c185'), [
       0,
       s < 0 ? PI : 0,
       0,

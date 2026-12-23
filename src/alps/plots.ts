@@ -7,7 +7,6 @@ import { Snowfield, inside, stationDeck, platformY, riverBank } from './terrain.
 
 export const apron = rectangle(stationDeck.x, stationDeck.z, stationDeck.w, stationDeck.d);
 export class MountainPlots extends Plots {
-  readonly mountain = true;
   readonly surfaces = [[apron, platformY]] as const;
   field: Snowfield;
   constructor(field: Snowfield) {

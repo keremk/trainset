@@ -1,5 +1,6 @@
 // Public smoke test. All edits happen in a fresh, disposable browser context.
 import assert from 'node:assert/strict';
+import { coachAtRest } from './controls.mjs';
 import { chromium } from 'playwright-core';
 import { storageKey } from '../src/railway/layout.ts';
 
@@ -44,6 +45,17 @@ assert.match(preview.headers.get('content-type'), /image\/jpeg/);
 // The start page fetches each window clip whole and plays it from a blob.
 assert.match(home.headers.get('content-security-policy'), /media-src 'self' blob:/);
 assert.equal((await get(origin + '/third-party.txt')).status, 200);
+// Scenery code runs in a room of its own, without the site's address or any network.
+const box = await get(origin + '/box');
+assert.equal(box.status, 200);
+assert.equal(
+  box.headers.get('content-security-policy'),
+  "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:",
+);
+// The connector answers on this host. pnpm check:connector --live designs a whole layout with it.
+const connect = await get(origin + '/mcp');
+assert.equal(connect.status, 200);
+assert.match(await connect.text(), /Layout Yard connector/);
 assert.equal((await get(origin + '/falkenried.html')).status, 404);
 assert.equal((await get(origin + '/.vite/manifest.json')).status, 404);
 assert.equal((await get(origin + '/assets/missing.js')).status, 404);
@@ -110,6 +122,17 @@ try {
   console.log(
     'High Crossing opened from All layouts. Follow ran on the Allegra and switched to a panorama coach.',
   );
+
+  // Its scenery is built in the box, which has an address and headers of its own.
+  await page.click('#desk .home');
+  await page.click('#shelf [data-to=kyoto]');
+  await coachAtRest(page, 'kyoto');
+  await page.click('[data-coach=kyoto] .go .main');
+  await page.waitForSelector('#boot.ready', { state: 'attached' });
+  assert.equal(await page.textContent('#carname'), 'Shinkansen N700S');
+  await moving();
+  assert.deepEqual(errors, []);
+  console.log('Kyoto in Spring built its scenery and ran the Shinkansen.');
 } finally {
   await browser.close();
 }

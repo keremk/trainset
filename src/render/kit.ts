@@ -125,7 +125,9 @@ export class Batch {
       normal.fromBufferAttribute(a.normal, i).applyNormalMatrix(n);
       b.points.push(pos.x, pos.y, pos.z);
       b.normals.push(normal.x, normal.y, normal.z);
-      b.tints.push(tint.r, tint.g, tint.b);
+      // A shape can bring a color for each corner, such as a loft with stripes.
+      if (a.color) b.tints.push(tint.r * a.color.getX(i), tint.g * a.color.getY(i), tint.b * a.color.getZ(i));
+      else b.tints.push(tint.r, tint.g, tint.b);
       if (a.uv) b.uv.push(a.uv.getX(i), a.uv.getY(i));
       else b.uv.push(0, 0);
     }
@@ -225,6 +227,8 @@ export class Batch {
 
 const texts = new Map<string, T.Material>();
 // Printed signs and transfers are painted at startup. No external fonts/images.
+// The place on station signs and destination boards. A made layout sets its own.
+export const signs = { station: 'FALKENRIED' };
 export function lettering(
   text: string,
   ink = '#fff2ca',

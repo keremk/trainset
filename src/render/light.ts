@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { Light } from '../project/format.ts';
 import { glow, warm, type V } from './kit.ts';
 
 // Only the reflections see this set. The layout itself sits in the painted workshop.
@@ -45,19 +46,17 @@ export function makeWorkshopReflections(renderer: T.WebGLRenderer) {
   return map;
 }
 
-export function lighting(scene: T.Scene, renderer: T.WebGLRenderer, mountain = false) {
+export function lighting(scene: T.Scene, renderer: T.WebGLRenderer, look: Light) {
   const sun = new T.DirectionalLight();
-  sun.position.set(103, 83, 45);
-  if (mountain) sun.position.set(113, 108, 66);
+  sun.position.set(...look.sun);
   const fill = new T.HemisphereLight(0xfff6e1, 0xc3a080);
   const side = new T.DirectionalLight(0xffedda);
   side.position.set(-9, 3, 7);
   sun.castShadow = true;
   const n = Math.min(renderer.capabilities.maxTextureSize, 3072);
   sun.shadow.mapSize.set(n, n);
-  Object.assign(sun.shadow.camera, { left: -80, right: 80, bottom: -70, top: 70, near: 1, far: 282 });
-  if (mountain)
-    Object.assign(sun.shadow.camera, { left: -124, right: 124, bottom: -109, top: 109, far: 360 });
+  const [w, h, far] = look.shadow;
+  Object.assign(sun.shadow.camera, { left: -w, right: w, bottom: -h, top: h, near: 1, far });
   sun.shadow.bias = -0.000047;
   sun.shadow.normalBias = 0.021;
   sun.shadow.radius = 1.28;
@@ -71,29 +70,19 @@ export function lighting(scene: T.Scene, renderer: T.WebGLRenderer, mountain = f
   scene.background = fog.color;
   let density = 0;
   function set(dusk: boolean) {
-    sun.color.set(dusk ? 0x9eaedf : 0xffdfaf);
-    sun.intensity = dusk ? 0.872 : 4.42;
-    fill.color.set(dusk ? 0x9cadfc : 0xd9e4ff);
-    fill.intensity = dusk ? 0.683 : 0.715;
-    fill.groundColor.set(dusk ? 0x776278 : 0xcf986c);
-    side.color.set(dusk ? 0xffc88e : 0xffebd5);
-    side.intensity = dusk ? 0.34 : 1.268;
-    scene.environmentIntensity = dusk ? 0.167 : 0.561;
+    const sky = dusk ? look.dusk : look.day;
+    sun.color.set(sky.sun[0]);
+    sun.intensity = sky.sun[1];
+    fill.color.set(sky.fill[0]);
+    fill.groundColor.set(sky.fill[1]);
+    fill.intensity = sky.fill[2];
+    side.color.set(sky.side[0]);
+    side.intensity = sky.side[1];
+    scene.environmentIntensity = sky.reflections;
     warm.emissiveIntensity = dusk ? 6 : 1.75;
     glow.opacity = dusk ? 1 : 0.64;
-    fog.color.set(dusk ? 0x364059 : 0xeac292);
-    fog.density = density = dusk ? 0.0032 : 0.00157;
-    if (mountain) {
-      fog.color.set(dusk ? 0x536187 : 0xb5c9e0);
-      sun.color.set(dusk ? 0x879bd3 : 0xffe6cd);
-      sun.intensity = dusk ? 0.939 : 3.59;
-      scene.environmentIntensity = dusk ? 0.142 : 0.369;
-      fill.color.set(dusk ? 0xbdcefa : 0xafceff);
-      fill.groundColor.set(dusk ? 0x766082 : 0xcdd1da);
-      fill.intensity = dusk ? 0.732 : 0.969;
-      side.color.set(dusk ? 0xffaf7b : 0xafceff);
-      side.intensity = dusk ? 0.206 : 0.72;
-    }
+    fog.color.set(sky.fog[0]);
+    fog.density = density = sky.fog[1];
   }
   set(false);
   // Keep the entire work surface legible when backing out to arrange it.

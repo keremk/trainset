@@ -10,53 +10,12 @@
   font-display: swap;
 }
 /* --body, --band and --lining are the coach side. --sel marks the main button
-   or current mode on it. --act does the same on a dark panel. */
-:root,
-[data-livery='falkenried'] {
+   or current mode on it. --act does the same on a dark panel. The values come
+   from each project (see project/theme.ts). These three color the page until then, and never win over a project. */
+:where(:root) {
   --body: #1d3f2c;
-  --band: #1d3f2c;
-  --lining: #e2b94f;
   --letter: #f6e6b8;
   --soft: #c4d2bd;
-  --sel: #f2ca5c;
-  --sel-on: #17301f;
-  --panel: #152c1d;
-  --well: #0d2015;
-  --raise: #28503a;
-  --edge: #f6e6b82e;
-  --ink: #f3ecd6;
-  --mute: #adc0ab;
-  --act: #f2ca5c;
-  --on: #17301f;
-  --tint: #f2ca5c;
-  --rim: #08130c;
-  --floor: #2c4934;
-  --case-1: #8aa58c;
-  --case-2: #557660;
-  --case-3: #36573f;
-}
-[data-livery='bernina'] {
-  --body: #c01024;
-  --band: #13171a;
-  --lining: #d8d2c6;
-  --letter: #fbf3ea;
-  --soft: #ffd9d3;
-  --sel: #15191c;
-  --sel-on: #fbf3ea;
-  --panel: #14181b;
-  --well: #090c0e;
-  --raise: #2b3237;
-  --edge: #ffffff24;
-  --ink: #f1ece4;
-  --mute: #aab3b8;
-  --act: #d9182d;
-  --on: #fff6ef;
-  --tint: #ff8d88;
-  --rim: #000;
-  --floor: #333d43;
-  --case-1: #98a5ad;
-  --case-2: #5d6a72;
-  --case-3: #3b464d;
 }
 :root {
   --bar: clamp(58px, 4.8vw, 72px);

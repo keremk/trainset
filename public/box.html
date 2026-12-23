@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:"
+    />
+    <title>Scenery workshop</title>
+  </head>
+  <body>
+    <script>
+      // Scenery code runs in a worker inside this page. The page has no address of its own, no
+      // storage and no network. All that leaves it is the finished shapes, through one port.
+      addEventListener('message', (event) => {
+        if (event.source !== parent || !event.ports[0]) return;
+        const { code, order } = event.data;
+        const worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+        worker.onerror = (e) => parent.postMessage({ failed: String(e.message || 'The scenery could not start.') }, '*');
+        worker.postMessage(order, [event.ports[0]]);
+      });
+    </script>
+  </body>
+</html>

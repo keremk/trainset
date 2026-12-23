@@ -1,0 +1,194 @@
+# The kit
+
+Every file exports `default function (kit)`. `landscape.js` gets everything on this page. A file in
+`models/` gets the tools up to "Landscape only" and draws one thing at 0, 0, 0. Files can import each other
+(`import { eaves } from '../shared/roofs.js'`) and nothing else. There is no network, page or storage.
+Building must finish within 40 seconds. `Math.random` gives the same numbers every time. What you write with `console.log` comes
+back in the notes of `check_scenery`. A project has room for 100 files, 40 of them models, and one file for 120,000 characters.
+
+Units are metres of the real place. y is up. Colors are numbers (`0xc8401f`), CSS strings, or `[r, g, b]` from
+`kit.blend`. Angles are radians. A `turn` of 0 means the front faces +z, towards the person at the table, and
+a positive turn is counterclockwise seen from above.
+
+## Numbers and colors
+
+`kit.clamp(v, low, high)`, `kit.smooth(from, to, v)` (0 to 1, and `from` may be the larger), `kit.mix(a, b, share)` for
+numbers, `kit.blend(a, b, share)` for colors, `kit.random(seed)` returns a function, `kit.noise(x, z)` gives
+smooth hills from 0 to 1, one hill about every 2 units, so multiply x and z first. `kit.PI`, `kit.TAU`, `kit.T` (three.js r180).
+
+## Batch: many shapes, few meshes
+
+`const b = kit.batch('House')` collects shapes and joins those with the same finish. Use it for nearly everything.
+Positions and sizes are `[x, y, z]`, and positions are the middle of a shape.
+
+```js
+b.box(color, at, size, finish, turn)          // turn: [rx, ry, rz]
+b.round(color, at, size, radius, finish, turn) // box with beveled edges
+b.ball(color, at, radii, finish, turn)
+b.cyl(color, at, radius, height, 'x' | 'y' | 'z', finish, sides, topRadius)
+b.rod(color, from, to, radius, finish, sides)
+b.pipe(color, [points], radius, finish)
+b.ring(color, at, radius, thickness, 'x' | 'y' | 'z', finish)
+b.stone(color, at, radii, finish, turn)
+b.plane(color, at, width, height, finish, turn) // faces +z
+b.add(geometry, color, at, scale, finish, turn) // any three.js geometry
+b.stamp(at, turn, scale, () => { … })           // draw a group elsewhere, turned and scaled. turn and scale can be left out
+```
+
+## Finishes
+
+`kit.finish.` `matte`, `satin`, `enamel`, `metal`, `blackIron`, `steel`, `chrome`, `casting`, `paint` (vehicle bodies), `lining`,
+`brick`, `stone`, `plaster`, `facade`, `tiles`, `boards`, `glass` and `curtains` (light up in the evening), `tinted` (vehicle glass),
+`warm` (always lit). They take the color of each shape, except glass and `warm`. `tinted` stays dark in the evening, so use `glass` for
+windows that light up, in trains too.
+
+`kit.material({ roughness, metalness, side, dress })` makes your own. `dress` adds detail with GLSL that keeps the
+app's light, shadow and evening. This is what makes a surface look real up close:
+
+```js
+const thatch = kit.material({
+  roughness: 0.95,
+  dress: {
+    color: 'diffuseColor.rgb *= .7 + .5 * kFbm(kPos.xz * vec2(9., 1.4)) + .2 * (kNoise(kPos.xy * 40.) - .5) * kSeen(.03);',
+    normal: 'normal = kBump(normal, kNoise(kPos.xy * vec2(38., 6.)) * .02 * kSeen(.04), 1.);',
+  },
+});
+```
+
+- Hooks: `color` changes `diffuseColor.rgb`, `rough` changes `roughnessFactor`, `normal` changes `normal`, `glow` adds to
+  `totalEmissiveRadiance`, `light` changes `reflectedLight.directDiffuse` and `.indirectDiffuse` (the sky), `vertex` changes `transformed`. `common` holds functions. `uniforms` takes numbers, colors,
+  vectors and textures.
+- Available: `kPos` (position in metres: in the scene for `landscape.js`, in the model for a model), `kUp` (a vec3, the direction that the
+  surface faces, so `kUp.y` is 1 on flat ground), `kTime`, `kNight` (0 day, 1 evening), `kHash(vec2)`,
+  `kNoise(vec2)`, `kFbm(vec2)`, `kSeen(size)` (1 while a pattern of that size in metres is large enough to show, so multiply
+  fine detail by it), `kBump(normal, height, strength)`.
+- Write numbers in GLSL with a point: `2.` and not `2`.
+- Speed: a `dress` runs for every pixel. On the land it runs for most of the picture, so 10 to 15 calls of `kNoise` are plenty there (a `kFbm`
+  counts as several). Put detail for close up inside `if(kSeen(.05)>0.){ … }`, and rock, sand or fields inside an `if` for their own area.
+  `check_scenery` times large surfaces and tells you when one is slow.
+
+`kit.glow(color, evening, day)` shines, `kit.texture(w, h, (c) => { … })` paints on a canvas for `map`, `kit.lettering(text, ink, back)`
+is a printed sign. Also `kit.granules(seed)`, `kit.masonry()`, `kit.pebbles()` and `kit.timber()` textures.
+
+## Building parts
+
+All take a batch first.
+
+- `kit.wall(b, color, at, size, finish)`: a box whose brick, stone or boards keep their real size.
+- `kit.window(b, at, [w, h], { turn, frame, panes: [2, 3], shutters, sill, curtains })` and
+  `kit.door(b, at, [w, h], { turn, color, double, glazed })`. Put them on the wall's surface. A door's `at` is on the ground.
+- `kit.gableRoof(b, wish)` and `kit.hipRoof(b, wish)`: `{ at, width, depth, rise, over: 0.6, gableOver, color, skin, thick, flare, ribs, gable, gableSkin, snow, turn }`.
+  `at` is the middle of the building at the top of the walls. The ridge runs along `width`. `flare` lifts the corners as in East
+  Asia, `ribs` adds rows of tiles, and `gable` closes the triangle under the ridge in that color.
+- `kit.sign(b, text, at, [w, h], { ink, back, turn, both })`: `back: 'none'` gives letters only.
+- `kit.loft(rings, paint)`: joins rings of points into a smooth skin for a train's nose, boat, dome or bell. Returns a geometry for
+  `b.add(geometry, color, at, size, finish)` or `kit.mesh(geometry, material, name)`. `paint` is a color or
+  `(ring, corner, [x, y, z]) => color`. Rings may run either way round. In a batch, its colors multiply the one you give there, so use 0xffffff to keep them.
+- `kit.hull(b, color, [[y, back, front, halfWidth, radius], …], finish)`: a vehicle body from slices, bottom to top.
+- `kit.figure({ pose: 'passenger' | 'master' | 'porter', coat, trousers, hat, skin, hair, height, skirt, prop })`: a person in the file `models/<name>.js`.
+- `kit.pantograph(b, x, y, 1 | -1, raised)`.
+- `kit.add(object, name)` and `kit.mesh(geometry, material, name)` for your own three.js objects. No lights, cameras or sprites.
+
+## Models
+
+```js
+export const info = {
+  kind: 'building',            // building, person, locomotive or wagon
+  name: 'Machiya townhouse',   // shown to the owner
+  about: 'Narrow wooden house with a shop',
+  color: 0x5b3f2c,             // the owner can repaint every part in this color
+  paints: [{ name: 'Roof', color: 0x3d444c }], // up to 3 more
+};
+```
+
+The app measures the floor from what you draw up to 2 m above the ground. Eaves may reach over it.
+
+Vehicles stand on the rail at y = 0 and drive towards +x. Add `length` over buffers, `pivots` (distance between bogies),
+`axles: 2` or `4`, `axleSpan`, `wheel` (radius), `cab: [x, y, z, 0]` (the driver's eyes), `headlight` (x) and, for steam, `chimney: [x, y]`.
+The app draws and turns the wheels and bogies. With `gear: false` you draw them yourself. Stay within 3.4 m width and 4.6 m height.
+
+Wheels and rods of your own turn with the distance driven. `kit.moving({ x, y, radius })` returns a batch that you draw around 0, 0, 0,
+the middle of the axle. `x` and `y` are where the axle sits and `radius` is the wheel's. Use one for each axle, with both of its wheels:
+
+```js
+const axle = { x: 1.2, y: 0.8, radius: 0.8 }, crank = 0.32;
+const w = kit.moving(axle, 'Driving wheels');                        // turns
+for (const z of [-0.78, 0.78]) w.ring(0x8c1f1a, [0, 0, z], 0.74, 0.12, 'z'); // and spokes, hub, crank pin at [crank, 0, z]
+kit.moving({ ...axle, does: 'circle', crank }, 'Coupling rod');      // stays level. 0, 0, 0 is the crank pin
+kit.moving({ ...axle, does: 'link', crank, length: 2.4 }, 'Main rod'); // from the pin at 0, 0, 0 to the piston at 2.4, 0, 0
+kit.moving({ ...axle, does: 'slide', crank, length: 2.4 }, 'Piston'); // slides. Draw it where it is in the middle of its way
+```
+
+When the cylinder lies higher than the axle, give `link` and `slide` a `rise`, in metres. A negative `length` puts the piston behind the axle.
+Rods of the other side run a quarter turn ahead: add `phase: kit.PI / 2` and turn that side's crank pin with it.
+
+A vehicle can't be turned round in a train. For a rear end write a second file and share the drawing code.
+
+## Landscape only
+
+`kit.table`: `x`, `z` (half the size), `outline`, `edge(x, z)` (metres to the edge, negative outside).
+
+`kit.track.lines` and `.routes`: `{ id, length, closed, at(s), beside(s, offset) }`, each point `{ x, y, z, turn, dx, dz, slope }`. y is the
+top of the rail. `kit.track.near(x, z)` gives `{ distance, x, y, z, line, at }`.
+
+`kit.places` and `kit.place(id)`: `{ x, y, z, turn, length, dx, dz, room: { left, right } }`, the straight stretches from the design.
+`room` is the free width beside the track, seen along `dx, dz`. Only this function gives it, not `get_status`.
+
+Trains need 1.9 m free on each side of a track's middle, up to 4.9 m above the rail. `lines` holds every track once. `routes` holds
+the ways that a train can take, so the same track can be in several of them.
+
+### Land
+
+`kit.ground({ height, color, level, tunnels, … })`, once, before anything stands on it.
+
+- `height: (x, z) => metres`, from -3.4 to 60. The app joins it to the track with cuttings and embankments, so don't model those.
+- `color: (x, z, { y, slope, rail }) => color`. `rail` is the distance to the nearest track, up to 40. Steep slopes turn to stone in the
+  color `rock` (or `false`).
+- `level: [plots and paths]` makes room for buildings and roads. Plots that touch need the same `y`, or the land between them is steep.
+  Near water, keep a plot 3 m behind the bank or raise it with `y`.
+- `tunnels: [{ near: [x, z], length, color }]` covers the track where your height is above it, and adds portals.
+- `fill` (4.5): higher than this above your land, the track stands on piers. `grain`, `relief`: strength of the surface.
+  `skin`: your own material. `edge`: color of the cut earth.
+
+**Winter**: write `kit.winter = true` before `kit.ground`. Snow then covers the ground, rocks and trees, and steep stone stays bare. `color` is what lies
+under it. `snow` in `kit.ground` sets how much, from 0 to 1. Give your own roofs `snow: 0.2`.
+
+`kit.path(points, width, closed)` is a smooth line for rivers, roads and hedges. `path.near(x, z)` gives `{ distance, s, side }`.
+`kit.y(x, z)` is the finished height. `kit.plot(model, x, z, turn, { y, margin, color })` reserves a floor: pass it to `level` and later to `kit.put`.
+`kit.size(model)` gives `[width, depth]`.
+
+### What stands on it
+
+- `kit.put(plot)` or `kit.put('model', { x, z, turn, color })`: your model's file name, or an id from the topic `models`. The owner can move,
+  repaint and remove it. Buildings need 2.55 m from the middle of a track, people 1.83 m.
+- `kit.platform(place, { side: 'left' | 'right', length, width, height, color, edge, line })` returns `{ at(along, inward), turn, toTrack }`.
+  Between two tracks add `island: true`: it fills the space and has an edge on both sides. `side` is where the other track lies.
+  `inward` is the distance from the edge at `place`, and `depth` its width.
+  `line: false` leaves out the white line. Heights: 0.38 country, 0.55 modern, 1.1 high speed. Call it after the ground.
+- `kit.deck({ x, z, y, width, depth, turn })` tells the app about a platform, quay or square that you draw yourself. People and buildings then stand on it.
+- `kit.road(path, { color, edge, line })`: also draws planks where it crosses a track. Its surface lies 0.06 m above the land, so put cars and
+  carts at `kit.y(x, z) + 0.06`. `line` is the color of the line in the middle, none by default.
+- `kit.water(path or outline, { y, color, shallow, ripples, flow })`. `shallow` is the color near the bank, `ripples` is 1 by default
+  and `flow` is `[x, z]` in metres per second. Dig the bed with `height`: the bank is where the land rises through `y`.
+- `kit.fence(path or points, { style: 'post' | 'picket' | 'wall' | 'hedge' | 'railing', height, color })`.
+- `kit.wires({ height, spacing, style: 'pole' | 'lattice', lines, color })`: overhead line on every track.
+- `kit.lamp([x, y, z], { color, halo, pool })`: lights up in the evening, 64 at most. Draw the lamp itself too.
+- `kit.repeat(name, spots, (b) => { … })`: copies of one small thing at `[{ x, z, y, turn, size, color }]`. Use it for anything that appears
+  more than ten times and isn't a model. Draw rarer things in one shared batch with `b.stamp`: that costs no extra draw call.
+- `kit.rocks(spots, color)`.
+- `kit.rails({ ballast, sleepers, deck, piers: 'stone' | 'concrete' | 'none' })`: colors of the track bed and its bridges.
+- `kit.block(x, z, radius)` keeps a spot free from `kit.scatter`. Things from `kit.repeat` and your own batches don't do that by themselves, so
+  block their spots before you scatter rocks and plants.
+
+### Plants
+
+`kit.scatter(count, { where, clear: 3.2, gap, seed, edge })` finds free spots: away from tracks (`clear`), buildings, roads, platforms and
+water. `where(x, z, { y, slope, rail })` returns true, false or a chance from 0 to 1. Each spot is `{ x, y, z, slope, rail, turn, size }`.
+
+`kit.trees([{ x, z, kind, h, w, color, light }])`. Kinds: `spruce` 11 m, `broadleaf` 8.5, `blossom` 6, `bush` 1.6, `shrub` 1.1. Near the track the app lowers
+them so that they don't hide the train, unless `tall: true`.
+
+`kit.grass({ amount, height, color, where })`: up to 12 tufts per square metre, 7 by default. It takes the color of the land.
+
+Call `kit.trees`, `kit.rocks` and `kit.grass` as often as you like. Trees and grass are joined before drawing. Each call of `kit.rocks` is
+drawn by itself, so prefer a few large lists to many short ones.

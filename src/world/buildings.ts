@@ -11,6 +11,7 @@ import {
   metal,
   random,
   satin,
+  signs,
   texture,
 } from '../render/kit.ts';
 import { granules, masonry } from './materials.ts';
@@ -357,7 +358,7 @@ function stationDetails(b: Batch, w: number, d: number) {
       [0, 3.346, s * (z + 0.244)],
       4.571,
       0.746,
-      lettering('FALKENRIED', '#fff8de', '#193932'),
+      lettering(signs.station, '#fff8de', '#193932'),
       [0, s < 0 ? PI : 0, 0],
     );
     b.plane(
@@ -365,7 +366,7 @@ function stationDetails(b: Batch, w: number, d: number) {
       [s * (w / 2 + 0.168), 3.29, 0],
       4.63,
       0.762,
-      lettering('FALKENRIED', '#fffbde', '#193932'),
+      lettering(signs.station, '#fffbde', '#193932'),
       [0, (s * PI) / 2, 0],
     );
     b.box(wood, [s * (w / 2 + 0.052), 4.217, 0], [0.142, 0.205, d]);

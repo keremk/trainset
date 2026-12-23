@@ -1,43 +1,43 @@
-import { brand, connectBrand } from '../interface/layouts.ts';
+import { brand, connectBrand, layoutUrl } from '../interface/layouts.ts';
 import { keyboardTaken, type UiDialogElement, type UiSliderElement } from '../interface/controls.ts';
 import { icon, type Icon } from '../interface/icons.ts';
-import type { ProjectId } from '../railway/projects.ts';
 import { Drive, freight, mm } from './drive.ts';
-import {
-  closure,
-  inventory,
-  levels,
-  previewYaw,
-  routeNames,
-  runs,
-  bridge,
-  steepestGrade,
-  type RouteId,
-} from './plan.ts';
-import { preview, type View } from './scene.ts';
-
+import { fitNotes } from './notes.ts';
+import { labelAt, preview, type View } from './scene.ts';
 import panel from './panel.html?raw';
 import { initialLayout, type Vehicle } from '../railway/layout.ts';
-import { configure, oval, setStart, serviceSpeed } from './running.ts';
+import { projects } from '../railway/projects.ts';
+import type { Track } from './network.ts';
+import { configure, setStart, serviceSpeed } from './running.ts';
+import { scale } from '../railway/line.ts';
 
 export function study(options?: {
   train: Vehicle[];
-  single: boolean;
-  id: ProjectId;
+  track: Track;
+  // Kilometres per hour of this layout's train
+  speed: number;
+  id: string;
   scenery: (drive: Drive, speed: number, framing?: number[]) => void;
 }) {
   document.body.innerHTML = panel;
   const get = (id: string) => document.getElementById(id)!;
+  const drive = new Drive(options?.track);
+  const { track } = drive;
+  get('routes').insertAdjacentHTML(
+    'beforeend',
+    track.routes
+      .map(({ id, name }, i) => `<button data-route="${id}" aria-pressed="${!i}">${name}</button>`)
+      .join(''),
+  );
   const canvas = get('railway') as HTMLCanvasElement;
   const dialog = get('fit') as UiDialogElement;
   const position = get('position') as UiSliderElement;
   const views = document.querySelectorAll<HTMLButtonElement>('[data-view]');
   const routes = document.querySelectorAll<HTMLButtonElement>('[data-route]');
-  const drive = new Drive(options?.single ? oval : undefined);
   const train = options?.train ?? initialLayout([], freight).train;
   configure(drive, train);
   const query = new URLSearchParams(location.search);
-  const speed = serviceSpeed(query, drive.single ? 20 : 49);
+  const speed = serviceSpeed(query, options?.speed ?? 49);
   if (options) {
     document.body.classList.add('in-app');
     document.querySelector('.plate')!.innerHTML = brand(options.id, 'track');
@@ -47,7 +47,14 @@ export function study(options?: {
     open.textContent = 'Show scenery';
     open.onclick = () => options.scenery(drive, speed, study.framing);
     get('notes').after(open);
-    if (!drive.single) drive.front = 1518;
+    if (!track.single) {
+      const parts = document.createElement('button');
+      parts.id = 'open-parts';
+      parts.textContent = 'Parts list';
+      parts.onclick = () => location.assign(layoutUrl(options.id, 'parts'));
+      get('notes').before(parts);
+    }
+    drive.front = track.start;
   }
   let dirty = true,
     show = false,
@@ -59,55 +66,32 @@ export function study(options?: {
   });
   let study: ReturnType<typeof preview>;
   try {
-    study = preview(canvas, drive, train);
+    study = preview(canvas, drive, train, options && projects[options.id]);
   } catch (error) {
     get('error').hidden = false;
     throw error;
   }
 
-  const items = inventory(true);
-  get('counts').textContent =
-    'Our trace counts ' +
-    items.total +
-    ' pieces. The printed list totals 89. We traced ' +
-    items.counts[24107] +
-    ' short 24107 curves where the list gives seven. Our proposed crossover replaces two straights with four pieces, bringing this preview to ' +
-    inventory().total +
-    '.';
-  get('gap').textContent =
-    'The nominal end gap is ' +
-    closure.gap.toFixed(1) +
-    ' mm. Small rotations of up to ' +
-    previewYaw.toFixed(4) +
-    '° at individual joints close the display path only.';
-  get('grade').textContent =
-    'Rail heights and slopes are estimates. The proposed ' +
-    (levels.high - levels.low) +
-    ' mm level difference leaves about ' +
-    (levels.high - levels.low - 18) +
-    ' mm below the upper deck at the central crossing. The steepest ramp is ' +
-    (100 * steepestGrade()).toFixed(1) +
-    '%. Vehicle clearance and climbing ability need checking.';
-  if (drive.single) {
-    get('plan-name').textContent = 'Single Loop';
-    canvas.setAttribute(
-      'aria-label',
-      'Single Loop model railway. Drag to orbit. Use scroll or pinch to zoom.',
+  const metres = [track.extent.x, track.extent.z].map((side) => ((2 * side) / scale).toFixed(2)).join(' × ') + ' m',
+    space = track.single ? ' ' : ' \u00a0 ';
+  get('plan-name').textContent = track.title;
+  document.querySelector('.title p')!.textContent = metres + space + '·' + space + track.summary;
+  get('fit').querySelector('ui-dialog-title')!.textContent = track.title;
+  get('fit').querySelector('.modal-head')!.insertAdjacentHTML('afterend', fitNotes(track));
+  canvas.setAttribute(
+    'aria-label',
+    track.title + ' model railway. Drag to orbit. Use scroll or pinch to zoom.',
+  );
+  // A level loop has no heights to draw and a lone route nothing to choose.
+  const levels = [0, 1].map((top) => {
+    const heights = track.runs.flatMap((run) =>
+      Array.from({ length: 101 }, (_, i) => track.sample(run, (run.length * i) / 100).y),
     );
-    document.querySelector('.profile-heading .label')!.textContent = 'Distance';
-    document.querySelector('.title p')!.textContent = '1.84 × 1.06 m  ·  Continuous loop';
-    document.querySelector<HTMLElement>('.routes')!.hidden = true;
-    get('fit').querySelector('ui-dialog-title')!.textContent = 'Single Loop';
-    get('fit')
-      .querySelectorAll('p,h3,ul')
-      .forEach((el) => el.remove());
-    get('fit')
-      .querySelector('ui-dialog-content')!
-      .insertAdjacentHTML(
-        'beforeend',
-        '<p>Falkenried uses a continuous oval with a 379 mm radius. The siding behind the station is decorative and appears only with scenery.</p><p>This track was drawn as a continuous curve. It has no verified parts list. Select the track to inspect positions along the loop.</p>',
-      );
-  }
+    return Math[top ? 'max' : 'min'](...heights);
+  });
+  const level = levels[1] - levels[0] < 0.1;
+  if (level) document.querySelector('.profile-heading .label')!.textContent = 'Distance';
+  document.querySelector<HTMLElement>('.routes')!.hidden = track.routes.length < 2;
   get('notes').onclick = () => (dialog.open = true);
 
   function trace(on: boolean) {
@@ -127,7 +111,7 @@ export function study(options?: {
   });
   routes.forEach((btn) => {
     btn.onclick = () => {
-      drive.select(btn.dataset.route as RouteId);
+      drive.select(btn.dataset.route!);
       dirty = true;
     };
   });
@@ -168,7 +152,7 @@ export function study(options?: {
   });
 
   const axis = (h: number) =>
-    drive.single ? 30 : 53 - ((h - levels.low) * 46) / (levels.high - levels.low);
+    level ? 30 : 53 - ((h - levels[0]) * 46) / (levels[1] - levels[0]);
   function line() {
     const d = Array.from(
       { length: 501 },
@@ -178,25 +162,13 @@ export function study(options?: {
     get('area').setAttribute('d', 'M' + d + ' L1000,60 H0 Z');
   }
   function where() {
-    if (drive.single) return 'Single Loop';
-    if (drive.wait && drive.front > runs.pass.length) return 'At the buffer stop';
-    if (drive.wait) return 'Clear of the points';
-    if (drive.front > runs.pass.length) {
-      if (drive.route.name !== 'bypass' && drive.front < runs.pass.length + runs.arrival.length)
-        return 'Station approach';
-      if (drive.route.name === 'transfer') {
-        const start = runs.pass.length + runs.arrival.length + runs.station.length;
-        if (drive.front < start) return 'Station line';
-        if (drive.front > start + runs.transfer.length) return 'Passing loop';
-      }
-      return routeNames[drive.route.name];
-    }
-    if (drive.front < bridge.start) return 'West bend';
-    if (drive.front < bridge.end) return 'Viaduct';
-    if (drive.front < 2490) return 'East bend';
-    if (drive.front < 4460) return 'Lower line';
-    if (drive.front < 7100) return 'Ridge line';
-    return 'Station approach';
+    if (drive.wait) return drive.front > track.shared ? 'At the buffer stop' : 'Clear of the points';
+    let s = drive.front;
+    const run = drive.route.path.find((run) => s <= run.length || ((s -= run.length), false));
+    return (
+      (run && labelAt(run, run.line.places, s)) ??
+      track.routes.find((r) => r.id === drive.route.name)!.name
+    );
   }
   function update() {
     const { route, front } = drive;
@@ -212,11 +184,11 @@ export function study(options?: {
       Math.abs(grade) < 0.05
         ? 'Level'
         : (grade > 0 ? 'Up ' : 'Down ') + Math.abs(grade).toFixed(1) + '%';
-    const measure = drive.single
+    const measure = level
       ? (front / 1000).toFixed(2) + ' m · Level'
       : Math.round(p.y) + ' mm · ' + slope;
     get('readout').textContent = measure;
-    reading = drive.single ? measure : (front / 1000).toFixed(2) + ' metres, ' + measure;
+    reading = level ? measure : (front / 1000).toFixed(2) + ' metres, ' + measure;
     position.value = Math.round(fraction * 10000);
     const marker = get('marker');
     marker.style.left = 100 * fraction + '%';
@@ -227,7 +199,7 @@ export function study(options?: {
       previousStatus = label;
     }
     const status = drive.pending
-      ? 'Next · ' + routeNames[drive.pending]
+      ? 'Next · ' + track.routes.find((r) => r.id === drive.pending)!.name
       : !drive.playing
         ? 'Paused'
         : drive.wait

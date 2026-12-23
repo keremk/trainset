@@ -15,6 +15,10 @@ varying vec2 vMask;
 
 void main() {
   vec4 world = instanceMatrix*vec4(position,1.);
+  #ifdef ON_LAND
+    // Plants of a made layout are placed from the top of its table.
+    world = modelMatrix*world;
+  #endif
   vec4 mvPosition = viewMatrix*world;
   vec3 n = normalize(mat3(viewMatrix)*mat3(instanceMatrix)*normal);
   float shade = 1.;

@@ -7,9 +7,10 @@ import { activeProject, projects, startingTrain } from '../src/railway/projects.
 import { Drive, bufferMargin, mm } from '../src/track/drive.ts';
 import { runs, routeNames, onLink, makeRoute } from '../src/track/plan.ts';
 import {
-  MountainService,
+  RouteService,
   unit,
-  oval,
+  singleLoop,
+  trackOf,
   trackHeight,
   world,
   configure,
@@ -73,16 +74,17 @@ test('the two starters keep different trains, finishes and scenery in browser st
   }
 });
 
+const oval = trackOf(singleLoop);
 test('Single Loop uses the same rail path and engine position in metres and table millimetres', () => {
   const drive = new Drive(oval);
   for (let s = -760; s < 700; s += 0.35) {
     const p = track(s),
-      q = world(oval.at(s * mm));
+      q = world(drive.route.at(s * mm));
     for (const k of ['x', 'z', 'dx', 'dz']) near(p[k], q[k]);
-    near(oval.at(s * mm).y * unit + trackHeight(drive), railTop);
+    near(drive.route.at(s * mm).y * unit + trackHeight(drive), railTop);
   }
   drive.select('short');
-  assert.equal(drive.route, oval);
+  assert.equal(drive.route, oval.route('station'));
   assert.equal(drive.pending, undefined);
 });
 
@@ -99,7 +101,7 @@ test('front buffer position, selected route, wait for a free turnout and travel 
     const bare = new Drive();
     configure(bare, cars);
     setStart(bare, query);
-    const scene = new MountainService(cars, query);
+    const scene = new RouteService(cars, query);
     assert.equal(scene.drive.route.name, route);
     near(scene.drive.front, bare.front);
     near(scene.drive.size, trainLength(cars) * mm);
@@ -121,7 +123,7 @@ test('front buffer position, selected route, wait for a free turnout and travel 
 
 test('both sidings stop at their own buffers, then reverse all five cars together', () => {
   for (const route of ['high', 'short']) {
-    const scene = new MountainService(cars, new URLSearchParams({ route }));
+    const scene = new RouteService(cars, new URLSearchParams({ route }));
     let stopped = false,
       reverse = false;
     for (let i = 0; i < 900; i++) {

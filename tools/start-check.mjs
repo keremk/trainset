@@ -1,6 +1,6 @@
 // Check the start page of the built site. Files are served as on Cloudflare:
 // with the same headers, and always whole, even when a browser asks for a part.
-import { cutout } from './controls.mjs';
+import { coachAtRest, cutout } from './controls.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -48,7 +48,7 @@ async function page(options = {}, query = '') {
   p.on('console', (message) => message.type() === 'error' && failures.push(message.text()));
   p.on('requestfailed', (request) => {
     // Leaving the page while a clip is still loading is fine.
-    if (!request.url().endsWith('.mp4')) failures.push(request.url());
+    if (!request.url().endsWith('.mp4') && request.resourceType() !== 'media') failures.push(request.url());
   });
   await p.goto(url + query);
   await p.waitForSelector('#start');
@@ -66,18 +66,15 @@ const current = (id) =>
 const loaded = () => p.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name));
 const [first, second] = ids;
 const coach = (id) => '[data-coach=' + id + '] ';
-const visible = (id) =>
-  p.waitForFunction((id) => {
-    const { left, right } = document.querySelector('[data-coach=' + id + ']').getBoundingClientRect();
-    return left > -2 && right < innerWidth + 2;
-  }, id);
+const visible = (id) => coachAtRest(p, id);
 
 try {
   browser = await chromium.launch({ channel: 'chrome', headless: true });
   await page();
   await p.waitForSelector(coach(first) + 'video.playing');
   await shot('first');
-  assert.equal(await p.locator('.coach').count(), ids.length);
+  // The last coach is the way to a layout of your own.
+  assert.equal(await p.locator('.coach').count(), ids.length + 1);
   assert.ok(
     !(await loaded()).some((name) => /three|main-|scene-|controls-/.test(name)),
     'The start page should not load the 3D engine or its controls',
@@ -123,7 +120,7 @@ try {
   // All layouts, with Back and Forward.
   await p.click('#open-yard');
   await p.waitForSelector('#yard .field');
-  assert.equal(await p.locator('.field').count(), ids.length);
+  assert.equal(await p.locator('.field').count(), ids.length + 1);
   assert.equal(await p.isVisible('#eras'), false);
   const widths = await p
     .locator('.field img')
@@ -154,6 +151,27 @@ try {
   await p.waitForSelector('#start-help ui-dialog-content', { state: 'hidden' });
   await current(second);
 
+  // A layout of your own: the steps for each AI app, and a file that is not a layout
+  await p.click('#shelf [data-to=new]');
+  await current('new');
+  await visible('new');
+  await p.click(coach('new') + '.main');
+  await p.waitForSelector('#design ui-dialog-content[data-open]');
+  const link = new URL(await p.getAttribute('[data-steps=claude] a', 'href'));
+  assert.equal(link.searchParams.get('connectorUrl'), 'https://layoutyard.com/mcp');
+  for (const app of ['chatgpt', 'claude-code', 'codex', 'claude']) {
+    await p.click('[data-app=' + app + ']');
+    assert.equal(await p.locator('[data-steps]:visible').getAttribute('data-steps'), app);
+  }
+  await shot('design');
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('#design ui-dialog-content', { state: 'hidden' });
+  await p.setInputFiles('#layout-file', 'package.json');
+  await p.waitForFunction(() => /not a Layout Yard/.test(document.getElementById('file-reply').textContent));
+  await p.click('#shelf [data-to=' + second + ']');
+  await current(second);
+  await visible(second);
+
   // Each button leads to its own mode, and Back returns to the same coach.
   for (const [label, landmark, param] of [
     ['Run the train', '#enter-build', 'view=follow'],
@@ -173,7 +191,7 @@ try {
   await p.click('.home');
   await p.waitForSelector('#start');
   await current(second);
-  console.log('Coaches, turning tables, all layouts, history, help and links passed.');
+  console.log('Coaches, turning tables, all layouts, history, help, design steps and links passed.');
 
   // Less motion: no clip and no smooth scrolling. Everything still works.
   await page({ reducedMotion: 'reduce' });
@@ -194,7 +212,7 @@ try {
   ]) {
     await page({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
     await cutout(p, cut);
-    for (const id of ids) {
+    for (const id of [...ids, 'new']) {
       if (id !== first) {
         const button = p.locator('#shelf [data-to=' + id + ']');
         await (touch ? button.tap() : button.click());
@@ -213,10 +231,12 @@ try {
             r.right - parseFloat(paddingRight) <= innerWidth - cut + 0.5
           );
         };
-        const list = document.querySelectorAll('header :is(a, button), #shelf button, .go a');
+        const list = document.querySelectorAll('header :is(a, button), #shelf button, .go :is(a, button)');
         const id = document.querySelector('#shelf [aria-current=true]').dataset.to;
         return [...list]
           .filter((el) => el.getClientRects().length)
+          // The row of layouts scrolls. The one in front is always in view.
+          .filter((el) => !el.dataset.to || el.dataset.to === id)
           .filter((el) => !el.closest('.coach') || el.closest('.coach').dataset.coach === id)
           .filter((el) => {
             const r = el.getBoundingClientRect();

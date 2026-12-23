@@ -72,7 +72,7 @@ The [catalog](../src/railway/catalog.ts) defines the reusable models. [Layout da
 
 The editor uses the same validated commands for preview and commit. A preview returns a proposed layout without writing storage. Accepting it adds one entry to the undo history. Cancel restores the committed layout. The [inspector](../src/interface/model-editor.ts) has its own draft and local undo while a model is open. Saving a variant adds a reusable template. Placing or modifying a copy is a separate action. A future assistant could propose these same commands.
 
-The browser stores the last committed data under `falkenried.layout.v1` for Falkenried and `layoutyard.bernina.v1` for Bernina Pass. The keys stay stable across versions. The current payload carries `version: 2`. For older saves the loader matches scenery finishes to the original positions by ID, includes the newly editable timber mill and retains the train and variants. It writes the updated format on the next committed change. The loader checks model keys, IDs, field ranges, positions, siding and train before rendering. Unreadable data stays untouched and a warning explains that the fresh layout lasts for this session. Undo holds up to 80 revisions in memory. Camera state, speed, unsaved drafts and generated meshes stay out of storage.
+The browser stores the last committed data under `falkenried.layout.v1` for Falkenried, `layoutyard.bernina.v1` for Bernina Pass and `layoutyard.kyoto.v1` for Kyoto in Spring. The keys stay stable across versions. The current payload carries `version: 2`. For older saves the loader matches scenery finishes to the original positions by ID, includes the newly editable timber mill and retains the train and variants. It writes the updated format on the next committed change. The loader checks model keys, IDs, field ranges, positions, siding and train before rendering. Unreadable data stays untouched and a warning explains that the fresh layout lasts for this session. Undo holds up to 80 revisions in memory. Camera state, speed, unsaved drafts and generated meshes stay out of storage.
 
 The [train](../src/vehicles/train.ts) reuses the unchanged cars. After an edit it recomputes offsets from the vehicle lengths, updates the couplings and uses the same distance along the line. The map and cameras use that same list. A cab viewpoint belongs to a specific locomotive. Steam emission depends on a chimney. The electric engine's trucks have their own poses on curves.
 
@@ -132,6 +132,10 @@ The left column shows the original render and the right column shows the correct
 The [browser check](../tools/contact-check.mjs) renders four smooth slopes with different combinations of even and odd image dimensions, including the 1519 × 1546 frame above. It also checks both sides of a 33 cm step so that disabling the shadows cannot pass the test.
 
 At that resolution, Chrome 159 on an Apple M2 averaged 57.5 fps before the change (`b5dd9c8`) and 57.8 fps after. The test ran the electric locomotive at 60 km/h in Cab view, with one warm-up lap followed by two laps per build, reversing the order for the second pair. Both builds had a 16.7 ms median frame interval and a 16.8 ms 95th percentile. The difference in average frame rate was smaller than the variation between laps.
+
+## Layouts from an AI app
+
+A layout that an AI model designs uses the same track, train, camera and lens code as the starters. Its landscape and models come from code that runs in an isolated worker and returns plain geometry. [Designing a layout with an AI app](ai-layouts.md) describes the format, the solver, the isolation and the connector.
 
 ## Units and assumptions
 

@@ -1,4 +1,4 @@
-// Run from the repository root with pnpm deploy:production or pnpm deploy:www.
+// Run from the repository root with pnpm deploy:production, deploy:connector or deploy:www.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -12,14 +12,17 @@ const { values, positionals } = parseArgs({
 const dryRun = values['dry-run'];
 const [task, version] = positionals;
 const domain = 'layoutyard.com';
-const www = task === 'www';
+const www = task === 'www',
+  connector = task === 'connector' || task === 'rollback-connector';
 const host = www ? 'www.' + domain : domain;
-const worker = www ? 'layoutyard-www' : 'layoutyard';
+const worker = www ? 'layoutyard-www' : connector ? 'layoutyard-connect' : 'layoutyard';
+// The connector's config, build and package are in its own folder.
+const cwd = connector ? 'connector' : '.';
 const read = (file) => readFileSync(file, 'utf8');
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 
-function run(command, args, env = process.env) {
-  const result = spawnSync(command, args, { stdio: 'inherit', env });
+function run(command, args, env = process.env, cwd = '.') {
+  const result = spawnSync(command, args, { stdio: 'inherit', env, cwd });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
@@ -57,16 +60,35 @@ function credentials() {
 }
 
 function checkPackage() {
-  const root = '.cloudflare/output/v1/workers/default';
+  const root = join(cwd, '.cloudflare/output/v1/workers/default');
   const config = JSON.parse(read(root + '/worker.config.json'));
+  const routes = www ? ['http://' + domain + '/*'] : connector ? [domain + '/mcp', domain + '/connect/*'] : [];
   assert.equal(config.name, worker);
-  assert.deepEqual(config.domains, [host]);
+  assert.deepEqual(config.domains ?? [], connector ? [] : [host]);
   assert.deepEqual(
     config.triggers ?? [],
-    www ? [{ type: 'fetch', pattern: 'http://' + domain + '/*', zone: domain }] : [],
+    routes.map((pattern) => ({ type: 'fetch', pattern, zone: domain })),
   );
   assert.equal(config.workersDev, false);
   assert.equal(config.previewUrls, false);
+  if (connector) {
+    // It keeps drafts and counts in Durable Objects, and nothing else on the account.
+    const kinds = Object.fromEntries(
+      Object.entries({ ...config.env, ...config.exports }).map(([name, { type }]) => [name, type]),
+    );
+    assert.deepEqual(kinds, {
+      CALLS: 'rate-limit',
+      NEW: 'rate-limit',
+      Room: 'durable-object',
+      Meter: 'durable-object',
+    });
+    assert.ok(config.limits.cpuMs <= 15_000);
+    assert.deepEqual(readdirSync(root).sort(), ['bundle', 'worker.config.json']);
+    // Cloudflare keeps the source map to itself, for readable errors in the logs.
+    assert.deepEqual(readdirSync(root + '/bundle').sort(), ['index.js', 'index.js.map']);
+    console.log('Verified package for https://' + routes.join(' and https://'));
+    return;
+  }
   const assets = root + '/assets/';
   const files = readdirSync(assets, { recursive: true, withFileTypes: true })
     .filter((entry) => !entry.isDirectory())
@@ -100,6 +122,8 @@ function checkPackage() {
         'index.html',
         '_headers',
         '.assetsignore',
+        // The closed room that scenery code runs in
+        'box.html',
         'third-party.txt',
         'falkenried.jpg',
         ...bundles,
@@ -109,9 +133,9 @@ function checkPackage() {
   console.log('Verified package for https://' + host);
 }
 
-if (task === 'rollback') {
+if (task === 'rollback' || task === 'rollback-connector') {
   if (positionals.length !== 2 || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(version))
-    throw Error('Use pnpm rollback:production <previous-version-uuid> [--dry-run]');
+    throw Error('Use pnpm rollback:production or rollback:connector <previous-version-uuid> [--dry-run]');
   run(
     'cf',
     [
@@ -129,8 +153,8 @@ if (task === 'rollback') {
     dryRun ? process.env : credentials(),
   );
 } else {
-  if (positionals.length !== 1 || !['production', 'www'].includes(task))
-    throw Error('Choose production or www, optionally followed by --dry-run.');
+  if (positionals.length !== 1 || !['production', 'connector', 'www'].includes(task))
+    throw Error('Choose production, connector or www, optionally followed by --dry-run.');
   const revision = git('rev-parse', '--short=12', 'HEAD');
   const clean = () =>
     !git('status', '--porcelain') && revision === git('rev-parse', '--short=12', 'HEAD');
@@ -140,11 +164,23 @@ if (task === 'rollback') {
     run('pnpm', ['build']);
     copyFileSync('docs/images/falkenried.jpg', 'dist/falkenried.jpg');
   }
-  run('cf', ['deploy', www ? './deploy/www' : './dist', '--mode', task, '--dry-run']);
+  if (connector) {
+    // The app and the connector solve tracks with the same code, so test them together.
+    run('pnpm', ['check:connector']);
+    run('pnpm', ['exec', 'vite', 'build', '--config', 'connector/vite.config.ts']);
+  }
+  run(
+    'cf',
+    connector
+      ? ['deploy', '--prebuilt', '--dry-run']
+      : ['deploy', www ? './deploy/www' : './dist', '--mode', task, '--dry-run'],
+    process.env,
+    cwd,
+  );
   checkPackage();
   if (!dryRun) {
     if (!clean()) throw Error('The working tree changed during the build. Review before publishing.');
     const message = (revision + ' ' + git('log', '-1', '--format=%s')).slice(0, 100);
-    run('cf', ['deploy', '--prebuilt', '--tag', revision, '--message', message], credentials());
+    run('cf', ['deploy', '--prebuilt', '--tag', revision, '--message', message], credentials(), cwd);
   }
 }

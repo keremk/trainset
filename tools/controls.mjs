@@ -21,3 +21,13 @@ export async function cutout(page, side) {
   const session = await page.context().newCDPSession(page);
   await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: side, right: side } });
 }
+
+// Waits until a coach of the start page is in view and has stopped. Playwright scrolls a target that
+// still moves, and the row ends up elsewhere. The condition can't be async: only its first answer counts.
+export const coachAtRest = (page, id) =>
+  page.waitForFunction((id) => {
+    const { left, right } = document.querySelector('[data-coach=' + id + ']').getBoundingClientRect(),
+      now = performance.now();
+    if (window.coachAt?.left !== left) window.coachAt = { left, since: now };
+    return left > -2 && right < innerWidth + 2 && now - window.coachAt.since > 120;
+  }, id);

@@ -10,6 +10,7 @@ const drawing = {
   cab: '<path d="m8 3-5 18m13-18 5 18M6 17h12M7.5 12h9M9 8h6M10 5h4"/>',
   platform: '<path d="M2 9l10-6 10 6M5 8v12h14V8M9 20v-6h6v6"/><circle cx="12" cy="9" r="2"/>',
   piste: '<path d="m2 18 7-13 4 7 3-4 6 10H2Zm4-7 3 2 3-2m2 1 3 2 2-1"/>',
+  spot: '<path d="M3 8h4l2-3h6l2 3h4v11H3Z"/><circle cx="12" cy="13" r="3.6"/>',
   bridge: '<path d="M2 8h20M2 11h20M3 8V5m6 3V5m6 3V5m6 3V5M2 18c0-7 10-7 10 0 0-7 10-7 10 0M3 21h18"/>',
   layout: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
   play: '<path stroke="none" fill="currentColor" d="M6.5 4.8q0-2 2-1l12 7q1.9 1.2 0 2.4l-12 7q-2 1-2-1Z"/>',
@@ -26,12 +27,15 @@ const drawing = {
   hidden:
     '<path d="M2 12Q11-2 22 12 12 26 2 12Z"/><circle cx="12" cy="12" r="3.3"/><path d="M4 3l16 18"/>',
   show: '<path d="M2 12Q11-2 22 12 12 26 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1"/>',
   close: '<path d="m6 6 12 12M6 18 18 6"/>',
+  pencil: '<path d="m4 20 1-5L16.5 3.5l4 4L9 19zM14 6l4 4"/>',
   reset: '<path d="M4 10a8 8 0 1 1 .8 6M4 4v6h6"/>',
   steam:
     '<path d="M4 16h15l2 2M5 15V7h7v8M4 7h9m-1 4h7v5m-2-5V7m-1 0h2m-2-3c-3-2-4 1-8-1M2 21h20"/><circle cx="7" cy="18.2" r="2.2"/><circle cx="15" cy="18.2" r="2.2"/>',
 };
 export type Icon = keyof typeof drawing;
+export const viewIcon = (view: string) => icon(view in drawing ? (view as Icon) : 'spot');
 export function icon(name: Icon) {
   return (
     '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">' +

@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { board, type Frame } from '../railway/line.ts';
+import type { Frame } from '../railway/line.ts';
+import type { Look } from '../project/format.ts';
 import fragmentShader from '../shaders/lens.glsl?raw';
 import contactShader from '../shaders/contact.glsl?raw';
 
@@ -16,14 +17,18 @@ const jitter = [
 ];
 export const stillSamples = jitter.length;
 
+export interface Spots {
+  places: T.Vector4[];
+  colors: T.Vector3[];
+}
 export function lens(
   renderer: T.WebGLRenderer,
   camera: T.PerspectiveCamera,
-  lamps: number[],
-  mountainBounds?: typeof board,
+  // A row of platform lamps, or lamps anywhere
+  lamps: number[] | Spots,
+  bounds: { x: number; z: number },
+  look: Look,
 ) {
-  const mountain = !!mountainBounds,
-    bounds = mountainBounds ?? board;
   const hdr = !!renderer.extensions.get('EXT_color_buffer_float');
   const rt = new T.WebGLRenderTarget(1, 1, {
     type: hdr ? T.HalfFloatType : T.UnsignedByteType,
@@ -39,8 +44,9 @@ export function lens(
   const uniforms = {
     frameIndex: { value: 0 },
     worldFromCamera: { value: camera.matrixWorld },
-    lamps: { value: lamps },
-    lampHeight: { value: mountain ? new T.Vector2(9.73, 6.688) : new T.Vector2(4.47, 28.37) },
+    ...(Array.isArray(lamps)
+      ? { lamps: { value: lamps }, lampHeight: { value: new T.Vector2(...look.lampHeight) } }
+      : { spots: { value: lamps.places }, spotColors: { value: lamps.colors } }),
     beamHeight: { value: 2.6 },
     engine: { value: new T.Vector4() },
     headlight: { value: 4.42 },
@@ -55,8 +61,10 @@ export function lens(
     exposure: { value: 1.04 },
     projection: { value: 1 },
   };
+  const spots = Array.isArray(lamps) ? {} : { SPOTS: lamps.places.length };
   const filter = new T.ShaderMaterial({
     uniforms,
+    defines: { ...spots },
     vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader,
     depthTest: false,
@@ -100,7 +108,7 @@ export function lens(
     uniforms: orbitUniforms,
     vertexShader: filter.vertexShader,
     fragmentShader,
-    defines: { ORBIT: 1 },
+    defines: { ORBIT: 1, ...spots },
     depthTest: false,
     depthWrite: false,
     toneMapped: false,
@@ -109,7 +117,7 @@ export function lens(
     uniforms,
     vertexShader: filter.vertexShader,
     fragmentShader,
-    defines: { STILL_SAMPLE: 1 },
+    defines: { STILL_SAMPLE: 1, ...spots },
     depthTest: false,
     depthWrite: false,
     transparent: true,
@@ -171,7 +179,7 @@ export function lens(
     uniforms.focus.value = focus;
     uniforms.strength.value = strength;
     uniforms.lightLevel.value = dusk ? 0.39 : 1;
-    uniforms.exposure.value = dusk ? 1.79 : mountain ? 0.963 : 1.069;
+    uniforms.exposure.value = (dusk ? look.light.dusk : look.light.day).exposure;
     uniforms.engine.value.set(engine.x, engine.z, engine.dx, engine.dz);
     uniforms.headlight.value = headlight;
     uniforms.beamHeight.value = (engine.y ?? 0.6) + 2 + headlight * (engine.pitch ?? 0);

@@ -54,8 +54,11 @@ const brass = () => part('trim', 'Brass', 0xd09c4d, 0xaf8142);
 const lining = () => part('trim', 'Lining', 0xe7d498, 0xab8b48);
 const green = [0x16271c, 0x111914, 0x3e4c36, 0x3c4733, 0x414d39, 0x415340, 0x485240, 0x393e2a, 0x545e48];
 
+export const guestParts = new Map<string, Part[]>();
 export function partsFor(base: Item): Part[] {
   const { model, color, style } = base;
+  const own = guestParts.get(model);
+  if (own) return own.map((p) => (p.id === 'body' ? { ...p, color } : p));
   const body = (label: string, ...shades: number[]) => part('body', label, color, ...shades);
   if (isSwiss(model)) return [body('Body'), roof(0x69717a), part('trim', 'Stripe', 0xe8e5db), iron()];
   switch (model) {

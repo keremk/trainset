@@ -9,7 +9,7 @@ import { Batch, PI, blackIron, metal, shadow } from './kit.ts';
 import { modelBounds, studioLight } from './portraits.ts';
 
 const deckY = -0.373;
-function displayTrack(metres: number, ties: T.Material) {
+export function displayTrack(metres: number, ties: T.Material) {
   const n = Math.ceil((metres + 1.156) / 0.63),
     span = n * 0.63;
   const b = new Batch();

@@ -1,6 +1,6 @@
-import { alpine } from './projects.ts';
+import { preference } from './projects.ts';
 import type { Workshop } from './layout.ts';
-import { catalog, isSwiss, modelIds, type ModelId } from './catalog.ts';
+import { catalog, modelIds, type ModelId } from './catalog.ts';
 import { figures } from './figures.ts';
 import { original, type Copy, type Item } from './layout.ts';
 
@@ -29,11 +29,8 @@ export function catalogChoices(models: readonly ModelId[] = modelIds): Choice[] 
 // Use the same order in the inspector, catalog and placement shelf.
 export function choiceList(office: Workshop, models?: readonly ModelId[]) {
   const choices = catalogChoices(models);
-  if (alpine(office.rules)) {
-    const rank = (id: string) =>
-      isSwiss(id) ? 0 : ['chalet', 'alpineStation', 'skier', 'skiGuest'].includes(id) ? 1 : 2;
-    choices.sort((a, b) => rank(a.model) - rank(b.model));
-  }
+  const rank = preference(office.rules);
+  if (rank) choices.sort((a, b) => rank(a.model) - rank(b.model));
   return [...choices, ...office.current.variants.filter((v) => !models || models.includes(v.model))];
 }
 

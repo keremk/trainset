@@ -11,7 +11,7 @@ import { Portraits } from '../render/portraits.ts';
 import { Selection } from '../render/selection.ts';
 import { Collection } from './collection.ts';
 import { TrainStrip } from './train-strip.ts';
-import { activeProject, firstBuilding, type ProjectId } from '../railway/projects.ts';
+import { activeProject, firstBuilding, projects } from '../railway/projects.ts';
 import { connectBrand } from './layouts.ts';
 import { keyboardTaken, type UiDialogElement, type UiMenuElement } from './controls.ts';
 import { choiceList } from '../railway/choices.ts';
@@ -27,11 +27,6 @@ interface Actions {
   show: (layout: Layout, invalid?: string) => void;
   redraw: () => void;
 }
-// Wall and floor of the inspection bench, in the tones of the display cases.
-const bench: Record<ProjectId, readonly [number, number]> = {
-  falkenried: [0x3a5943, 0x2f4b37],
-  bernina: [0x46525a, 0x394349],
-};
 type Intent = { replace: string } | { at: number };
 type MenuItem = { label: string; image: Icon; run: () => void; disabled?: boolean };
 
@@ -73,7 +68,7 @@ export class Builder {
     this.hooks = hooks;
     const id = activeProject(new URLSearchParams(location.search));
     const portraits = new Portraits(renderer, scene.environment, library);
-    this.studio = new Studio($('orbit-surface'), library, scene.environment, bench[id]);
+    this.studio = new Studio($('orbit-surface'), library, scene.environment, projects[id].bench);
     this.sceneSelection = new Selection(scene, renderer.domElement, nav, train, library, (id) =>
       this.select(id, false),
     );

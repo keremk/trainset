@@ -6,8 +6,12 @@ import { blued, bright, iron, nickel, steel, sides, casting, paint } from './fin
 
 // Each four-wheel truck is its own pivot. The motor and trailer variants
 // share the pressed frames, axle boxes, brake discs and secondary suspension.
-export function trucks(root: T.Group, id: SwissId) {
-  const { wheelRadius: r, truckSpan: span, wheelbase: base } = swiss[id];
+export interface Gear {
+  wheelRadius: number;
+  truckSpan: number;
+  wheelbase: number;
+}
+export function trucks(root: T.Group, { wheelRadius: r, truckSpan: span, wheelbase: base }: Gear) {
   const b = new Batch();
   b.box(iron, [0, r + 0.12, 0], [span + 0.79, 0.22, 1.93], casting);
   for (const s of sides) {
@@ -70,8 +74,7 @@ export function trucks(root: T.Group, id: SwissId) {
 
 // Bind after cloning. Repeated coaches pivot independently around their own
 // two contact chords, including where the grade changes under a long coach.
-export function rollSwiss(root: T.Group, id: SwissId) {
-  const spec = swiss[id];
+export function rollTrucks(root: T.Group, spec: Gear) {
   const pivots = root.children
     .filter((t) => t.userData.truck)
     .map((t) => ({

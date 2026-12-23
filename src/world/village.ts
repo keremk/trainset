@@ -13,7 +13,7 @@ import {
   matte,
   metal,
   lettering,
-  type V,
+  signs, type V,
 } from '../render/kit.ts';
 import { upright, sillWood } from './joinery.ts';
 import { build, roof, brick, limestone, pane, facade } from './buildings.ts';
@@ -264,7 +264,7 @@ function signalBox() {
     for (const f of sides) b.box(beam, [x + s * 2.915, 4.869, f * 2.095], [0.159, 2.786, 0.157]);
   }
   for (const h of [3.598, 4.507, 6.199]) b.box(beam, [x, h, 0], [6.104, 0.14, 4.559]);
-  b.plane(0xffffff, [x, 4.078, 2.207], 2.212, 0.464, lettering('FALKENRIED', '#fff5dc', '#283c2c'));
+  b.plane(0xffffff, [x, 4.078, 2.207], 2.212, 0.464, lettering(signs.station, '#fff5dc', '#283c2c'));
   // An external steel stair rises along the gable to a boarded landing.
   for (let i = 0; i < 14; i++) {
     const z = 2.307 - i * 0.256,

@@ -1,0 +1,114 @@
+// The line between an open page and the connector that a design tool uses.
+import { readDraft, type Draft } from './draft.ts';
+import type { Answer, Ask, FromApp, ToApp } from './messages.ts';
+import { keep, type Kept } from './store.ts';
+
+const place = () =>
+  import.meta.env.DEV ? 'ws://127.0.0.1:5188' : location.protocol.replace('http', 'ws') + '//' + location.host;
+export interface Listener {
+  // A new state of the draft has been saved in this browser.
+  change: (draft: Draft, before?: Draft) => void;
+  ask: (ask: Ask) => Promise<Answer>;
+  // Whether the page is connected, and why not when the draft is gone
+  state?: (state: 'on' | 'off' | 'gone') => void;
+}
+export function follow(kept: Kept, { change, ask, state }: Listener) {
+  let socket: WebSocket | undefined,
+    draft = kept.draft,
+    tries = 0,
+    over = false,
+    timer = 0,
+    heard = 0;
+  let saving = Promise.resolve();
+  const send = (message: FromApp) => {
+    if (socket?.readyState !== WebSocket.OPEN) return false;
+    socket.send(JSON.stringify(message));
+    return true;
+  };
+  async function receive(message: ToApp) {
+    if (message.type === 'ask') {
+      // Finish storing what came before the question.
+      await saving;
+      const answer = await ask(message.ask).catch((e: unknown) => ({ error: String((e as Error)?.message ?? e) }));
+      send({ type: 'answer', id: message.id, answer });
+      return;
+    }
+    const files: Draft['files'] = {};
+    for (const [name] of message.names) {
+      const file = message.files[name] ?? draft?.files[name];
+      if (file) files[name] = file;
+    }
+    const before = draft;
+    const next = readDraft({ ...message.draft, files });
+    if (next.id !== kept.id) return;
+    if (before && next.revision === before.revision) return;
+    draft = next;
+    saving = saving.then(() => keep({ ...kept, draft: next })).catch((e) => console.warn(e));
+    await saving;
+    if (draft === next) change(next, before);
+  }
+  // A line can die without a word: a laptop that slept, a changed network. Ask every 20
+  // seconds, and start again when nothing comes back.
+  const pulse = window.setInterval(() => {
+    if (!socket || over) return;
+    if (Date.now() - heard > 45_000) {
+      if (socket.readyState <= WebSocket.OPEN) drop();
+    } else if (socket.readyState === WebSocket.OPEN) socket.send('ping');
+  }, 20_000);
+  function drop() {
+    const old = socket!;
+    old.onopen = old.onmessage = old.onclose = null;
+    old.close();
+    state?.('off');
+    connect();
+  }
+  function connect() {
+    if (over || !kept.key) return;
+    heard = Date.now();
+    socket = new WebSocket(place() + '/connect/' + kept.id);
+    socket.onopen = () => {
+      tries = 0;
+      heard = Date.now();
+      const have = Object.fromEntries(Object.entries(draft?.files ?? {}).map(([n, f]) => [n, f.revision]));
+      send({ type: 'hello', key: kept.key!, visible: !document.hidden, have });
+      state?.('on');
+    };
+    socket.onmessage = (event) => {
+      heard = Date.now();
+      if (event.data === 'pong') return;
+      receive(JSON.parse(event.data as string) as ToApp).catch((e) => console.error(e));
+    };
+    socket.onclose = ({ code }) => {
+      if (over) return;
+      // The key is wrong or the draft has expired. The copy in this browser stays.
+      if (code === 4001 || code === 4004) {
+        over = true;
+        return state?.('gone');
+      }
+      state?.('off');
+      timer = window.setTimeout(connect, Math.min(30_000, 1000 * 2 ** tries++));
+    };
+  }
+  const seen = () => {
+    // Timers stand still while a computer sleeps.
+    if (!document.hidden && !over && socket && Date.now() - heard > 60_000) return drop();
+    if (!send({ type: 'seen', visible: !document.hidden }) && !document.hidden && !over) {
+      clearTimeout(timer);
+      if (socket?.readyState !== WebSocket.CONNECTING) connect();
+    }
+  };
+  document.addEventListener('visibilitychange', seen);
+  connect();
+  return {
+    approve: (track: number) => send({ type: 'approve', track }),
+    request: (text: string) => send({ type: 'request', text }),
+    close() {
+      over = true;
+      clearTimeout(timer);
+      clearInterval(pulse);
+      document.removeEventListener('visibilitychange', seen);
+      socket?.close();
+    },
+  };
+}
+export type Live = ReturnType<typeof follow>;

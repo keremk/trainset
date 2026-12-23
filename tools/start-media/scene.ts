@@ -1,11 +1,12 @@
 // Photograph a whole layout on a transparent ground for the start page.
 // tools/start-media.mjs drives this page. It is outside the production build.
 import * as T from 'three';
-import { projects, type ProjectId } from '../../src/railway/projects.ts';
+import { openingTrain, projects } from '../../src/railway/projects.ts';
 import { initialLayout, type Copy } from '../../src/railway/layout.ts';
 import { Movement } from '../../src/railway/line.ts';
-import { MountainService } from '../../src/track/running.ts';
+import { RouteService } from '../../src/track/running.ts';
 import { Train } from '../../src/vehicles/train.ts';
+import { framesOf, otherTrains, runOthers } from '../../src/vehicles/others.ts';
 import { ModelLibrary } from '../../src/vehicles/library.ts';
 import { Ground, plantWoodland } from '../../src/world/habitat.ts';
 import { clearings } from '../../src/world/settlement.ts';
@@ -17,9 +18,9 @@ import { platformProps } from '../../src/world/platform.ts';
 import { bakeScenery } from '../../src/render/scenery-shadow.ts';
 import { lighting } from '../../src/render/light.ts';
 
-const id = new URLSearchParams(location.search).get('id') as ProjectId;
+const id = new URLSearchParams(location.search).get('id')!;
 const project = projects[id];
-const mountain = project.landscape === 'alps';
+const { look, line } = project;
 const canvas = document.querySelector('canvas')!;
 const renderer = new T.WebGLRenderer({
   canvas,
@@ -29,7 +30,7 @@ const renderer = new T.WebGLRenderer({
 });
 renderer.toneMapping = T.ACESFilmicToneMapping;
 const scene = new T.Scene();
-const light = lighting(scene, renderer, mountain);
+const light = lighting(scene, renderer, look.light);
 
 function meadow() {
   const ground = new Ground(),
@@ -50,18 +51,26 @@ function meadow() {
     },
   };
 }
-const railway = mountain ? (await import('../../src/alps/scene.ts')).alps(scene) : meadow();
-const initial = initialLayout(railway.scenery, project.service);
+const railway =
+  project.scene.kind === 'alps'
+    ? (await import('../../src/alps/scene.ts')).alps(scene)
+    : project.scene.kind === 'made'
+      ? await (await import('../../src/made/scene.ts')).made(scene, project, true)
+      : meadow();
+if ('outcome' in railway && railway.outcome && 'error' in railway.outcome) throw Error(railway.outcome.error);
+const initial = initialLayout(railway.scenery, openingTrain(project));
 railway.library.repaint(initial.scenery);
 railway.grade(initial.scenery);
-const service = mountain ? new MountainService(initial.train, new URLSearchParams()) : undefined;
+const service = line.single ? undefined : new RouteService(initial.train, new URLSearchParams(), line);
 const motion = service ?? new Movement();
 // Park the steam train by its station.
 if (!service) motion.distance = 60;
-const sun = bakeScenery(scene, renderer, light.sun, mountain);
+const sun = bakeScenery(scene, renderer, light.sun, !line.single);
 const train = new Train(scene, railway.library, initial.train);
 train.path = service?.path;
 train.update(motion.distance, 0, 0);
+const others = otherTrains(scene, railway.library, project);
+runOthers(others, 0, 0);
 interior(false);
 scene.background = null;
 scene.fog = null;
@@ -82,7 +91,7 @@ const mix = new T.ShaderMaterial({
   uniforms: {
     dark: { value: null },
     bright: { value: null },
-    exposure: { value: mountain ? 0.99 : 1.12 },
+    exposure: { value: line.single ? 1.12 : 0.99 },
   },
   vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `varying vec2 at;
@@ -106,7 +115,7 @@ function photograph(camera: T.Camera, width: number, height: number, quality: nu
   renderer.setPixelRatio(1);
   renderer.setSize(width, height, false);
   railway.update(camera as T.PerspectiveCamera);
-  sun(train.frames);
+  sun(framesOf(train, others));
   renderer.shadowMap.needsUpdate = true;
   const plates = [0x000000, 0xffffff].map((color) => {
     const plate = new T.WebGLRenderTarget(width * 2, height * 2, { type: T.HalfFloatType, samples: 4 });
@@ -127,12 +136,13 @@ function photograph(camera: T.Camera, width: number, height: number, quality: nu
 }
 
 const studio = {
-  // Every layout shares this camera, so a bigger table looks bigger.
+  // Layouts share this camera, so a bigger table looks bigger. From the size of Bernina Pass
+  // on, it steps back to keep the corners in the picture while the table turns.
   turned(yaw: number, width: number, height: number) {
     const camera = new T.PerspectiveCamera(24, width / height, 5, 2000);
     const pitch = (44 * Math.PI) / 180,
       a = (yaw * Math.PI) / 180,
-      distance = 404,
+      distance = 404 * Math.max(1, Math.hypot(line.extent.x, line.extent.z) / 118.6),
       center = new T.Vector3(0, -13, 0);
     camera.position
       .set(Math.sin(a) * Math.cos(pitch), Math.sin(pitch), Math.cos(a) * Math.cos(pitch))

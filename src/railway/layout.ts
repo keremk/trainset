@@ -101,16 +101,18 @@ export interface LayoutRules {
   key: string;
   x: number;
   z: number;
+  // The longest train. On a loop its tail must not reach its own engine.
   length: number;
+  loop: boolean;
 }
-const defaultRules: LayoutRules = { key: storageKey, ...board, length };
+const defaultRules: LayoutRules = { key: storageKey, ...board, length, loop: true };
 function validPose(p: Pose | undefined, rules: LayoutRules) {
   return (
     p &&
     [p.x, p.y, p.z, p.yaw].every(Number.isFinite) &&
     Math.abs(p.x) < rules.x &&
     Math.abs(p.z) < rules.z &&
-    p.y >= -6.5 &&
+    p.y >= -9 &&
     p.y < 45 &&
     Math.abs(p.yaw) <= Math.PI * 2
   );
@@ -190,7 +192,7 @@ function check(data: Layout, base: Layout, rules: LayoutRules): void {
     throw Error('A locomotive must lead the train, followed only by wagons.');
   if (trainLength(data.train) + gap > rules.length)
     throw Error(
-      rules.length === length
+      rules.loop
         ? 'This train would overlap its own tail. Remove a wagon first.'
         : 'The train must fit before the junction. Remove a wagon first.',
     );

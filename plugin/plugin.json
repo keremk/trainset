@@ -1,0 +1,39 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "layout-yard",
+  "version": "1.0.0",
+  "description": "Design a model railway with AI. Turn a sketch into real Märklin H0 track with a parts list, then a full 3D landscape.",
+  "author": {
+    "name": "Layout Yard",
+    "url": "https://layoutyard.com"
+  },
+  "homepage": "https://layoutyard.com",
+  "keywords": [
+    "model railway",
+    "track plan",
+    "Märklin",
+    "H0",
+    "3D"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Layout Yard",
+        "shortDescription": "Turn a sketch into a model railway",
+        "longDescription": "Give a drawing or a description. Layout Yard builds it from real Märklin H0 C Track, with a parts list and prices. After you approve the track in your browser, it gets its landscape, buildings, people and trains in 3D.",
+        "developerName": "Layout Yard",
+        "category": "Creativity",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "websiteURL": "https://layoutyard.com",
+        "defaultPrompt": [
+          "Use Layout Yard to turn my drawing into a track. A Shinkansen line through Kyoto in spring.",
+          "Use Layout Yard to design a Black Forest branch line in autumn with a long viaduct."
+        ],
+        "brandColor": "#1E3F2C"
+      }
+    }
+  }
+}

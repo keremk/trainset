@@ -1,5 +1,3 @@
-import type { ProjectId } from '../railway/projects.ts';
-
 export interface Artwork {
   // The view through the coach window, as a still and as a seven second loop.
   still: string;
@@ -15,7 +13,7 @@ export interface Artwork {
 // swaps this module for media-offline.ts.
 const files = import.meta.glob<string>('./media/*', { query: '?url', import: 'default', eager: true });
 
-export function artwork(id: ProjectId): Artwork {
+export function artwork(id: string): Artwork {
   const file = (name: string) => files['./media/' + id + '-' + name];
   return {
     still: file('window.jpg'),

@@ -1,0 +1,263 @@
+// Scenery code in its box: a complete landscape, mistakes that need a clear message, an
+// endless loop, and data that doesn't come from the kit. Runs a private development server.
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { chromium } from 'playwright-core';
+import { createServer } from 'vite';
+import { design } from '../src/track/design.ts';
+import { highCrossing } from '../src/track/high-crossing.ts';
+import { kyoto } from '../src/project/kyoto.ts';
+
+const read = (dir) =>
+  Object.fromEntries(
+    readdirSync(dir, { recursive: true })
+      .filter((name) => name.endsWith('.js'))
+      .map((name) => [name.replaceAll('\\', '/'), readFileSync(dir + '/' + name, 'utf8')]),
+  );
+const loop = design({ title: 'Loop', tracks: [{ id: 'main', kind: 'loop', points: [[0, 0], [2000, 0], [2000, 1100], [0, 1100]] }] });
+const crossing = { plan: highCrossing, places: [] },
+  small = { plan: loop.plan, places: loop.places };
+const hut = {
+  'models/hut.js': `import { posts } from '../shared/posts.js';
+export const info = { kind: 'building', name: 'Hut', color: 0xe8dcc0 };
+export default function (kit) {
+  const b = kit.batch('Hut');
+  kit.wall(b, 0xe8dcc0, [0, 1.5, 0], [5, 3, 4], kit.finish.plaster);
+  posts(b);
+}`,
+  'shared/posts.js': 'export function posts(b) {\n  for (const x of [-2.6, 2.6]) b.box(0x4a3020, [x, 1.5, 2], [0.3, 3, 0.3]);\n}',
+  'landscape.js': `export default function (kit) {
+  const plot = kit.plot('hut', 0, 0, 0.4);
+  kit.ground({ height: () => 1.5, level: [plot] });
+  kit.put(plot);
+  // A cone that is red below and blue on top
+  const ring = (y, r) => Array.from({ length: 8 }, (_, i) => [r * Math.cos((i * kit.TAU) / 8), y, r * Math.sin((i * kit.TAU) / 8)]);
+  const b = kit.batch('Cone');
+  b.add(kit.loft([ring(1.5, 0.5), ring(3, 0.1)], (i) => (i ? 0x0000ff : 0xff0000)), 0xffffff, [9, 0, 0]);
+}`,
+};
+const page = 'export default function (kit) {\n';
+// The order, and what comes back: a function for the finished landscape, or the expected message
+const cases = {
+  'a small landscape': [small, hut, ({ report, models, placed }) => {
+    assert.deepEqual(report.problems, []);
+    assert.deepEqual(models, ['hut']);
+    assert.equal(placed, 1);
+  }],
+  // The same railway and landscape as the built-in Bernina Pass, built with the kit alone
+  'Bernina Pass from the kit': [crossing, read('tools/made/bernina'), ({ report }) => {
+    // Three of its chalets stand on a slope, as they do in the original.
+    assert.deepEqual(report.problems.filter((text) => !/^chalet .* slope/.test(text)), []);
+    // About 570,000 without the chalets, people and train, which the app adds.
+    assert.ok(report.drawn.triangles > 400_000 && report.drawn.triangles < 4_000_000, 'Triangles: ' + report.drawn.triangles);
+    assert.ok(report.drawn.calls < 900, 'Draw calls: ' + report.drawn.calls);
+  }],
+  // The starter that was designed with the tools, with the search for faults that visitors skip
+  'Kyoto in Spring': [{ plan: kyoto.track, places: kyoto.scene.places }, read('src/kyoto'), ({ report, models }) => {
+    assert.deepEqual(report.problems, []);
+    for (const id of [kyoto, ...kyoto.others].flatMap((train) => train.service)) assert.ok(models.includes(id.slice(5)), id);
+    assert.ok(report.drawn.calls < 750, 'Draw calls: ' + report.drawn.calls);
+  }],
+  // The browser doesn't say where. The connector finds the line before a file gets this far.
+  'a typing mistake': [small, { 'landscape.js': page + '  const a = ;\n}' }, /SyntaxError.*landscape\.js/],
+  'a mistake while running': [small, { ...hut, 'landscape.js': page + '\n  kit.ground({ height: () => 1 });\n  kit.nothing.here();\n}' }, /landscape\.js \| 4/],
+  'a mistake in a shared file': [small, { ...hut, 'shared/posts.js': 'export function posts() {\n  throw new Error("post trouble");\n}' }, /post trouble.*shared\/posts\.js \| 2/s],
+  'a position that is no number': [small, { ...hut, 'shared/posts.js': 'export function posts(b) {\n  const at = {};\n  b.box(0x4a3020, [at.x, 1.5, 2], [0.3, 3, 0.3]);\n}' }, /position of this shape.*shared\/posts\.js \| 3/s],
+  'a mesh with broken corners': [small, { ...hut, 'landscape.js': page + "  kit.ground({ height: () => 1.5 });\n  const g = new kit.T.BoxGeometry(1, 0 / 0, 1);\n  kit.mesh(g, kit.finish.plaster, 'Well');\n}" }, /"Well" has a position or size.*landscape\.js/s],
+  'files that import each other': [small, { 'landscape.js': "import './shared/a.js';\nexport default () => {}", 'shared/a.js': "import './b.js';", 'shared/b.js': "import './a.js';" }, /a\.js/],
+  'a library from outside': [small, { 'landscape.js': "import x from 'three';\nexport default () => {}" }, /three/],
+  'a file without a function': [small, { 'landscape.js': 'export const x = 1' }, /default/],
+  'a message that isn’t from the kit': [small, { 'landscape.js': 'export default () => { self.postMessage({ pack: {} }); throw Error("own words"); }' }, /own words|not/],
+  'a stamp without a place': [small, { 'landscape.js': page + "  kit.ground({ height: () => 1 });\n  const b = kit.batch('X');\n  b.stamp(5, 0, 1, () => {});\n}" }, /position in b\.stamp is 5.*landscape\.js \| 4/s],
+  'an endless loop': [small, { 'landscape.js': 'export default () => { for (;;); }' }, /40 seconds/],
+};
+
+const server = await createServer({ cacheDir: 'node_modules/.vite-check', server: { host: '127.0.0.1', port: 0, open: false, hmr: false, watch: null }, logLevel: 'error' });
+await server.listen();
+const url = server.resolvedUrls.local[0];
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu'] });
+try {
+  const context = await browser.newContext();
+  const open = async () => {
+    const p = await context.newPage();
+    p.on('pageerror', (e) => assert.fail(e.stack));
+    await p.goto(url + '?layouts');
+    return p;
+  };
+  // Load the modules once before the cases run side by side.
+  await (await open()).evaluate(() => import('/src/made/box.ts'));
+  await Promise.all(
+    Object.entries(cases).map(async ([name, [order, files, expected]]) => {
+      const p = await open();
+      const out = await p.evaluate(
+        async (order) => {
+          const { build } = await import('/src/made/box.ts');
+          const r = await build(order);
+          if ('error' in r) return { error: [r.error, r.file, r.line].join(' | ') };
+          const { report, models, placed } = r.pack;
+          return { report, models: Object.keys(models), placed: placed.length };
+        },
+        { ...order, files },
+      );
+      if (typeof expected === 'function') {
+        assert.ok(!out.error, name + ': ' + out.error);
+        expected(out);
+      } else assert.match(out.error ?? 'It was accepted.', expected, name);
+      console.log('✓ ' + name + (out.report ? ` · ${out.report.drawn.calls} draw calls, ${(out.report.drawn.triangles / 1e6).toFixed(2)} M triangles` : ''));
+      await p.close();
+    }),
+  );
+
+  // Two trains with the same steam engine: each has a body of its own, and a change of train
+  // uses it again.
+  const engines = await (await open()).evaluate(async () => {
+    const [{ ModelLibrary }, { Train }, { initialLayout }] = await Promise.all([
+      import('/src/vehicles/library.ts'),
+      import('/src/vehicles/train.ts'),
+      import('/src/railway/layout.ts'),
+    ]);
+    const items = (...models) => initialLayout([], models).train;
+    const library = new ModelLibrary([]),
+      { root } = library.running(items('coach')[0]),
+      scene = new root.constructor();
+    const first = new Train(scene, library, items('branch', 'coach')),
+      second = new Train(scene, library, items('branch', 'coach'));
+    const bodies = [first.cars[0], second.cars[0]];
+    first.configure(items('engine', 'coach'));
+    first.configure(items('branch', 'coach'));
+    const lost = [first, second].filter((t) => t.cars.some((c) => c.parent !== scene)).length;
+    return { shared: bodies[0] === bodies[1], again: first.cars[0] === bodies[0], lost };
+  });
+  assert.deepEqual(engines, { shared: false, again: true, lost: 0 });
+  console.log('✓ two trains with the same steam engine');
+
+  // What a landscape's author may write in more than one way, and vehicle parts that move
+  const ways = await (await open()).evaluate(async (order) => {
+    const [{ build }, { unpack, Budget }, { driven }] = await Promise.all([
+      import('/src/made/box.ts'),
+      import('/src/made/unpack.ts'),
+      import('/src/vehicles/library.ts'),
+    ]);
+    const result = await build(order);
+    if ('error' in result) throw Error([result.error, result.file, result.line].join(' | '));
+    const { pack } = result,
+      live = { time: { value: 0 }, night: { value: 0 } },
+      budget = new Budget();
+    const find = (wired, name) => wired.meshes.filter((m) => m.name === name).map((m) => ({ ...m, shape: wired.geometries[m.geometry].attributes, index: wired.geometries[m.geometry].index }));
+    const span = (m) => {
+      const v = [...m.shape.position.array].filter((_, i) => i % 3 === 0);
+      return Math.round((Math.max(...v) - Math.min(...v)) * 100) / 100;
+    };
+    // Space inside a skin: less than zero when it is inside out
+    const volume = ({ shape, index }) => {
+      const p = shape.position.array;
+      let sum = 0;
+      for (let i = 0; i < index.length; i += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => p.subarray(index[i + k] * 3, index[i + k] * 3 + 3));
+        sum += a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+      }
+      return sum;
+    };
+    const engine = unpack(pack.models.engine.body, live, budget).root,
+      move = driven(engine),
+      part = (does) => engine.children.find((o) => o.userData.moving?.does === does);
+    const gaps = [];
+    for (const s of [0, 0.7, 1.9, 3.3]) {
+      move(s);
+      engine.updateMatrixWorld(true);
+      // The rod's far end stays on the piston, and its near end on the crank pin.
+      const end = part('link').localToWorld(engine.position.clone().set(2, 0, 0)),
+        piston = part('slide').localToWorld(engine.position.clone().set(2, 0.2, 0)),
+        pin = part('turn').localToWorld(engine.position.clone().set(0.3, 0, 0)),
+        near = part('link').localToWorld(engine.position.clone()),
+        rod = part('circle').localToWorld(engine.position.clone());
+      gaps.push(end.distanceTo(piston), pin.distanceTo(near), pin.distanceTo(rod));
+    }
+    move(0.1);
+    return {
+      colors: ['One', 'Few'].map((name) => [...find(pack.scene, name)[0].shape.color.array.slice(0, 3)].map((v) => Math.round(v * 100) / 100)),
+      copies: find(pack.scene, 'Few').map((m) => m.copies?.count),
+      stamps: ['Plain stamp', 'Large stamp'].map((name) => span(find(pack.scene, name)[0])),
+      outside: ['Left loft', 'Right loft'].map((name) => volume(find(pack.scene, name)[0]) > 0),
+      gap: Math.max(...gaps),
+      forward: part('turn').rotation.z < 0,
+    };
+  }, {
+    ...small,
+    files: {
+      'landscape.js': `export default function ({ batch, ground, repeat, loft, mesh, finish, TAU }) {
+  ground({ height: () => 1.5 });
+  batch('One').box([1, 0, 0.25], [0, 3, 0], [1, 1, 1]);
+  repeat('Few', [{ x: -60, z: 0 }, { x: 60, z: 0 }, { x: 0, z: 30 }], (b) => b.box([1, 0, 0.25], [0, 1, 0], [1, 1, 1]));
+  const a = batch('Plain stamp'), c = batch('Large stamp');
+  // Each has a finish of its own, since shapes with the same one are joined.
+  a.stamp([9, 0, 0], () => a.box(0xffffff, [0, 3, 0], [1, 1, 1], finish.satin));
+  c.stamp([9, 0, 9], 0, 2, () => c.box(0xffffff, [0, 3, 0], [1, 1, 1], finish.enamel));
+  for (const [name, way, skin] of [['Left loft', 1, 'metal'], ['Right loft', -1, 'steel']]) {
+    const ring = (y) => Array.from({ length: 12 }, (_, i) => [Math.cos((i * TAU) / 12), y, way * Math.sin((i * TAU) / 12)]);
+    mesh(loft([ring(3), ring(5)], 0xffffff), finish[skin], name);
+  }
+}`,
+      'models/engine.js': `export const info = { kind: 'locomotive', name: 'Engine', color: 0x223344, length: 9, gear: false };
+export default function (kit) {
+  kit.batch('Body').box(0x223344, [0, 2, 0], [9, 2, 2]);
+  const axle = { x: 1, y: 0.6, radius: 0.6 }, crank = 0.3;
+  kit.moving(axle).cyl(0x992222, [0, 0, 0.8], 0.6, 0.1, 'z');
+  kit.moving({ ...axle, does: 'circle', crank }).box(0xcccccc, [-1, 0, 1], [2, 0.1, 0.05]);
+  kit.moving({ ...axle, does: 'link', crank, length: 2, rise: 0.2 }).box(0xcccccc, [1, 0, 1.1], [2, 0.1, 0.05]);
+  kit.moving({ ...axle, does: 'slide', crank, length: 2, rise: 0.2 }).box(0xcccccc, [2.2, 0.2, 1.1], [0.6, 0.1, 0.05]);
+}`,
+    },
+  });
+  assert.deepEqual(ways.colors, [[1, 0, 0.25], [1, 0, 0.25]], 'Colors given as lists');
+  assert.deepEqual(ways.copies, [3], 'A few copies in one go');
+  assert.deepEqual(ways.stamps, [1, 2]);
+  assert.deepEqual(ways.outside, [true, true], 'Lofts face outwards');
+  assert.ok(ways.gap < 1e-5, 'Rods come apart: ' + ways.gap);
+  assert.ok(ways.forward, 'Wheels turn backwards');
+  console.log('✓ colors as lists, stamps, lofts, a few copies, wheels and rods');
+
+  // The page trusts nothing in the data either.
+  const p = await open();
+  const refused = await p.evaluate(async (order) => {
+    const { build } = await import('/src/made/box.ts'),
+      { unpack, Budget } = await import('/src/made/unpack.ts');
+    const { pack } = await build(order);
+    const live = { time: { value: 0 }, night: { value: 0 } },
+      plain = { type: 'MeshStandardMaterial', settings: {}, maps: {} };
+    const attempt = (change) => {
+      const wired = structuredClone(pack.scene);
+      change?.(wired);
+      try {
+        unpack(wired, live, new Budget());
+        return 'accepted';
+      } catch {
+        return 'refused';
+      }
+    };
+    const paints = pack.scene.geometries.map(({ attributes: { color } }) => {
+      const at = (channel) => !!color && color.array.some((v, i) => i % 3 === channel && v === 1);
+      return at(0) && !at(1) && at(2);
+    });
+    if (!paints.includes(true)) throw Error('A loft lost the colors of its corners.');
+    return {
+      untouched: attempt(),
+      'a position that is no number': attempt((w) => (w.geometries[0].attributes.position.array[1] = NaN)),
+      'an index past the end': attempt((w) => (w.geometries.find((g) => g.index).index[0] = 4e9)),
+      'an unknown material': attempt((w) => (w.materials[0] = { type: 'ShaderMaterial', settings: {}, maps: {} })),
+      'a finish by another name': attempt((w) => (w.materials[0] = { shared: 'constructor' })),
+      'a mesh without a shape': attempt((w) => (w.meshes[0].geometry = 99_999)),
+      'lists within lists': attempt((w) => (w.materials[0] = { ...plain, shader: { vertex: 'v', fragment: 'f', uniforms: { x: { list: Array(200).fill({ list: Array(200).fill({ list: Array(200).fill({ number: 1 }) }) }) } } } })),
+      'a list with too many values': attempt((w) => (w.materials[0] = { ...plain, shader: { vertex: 'v', fragment: 'f', uniforms: Object.fromEntries(Array.from({ length: 220 }, (_, i) => ['x' + i, { list: Array(256).fill({ number: 1 }) }])) } })),
+      'an endless written-out loop': attempt((w) => (w.materials[0] = { ...plain, shader: { vertex: 'v', fragment: '#pragma unroll_loop_start\nfor (int i = 0; i < 5000000; i++) { a; }\n#pragma unroll_loop_end', uniforms: {} } })),
+      'too many copies': attempt((w) => (w.meshes[0].copies = { count: 1e9, matrices: w.geometries[0].attributes.position })),
+    };
+  }, { ...small, files: hut });
+  const { untouched, ...forged } = refused;
+  assert.equal(untouched, 'accepted');
+  for (const [name, result] of Object.entries(forged)) assert.equal(result, 'refused', name);
+  console.log('✓ forged data is refused: ' + Object.keys(forged).join(', '));
+} finally {
+  await browser.close();
+  await server.close();
+}

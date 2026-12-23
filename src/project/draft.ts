@@ -1,0 +1,437 @@
+// A layout while it is being made with an AI model. The model sends what it wants: a track
+// design, colors, light, views and scenery files. Positions, gaps, counts and prices are
+// always worked out here. Nothing in this file touches the page or the renderer.
+import type { Result, Design, Finding, Spot } from '../track/design.ts';
+import { separateLoops, unit } from '../track/network.ts';
+import { trackOf } from '../track/running.ts';
+import { catalog, isVehicle, type ModelId, type VehicleId } from '../railway/catalog.ts';
+import { isColor, mix, number, plainColors, themeOf, type Colors } from './colors.ts';
+import { format, type Light, type PiecePlan, type Project, type Shot, type Sky, type Vec } from './format.ts';
+
+export const draftFormat = 'layoutyard/draft@1';
+// Scene distances are full-size metres. 0, 0 is the middle of the table and y = 0 its top.
+// The renderer draws the table top at this height.
+export const tableTop = -5.4;
+
+export interface SkyWish {
+  sun?: string;
+  // 1 is a clear day
+  strength?: number;
+  sky?: string;
+  bounce?: string;
+  haze?: string;
+  // 0 is crisp and 1 is fog
+  mist?: number;
+  brightness?: number;
+}
+export interface LightWish {
+  // Where the sun stands: 0 is behind the table, 90 to its right, 180 in front.
+  from?: number;
+  height?: number;
+  day?: SkyWish;
+  evening?: SkyWish;
+}
+export interface ViewWish {
+  id: string;
+  name: string;
+  look: Vec;
+  from: Vec;
+  // Landscape field of view in degrees
+  angle?: number;
+  blur?: number;
+}
+export interface Suggestion {
+  kind: 'train' | 'building' | 'people' | 'scenery';
+  name: string;
+  note?: string;
+  // One of the app's own models
+  model?: string;
+  // A real product to buy
+  article?: string;
+}
+export interface Setting {
+  description?: string;
+  place?: string;
+  era?: string;
+  train?: string[];
+  speed?: number;
+  // Trains on loops that the first train can't reach
+  others?: { track: string; train?: string[]; speed?: number; backwards?: boolean }[];
+  colors?: Colors;
+  light?: LightWish;
+  views?: ViewWish[];
+  suggestions?: Suggestion[];
+}
+export interface TrackVersion {
+  revision: number;
+  plan: PiecePlan;
+  design: Design;
+  places: Spot[];
+  crossings: Result['crossings'];
+  findings: Finding[];
+}
+export interface Draft {
+  format: typeof draftFormat;
+  id: string;
+  title: string;
+  // The AI app that works on it, if known
+  by?: string;
+  // Goes up with every change
+  revision: number;
+  track?: TrackVersion;
+  // The track version that the owner approved. Only the app sets this.
+  approved?: number;
+  setting: Setting;
+  files: Record<string, { text: string; revision: number }>;
+  // What the owner asked for in the app, newest last
+  asked: { text: string; revision: number }[];
+  // The result of the last scenery check in the app
+  checked?: { revision: number; ok: boolean; notes: string[] };
+}
+export const newDraft = (id: string, title: string): Draft => ({
+  format: draftFormat,
+  id,
+  title,
+  revision: 1,
+  setting: {},
+  files: {},
+  asked: [],
+});
+
+export const kitVersion = 1;
+export const fileName = /^(landscape|(models|shared)\/[a-z][a-z\d-]{0,39})\.js$/;
+export const limits = { file: 120_000, files: 100, total: 1_500_000, models: 40 };
+
+// ---- Text from outside goes into the page's markup. Characters with a meaning there are
+// replaced by look-alikes, so no name can add an element, an attribute or an entity.
+const lookAlike: Record<string, string> = { '<': '‹', '>': '›', '"': '”', '`': '’' };
+export const plain = (text: string) =>
+  text
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, ' ')
+    .replace(/[<>"`]/g, (c) => lookAlike[c])
+    .replace(/&(?=#?\w+;)/g, '＆');
+function plainDeep<T>(value: T, depth = 0): T {
+  if (depth > 12) throw Error('This layout file is nested too deeply.');
+  if (typeof value === 'string') return plain(value.slice(0, 5000)) as T;
+  if (typeof value === 'number' && !Number.isFinite(value)) throw Error('This layout file has a bad number.');
+  if (Array.isArray(value)) return value.map((v) => plainDeep(v, depth + 1)) as T;
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value)
+        // These would decide what an object looks like as text.
+        .filter(([k]) => !['toString', 'valueOf', 'toJSON', '__proto__'].includes(k))
+        .map(([k, v]) => [plain(k), plainDeep(v, depth + 1)]),
+    ) as T;
+  return value;
+}
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+export const draftId = /^[a-z\d-]{3,64}$/;
+// Names that mean something else in an address
+export const reserved = (id: string) => ['falkenried', 'bernina', 'kyoto', 'new'].includes(id);
+
+// Far more than the largest table needs, and little enough to draw at once
+const planLimits = { values: 60_000, reach: 50_000, lines: 300, corners: 100, bays: 80 };
+function soundPlan(plan: PiecePlan) {
+  let values = 0;
+  const walk = (v: unknown): boolean => {
+    if (++values > planLimits.values) return false;
+    if (typeof v === 'number') return Math.abs(v) <= planLimits.reach;
+    return !v || typeof v !== 'object' || Object.values(v).every(walk);
+  };
+  return (
+    isObject(plan) &&
+    walk(plan) &&
+    [plan.title, plan.summary].every((v) => typeof v === 'string') &&
+    Array.isArray(plan.outline) &&
+    plan.outline.length > 2 &&
+    plan.outline.length <= planLimits.corners &&
+    Array.isArray(plan.lines) &&
+    plan.lines.length <= planLimits.lines &&
+    // Only the built-in layouts draw a turnout in their own way.
+    Object.values(plan.turnouts ?? {}).every((t) => isObject(t) && !('drawn' in t)) &&
+    (plan.bridges ?? []).every(({ bays }) => Number.isInteger(bays) && bays > 0 && bays <= planLimits.bays)
+  );
+}
+const text = (value: unknown, most: number) => (typeof value === 'string' ? value.slice(0, most) : undefined);
+const objects = <T>(value: T[] | undefined, most: number) =>
+  (Array.isArray(value) ? value : []).filter(isObject).slice(0, most) as T[];
+// Keep what has the right kind of value. The rest falls back to a default later.
+function readSetting(value: unknown): Setting {
+  if (!isObject(value)) return {};
+  const s = value as Setting;
+  const setting: Setting = {
+    ...s,
+    description: text(s.description, 200),
+    place: text(s.place, 60),
+    era: text(s.era, 60),
+    ...(s.others ? { others: objects(s.others, 12) } : {}),
+    ...(s.views ? { views: objects(s.views, 12).map((v) => ({ ...v, name: text(v.name, 60) ?? 'View' })) } : {}),
+    ...(s.suggestions
+      ? {
+          suggestions: objects(s.suggestions, 40).map((v) => ({
+            kind: v.kind,
+            name: text(v.name, 60) ?? 'Without a name',
+            note: text(v.note, 160),
+            model: text(v.model, 60),
+            article: text(v.article, 24),
+          })),
+        }
+      : {}),
+    light: isObject(s.light)
+      ? { ...s.light, day: isObject(s.light.day) ? s.light.day : undefined, evening: isObject(s.light.evening) ? s.light.evening : undefined }
+      : undefined,
+    colors: isObject(s.colors) ? s.colors : undefined,
+  };
+  // An empty field would look like a wish.
+  return Object.fromEntries(Object.entries(setting).filter(([, v]) => v !== undefined));
+}
+
+// Check a draft from a file or the server before anything uses it.
+export function readDraft(value: unknown): Draft {
+  if (!isObject(value) || value.format !== draftFormat) throw Error('This is not a Layout Yard layout.');
+  const { files, ...rest } = value as unknown as Draft;
+  if (!isObject(files)) throw Error('This layout file has no list of scenery files.');
+  const draft = plainDeep(rest) as Draft;
+  if (typeof draft.id !== 'string' || !draftId.test(draft.id)) throw Error('This layout file has no valid name.');
+  draft.title = text(draft.title, 80)?.trim() || 'Untitled layout';
+  draft.revision = Number.isInteger(draft.revision) ? draft.revision : 1;
+  if (typeof draft.by !== 'string') delete draft.by;
+  draft.setting = readSetting(draft.setting);
+  draft.asked = objects(draft.asked, 20).map((a) => ({ text: text(a.text, 2000) ?? '', revision: Number(a.revision) || 1 }));
+  draft.files = {};
+  let total = 0;
+  for (const [name, file] of Object.entries(files)) {
+    if (!fileName.test(name) || typeof file?.text !== 'string') throw Error('Unknown scenery file ' + plain(name));
+    total += file.text.length;
+    draft.files[name] = { text: file.text, revision: Number(file.revision) || 1 };
+  }
+  if (total > limits.total || Object.keys(draft.files).length > limits.files)
+    throw Error('This layout has too much scenery code.');
+  if (draft.track) {
+    const { track } = draft;
+    if (!isObject(track) || !Number.isInteger(track.revision) || !soundPlan(track.plan))
+      throw Error('The track in this layout file is damaged.');
+    track.places = objects(track.places, 40).filter(
+      (p) => /^[a-z][\w-]{0,40}$/.test(String(p.id)) && [p.x, p.z, p.height, p.degrees, p.length].every(Number.isFinite),
+    );
+    for (const p of track.places) p.name = text(p.name, 60) ?? p.id;
+    track.crossings = objects(track.crossings, 40).filter((c) => [c.x, c.z, c.clear].every(Number.isFinite));
+    for (const c of track.crossings) [c.over, c.under] = [text(c.over, 60) ?? '', text(c.under, 60) ?? ''];
+    track.findings = objects(track.findings, 100).filter((f) => typeof f.text === 'string');
+    // Compiling the plan proves that every piece, joint and route in it exists.
+    compose(draft);
+  }
+  return draft;
+}
+
+// ---- From a draft to a project
+
+const clamp = (value: unknown, low: number, high: number, fallback: number) =>
+  typeof value === 'number' && Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : fallback;
+const color = (value: unknown, fallback: number) => (isColor(value) ? number(value) : fallback);
+
+const clearDay: Sky = {
+  sun: [0xffe6c8, 3.9],
+  fill: [0xc6dcff, 0xc9b59c, 0.82],
+  side: [0xd9e4ff, 0.9],
+  reflections: 0.44,
+  fog: [0xd3dce3, 0.00157],
+  exposure: 0.98,
+};
+const evening: Sky = {
+  sun: [0x8fa3d8, 0.91],
+  fill: [0xacbdfb, 0x776a7d, 0.71],
+  side: [0xffbc84, 0.27],
+  reflections: 0.154,
+  fog: [0x45507a, 0.0032],
+  exposure: 1.79,
+};
+const skyOf = (base: Sky, wish: SkyWish = {}): Sky => ({
+  sun: [color(wish.sun, base.sun[0]), base.sun[1] * clamp(wish.strength, 0.15, 1.6, 1)],
+  fill: [color(wish.sky, base.fill[0]), color(wish.bounce, base.fill[1]), base.fill[2]],
+  side: base.side,
+  reflections: base.reflections,
+  fog: [
+    color(wish.haze, base.fog[0]),
+    wish.mist === undefined ? base.fog[1] : 0.0006 + 0.0075 * clamp(wish.mist, 0, 1, 0.12) ** 1.5,
+  ],
+  exposure: base.exposure * clamp(wish.brightness, 0.6, 1.5, 1),
+});
+
+const round = (v: number) => Math.round(v * 1000) / 1000;
+const degrees = Math.PI / 180;
+export function lightOf(wish: LightWish = {}, half: { x: number; z: number }): Light {
+  const from = clamp(wish.from, -360, 360, 130) * degrees,
+    height = clamp(wish.height, 12, 80, 42) * degrees;
+  // Fit the shadow box around the table and everything up to 30 m above it.
+  const toSun = [
+    Math.sin(from) * Math.cos(height),
+    Math.sin(height),
+    -Math.cos(from) * Math.cos(height),
+  ];
+  const right = [Math.cos(from), 0, Math.sin(from)];
+  const up = [
+    toSun[1] * right[2] - toSun[2] * right[1],
+    toSun[2] * right[0] - toSun[0] * right[2],
+    toSun[0] * right[1] - toSun[1] * right[0],
+  ];
+  const reach = [0, 0, 0];
+  for (const x of [-half.x, half.x])
+    for (const z of [-half.z, half.z])
+      for (const y of [tableTop - 4, 30])
+        [right, up, toSun].forEach((axis, i) => {
+          reach[i] = Math.max(reach[i], Math.abs(axis[0] * x + axis[1] * y + axis[2] * z));
+        });
+  const distance = reach[2] + 20;
+  return {
+    sun: toSun.map((v) => round(v * distance)) as unknown as Vec,
+    shadow: [Math.ceil(reach[0] + 2), Math.ceil(reach[1] + 2), Math.ceil(distance + reach[2] + 10)],
+    day: skyOf(clearDay, wish.day),
+    dusk: skyOf(evening, wish.evening),
+  };
+}
+
+const vec = (value: unknown): Vec | undefined =>
+  Array.isArray(value) && value.length === 3 && value.every((v) => Number.isFinite(v))
+    ? (value.map((v) => clamp(v, -900, 900, 0)) as unknown as Vec)
+    : undefined;
+const lift = ([x, y, z]: Vec): Vec => [round(x), round(y + tableTop), round(z)];
+
+// Table millimetres to scene metres
+export const sceneOf = (track: { center: { x: number; z: number } }, x: number, z: number) =>
+  [round((x - track.center.x) * unit), round((z - track.center.z) * unit)] as const;
+
+function shotsOf(draft: Draft, track: ReturnType<typeof trackOf>) {
+  const shots: Shot[] = [];
+  for (const wish of draft.setting.views ?? []) {
+    const look = vec(wish.look),
+      from = vec(wish.from);
+    if (!look || !from || typeof wish.id !== 'string' || !/^[a-z][\w-]*$/.test(wish.id)) continue;
+    if (['follow', 'side', 'cab', 'layout', 'free'].includes(wish.id) || shots.some((s) => s.id === wish.id))
+      continue;
+    const angle = clamp(wish.angle, 18, 70, 38);
+    shots.push({
+      id: wish.id,
+      name: String(wish.name ?? wish.id),
+      target: lift(look),
+      from: lift(from),
+      fov: [angle, Math.min(75, angle * 1.35)],
+      blur: clamp(wish.blur, 0, 1, 0.4),
+    });
+  }
+  // Without views of its own, a layout still shows its stations and bridges.
+  const places = [...draft.track!.places].sort((a, b) => Number(b.kind === 'station') - Number(a.kind === 'station'));
+  if (!shots.length)
+    for (const place of places.slice(0, 6)) {
+      const [x, z] = sceneOf(track, place.x, place.z),
+        a = place.degrees * degrees;
+      const y = place.height * unit;
+      // Look from the side that has more table in front of it
+      const side = z > 0 ? 1 : -1,
+        across = Math.cos(a) * side >= 0 ? 1 : -1;
+      const out = place.kind === 'bridge' ? 30 : 13;
+      shots.push({
+        id: place.id,
+        name: place.name,
+        target: lift([x, y + 2, z]),
+        from: lift([
+          x - Math.cos(a) * 17 - Math.sin(a) * out * across,
+          y + (place.kind === 'bridge' ? 5 : 4.4),
+          z - Math.sin(a) * 17 + Math.cos(a) * out * across,
+        ]),
+      });
+    }
+  return shots;
+}
+
+export const saveName = (id: string) => 'layoutyard.project.' + id;
+export function compose(draft: Draft): Project {
+  if (!draft.track) throw Error('This layout has no track yet.');
+  const { setting } = draft;
+  const track = trackOf(draft.track.plan),
+    half = track.extent;
+  const colors: Colors = {
+    ...plainColors,
+    ...Object.fromEntries(Object.entries(setting.colors ?? {}).filter(([, v]) => isColor(v))),
+  };
+  const theme = themeOf(colors);
+  const size = [round(half.x * 2.3), round(half.z * 2.3)] as const;
+  const corner = ([x, z]: readonly [number, number]) =>
+    [
+      Math.round(256 + ((x - track.center.x) * unit * 512) / size[0]),
+      Math.round(160 + ((z - track.center.z) * unit * 320) / size[1]),
+    ] as const;
+  const made = Object.keys(draft.files).length > 0 && draft.approved === draft.track.revision;
+  // Vehicles of the app, and those that come with the scenery files
+  const known = (list: unknown) =>
+    (Array.isArray(list) ? list : []).filter(
+      (id: unknown): id is VehicleId =>
+        typeof id === 'string' &&
+        (id.startsWith('made/')
+          ? made && Object.hasOwn(draft.files, 'models/' + id.slice(5) + '.js')
+          : Object.hasOwn(catalog, id) && isVehicle(id as ModelId)),
+    );
+  const train = known(setting.train);
+  const others = separateLoops(track).map((loop) => {
+    const wish = setting.others?.find((o) => typeof o?.track === 'string' && o.track + '-loop' === loop.id),
+      service = known(wish?.train);
+    return {
+      loop: loop.id,
+      ...(service.length ? { service } : {}),
+      ...(wish?.speed === undefined ? {} : { speed: clamp(wish.speed, 5, 200, 50) }),
+      ...(typeof wish?.backwards === 'boolean' ? { backwards: wish.backwards } : {}),
+    };
+  });
+  const wide = round(half.x * 1.2 + 3),
+    tall = round(half.z * 0.96 + 21.5);
+  return {
+    format,
+    id: draft.id,
+    revision: draft.revision,
+    title: draft.title,
+    description: setting.description ?? draft.track.plan.summary,
+    place: setting.place ?? 'Your layout',
+    era: setting.era ?? 'Any era',
+    save: saveName(draft.id),
+    track: draft.track.plan,
+    service: train.length ? train : ['branch', 'coach', 'coach', 'coach'],
+    speed: clamp(setting.speed, 5, 200, 50),
+    ...(others.length ? { others } : {}),
+    prefer: [],
+    first: 'cottage',
+    theme,
+    bench: [number(mix(theme['case-2'], '#000000', 0.12)), number(mix(theme['case-3'], '#000000', 0.12))],
+    look: {
+      light: lightOf(setting.light, half),
+      lampHeight: [0, 0],
+      shade: { size, shape: track.outline.map(corner) },
+      cameras: {
+        shots: shotsOf(draft, track),
+        table: {
+          fit: [tall, wide],
+          target: [0, tableTop + 5, 0],
+          from: [-0.156, 0.734, 0.662],
+          limit: round(Math.max(340, 2.6 * wide)),
+          // On a phone, look along the table instead of across it.
+          ...(half.x > 1.25 * half.z ? { upright: { fit: [round(half.x * 1.2), round(half.z * 1.62)], from: [0.63, 0.76, 0.16] } } : {}),
+        },
+        arrange: {
+          height: [round(2.6 * tall + 16), round(2.1 * wide), round(1.6 * wide)],
+          wide: [0, tableTop + 5, 0],
+          tall: [0, tableTop + 5, 0],
+        },
+        floor: tableTop + 0.54,
+        ceiling: 43,
+      },
+    },
+    scene: made
+      ? {
+          kind: 'made',
+          kit: kitVersion,
+          files: Object.fromEntries(Object.entries(draft.files).map(([name, { text }]) => [name, text])),
+          places: draft.track.places,
+        }
+      : { kind: 'bare' },
+  };
+}

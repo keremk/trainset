@@ -1,6 +1,7 @@
 import { initialLayout, trainLength as lengthOf } from '../railway/layout.ts';
 import { scale } from '../railway/line.ts';
-import { makeRoute, runs, type Route, type RouteId } from './plan.ts';
+import type { Route, Track } from './network.ts';
+import { network } from './plan.ts';
 
 // This short train fits completely beyond the final turnout on both sidings.
 // Its order, colours and wheelbases live outside the track description.
@@ -8,21 +9,21 @@ export const mm = 1000 / scale;
 export const freight = ['shunter', 'tank', 'van'] as const;
 export const trainLength = lengthOf(initialLayout([], freight).train) * mm;
 export const bufferMargin = 36;
-const junction = runs.pass.length;
-const approach = junction - 520;
-// Even the longest permitted train must fit on the shared approach when restarting.
-export const approachCapacity = (approach - 5) / mm;
 
 export class Drive {
+  readonly track: Track;
   route: Route;
   size = trainLength;
   limit = 285;
-  readonly single: boolean;
-  constructor(loop?: Route) {
-    this.single = !!loop;
-    this.route = loop ?? makeRoute('station');
+  constructor(track: Track = network) {
+    this.track = track;
+    this.route = track.route(track.routes[0].id);
   }
-  pending?: RouteId;
+  // One continuous loop without pieces, routes or slopes.
+  get single() {
+    return this.track.single;
+  }
+  pending?: string;
   front = 1360;
   direction = 1;
   distance = 0;
@@ -33,20 +34,50 @@ export class Drive {
 
   get clear() {
     // All wheels, buffers and couplings must be on the shared line.
-    return this.front >= this.size + 5 && this.front < junction - 5;
+    return this.front >= this.size + 5 && this.front < this.track.shared - 5;
   }
 
-  select(id: RouteId) {
-    if (this.single) return;
-    this.pending = id === this.route.name ? undefined : id;
-    if (this.clear && this.pending) {
-      this.route = makeRoute(this.pending);
-      this.pending = undefined;
+  // How far the train's position moves when it changes routes where it stands. It must stand
+  // on lines that both routes run through in the same order.
+  private offset(next: Route) {
+    if (this.clear) return 0;
+    if (!this.track.anywhere) return undefined;
+    const rear = this.front - this.size - 5;
+    if (rear < 0) return undefined;
+    let s = 0;
+    for (const [i, run] of this.route.path.entries()) {
+      if (rear < s + run.length) {
+        let there = 0;
+        const j = next.path.indexOf(run);
+        if (j < 0) return undefined;
+        for (let k = 0; k < j; k++) there += next.path[k].length;
+        let end = s + run.length;
+        for (let k = 1; end < this.front + 5; k++) {
+          if (!this.route.path[i + k] || next.path[j + k] !== this.route.path[i + k]) return undefined;
+          end += this.route.path[i + k].length;
+        }
+        return there - s;
+      }
+      s += run.length;
     }
+    return undefined;
+  }
+
+  select(id: string) {
+    if (this.track.routes.length < 2) return;
+    this.pending = id === this.route.name ? undefined : id;
+    if (!this.pending) return;
+    const next = this.track.route(this.pending),
+      move = this.offset(next);
+    if (move === undefined) return;
+    this.route = next;
+    this.front += move;
+    this.pending = undefined;
   }
 
   restart() {
-    this.front = approach;
+    if (this.track.anywhere) this.front = Math.min(this.track.approach, this.route.length - bufferMargin);
+    else this.front = this.track.approach;
     this.direction = 1;
     this.wait = 0;
     this.speed = 220;
@@ -80,9 +111,14 @@ export class Drive {
       if (!this.wait) this.reverse();
       return;
     }
-    const { length, closed } = this.route;
+    const { length, closed } = this.route,
+      { approach } = this.track;
     const stop =
-      this.direction > 0 ? length - bufferMargin : this.front > approach ? approach : this.size + 5;
+      this.direction > 0
+        ? length - bufferMargin
+        : this.front > approach && !this.track.anywhere
+          ? approach
+          : this.size + 5;
     const remaining = closed ? Infinity : Math.abs(stop - this.front);
     const acceleration = 210;
     this.speed = Math.min(
@@ -99,6 +135,6 @@ export class Drive {
       this.speed = 0;
       this.wait = 1.8;
     }
-    if (this.pending && this.clear) this.select(this.pending);
+    if (this.pending && (this.clear || this.track.anywhere)) this.select(this.pending);
   }
 }

@@ -136,11 +136,11 @@ export class Selection {
       eye
         .set(
           dx * forward + dz * side,
-          nav.mountain ? 8.23 : index === 1 ? 4.81 : 5.12,
+          nav.relief ? 8.23 : index === 1 ? 4.81 : 5.12,
           dz * forward - dx * side,
         )
         .multiplyScalar(framing);
-      if (nav.mountain && z > 14)
+      if (nav.relief && z > 14)
         eye.set(dx * forward - dz * side, 7.16, dz * forward + dx * side).multiplyScalar(framing);
       this.anchor = new T.Vector3(x, y + height + (index === 1 ? 0.932 : 0.336), z);
       this.marker.position.set(x, y + 0.017, z);
@@ -165,7 +165,7 @@ export class Selection {
           starter.x !== copy.pose.x ||
           starter.z !== copy.pose.z ||
           starter.yaw !== copy.pose.yaw);
-      if (moved || nav.mountain) {
+      if (moved || nav.relief) {
         const size = box.getSize(new T.Vector3());
         const distance = isPerson ? 5.31 : Math.max(size.x, size.y, size.z) * 2.34;
         eye

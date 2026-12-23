@@ -1,5 +1,5 @@
 import { catalog } from '../railway/catalog.ts';
-import { Batch, PI, lettering, numberPlate, type V } from '../render/kit.ts';
+import { Batch, PI, lettering, numberPlate, signs, type V } from '../render/kit.ts';
 import { roof, roofEnd, rivets, windowPanel } from './parts.ts';
 import {
   black,
@@ -126,7 +126,7 @@ export function coach(b: Batch) {
         [d * 2.941, 1.817, s * 1.439],
         0.782,
         0.156,
-        lettering(d === 1 ? 'MÜNCHEN' : 'FALKENRIED', '#e8d0a1', '#232b21'),
+        lettering(d === 1 ? 'MÜNCHEN' : signs.station, '#e8d0a1', '#232b21'),
         turn,
       );
     }

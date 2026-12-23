@@ -1,18 +1,19 @@
 import './interface/livery.css';
-import { activeProject, projects } from './railway/projects.ts';
+import { activeProject, open, openingTrain, projects, type OpenProject } from './railway/projects.ts';
+import { installThemes } from './project/theme.ts';
+import type { Kept } from './project/store.ts';
 import { initialLayout, readTrain } from './railway/layout.ts';
-import { switchView } from './interface/layouts.ts';
+import { layoutUrl, switchView } from './interface/layouts.ts';
 
 const query = new URLSearchParams(location.search);
 // Links into a layout carry at least one of these. Any other address,
 // including one with a campaign tag, is the start page.
 const views =
-  'layout track build run model place car view s cam frame front route pending reverse speed still clean dusk fullres adaptive';
+  'layout track parts build run model place car view s cam frame front route pending reverse speed still clean dusk fullres adaptive';
 const inside = !query.has('layouts') && views.split(' ').some((name) => query.has(name));
-const id = activeProject(query),
-  project = projects[id];
 const boot = document.getElementById('boot')!;
-document.documentElement.dataset.livery = id;
+// A design tool gives the owner this link. The part after # never leaves the browser.
+const invitation = /^#draft=([a-z\d-]{3,64})\.([\w-]{16,64})$/;
 
 async function theme(load: Promise<{ default: string }>) {
   const style = document.createElement('style');
@@ -27,16 +28,16 @@ async function openStart() {
     import('./start/start.ts'),
     theme(import('./start/start.css?inline')),
   ]);
-  start(query);
+  await start(query);
   boot.remove();
 }
-async function openTrack() {
+async function openTrack(project: OpenProject, kept?: Kept) {
   document.title = project.title + ' track plan — Layout Yard';
   const [{ study }] = await Promise.all([
     import('./track/study.ts'),
     theme(import('./track/study.css?inline')),
   ]);
-  const base = initialLayout([], project.service);
+  const base = initialLayout([], openingTrain(project));
   let train = base.train;
   try {
     train = readTrain(localStorage.getItem(project.rules.key), base, project.rules);
@@ -44,11 +45,12 @@ async function openTrack() {
     /* private mode */
   }
   study({
-    id,
-    single: project.track === 'single',
+    id: project.id,
+    track: project.line,
+    speed: project.speed,
     train,
     scenery: (d, speed, framing) =>
-      switchView(id, false, {
+      switchView(project.id, false, {
         front: d.front,
         route: d.route.name,
         pending: d.pending,
@@ -58,17 +60,99 @@ async function openTrack() {
         framing,
       }),
   });
+  if (!kept?.draft) return;
+  const [{ accompany }] = await Promise.all([
+    import('./project/accompany.ts'),
+    theme(import('./project/proposal.css?inline')),
+  ]);
+  accompany(project, kept);
 }
-async function openLayout() {
+async function openParts(project: OpenProject, kept?: Kept) {
+  const [{ parts }] = await Promise.all([
+    import('./parts/parts.ts'),
+    theme(import('./parts/parts.css?inline')),
+  ]);
+  const { follow } = await import('./project/live.ts');
+  const live =
+    kept?.key &&
+    follow(kept, {
+      change: (now, before) => {
+        if (now.track?.revision !== before?.track?.revision) location.reload();
+      },
+      ask: async () => ({ error: 'The owner is reading the parts list. Ask them to open the scenery.' }),
+    });
+  parts(project, kept?.draft, live || undefined);
+  boot.remove();
+}
+async function openLayout(project: OpenProject, kept?: Kept) {
   document.title = project.title + ' — Layout Yard';
-  const [app] = await Promise.all([import('./main.ts'), theme(import('./interface/app.css?inline'))]);
-  app.launch();
+  const [app] = await Promise.all([
+    import('./main.ts'),
+    theme(import('./interface/app.css?inline')),
+    // Also for a starter that was designed with the tools: it has more cameras than the others.
+    (kept || project.scene.kind === 'made') && theme(import('./made/made.css?inline')),
+  ]);
+  app.launch(kept);
 }
-if (inside) boot.innerHTML = project.title + '<small>Setting up the layout…</small>';
-document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = inside
-  ? getComputedStyle(document.documentElement).getPropertyValue('--body')
-  : '#262b28';
-(inside ? (query.has('track') ? openTrack() : openLayout()) : openStart()).catch((e) => {
+// Nothing to show before the first track arrives.
+async function openWaiting(kept: Kept) {
+  const [{ waiting }, { follow }] = await Promise.all([
+    import('./project/waiting.ts'),
+    import('./project/live.ts'),
+    theme(import('./project/waiting.css?inline')),
+  ]);
+  const page = waiting(kept.draft?.title ?? 'New layout');
+  follow(kept, {
+    change: (draft) => {
+      if (draft.track) location.replace(layoutUrl(kept.id, 'track'));
+    },
+    ask: async () => ({ error: 'There is no track yet.' }),
+    state: (state) => {
+      if (state === 'gone')
+        page.say('This link has expired', 'Ask your AI app to start the layout again and give you a new link.');
+    },
+  });
+}
+
+async function openPage() {
+  let kept: Kept | undefined;
+  const invited = invitation.exec(location.hash);
+  if (invited) {
+    const [{ keep, load }, { reserved }] = await Promise.all([import('./project/store.ts'), import('./project/draft.ts')]);
+    const [, id, key] = invited;
+    history.replaceState(null, '', location.pathname);
+    if (reserved(id)) return location.reload();
+    // A draft keeps its key for life. A second one can only be wrong.
+    const known = await load(id);
+    await keep({ ...known, id, key: known?.key ?? key });
+    return location.replace(layoutUrl(id, 'track'));
+  }
+  const wanted = query.get('layout');
+  if (inside && wanted && !Object.hasOwn(projects, wanted)) {
+    const { load } = await import('./project/store.ts');
+    kept = await load(wanted).catch(() => undefined);
+    if (kept?.draft?.track) {
+      const { compose } = await import('./project/draft.ts');
+      projects[wanted] = open(compose(kept.draft));
+    }
+  }
+  const id = activeProject(query),
+    project = projects[id];
+  installThemes(Object.values(projects), projects.falkenried.theme);
+  document.documentElement.dataset.livery = id;
+  if (inside) boot.innerHTML = project.title + '<small>Setting up the layout…</small>';
+  document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = inside
+    ? getComputedStyle(document.documentElement).getPropertyValue('--body')
+    : '#262b28';
+  if (!inside) return openStart();
+  if (kept && !kept.draft?.track) return openWaiting(kept);
+  if (query.has('parts')) return openParts(project, kept);
+  return query.has('track') ? openTrack(project, kept) : openLayout(project, kept);
+}
+window.addEventListener('hashchange', () => {
+  if (invitation.test(location.hash)) location.reload();
+});
+openPage().catch((e) => {
   console.error(e);
   boot.textContent = 'Unable to open the railway. Please reload this page.';
 });

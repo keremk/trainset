@@ -1,5 +1,4 @@
-import { MountainService, unit, world } from '../track/running.ts';
-import { routeNames, runs, onLink, type RouteId } from '../track/plan.ts';
+import { RouteService, placed, topSpeed, unit } from '../track/running.ts';
 import { brand, connectBrand } from './layouts.ts';
 import {
   keyboardTaken,
@@ -16,17 +15,9 @@ import {
 import { activeProject, projects } from '../railway/projects.ts';
 import { Movement, length, stationStart, track, type Car, type Frame } from '../railway/line.ts';
 import { viewsFor, type View } from '../render/navigation.ts';
-import { icon, type Icon } from './icons.ts';
+import { icon, viewIcon, type Icon } from './icons.ts';
 
-const names = {
-  free: 'Orbit',
-  follow: 'Follow',
-  cab: 'Cab',
-  platform: 'Station',
-  bridge: 'Bridge',
-  layout: 'Layout',
-  piste: 'Ski run',
-};
+const names: Record<string, string> = { free: 'Orbit', follow: 'Follow', cab: 'Cab', layout: 'Layout' };
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const button = (id: string, name: Icon, title: string) =>
   '<button id="' +
@@ -38,14 +29,14 @@ const button = (id: string, name: Icon, title: string) =>
   '">' +
   icon(name) +
   '</button>';
-const help = (mountain: boolean) => [
+const help = (views: number) => [
   ['Orbit the view', 'Drag'],
   ['Zoom', 'Scroll or pinch'],
   ['Pan the board', 'Right drag or two fingers'],
   ['Inspect a detail', 'Double click or tap twice'],
   ['Move freely', 'W A S D'],
   ['Build and edit models', 'B'],
-  ['Change camera', '1 – ' + viewsFor(mountain).length],
+  ['Change camera', '1 – ' + Math.min(9, views)],
   ['Follow another car', '←   →'],
   ['Pause / resume', 'Space'],
   ['Change speed', '↑   ↓'],
@@ -71,10 +62,14 @@ export function desk(
   initial = { dusk: false, clean: false },
 ) {
   const root = $('desk');
-  const service = motion instanceof MountainService ? motion : undefined;
+  const service = motion instanceof RouteService ? motion : undefined;
   const drive = service?.drive;
-  const views = viewsFor(!!service);
   const id = activeProject(new URLSearchParams(location.search));
+  const { cameras } = projects[id].look,
+    views = viewsFor(cameras),
+    top = topSpeed(projects[id].speed);
+  const shot = (view: View) => cameras.shots.find((s) => s.id === view);
+  const title = (view: View) => names[view] ?? shot(view)!.name;
   root.innerHTML = `
  <header>
    <div class="bar">
@@ -104,12 +99,12 @@ export function desk(
     ${button('play', 'pause', 'Pause train (Space)')}
     <div class="speed">
       <div class="reading"><b id="speed"></b> km/h <span id="direction"></span></div>
-      ${makeSlider('slider', 'Train speed in kilometres per hour', 1, 60, motion.speed)}
+      ${makeSlider('slider', 'Train speed in kilometres per hour', 1, top, motion.speed)}
     </div>
     ${button('reverse', 'reverse', 'Reverse train (R)')}
    </div>
    <nav class="cameras panel" aria-label="Camera views">
-     ${views.map((v, i) => '<button data-cam="' + v + '" title="' + names[v] + ' (' + (i + 1) + ')">' + icon(v) + '<span>' + names[v] + '</span></button>').join('')}
+     ${views.map((v, i) => '<button data-cam="' + v + '" title="' + title(v) + (i < 9 ? ' (' + (i + 1) + ')' : '') + '">' + viewIcon(v) + '<span>' + title(v) + '</span></button>').join('')}
    </nav>
    <div class="map panel">
     <svg id="map" viewBox="-84 -44 168 88" aria-label="Click to place the train on the route">
@@ -128,7 +123,7 @@ export function desk(
    'guide',
    `${modalHead('Controls', 'dismiss', 'Close')}
    <p id="route-help">Click the route map to place the train anywhere on the loop. Use the arrows around the car name to follow a different wagon.</p>
-   <dl>${help(!!service)
+   <dl>${help(views.length)
      .map(([action, key]) => '<div><dt>' + action + '</dt><dd>' + key + '</dd></div>')
      .join('')}</dl>
    <p>Double-click a car to follow it. Double-click a detail on that car to keep it in view as it moves. In Cab, drag to look around. Choose Follow again to return to the locomotive.</p>`,
@@ -139,15 +134,20 @@ export function desk(
   let lastDirection = motion.direction;
   let choice: UiSelectElement | undefined;
   if (service && drive) {
-    const map = $('map');
-    map.setAttribute('viewBox', '-103 -76 206 152');
+    const map = $('map'),
+      { track } = drive,
+      { x, z } = track.extent,
+      toScene = placed(track);
+    // Leave room at the edge for the dots.
+    const [w, h] = [Math.round(x + 7.3), Math.round(z + 5.97)];
+    map.setAttribute('viewBox', [-w, -h, 2 * w, 2 * h].join(' '));
     map.setAttribute('aria-label', 'Click to move the train along the selected route');
-    const parts = Object.values(runs).map((run) => {
+    const parts = track.runs.map((run) => {
       const n = Math.ceil(run.length / 35);
       return (
         'M' +
         Array.from({ length: n + 1 }, (_, i) => {
-          const p = world(onLink(run, (i * run.length) / n));
+          const p = toScene(track.sample(run, (i * run.length) / n));
           return p.x.toFixed(2) + ' ' + p.z.toFixed(2);
         }).join('L')
       );
@@ -161,24 +161,24 @@ export function desk(
     shell.classList.add('route-panel');
     shell.insertAdjacentHTML(
       'afterbegin',
-      '<div class="run-route"><span id="route-state">Route</span>' +
-        picker('run-route', 'Train route', options(Object.entries(routeNames)), drive.route.name) +
+      '<div class="run-route"' + (track.routes.length < 2 ? ' hidden' : '') + '><span id="route-state">Route</span>' +
+        picker('run-route', 'Train route', options(track.routes.map((r) => [r.id, r.name] as [string, string])), drive.route.name) +
         '</div>',
     );
     choice = $<UiSelectElement>('run-route');
     choice.addEventListener('valuechange', (e) => {
-      drive.select(e.detail.value as RouteId);
+      drive.select(e.detail.value as string);
       tell(
         drive.pending
           ? 'Route changes when the last car clears the points'
-          : routeNames[drive.route.name],
+          : track.routes.find((r) => r.id === drive.route.name)!.name,
         3000,
       );
       updateRoute();
     });
     $('restart').title = 'Go to approach (Home)';
     $('restart').setAttribute('aria-label', 'Go to approach');
-    $('route-help').textContent =
+    if (track.routes.length > 1) $('route-help').textContent =
       'Choose a route by the map. Route changes wait for all cars to clear the switches. Use the reset arrow to go straight to the approach. Click the map to move the train. Both sidings end at buffer stops and reverse automatically.';
   }
   function updateRoute() {
@@ -206,6 +206,17 @@ export function desk(
   const slider = $<UiSliderElement>('slider'),
     guide = $<UiDialogElement>('guide');
   const cams = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-cam]'));
+  // With many views the bar scrolls between its neighbors, also with a mouse wheel.
+  const bar = root.querySelector<HTMLElement>('.cameras')!;
+  bar.addEventListener(
+    'wheel',
+    (e) => {
+      if (bar.scrollWidth <= bar.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      bar.scrollLeft += e.deltaY;
+    },
+    { passive: false },
+  );
   const dots: SVGCircleElement[] = [];
   function setStock(cars: Car[]) {
     stock = cars;
@@ -226,7 +237,7 @@ export function desk(
     subject = 0;
   let current: View = 'follow';
   $('bring').onclick = () => {
-    hooks.seek(service ? (current === 'bridge' ? 119 : 764) : current === 'bridge' ? 67 : 31);
+    hooks.seek(shot(current)!.train!.at);
     hooks.change(current);
   };
   root.classList.toggle('hidden', initial.clean);
@@ -386,7 +397,7 @@ export function desk(
     }
     if (['ArrowUp', 'ArrowDown'].includes(e.key)) {
       e.preventDefault();
-      motion.speed = Math.max(1, Math.min(60, motion.speed + (e.key === 'ArrowUp' ? 2 : -2)));
+      motion.speed = Math.max(1, Math.min(top, motion.speed + (e.key === 'ArrowUp' ? 2 : -2) * (top > 100 ? 2 : 1)));
       sync();
       return;
     }
@@ -422,11 +433,16 @@ export function desk(
     view(v: View, car: number) {
       subject = car;
       current = v;
-      $('bring').hidden = v !== 'bridge' && v !== 'platform';
-      $('bring').textContent = v === 'bridge' ? 'Place train on bridge' : 'Place train at station';
+      const place = shot(v)?.train;
+      $('bring').hidden = !place;
+      $('bring').textContent = place?.label ?? '';
       $('subject').hidden = v !== 'follow';
       $('carname').textContent = stock[car].name === 'Tank engine' ? 'Locomotive' : stock[car].name;
-      for (const c of cams) c.setAttribute('aria-pressed', String(c.dataset.cam === v));
+      for (const c of cams) {
+        c.setAttribute('aria-pressed', String(c.dataset.cam === v));
+        if (c.dataset.cam === v && bar.scrollWidth > bar.clientWidth)
+          bar.scrollTo({ left: c.offsetLeft - (bar.clientWidth - c.offsetWidth) / 2, behavior: 'smooth' });
+      }
     },
     update(frames: Frame[]) {
       if (service) updateRoute();

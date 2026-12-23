@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
+import { box } from './box.mjs';
 
 // Keep the experimental table out of the production asset directory.
 const study = process.argv.includes('--track-study');
@@ -17,6 +18,7 @@ const result = await build({
   publicDir: false,
   logLevel: 'error',
   plugins: [
+    box({ embed: true }),
     // The start page keeps one picture of each kind and no clips, so that the
     // file stays small enough to pass around.
     {
@@ -47,13 +49,15 @@ assert.equal(chunks[0].imports.length, 0);
 assert.equal(css.length, 1);
 assert.equal(output.length, 3, 'New assets need to be embedded before distributing the offline build.');
 const code = chunks[0].code.replace(/<\/script/gi, '<\\/script');
+// The code goes in last, because it has a page of its own in it: the box for scenery.
 const bundled = html
+  .replace('</body>', () => '<script type="text/plain" id="licenses">' + notices + '</script></body>')
+  .replace(/<link[^>]*rel="stylesheet"[^>]*>/, () => '<style>' + css[0].source + '</style>')
   .replace(
     /<script[^>]+src="[^"]+"[^>]*><\/script>/,
     () => '<script type="module">' + code + '</script>',
-  )
-  .replace(/<link[^>]*rel="stylesheet"[^>]*>/, () => '<style>' + css[0].source + '</style>')
-  .replace('</body>', () => '<script type="text/plain" id="licenses">' + notices + '</script></body>');
+  );
+assert.ok(!code.includes('<!--'), 'A comment mark would hide the end of the script.');
 assert.ok(bundled.includes(code) && bundled.includes(css[0].source));
 await mkdir(directory, { recursive: true });
 await writeFile(file, bundled);
