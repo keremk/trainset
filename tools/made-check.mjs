@@ -70,7 +70,7 @@ const cases = {
   'a file without a function': [small, { 'landscape.js': 'export const x = 1' }, /default/],
   'a message that isn’t from the kit': [small, { 'landscape.js': 'export default () => { self.postMessage({ pack: {} }); throw Error("own words"); }' }, /own words|not/],
   'a stamp without a place': [small, { 'landscape.js': page + "  kit.ground({ height: () => 1 });\n  const b = kit.batch('X');\n  b.stamp(5, 0, 1, () => {});\n}" }, /position in b\.stamp is 5.*landscape\.js \| 4/s],
-  'an endless loop': [small, { 'landscape.js': 'export default () => { for (;;); }' }, /40 seconds/],
+  'an endless loop': [small, { 'landscape.js': 'export default () => { for (;;); }' }, /seconds\. Look for an endless loop/],
 };
 
 const server = await createServer({ cacheDir: 'node_modules/.vite-check', server: { host: '127.0.0.1', port: 0, open: false, hmr: false, watch: null }, logLevel: 'error' });
@@ -91,14 +91,15 @@ try {
     Object.entries(cases).map(async ([name, [order, files, expected]]) => {
       const p = await open();
       const out = await p.evaluate(
-        async (order) => {
+        async ({ limit, ...order }) => {
           const { build } = await import('/src/made/box.ts');
-          const r = await build(order);
+          const r = await build(order, limit);
           if ('error' in r) return { error: [r.error, r.file, r.line].join(' | ') };
           const { report, models, placed } = r.pack;
           return { report, models: Object.keys(models), placed: placed.length };
         },
-        { ...order, files },
+        // Two minutes is long to wait for a loop that never ends.
+        { ...order, files, limit: name === 'an endless loop' ? 10_000 : undefined },
       );
       if (typeof expected === 'function') {
         assert.ok(!out.error, name + ': ' + out.error);

@@ -299,10 +299,22 @@ async function build({ plan, places, files, unchecked }: Order): Promise<{ pack:
         notes: [...printed, ...notes].slice(0, 40),
         problems: problems.slice(0, 30),
         milliseconds: Math.round(performance.now() - start),
+        pace: pace(),
         drawn,
       },
     },
   };
+}
+
+// Milliseconds for a fixed amount of work, to tell a slow computer from slow scenery
+function pace() {
+  const start = performance.now(),
+    list = new Float32Array(65_536);
+  for (let i = 0, a = 0; i < 2e6; i++) {
+    a = (a * 31 + i) % 1_000_003;
+    list[i & 65_535] += Math.sin(a);
+  }
+  return performance.now() - start;
 }
 
 // The page sends one order, with a port for the answer.
@@ -310,6 +322,7 @@ self.onmessage = (e: MessageEvent<Order>) => {
   self.onmessage = null;
   const [port] = e.ports;
   send = port.postMessage.bind(port);
+  port.postMessage({ pace: pace() });
   build(e.data).then(
     ({ pack, transfers }) => send({ pack }, [...transfers]),
     (error: unknown) => {

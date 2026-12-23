@@ -161,6 +161,7 @@ export interface Report {
   notes: string[];
   problems: string[];
   milliseconds: number;
+  pace: number;
   drawn: { calls: number; triangles: number; megabytes: number };
 }
 export interface Pack {
@@ -185,7 +186,8 @@ export interface Order {
   // Leave out the search for faults, which only an author reads. It takes half a second.
   unchecked?: boolean;
 }
-export type Outcome = { pack: Pack } | { error: string; file?: string; line?: number; notes: string[] };
+// "slower" says how many times slower than usual the computer ran the box, if that matters.
+export type Outcome = ({ pack: Pack } | { error: string; file?: string; line?: number; notes: string[] }) & { slower?: number };
 
 export const settings = [
   'roughness',

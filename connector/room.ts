@@ -331,8 +331,8 @@ export class Room extends DurableObject {
     const id = crypto.randomUUID();
     const answer = await new Promise<Answer>((resolve) => {
       const timer = setTimeout(
-        () => done({ error: this.cards().length ? 'timeout' : 'closed' }),
-        open ? answerWait : returnWait,
+        () => done({ error: this.cards().length || Date.now() - this.left <= returnWait ? 'timeout' : 'closed' }),
+        answerWait,
       );
       const done = (value: Answer) => {
         clearTimeout(timer);

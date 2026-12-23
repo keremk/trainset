@@ -48,7 +48,7 @@ Scenery is real code, since that is what gives the built-in layouts their detail
 
 - [The box](../public/box.html) is an iframe with an address of its own that nobody else shares. Its [headers](../public/_headers) allow no network at all. The code runs in a [worker](../src/box/worker.ts) inside it, without a page, storage or the site's address.
 - It uses [the kit](../src/box/kit.ts), which wraps the same batches, finishes, leaves and grass as the starters. Its own materials change a standard one at [fixed places](../src/box/dress.ts), so the app's light, shadows and evening keep working.
-- Only [plain data](../src/box/wire.ts) comes back. The page [checks every part](../src/made/unpack.ts) and refuses what it doesn't know. Limits: 40 seconds, 4 million triangles, 900 draw calls, 500 MB and 64 lamps.
+- Only [plain data](../src/box/wire.ts) comes back. The page [checks every part](../src/made/unpack.ts) and refuses what it doesn't know. Limits: two minutes (up to four when the browser runs the page slowly in the background; the skill asks for less than 40 seconds), 4 million triangles, 900 draw calls, 500 MB and 64 lamps.
 - Finished meshes go through the normal renderer, shadow cache and lens, at the same speed as built-in scenery.
 
 - Wheels and rods that a vehicle brings along are marked in that data and [turned by the app](../src/vehicles/library.ts) with the distance driven.

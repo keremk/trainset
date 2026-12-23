@@ -253,7 +253,8 @@ export default function (kit) {
 - "stands on a slope": add its plot to `level`, or give the plot a `y`. If it is there already, a neighbor at another height or the bank of
   a track shapes the land under it.
 - "Slow surface": your `dress` takes long on a large area. See Speed in the topic `kit`.
-- "timeout" or "longer than 40 seconds": try once more, since the owner's computer may be busy. Then build less.
+- "timeout": the page is still building. Try again, up to three times.
+- "took longer than … seconds": look for an endless loop, then build less.
 - "overlap" and "stands in the water": move one of them. Positions in the message are scene metres.
 - An error with a file and line comes from your code. Shader errors name the `dress` hook.
 - "page isn't open": ask the owner to open the link again. Everything is saved.

@@ -41,7 +41,7 @@ async function moving(p) {
 
 const parts = (id, layout = starters[id]) => ({
   // Start page, ride, every camera
-  async ride() {
+  async ride(open) {
     const p = await open(origin + '/#' + id);
     await p.waitForSelector(`[data-coach=${id}] video.playing`);
     await shot(p, id + '-start');
@@ -59,7 +59,7 @@ const parts = (id, layout = starters[id]) => ({
     await shot(p, id + '-ride');
   },
   // A change in Build stays, under a name of its own
-  async build() {
+  async build(open) {
     const p = await open(origin + `/?layout=${id}&build`);
     await ready(p);
     await p.waitForSelector('#workshop .project-switch');
@@ -78,7 +78,7 @@ const parts = (id, layout = starters[id]) => ({
     assert.deepEqual(JSON.parse((await saved())[layout.save]).train.map((c) => c.model), cars);
     await shot(p, id + '-build');
   },
-  async track() {
+  async track(open) {
     const p = await open(origin + `/?layout=${id}&track`);
     await p.waitForSelector('#show-scenery');
     assert.equal(await p.textContent('#plan-name'), layout.track.title);
@@ -88,7 +88,7 @@ const parts = (id, layout = starters[id]) => ({
     for (const words of expected[id].parts) assert.match(text, words);
     await shot(p, id + '-parts');
   },
-  async phone() {
+  async phone(open) {
     const p = await open(origin + `/?layout=${id}&view=layout`, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true });
     await ready(p);
     const bar = await p.locator('.cameras').boundingBox();
@@ -98,7 +98,7 @@ const parts = (id, layout = starters[id]) => ({
     await p.waitForTimeout(700);
     await shot(p, id + '-phone');
   },
-  async offline() {
+  async offline(open) {
     const p = await open(pathToFileURL('dist/falkenried.html').href + `?layout=${id}&view=follow`);
     await ready(p);
     await moving(p);
@@ -115,15 +115,21 @@ const broken = {
     });
     await p.goto(origin + '/?layout=kyoto');
     await p.waitForFunction(() => /could not be built/.test(document.getElementById('boot').textContent), null, { timeout: 25_000 });
+    await context.close();
   },
 };
 try {
-  // Two at a time. More would only wait for each other's graphics.
+  // Two at a time. More would only wait for each other's graphics, and so would pages left open.
   const queue = [...chosen.flatMap((id) => Object.entries(parts(id)).map(([name, run]) => [id + ' ' + name, run])), ...Object.entries(broken)];
   await Promise.all(
     [0, 1].map(async () => {
       for (let next; (next = queue.shift()); ) {
-        await next[1]();
+        const pages = [];
+        await next[1](async (...page) => {
+          pages.push(await open(...page));
+          return pages.at(-1);
+        });
+        await Promise.all(pages.map((p) => p.context().close()));
         console.log('✓ ' + next[0]);
       }
     }),

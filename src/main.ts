@@ -83,7 +83,7 @@ async function start(kept?: Kept) {
   if (!kept && made?.outcome && 'error' in made.outcome) {
     console.error(made.outcome.error);
     boot.innerHTML =
-      project.title + ' could not be built<small>Close other pages that keep this computer busy, then reload.</small>';
+      project.title + ' could not be built<small>Reload this page and keep it in view. If that doesn’t help, close other busy pages.</small>';
     return;
   }
   const { time, plots, library, update: updateMeadow, grade: settleGround } = railway;

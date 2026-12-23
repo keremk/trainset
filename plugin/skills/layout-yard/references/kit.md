@@ -3,7 +3,7 @@
 Every file exports `default function (kit)`. `landscape.js` gets everything on this page. A file in
 `models/` gets the tools up to "Landscape only" and draws one thing at 0, 0, 0. Files can import each other
 (`import { eaves } from '../shared/roofs.js'`) and nothing else. There is no network, page or storage.
-Building must finish within 40 seconds. `Math.random` gives the same numbers every time. What you write with `console.log` comes
+Building must finish within 40 seconds. It takes longer while the owner's page is behind other windows. `check_scenery` says so, and that is no reason to build less. `Math.random` gives the same numbers every time. What you write with `console.log` comes
 back in the notes of `check_scenery`. A project has room for 100 files, 40 of them models, and one file for 120,000 characters.
 
 Units are metres of the real place. y is up. Colors are numbers (`0xc8401f`), CSS strings, or `[r, g, b]` from

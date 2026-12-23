@@ -658,7 +658,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
 
   // The page starts again when new files arrive, and may miss a question then.
   const later = (error: string) =>
-    /timeout|closed|seconds/.test(error) ? ' Try once more: the page may still have been loading your last change, or the computer was busy.' : '';
+    /timeout|closed|seconds/.test(error) ? ' Try again, up to three times: the page may still be building your last change. Behind other windows that takes a large layout over a minute.' : '';
   const closed =
     'The layout is not open in a browser, so nothing can be drawn. Ask the owner to open the link from open_project and leave the page open, then try again.';
   server.registerTool(

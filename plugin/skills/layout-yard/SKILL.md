@@ -17,7 +17,7 @@ to fill in.
 ## Steps
 
 1. **Start.** Call `open_project` and give the owner its link at once, in the text before your next call. Everything appears there, and
-   pictures come from that page, so ask them to keep it open. Keep the `project` value for every other call, and don't show it to anyone.
+   pictures come from that page, so ask them to keep it open, and in view beside the chat if they can: behind other windows it builds several times slower. Keep the `project` value for every other call, and don't show it to anyone.
 2. **Ask.** Look at the drawing, then call `ask_owner` once: how you read it, the table size, and what else is open. See "Questions" below.
    Say in one sentence that you have a few questions, and end your turn. Their answers are their next message.
 3. **Track.** Read [track](references/track.md). Call `try_track` until the returned picture matches the drawing and the answers. Then send

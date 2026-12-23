@@ -128,7 +128,7 @@ export function connect(kept: Kept, project: OpenProject, errors: Set<string>, p
             : 'There is no scenery yet. Write landscape.js first.',
         ],
       };
-    if ('error' in outcome) return { ok: false, notes: [fault(outcome) + (/ seconds\. /.test(outcome.error) ? ' If it was quicker before, the computer was busy: check again.' : ''), ...outcome.notes] };
+    if ('error' in outcome) return { ok: false, notes: [fault(outcome), ...outcome.notes] };
     if (!compiled) {
       page.renderer.compile(page.scene, page.nav.camera);
       // Programs report their errors when they are used for the first time.
@@ -142,11 +142,13 @@ export function connect(kept: Kept, project: OpenProject, errors: Set<string>, p
     }
     const { problems, notes, milliseconds, drawn: size } = outcome.pack.report;
     const wrong = [...problems, ...errors];
+    if (!outcome.slower && milliseconds > 40_000)
+      wrong.push(`Building takes ${Math.round(milliseconds / 1000)} seconds. Every visitor waits for that, so bring it below 40.`);
     return {
       ok: !wrong.length,
       notes: [
         ...wrong,
-        `Built in ${(milliseconds / 1000).toFixed(1)} s: ${size.calls} draw calls, ${(size.triangles / 1e6).toFixed(2)} million triangles, ${Math.round(size.megabytes)} MB.`,
+        `Built in ${(milliseconds / 1000).toFixed(1)} s${outcome.slower ? `, while the owner's browser ran about ${Math.max(2, Math.round(outcome.slower))} times slower than usual, as it does behind other windows. That is no reason to build less` : ''}: ${size.calls} draw calls, ${(size.triangles / 1e6).toFixed(2)} million triangles, ${Math.round(size.megabytes)} MB.`,
         ...slow,
         ...notes,
       ],
