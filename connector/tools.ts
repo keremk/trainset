@@ -1,13 +1,16 @@
+import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import type { McpServer } from '@modelcontextprotocol/server';
+import card from 'virtual:card';
 import { z } from 'zod';
-import { DesignError, design, spent, type Design, type TrackDesign } from '../src/track/design.ts';
-import { fileName, limits, type Setting } from '../src/project/draft.ts';
+import { DesignError, design, spent, type Design, type Finding, type TrackDesign } from '../src/track/design.ts';
+import { fileName, limits, type Setting, type TrackVersion } from '../src/project/draft.ts';
 import { crossingsOf, euro, factsOf, pathOf, placesOf } from '../src/project/facts.ts';
 import { trackOf } from '../src/track/running.ts';
 import { catalog, isEngine, isVehicle, type ModelId, type VehicleId } from '../src/railway/catalog.ts';
 import type { PiecePlan } from '../src/project/format.ts';
 import { separateLoops, type Network } from '../src/track/network.ts';
 import { pieceName, priced, type Item } from '../src/track/shopping.ts';
+import { answered } from './card/form.ts';
 import { guide, topics } from './guide.ts';
 import { keepDays, perDay } from './limits.ts';
 import { lineColors, lineColorsOf, planPicture, trackName } from './picture.ts';
@@ -24,7 +27,10 @@ export interface Rooms {
   Meter: DurableObjectNamespace<Meter>;
 }
 // What the tools call. Every method answers with a value or a refusal.
-type Calls = Pick<Room, 'create' | 'read' | 'charge' | 'file' | 'watch' | 'propose' | 'update' | 'write' | 'ask'>;
+type Calls = Pick<
+  Room,
+  'create' | 'read' | 'charge' | 'question' | 'answer' | 'file' | 'propose' | 'begin' | 'update' | 'write' | 'ask'
+>;
 interface Caller {
   env: Env;
   rooms: Rooms;
@@ -36,14 +42,23 @@ interface Caller {
 }
 const appName = (agent: string) =>
   /claude/i.test(agent) ? 'Claude' : /codex/i.test(agent) ? 'Codex' : /openai|chatgpt/i.test(agent) ? 'ChatGPT' : undefined;
+const cardUri = 'ui://layout-yard/card';
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
-const say = (value: unknown, ...more: Content[]) => ({
+interface Answer {
+  content: Content[];
+  structuredContent?: Record<string, unknown>;
+  isError?: boolean;
+  [key: string]: unknown;
+}
+const say = (value: unknown, ...more: Content[]): Answer => ({
   content: [
     { type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value, null, 1) },
     ...more,
   ],
 });
-const fail = (text: string) => ({ ...say(text), isError: true });
+// The card in the conversation reads the same data as the model.
+const show = (value: Record<string, unknown>, ...more: Content[]): Answer => ({ ...say(value, ...more), structuredContent: value });
+const fail = (text: string): Answer => ({ ...say(text), isError: true });
 const base64 = (bytes: Uint8Array) => {
   let text = '';
   for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
@@ -147,10 +162,12 @@ const sky = z
   })
   .optional();
 
+// The key in the owner's link
+const ownerKey = async (secret: string) => (await digest('owner:' + secret)).slice(0, 48);
 const summary = (state: { draft: { revision: number; track?: { revision: number }; approved?: number }; app: string }) => ({
   revision: state.draft.revision,
   track: state.draft.track
-    ? `version ${state.draft.track.revision}, ${state.draft.approved === state.draft.track.revision ? 'approved' : 'waiting for approval'}`
+    ? `version ${state.draft.track.revision}, ${state.draft.approved === state.draft.track.revision ? 'the owner agreed to it' : 'the owner has not agreed to it yet'}`
     : 'none yet',
   app: state.app,
 });
@@ -215,13 +232,14 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
   const find = async (value: string) => {
     const [id, secret] = value.trim().split('.');
     if (!/^[a-z\d-]{3,64}$/.test(id ?? '') || !secret || secret.length > 64) return;
-    return { id, room: rooms.Room.getByName(id) as unknown as Calls, key: await digest(secret) };
+    const app = await ownerKey(secret);
+    return { id, room: rooms.Room.getByName(id) as unknown as Calls, key: await digest(secret), link: `${site}/#draft=${id}.${app}` };
   };
   type Found = NonNullable<Awaited<ReturnType<typeof find>>>;
   async function using<T extends object>(
     value: string,
     work: (found: Found) => Promise<Reply<T>>,
-    then: (result: T, found: Found) => ReturnType<typeof say> | Promise<ReturnType<typeof say>>,
+    then: (result: T, found: Found) => Answer | Promise<Answer>,
   ) {
     const found = await find(value);
     if (!found) return fail('That is not a project value. Copy the whole "project" text that open_project returned.');
@@ -231,15 +249,26 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
     if ('refused' in result) return fail(result.refused);
     return then(result as T, found);
   }
-  const read = { readOnlyHint: true, openWorldHint: false },
+  // No tool here is destructive, because the room keeps what a change to the scenery replaces. AI
+  // apps ask before every call of a destructive tool, also when nobody is there to answer.
+  const read = { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     change = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+  registerAppResource(
+    server,
+    'Layout Yard card',
+    cardUri,
+    { description: 'Questions about a new layout, and the track that was made from the answers' },
+    () => ({
+      contents: [{ uri: cardUri, mimeType: RESOURCE_MIME_TYPE, text: card, _meta: { ui: { prefersBorder: true } } }],
+    }),
+  );
 
   server.registerTool(
     'open_project',
     {
       title: 'Start a layout',
       description:
-        'Start a new model railway layout in Layout Yard. Call it once per layout. It returns a private "project" value for every other call and a link. Give the owner the link right away: they watch, approve and change the layout there. To go on with an earlier layout, call get_status with its project value.',
+        'Start a new model railway layout in Layout Yard. Call it once per layout. It returns a private "project" value for every other call and a link. Give the owner the link right away: they watch the layout grow there. To go on with an earlier layout, call get_status with its project value.',
       inputSchema: z.strictObject({
         title: name.describe('Name of the layout, such as Kyoto in Spring'),
       }),
@@ -259,15 +288,104 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
         .replace(/-+$/, '');
       const random = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => 'abcdefghjkmnpqrstvwxyz2345678901'[b & 31]).join('');
       const id = (word ? word + '-' : 'layout-') + random;
-      const [tool, app] = [token(24), token(24)];
-      await rooms.Room.getByName(id).create(id, title, { tool: await digest(tool), app: await digest(app) });
+      const tool = token(24),
+        app = await ownerKey(tool);
+      await rooms.Room.getByName(id).create(id, title, { tool: await digest(tool), app: await digest(app), linked: true });
       return say({
         project: id + '.' + tool,
         link: `${site}/#draft=${id}.${app}`,
-        next: 'Write the link to the owner now, before your next call. Read the guide topic "track" with read_guide, then try a first track with propose_track and trial. Keep the project value to yourself.',
+        next: 'Write the link to the owner now, before your next call. Then ask them about the table and whatever else is open with ask_owner, unless they told you not to ask. Keep the project value to yourself.',
         kept: `The draft stays here for ${keepDays} days after its last change. The owner's browser keeps its own copy.`,
       });
     },
+  );
+
+  registerAppTool(
+    server,
+    'ask_owner',
+    {
+      title: 'Ask the owner about the layout',
+      description:
+        'Show the owner a short form before the first track: the size of the table, drawn to scale, and up to five questions of yours with options to choose from. Ask what changes the design and what they have not said yet, such as place and season, era, how many trains run at once, stations, must-have scenery or a budget. Give every question a suggestion, so that they can accept everything with one press.',
+      inputSchema: z.strictObject({
+        project,
+        understood: z
+          .string()
+          .min(1)
+          .max(400)
+          .describe('How you read the drawing or the wish, in one or two plain sentences, so that the owner can correct you now'),
+        table: z
+          .strictObject({ width: z.number().min(300).max(8000), depth: z.number().min(200).max(4000) })
+          .describe('Table size in millimetres: what the owner said, or your best suggestion. They can change it in the form.'),
+        questions: z
+          .array(
+            z.strictObject({
+              id: z.string().regex(/^[a-z][a-z\d-]{0,23}$/),
+              question: z.string().min(1).max(90).describe('One short question, such as Which season?'),
+              options: z
+                .array(z.strictObject({ label: z.string().min(1).max(44), note: z.string().max(90).optional() }))
+                .min(2)
+                .max(6),
+              suggested: z.array(z.string()).min(1).max(6).describe('The label you would choose, or several where that is allowed'),
+              several: z.boolean().optional().describe('Whether more than one option can be chosen'),
+            }),
+          )
+          .max(5),
+      }),
+      annotations: change,
+      _meta: { ui: { resourceUri: cardUri } },
+    },
+    async ({ project: value, ...form }) => {
+      for (const { id, options, suggested, several } of form.questions) {
+        const missing = suggested.find((label) => !options.some((o) => o.label === label));
+        if (missing) return fail(`The suggestion “${missing}” of question “${id}” is not one of its options.`);
+        if (suggested.length > 1 && !several) return fail(`Question “${id}” takes one answer. Suggest one, or set several.`);
+      }
+      if (new Set(form.questions.map((q) => q.id)).size < form.questions.length) return fail('Two questions have the same id.');
+      return using(
+        value,
+        ({ room, key }) => room.question(key, form),
+        (asked) =>
+          show({
+            card: 'questions',
+            ...asked,
+            next: 'End your turn now. In Claude and ChatGPT the owner sees these questions as a form, so say in one short sentence that you have a few questions, without repeating them. Their answers come as their next message, and get_status has them, too. Where no form can appear, such as in a terminal, ask the same questions in one message, with your suggestions.',
+          }),
+      );
+    },
+  );
+  // For the form and the track in the conversation. Models have no use for it.
+  registerAppTool(
+    server,
+    'card_state',
+    {
+      title: 'Update a card in the conversation',
+      description: 'Used by the forms and pictures that Layout Yard shows in a conversation, to keep them current.',
+      inputSchema: z.strictObject({
+        project,
+        answers: z
+          .strictObject({
+            number: z.number().int(),
+            table: z.strictObject({ width: z.number(), depth: z.number() }).optional(),
+            choices: z.record(z.string().max(24), z.array(z.string().max(200)).max(8)),
+          })
+          .optional(),
+      }),
+      annotations: change,
+      _meta: { ui: { visibility: ['app'] } },
+    },
+    async ({ project: value, answers }) =>
+      using(
+        value,
+        ({ room, key }) => (answers ? room.answer(key, answers.number, { table: answers.table, choices: answers.choices }) : room.read(key)),
+        ({ draft, asked }) =>
+          show({
+            form: asked?.form.number,
+            answers: asked?.answers,
+            track: draft.track?.revision,
+            agreed: draft.approved,
+          }),
+      ),
   );
 
   server.registerTool(
@@ -275,7 +393,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
     {
       title: 'Read the design guide',
       description:
-        'How to design layouts for Layout Yard. Read "track" before propose_track, and "scenery" and "kit" before write_scenery. Topics: ' +
+        'How to design layouts for Layout Yard. Read "track" before try_track, and "scenery" and "kit" before write_scenery. Topics: ' +
         Object.entries(topics)
           .map(([id, text]) => `${id} (${text})`)
           .join(', ') +
@@ -286,68 +404,112 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
     async ({ topic }) => say(guide(topic)),
   );
 
+  // Work out a track. The key comes first: this takes far more time than anything else here.
+  const lay = (
+    value: string,
+    input: z.infer<typeof designShape>,
+    then: (
+      solved: Omit<TrackVersion, 'revision'>,
+      report: { findings: Finding[] } & ReturnType<typeof trackReport>,
+      picture: Content,
+      found: Found,
+    ) => Answer | Promise<Answer>,
+  ) =>
+    using(
+      value,
+      ({ room, key }) => room.read(key, true),
+      async (_, found) => {
+        let result;
+        try {
+          result = design(complete(input));
+        } catch (error) {
+          if (!(error instanceof DesignError)) throw error;
+          return fail(JSON.stringify({ saved: false, findings: [{ level: 'error', text: error.message, at: error.at }] }));
+        }
+        await found.room.charge(found.key, spent());
+        const { plan, network, findings, places, crossings } = result;
+        if (!network) return fail(JSON.stringify({ saved: false, findings }));
+        const picture = { type: 'image', data: base64(await planPicture(network, places)), mimeType: 'image/png' } as const;
+        if (!plan || findings.some((f) => f.level === 'error'))
+          return { ...say({ saved: false, findings }, picture), isError: true };
+        const report = { findings, ...trackReport(network, { places, crossings }) };
+        return then({ plan, design: complete(input), places, crossings, findings }, report, picture, found);
+      },
+    );
+
   server.registerTool(
+    'try_track',
+    {
+      title: 'Try a track',
+      description:
+        'Turn a simple outline into real Märklin C Track and get the result back, without saving it or showing it to the owner. You say where tracks run, in millimetres from above: x to the right, z towards the front. Layout Yard picks every rail, closes the loops, adds turnouts, slopes and bridges, and checks clearance. It returns findings, facts, a picture and positions for scenery. Use it as often as needed until the picture matches what the owner wants, then send the same design with propose_track.',
+      inputSchema: z.strictObject({ project, design: designShape }),
+      annotations: read,
+    },
+    async ({ project: value, design: input }) =>
+      lay(value, input, (_, report, picture) =>
+        say(
+          {
+            saved: false,
+            ...report,
+            next: 'Compare the picture with what the owner drew or asked for. When it matches, send the same design with propose_track.',
+          },
+          picture,
+        ),
+      ),
+  );
+
+  registerAppTool(
+    server,
     'propose_track',
     {
-      title: 'Propose a track',
+      title: 'Show the owner a track',
       description:
-        'Turn a simple outline into real Märklin C Track. You say where tracks run, in millimetres from above: x to the right, z towards the front. The app picks every rail, closes the loops, adds turnouts, slopes and bridges, and checks clearance. It returns findings, facts, a picture and positions for scenery. Set trial while you are still trying shapes, so that the owner only sees the track you mean. Errors mean nothing was saved: fix the design and call again. A valid track without trial shows in the app and waits for the owner to approve it.',
+        'Save a track and show it to the owner, in the conversation and in Layout Yard, with its size, price and picture. It takes the same design as try_track. Try the design there first, so that the owner sees only the track you mean. Errors mean that nothing was saved. Each call makes a new version, and scenery waits until the owner has agreed to it.',
+      inputSchema: z.strictObject({ project, base, design: designShape }),
+      annotations: change,
+      _meta: { ui: { resourceUri: cardUri } },
+    },
+    async ({ project: value, base: from, design: input }) =>
+      lay(value, input, async (track, report, picture, { room, key, link }) => {
+        const state = await room.propose(key, track, appName(`${server.server.getClientVersion()?.name} ${agent}`), from);
+        if ('refused' in state) return fail(state.refused);
+        return show(
+          {
+            card: 'track',
+            title: state.draft.title,
+            version: state.draft.track!.revision,
+            ...(state.linked ? { link } : {}),
+            ...summary(state),
+            ...report,
+            next: 'Send colors, train and suggestions with update_project. Then tell the owner what you drew, its size and its price, ask whether they like it, and end your turn. In Claude and ChatGPT they see this track in the conversation, too. When they say yes in any words, call start_scenery. If they told you before to go ahead without asking, call it now. If they want a change, make it and propose again.',
+          },
+          picture,
+        );
+      }),
+  );
+
+  server.registerTool(
+    'start_scenery',
+    {
+      title: 'Start on the scenery',
+      description:
+        'Record that the owner agreed to a track version, so that its scenery can be built. Call it after they said yes in the conversation, in whatever words, or when they told you beforehand to go ahead without asking. Layout Yard then changes from the track plan to the landscape.',
       inputSchema: z.strictObject({
         project,
-        base,
-        design: designShape,
-        trial: z.boolean().optional().describe('Only work it out and return the picture. Nothing is saved or shown.'),
+        track: z.number().int().describe('The version from propose_track that the owner agreed to'),
       }),
       annotations: change,
     },
-    // The key comes first: working out a track takes far more time than anything else here.
-    async ({ project: value, base: from, design: input, trial }) =>
+    async ({ project: value, track }) =>
       using(
         value,
-        ({ room, key }) => room.read(key, true),
-        async (_, { room, key }) => {
-          let result;
-          try {
-            result = design(complete(input));
-          } catch (error) {
-            if (!(error instanceof DesignError)) throw error;
-            return fail(JSON.stringify({ saved: false, findings: [{ level: 'error', text: error.message, at: error.at }] }));
-          }
-          await room.charge(key, spent());
-          const { plan, network, findings, places, crossings } = result;
-          const picture = async () =>
-            ({ type: 'image', data: base64(await planPicture(network!, places)), mimeType: 'image/png' }) as const;
-          if (!plan || !network || findings.some((f) => f.level === 'error')) {
-            const text = JSON.stringify({ saved: false, findings });
-            return network ? { ...say(text, await picture()), isError: true } : fail(text);
-          }
-          if (trial)
-            return say(
-              {
-                saved: false,
-                findings,
-                ...trackReport(network, { places, crossings }),
-                next: 'This was a trial. Compare the picture with what the owner drew. When it matches, send the same design without trial.',
-              },
-              await picture(),
-            );
-          const state = await room.propose(
-            key,
-            { plan, design: complete(input), places, crossings, findings },
-            appName(`${server.server.getClientVersion()?.name} ${agent}`),
-            from,
-          );
-          if ('refused' in state) return fail(state.refused);
-          return say(
-            {
-              ...summary(state),
-              findings,
-              ...trackReport(network, { places, crossings }),
-              next: 'Compare the picture with what the owner drew. When it matches, ask the owner to look at it in the app and approve it, then call get_status with wait. Meanwhile send colors, train and suggestions with update_project.',
-            },
-            await picture(),
-          );
-        },
+        ({ room, key }) => room.begin(key, track),
+        (state) =>
+          say({
+            ...summary(state),
+            next: 'Read the guide topics "scenery" and "kit", then build the whole landscape: write_scenery, check_scenery, look, improve. The owner may be away, so keep going until it is finished and don\'t stop to ask in between.',
+          }),
       ),
   );
 
@@ -436,10 +598,11 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
   server.registerTool(
     'write_scenery',
     {
-      title: 'Write a scenery file',
+      title: 'Build scenery',
       description:
-        'Write one JavaScript file of the scenery, after the owner has approved the track. landscape.js shapes the land and places models. models/<name>.js builds one building, person or vehicle. shared/<name>.js holds helpers. Read the guide topics "scenery" and "kit" first. Send code for a whole file, or replace for small changes, or remove.',
+        'Write one JavaScript file of the scenery, once the owner has agreed to the track. landscape.js shapes the land and places models. models/<name>.js builds one building, person or vehicle. shared/<name>.js holds helpers. Read the guide topics "scenery" and "kit" first. Send code for a whole file, replace for small changes, restore for an earlier version, or remove. Nothing is lost: the last versions of every file are kept, also of a removed one.',
       inputSchema: z.strictObject({
+        about: z.string().min(1).max(140).describe('What this adds or changes, in plain words for the owner, such as: Adds the stone bridge and the path along the river'),
         project,
         base,
         file: z.string().regex(fileName).describe('landscape.js, models/<name>.js or shared/<name>.js'),
@@ -449,18 +612,20 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
           .max(30)
           .optional()
           .describe('Exact text to replace. Each old text must occur once.'),
-        remove: z.boolean().optional(),
+        restore: z.number().int().optional().describe('Bring back the file as it was at this revision. get_status lists them when detail names the file.'),
+        remove: z.boolean().optional().describe('Take the file out of the scenery. restore brings it back.'),
       }),
-      annotations: { ...change, destructiveHint: true },
+      annotations: change,
     },
-    async ({ project: value, base: from, file, code, replace, remove }) => {
-      if (Number(code !== undefined) + Number(!!replace) + Number(!!remove) !== 1)
-        return fail('Send exactly one of code, replace or remove.');
+    async ({ about, project: value, base: from, file, code, replace, restore, remove }) => {
+      if ([code, replace, restore, remove || undefined].filter((v) => v !== undefined).length !== 1)
+        return fail('Send exactly one of code, replace, restore or remove.');
       return using(
         value,
-        ({ room, key }) => room.file(key, file),
+        ({ room, key }) => room.file(key, file, restore),
         async (old, { room, key }) => {
-          let text = code;
+          let text = restore === undefined ? code : old.text;
+          if (remove && old.text === undefined) return fail(`There is no ${file}.`);
           if (replace) {
             if (old.text === undefined) return fail(`There is no ${file} yet. Send its whole code.`);
             text = old.text;
@@ -474,7 +639,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
           }
           const problem = text !== undefined && checkSyntax(text);
           if (problem) return fail(`${file} was not saved. ${problem}`);
-          const state = await room.write(key, file, text, from);
+          const state = await room.write(key, file, text, about, from);
           if ('refused' in state) return fail(state.refused);
           return say({
             ...summary(state),
@@ -546,20 +711,19 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
     {
       title: 'See where the layout stands',
       description:
-        'Whether the owner approved the track, what they asked for in the app, and whether their page is open. With wait it returns as soon as something changes, or after that many seconds. With detail it also returns the design, the track path for scenery, the settings or one scenery file.',
+        "Where the layout stands: the owner's answers, the track version and whether they agreed to it, the scenery files and whether their page is open. With detail it also returns the design, the track path for scenery, the settings or one scenery file with its earlier versions. It gives you the owner's link again, too.",
       inputSchema: z.strictObject({
         project,
-        wait: z.number().min(0).max(45).optional().describe('Seconds to wait for the owner'),
         detail: z.string().max(60).optional().describe('design, path, settings, or the name of a scenery file'),
       }),
       annotations: read,
     },
-    async ({ project: value, wait, detail }) =>
+    async ({ project: value, detail }) =>
       using(
         value,
-        ({ room, key }) => (wait ? room.watch(key, wait * 1000) : room.read(key)),
-        async (state) => {
-          const { draft, files } = state;
+        ({ room, key }) => room.read(key),
+        async (state, { room, key, link }) => {
+          const { draft, files, asked } = state;
           const track = draft.track;
           const more: Record<string, unknown> = {};
           if (detail === 'design') more.design = track?.design;
@@ -569,14 +733,15 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
             more.path = pathOf(network);
             more.scene = trackReport(network, track).scene;
           } else if (detail && fileName.test(detail)) {
-            const found = (await find(value))!;
-            const file = await found.room.file(found.key, detail);
-            more.file = 'text' in file ? (file.text ?? 'There is no such file.') : file.refused;
+            const file = await room.file(key, detail);
+            more.file = 'refused' in file ? file.refused : (file.text ?? 'There is no such file.');
+            if ('earlier' in file && file.earlier.length) more.earlierRevisions = file.earlier;
           }
           return say({
             title: draft.title,
+            ...(state.linked ? { link } : {}),
             ...summary(state),
-            asked: draft.asked.slice(-5),
+            ...(asked ? { answers: asked.answers ? answered(asked.form, asked.answers) : 'The owner has not answered your questions yet.' } : {}),
             files: files.map(([n]) => n),
             ...(draft.checked ? { lastCheck: { ...draft.checked, current: draft.checked.revision === draft.revision } } : {}),
             ...more,

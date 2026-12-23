@@ -1,9 +1,8 @@
-// Beside the track: what the design tool proposed, and the owner's answer to it.
+// Beside the track: what the design tool proposed. The owner answers it in the conversation.
 import { icon } from '../interface/icons.ts';
 import type { Network } from '../track/network.ts';
 import type { Draft, Suggestion } from './draft.ts';
 import { factsOf } from './facts.ts';
-import type { Live } from './live.ts';
 import { download, keep, load } from './store.ts';
 
 const order: Suggestion['kind'][] = ['train', 'building', 'people', 'scenery'];
@@ -12,21 +11,24 @@ const kinds = { train: 'Train', building: 'Buildings', people: 'People', scenery
 export interface Proposal {
   draft: Draft;
   track: Network;
-  live?: Live;
   // Open the finished scenery
   scenery: () => void;
 }
 // Names in a draft were cleaned when it was read, so they are safe in markup.
-export function proposal(panel: HTMLElement, { draft, track, live, scenery }: Proposal) {
+export function proposal(panel: HTMLElement, { draft, track, scenery }: Proposal) {
   const version = draft.track!,
-    approved = draft.approved === version.revision,
-    who = draft.by ?? 'your AI app',
-    built = approved && Object.keys(draft.files).length > 0;
+    agreed = draft.approved === version.revision,
+    built = agreed && Object.keys(draft.files).length > 0;
+  const answer = !agreed
+    ? `Do you like it? Say so in your chat${draft.by ? ' with ' + draft.by : ''}, and the scenery comes next. If something should change, say that there, too.`
+    : built
+      ? ''
+      : `${draft.by ?? 'Your AI app'} is building the scenery. It appears here by itself.`;
   const { facts } = factsOf(track, version.crossings);
   const warnings = version.findings.filter((f) => f.level === 'warning');
   const { suggestions = [] } = draft.setting;
   panel.innerHTML = `
-    <header><h2>${approved ? 'Track approved' : 'Track proposal'}</h2>
+    <header><h2>${agreed ? 'Your track' : 'Track proposal'}</h2>
       <p>Version ${version.revision}${draft.by ? ', from ' + draft.by : ''}</p></header>
     <dl class="facts">${facts
       .filter((f) => f.id !== 'size' && f.id !== 'length')
@@ -48,64 +50,13 @@ export function proposal(panel: HTMLElement, { draft, track, live, scenery }: Pr
         : ''
     }
     <footer>
-      <p id="reply" role="status"></p>
-      <form id="wish" hidden>
-        <label for="wish-text">What should change?</label>
-        <textarea id="wish-text" rows="3" maxlength="2000" placeholder="Make the siding longer and move the station to the back."></textarea>
-        <div><button type="button" id="wish-cancel">Cancel</button><button class="main">Send</button></div>
-      </form>
-      <div id="answer">
-        <button type="button" id="ask-change">Ask for changes</button>
-        ${
-          approved
-            ? `<button type="button" id="show-made" class="main">${built ? 'Show scenery' : 'Open the table'}</button>`
-            : '<button type="button" id="approve" class="main">Approve track</button>'
-        }
-      </div>
+      <p id="reply" role="status">${answer}</p>
+      ${agreed ? `<button type="button" id="show-made" class="main">${built ? 'Show scenery' : 'Open the table'}</button>` : ''}
       <button type="button" id="save-file">${icon('save')}Download layout file</button>
     </footer>`;
-  const $ = <E extends HTMLElement>(id: string) => panel.querySelector<E>('#' + id)!;
-  const reply = $('reply'),
-    form = $<HTMLFormElement>('wish'),
-    text = $<HTMLTextAreaElement>('wish-text');
-  const last = draft.asked.at(-1);
-  // A request is open until the next version arrives.
-  if (last && last.revision + 1 >= draft.revision)
-    reply.textContent = `Sent to ${who}: “${last.text}”`;
-  else if (approved && !built)
-    reply.textContent = `${draft.by ?? 'Your AI app'} can build the scenery now. If it has stopped, tell it to go on.`;
-  const writing = (on: boolean) => {
-    form.hidden = !on;
-    $('answer').hidden = on;
-    if (on) text.focus();
-    else $('ask-change').focus();
-  };
-  $('ask-change').onclick = () => writing(true);
-  $('wish-cancel').onclick = () => writing(false);
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    const wish = text.value.trim();
-    if (!wish) return;
-    if (live?.request(wish)) return;
-    // Without a connection the words can still be pasted into the chat.
-    const copied = await navigator.clipboard.writeText(wish).then(
-      () => true,
-      () => false,
-    );
-    writing(false);
-    reply.textContent = copied
-      ? `Not connected. Your words are copied, so you can paste them to ${who}.`
-      : `Not connected. Write to ${who} in your chat instead.`;
-  };
-  const approve = panel.querySelector<HTMLButtonElement>('#approve');
-  if (approve)
-    approve.onclick = () => {
-      if (live?.approve(version.revision)) approve.disabled = true;
-      else reply.textContent = 'Not connected. Check your internet connection, then try again.';
-    };
   const made = panel.querySelector<HTMLButtonElement>('#show-made');
   if (made) made.onclick = scenery;
-  $('save-file').onclick = () => download(draft);
+  panel.querySelector<HTMLButtonElement>('#save-file')!.onclick = () => download(draft);
 }
 
 // The owner's drawing stays in this browser. It lies on the table's edge for comparison.

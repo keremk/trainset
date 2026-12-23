@@ -25,9 +25,7 @@ export type Answer =
 export type FromApp =
   | { type: 'hello'; key: string; visible: boolean; have?: Record<string, number> }
   | { type: 'seen'; visible: boolean }
-  | { type: 'answer'; id: string; answer: Answer }
-  | { type: 'approve'; track: number }
-  | { type: 'request'; text: string };
+  | { type: 'answer'; id: string; answer: Answer };
 export type ToApp =
   | {
       type: 'draft';

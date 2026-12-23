@@ -1,8 +1,7 @@
-// The 3D page of a layout that a design tool works on: new versions appear, the tool gets
-// its pictures and reports, and the owner can ask for changes.
+// The 3D page of a layout that a design tool works on: new versions appear, and the tool gets
+// its pictures and reports.
 import * as T from 'three';
 import type { Outcome } from '../box/wire.ts';
-import { modal, modalHead, type UiDialogElement } from '../interface/controls.ts';
 import { layoutUrl } from '../interface/layouts.ts';
 import type { Draft } from '../project/draft.ts';
 import { follow } from '../project/live.ts';
@@ -76,45 +75,45 @@ export function connect(kept: Kept, project: OpenProject, errors: Set<string>, p
   const sceneryOf = (d: Draft) => JSON.stringify([d.files, d.setting, d.title, d.approved]);
   const shown = sceneryOf(drawn);
   const old = () => sceneryOf(draft) !== shown;
-  const live = kept.key
-    ? follow(kept, {
-        change(now) {
-          draft = now;
-          if (now.track?.revision !== drawn.track!.revision) return track();
-          clearTimeout(timer);
-          if (!old()) return;
-          if (page.building()) return tell('New scenery is ready.', { name: 'Show it', run: again });
-          tell('New scenery from ' + them + '…');
-          timer = window.setTimeout(() => {
-            if (!page.building()) again();
-          }, quiet);
-        },
-        async ask(wish): Promise<Answer> {
-          if (old() || draft.track?.revision !== drawn.track!.revision) {
-            if (page.building()) return { error: 'The owner is changing the layout in Build. Ask them to go back to Run.' };
-            // The question comes again after the page has the new version.
-            if (draft.track?.revision === drawn.track!.revision) {
-              again();
-              setInterval(again, 9000);
-            }
-            return new Promise(() => {});
+  if (kept.key)
+    follow(kept, {
+      change(now) {
+        const news = now.latest !== draft.latest && now.latest;
+        draft = now;
+        if (now.track?.revision !== drawn.track!.revision) return track();
+        clearTimeout(timer);
+        if (!old()) return;
+        if (page.building()) return tell('New scenery is ready.', { name: 'Show it', run: again });
+        tell(news ? who + ': ' + news : 'New scenery from ' + them + '…');
+        timer = window.setTimeout(() => {
+          if (!page.building()) again();
+        }, quiet);
+      },
+      async ask(wish): Promise<Answer> {
+        if (old() || draft.track?.revision !== drawn.track!.revision) {
+          if (page.building()) return { error: 'The owner is changing the layout in Build. Ask them to go back to Run.' };
+          // The question comes again after the page has the new version.
+          if (draft.track?.revision === drawn.track!.revision) {
+            again();
+            setInterval(again, 9000);
           }
-          if (wish.kind === 'check') return check();
-          if (!Object.keys(draft.files).length) return { error: 'There is no scenery yet.' };
-          if (page.outcome && 'error' in page.outcome)
-            return { error: 'The scenery could not be built. ' + fault(page.outcome) };
-          try {
-            const { canvas, text } = look(page, project, wish);
-            return { picture: encode(canvas), text: text + ' Revision ' + draft.revision + '.' };
-          } finally {
-            page.settle();
-          }
-        },
-        state(state) {
-          if (state === 'gone') tell('');
-        },
-      })
-    : undefined;
+          return new Promise(() => {});
+        }
+        if (wish.kind === 'check') return check();
+        if (!Object.keys(draft.files).length) return { error: 'There is no scenery yet.' };
+        if (page.outcome && 'error' in page.outcome)
+          return { error: 'The scenery could not be built. ' + fault(page.outcome) };
+        try {
+          const { canvas, text } = look(page, project, wish);
+          return { picture: encode(canvas), text: text + ' Revision ' + draft.revision + '.' };
+        } finally {
+          page.settle();
+        }
+      },
+      state(state) {
+        if (state === 'gone') tell('');
+      },
+    });
 
   const fault = ({ error, file, line }: Extract<Outcome, { error: string }>) =>
     (file ? file + (line ? ':' + line : '') + ': ' : '') + error;
@@ -125,7 +124,7 @@ export function connect(kept: Kept, project: OpenProject, errors: Set<string>, p
         ok: false,
         notes: [
           Object.keys(draft.files).length
-            ? 'The owner has not approved this version of the track yet.'
+            ? 'The owner has not agreed to this version of the track yet. Call start_scenery after their yes.'
             : 'There is no scenery yet. Write landscape.js first.',
         ],
       };
@@ -164,7 +163,7 @@ export function connect(kept: Kept, project: OpenProject, errors: Set<string>, p
     tell(
       drawn.approved === drawn.track!.revision
         ? `${who} is making the scenery. It appears here.`
-        : 'Approve the track first. Then the scenery appears here.',
+        : 'The scenery appears here once you have agreed to the track in your chat.',
       { name: 'Track plan', run: track },
     );
   else if (kept.pictures?.revision !== drawn.revision)
@@ -172,44 +171,4 @@ export function connect(kept: Kept, project: OpenProject, errors: Set<string>, p
     setTimeout(() => {
       if (!page.building() && !document.hidden && !old()) void portray(kept.id, page, project, drawn.revision).catch(console.warn);
     }, 6000);
-
-  // ---- Ask for changes without leaving the page
-  if (!live) return;
-  const tools = document.querySelector('#desk .bar-tools')!;
-  tools.insertAdjacentHTML(
-    'afterbegin',
-    `<button type="button" id="open-wish" class="track-view">Ask for changes</button>`,
-  );
-  document.getElementById('desk')!.insertAdjacentHTML(
-    'beforeend',
-    modal(
-      'wish-dialog',
-      `${modalHead('Ask for changes', 'close-wish', 'Close')}
-      <form id="scenery-wish"><label for="scenery-text">What should ${them} change?</label>
-        <textarea id="scenery-text" rows="4" maxlength="2000" placeholder="More cherry trees by the river, and lights in the windows in the evening."></textarea>
-        <p id="scenery-reply" role="status"></p>
-        <div class="actions"><button class="primary">Send</button></div></form>`,
-      '#scenery-text',
-    ),
-  );
-  const dialog = document.getElementById('wish-dialog') as UiDialogElement,
-    text = document.getElementById('scenery-text') as HTMLTextAreaElement,
-    reply = document.getElementById('scenery-reply')!;
-  document.getElementById('open-wish')!.onclick = () => (dialog.open = true);
-  document.getElementById('scenery-wish')!.onsubmit = async (event) => {
-    event.preventDefault();
-    const wish = text.value.trim();
-    if (!wish) return;
-    if (live.request(wish)) {
-      text.value = '';
-      dialog.open = false;
-      tell(`Sent. If ${them} has stopped, tell it to go on.`);
-      return;
-    }
-    const copied = await navigator.clipboard.writeText(wish).then(
-      () => true,
-      () => false,
-    );
-    reply.textContent = copied ? 'Not connected. Your words are copied, so you can paste them into your chat.' : 'Not connected. Write in your chat instead.';
-  };
 }

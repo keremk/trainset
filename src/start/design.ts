@@ -1,4 +1,4 @@
-// How to start a layout from an AI app: connect it once, ask, then approve the track here.
+// How to start a layout from an AI app: connect it once, ask, then talk about the track there.
 // The steps follow the setup guides of Claude, ChatGPT and Codex as of December 2026.
 import { modal, modalHead, type UiDialogElement } from '../interface/controls.ts';
 import { icon } from '../interface/icons.ts';
@@ -54,7 +54,7 @@ export function openDesign(root: HTMLElement) {
           ${apps.map((a, i) => `<div data-steps="${a.id}"${i ? ' hidden' : ''}>${a.steps}</div>`).join('')}</section>
           <section><h3>2. Ask for a layout</h3><p>Add a photo of your drawing if you have one. A rough line is enough. For example:</p>
           <ul class="ideas">${ideas.map((text) => `<li><button type="button" data-copy="${text}"><span>${text}</span>${icon('copy')}</button></li>`).join('')}</ul></section>
-          <section><h3>3. Approve the track here</h3><p>Your AI app gives you a link. It shows the track with its parts and price. Once you approve it, the scenery is built while you watch.</p></section>
+          <section><h3>3. Say yes to the track</h3><p>Your AI app asks about your table, then shows you the track with its price and a link to see it here. Say yes in the chat, and it builds the scenery while you watch. Keep this page open until it’s done.</p></section>
           <p id="copied" role="status"></p>`,
       ),
     );

@@ -8,9 +8,11 @@ import {
   type TrackVersion,
 } from '../src/project/draft.ts';
 import type { Ask, Answer, FromApp, ToApp } from '../src/project/messages.ts';
+import type { Answers, Form } from './card/form.ts';
 import {
   answerWait,
   day,
+  earlier,
   greeting,
   keepDays,
   perDay,
@@ -27,6 +29,12 @@ interface Locks {
   // SHA-256 of the two keys. The design tool has one and the app has the other.
   tool: string;
   app: string;
+  // The app's key follows from the tool's, so the tool can always give the owner their link.
+  linked?: boolean;
+}
+interface Asked {
+  form: Form;
+  answers?: Answers;
 }
 interface Card {
   open: boolean;
@@ -60,7 +68,6 @@ const same = (a: string, b: string) => {
 // One draft: its data, the app pages that show it, and the questions waiting for them.
 export class Room extends DurableObject {
   private waiting = new Map<string, { ask: Ask; done: (answer: Answer) => void }>();
-  private watchers = new Set<() => void>();
   // When the last open page went away
   private left = 0;
   // Messages from each page in this minute
@@ -72,6 +79,10 @@ export class Room extends DurableObject {
   private table() {
     this.ctx.storage.sql.exec(
       'CREATE TABLE IF NOT EXISTS files (name TEXT PRIMARY KEY, text TEXT NOT NULL, revision INTEGER NOT NULL)',
+    );
+    // What a change replaced. No tool call loses anything.
+    this.ctx.storage.sql.exec(
+      'CREATE TABLE IF NOT EXISTS earlier (name TEXT NOT NULL, revision INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (name, revision))',
     );
   }
   private files(names?: string[]) {
@@ -133,7 +144,6 @@ export class Room extends DurableObject {
     this.ctx.storage.kv.put('head', head);
     this.ctx.storage.kv.put('changed', Date.now());
     this.send({ type: 'draft', draft: head, files: this.files(files), names: this.names() });
-    for (const wake of this.watchers) wake();
     return head;
   }
   private names() {
@@ -154,6 +164,8 @@ export class Room extends DurableObject {
       draft: head,
       files: this.names(),
       app: cards.length ? (cards.some((c) => c.visible) ? 'open' : 'in the background') : 'closed',
+      linked: !!this.ctx.storage.kv.get<Locks>('locks')?.linked,
+      asked: this.ctx.storage.kv.get<Asked>('asked'),
     } as const;
   }
 
@@ -169,32 +181,46 @@ export class Room extends DurableObject {
       return {};
     });
   }
-  file(key: string, name: string) {
+  // A scenery file as it is now, or as it was at an earlier revision
+  file(key: string, name: string, revision?: number) {
     return attempt(() => {
       this.enter(key);
-      return { text: this.files([name])[name]?.text };
+      this.table();
+      const now = this.files([name])[name];
+      const before = this.ctx.storage.sql
+        .exec<{ revision: number }>('SELECT revision FROM earlier WHERE name = ? ORDER BY revision DESC', name)
+        .toArray()
+        .map((r) => r.revision);
+      if (revision === undefined || revision === now?.revision) return { text: now?.text, earlier: before };
+      if (!before.includes(revision))
+        return refuse(
+          `There is no ${name} from revision ${revision}. ` +
+            (before.length ? 'Earlier versions: ' + before.join(', ') + '.' : 'It has no earlier versions.'),
+        );
+      const { text } = this.ctx.storage.sql
+        .exec<{ text: string }>('SELECT text FROM earlier WHERE name = ? AND revision = ?', name, revision)
+        .one();
+      return { text: text as string | undefined, earlier: before };
     });
   }
-  // Wait for the owner to approve, ask for something or open the app.
-  watch(key: string, wait: number) {
-    return attempt(() => this.pause(key, wait));
+  // Questions for the owner, and what they answered in the form
+  question(key: string, form: Omit<Form, 'number' | 'title'>) {
+    return attempt(() => {
+      const head = this.enter(key);
+      const number = (this.ctx.storage.kv.get<Asked>('asked')?.form.number ?? 0) + 1;
+      const asked: Asked = { form: { ...form, number, title: head.title } };
+      this.ctx.storage.kv.put('asked', asked);
+      return asked.form;
+    });
   }
-  private async pause(key: string, wait: number) {
-    const head = this.enter(key),
-      before = head.revision;
-    const deadline = Date.now() + wait;
-    while (Date.now() < deadline && this.head!.revision === before)
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(done, deadline - Date.now());
-        const { watchers } = this;
-        function done() {
-          clearTimeout(timer);
-          watchers.delete(done);
-          resolve();
-        }
-        watchers.add(done);
-      });
-    return this.state(this.head!);
+  answer(key: string, number: number, answers: Answers) {
+    return attempt(() => {
+      const head = this.enter(key),
+        asked = this.ctx.storage.kv.get<Asked>('asked');
+      if (asked?.form.number !== number) return refuse('There are newer questions further down in the chat.');
+      this.ctx.storage.kv.put('asked', { ...asked, answers } satisfies Asked);
+      return this.state(head);
+    });
   }
   propose(key: string, track: Omit<TrackVersion, 'revision'>, by: string | undefined, base?: number) {
     return attempt(() => {
@@ -217,22 +243,38 @@ export class Room extends DurableObject {
       return this.state(this.save(head));
     });
   }
-  write(key: string, name: string, text: string | undefined, base?: number) {
-    return attempt(() => this.put(key, name, text, base));
+  // The owner said yes to this track in the conversation.
+  begin(key: string, track: number) {
+    return attempt(() => {
+      const head = this.enter(key);
+      if (!head.track) return refuse('There is no track yet. Send one with propose_track first.');
+      if (track !== head.track.revision)
+        return refuse(`The newest track is version ${head.track.revision}. The owner has to agree to that one.`);
+      if (head.approved === track) return this.state(head);
+      head.approved = track;
+      return this.state(this.save(head));
+    });
   }
-  private put(key: string, name: string, text: string | undefined, base?: number) {
+  write(key: string, name: string, text: string | undefined, about: string, base?: number) {
+    return attempt(() => this.put(key, name, text, about, base));
+  }
+  private put(key: string, name: string, text: string | undefined, about: string, base?: number) {
     const head = this.prove(key);
     this.base(head, base);
     if (!head.track || head.approved !== head.track.revision)
       return refuse(
         head.track
-          ? `Track version ${head.track.revision} is not approved yet. The owner approves it in Layout Yard. Until then, work on the track, colors, train and suggestions.`
-          : 'There is no track yet. Send one with propose_track, and wait for the owner to approve it.',
+          ? `The owner has not agreed to track version ${head.track.revision} yet. Ask them in the conversation. After their yes, call start_scenery.`
+          : 'There is no track yet. Send one with propose_track, and ask the owner whether they like it.',
       );
     if (!fileName.test(name))
       return refuse('Name the file landscape.js, models/<name>.js or shared/<name>.js, in small letters.');
     const { sql } = this.ctx.storage;
-    if (text === undefined) sql.exec('DELETE FROM files WHERE name = ?', name);
+    this.table();
+    if (text === undefined) {
+      this.setAside(name);
+      sql.exec('DELETE FROM files WHERE name = ?', name);
+    }
     else {
       const other = sql
         .exec<{ count: number; size: number }>(
@@ -248,10 +290,33 @@ export class Room extends DurableObject {
               ? `The project has ${limits.files} files, and that is the most. Join small models into one file in shared/, or delete one.`
               : `The project's files may have ${limits.total} characters together, and with this one they would have ${other.size + text.length}.`,
         );
+      this.setAside(name);
       sql.exec('INSERT OR REPLACE INTO files (name, text, revision) VALUES (?, ?, 0)', name, text);
     }
+    head.latest = about;
     delete head.checked;
     return this.state(this.save(head, text === undefined ? [] : [name]));
+  }
+  // Keep a file's present text before it changes. Only the oldest versions make room for new ones.
+  private setAside(name: string) {
+    const { sql } = this.ctx.storage;
+    sql.exec(
+      'INSERT OR REPLACE INTO earlier (name, revision, text) SELECT name, revision, text FROM files WHERE name = ?',
+      name,
+    );
+    const versions = new Map<string, number>();
+    let size = 0;
+    for (const old of sql
+      .exec<{ name: string; revision: number; size: number }>(
+        'SELECT name, revision, LENGTH(text) AS size FROM earlier ORDER BY revision DESC',
+      )
+      .toArray()) {
+      const count = (versions.get(old.name) ?? 0) + 1;
+      versions.set(old.name, count);
+      size += old.size;
+      if (count > earlier.versions || size > earlier.total)
+        sql.exec('DELETE FROM earlier WHERE name = ? AND revision = ?', old.name, old.revision);
+    }
   }
 
   // Have an open page do something that needs the renderer.
@@ -352,26 +417,12 @@ export class Room extends DurableObject {
       this.send({ type: 'draft', draft: head, files: this.files(missing), names });
       // A page reloads to show new scenery. It gets the open questions again.
       for (const [id, { ask }] of this.waiting) this.send({ type: 'ask', id, ask }, true);
-      for (const wake of this.watchers) wake();
       return;
     }
     if (!card.open) return socket.close(4009, 'Say hello first');
     if (message.type === 'seen')
       return socket.serializeAttachment({ ...card, seen: Date.now(), visible: !!message.visible } satisfies Card);
-    if (message.type === 'answer') return this.waiting.get(message.id)?.done(message.answer);
-    // Only these two come from the owner's own clicks. No tool can do the same.
-    if (message.type === 'approve') {
-      if (!head.track || message.track !== head.track.revision) return;
-      if (head.approved === message.track) return;
-      head.approved = message.track;
-      this.save(head);
-    }
-    if (message.type === 'request') {
-      const text = String(message.text).trim().slice(0, 2000);
-      if (!text) return;
-      head.asked = [...head.asked, { text, revision: head.revision }].slice(-20);
-      this.save(head);
-    }
+    if (message.type === 'answer') this.waiting.get(message.id)?.done(message.answer);
   }
   webSocketClose(socket: WebSocket, code: number, reason: string) {
     this.left = Date.now();

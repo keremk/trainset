@@ -39,30 +39,6 @@
 #notice button:hover {
   background: color-mix(in srgb, var(--act) 87%, #fff);
 }
-#scenery-wish {
-  display: grid;
-  gap: 10px;
-  margin-top: 14px;
-}
-#scenery-wish label {
-  font-weight: 620;
-}
-#scenery-text {
-  width: 100%;
-  padding: 11px 13px;
-  resize: vertical;
-  color: var(--ink);
-  background: var(--well);
-  border: 0;
-  border-radius: 12px;
-  font: inherit;
-}
-#scenery-text::placeholder {
-  color: var(--mute);
-}
-#scenery-reply:empty {
-  display: none;
-}
 @media (max-width: 900px) {
   /* The words stay in the menu of the narrow bar. */
   #notice {

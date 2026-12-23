@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
@@ -10,7 +11,9 @@ registerHooks({
   resolve: (name, context, next) =>
     name === 'cloudflare:workers'
       ? { url: 'data:text/javascript,export class DurableObject { constructor(ctx) { this.ctx = ctx; } }', shortCircuit: true }
-      : next(name, context),
+      : name === 'virtual:card'
+        ? { url: 'data:text/javascript,export default "<!doctype html>"', shortCircuit: true }
+        : next(name, context),
   load(url, context, next) {
     const file = url.split('?')[0];
     if (!/\.(md|js)$/.test(file) || (file.endsWith('.js') && !url.includes('?raw'))) return next(url, context);
@@ -26,7 +29,7 @@ crypto.subtle.timingSafeEqual ??= (a, b) => Buffer.compare(Buffer.from(a), Buffe
 const { register } = await import('../connector/tools.ts');
 const { Room, digest } = await import('../connector/room.ts');
 const { Meter } = await import('../connector/meter.ts');
-const { perDay, perMinute, sockets, strangers } = await import('../connector/limits.ts');
+const { earlier, perDay, perMinute, sockets, strangers } = await import('../connector/limits.ts');
 
 function page(open = false, seen = Date.now()) {
   let card = { open, seen, visible: true };
@@ -45,13 +48,19 @@ function page(open = false, seen = Date.now()) {
 }
 function context() {
   const kv = new Map(),
-    pages = [];
+    pages = [],
+    db = new DatabaseSync(':memory:');
   return {
     pages,
     kv,
     storage: {
       kv: { get: (k) => structuredClone(kv.get(k)), put: (k, v) => kv.set(k, structuredClone(v)) },
-      sql: { exec: () => ({ toArray: () => [], one: () => ({ count: 0, size: 0 }) }) },
+      sql: {
+        exec(query, ...values) {
+          const rows = db.prepare(query).all(...values);
+          return { toArray: () => rows, one: () => rows[0] };
+        },
+      },
       setAlarm: async () => {},
     },
     getWebSockets: () => pages.filter((p) => !p.closed),
@@ -67,10 +76,15 @@ async function room() {
 }
 function connector(it) {
   const asked = [],
-    tools = {};
+    tools = {},
+    labels = {};
   const answer = { success: true };
   register(
-    { registerTool: (name, _, run) => (tools[name] = run), server: { getClientVersion: () => undefined } },
+    {
+      registerTool: (name, about, run) => ((tools[name] = run), (labels[name] = about)),
+      registerResource() {},
+      server: { getClientVersion: () => undefined },
+    },
     {
       env: { CALLS: { limit: async ({ key }) => (asked.push(key), answer) }, NEW: { limit: async () => answer } },
       rooms: { Room: { getByName: () => it }, Meter: { getByName: () => ({ take: async () => true }) } },
@@ -79,7 +93,7 @@ function connector(it) {
       agent: '',
     },
   );
-  return { tools, asked, answer };
+  return { tools, labels, asked, answer };
 }
 const loop = { title: 'Loop', tracks: [{ id: 'main', kind: 'loop', points: [[0, 0], [2000, 0], [2000, 1100], [0, 1100]] }] };
 const text = (answer) => answer.content[0].text;
@@ -103,10 +117,12 @@ test('a track is worked out only for someone with the key', async () => {
 test('trials count towards the day’s work, and the rest goes on when that is used up', async () => {
   const { it, ctx, key } = await room(),
     { tools } = connector(it);
-  await tools.propose_track({ project: 'test-room.tool', design: loop, trial: true });
+  const trial = await tools.try_track({ project: 'test-room.tool', design: loop });
+  assert.equal(trial.content[1].type, 'image');
+  assert.equal(ctx.kv.get('head').track, undefined, 'A trial saves nothing');
   assert.ok(ctx.kv.get('calls').steps > 1000);
   await it.charge(key, perDay.steps);
-  assert.match(text(await tools.propose_track({ project: 'test-room.tool', design: loop, trial: true })), /tomorrow/);
+  assert.match(text(await tools.try_track({ project: 'test-room.tool', design: loop })), /tomorrow/);
   assert.ok(!(await tools.get_status({ project: 'test-room.tool' })).isError);
 });
 
@@ -132,20 +148,112 @@ test('people who only know the name of a draft can’t keep its owner out', asyn
   assert.equal((await it.fetch()).status, 429, 'Open pages still have a limit');
 });
 
-test('only the owner’s page can approve a track', async () => {
+const land = (n) => `export default () => ${n}`;
+const project = 'test-room.tool';
+test('scenery starts after a yes in the conversation, for the newest track only', async () => {
   const { it, ctx, key } = await room(),
     { tools } = connector(it);
-  await tools.propose_track({ project: 'test-room.tool', design: loop });
-  const [tool, silent, owner] = [page(), page(), page()];
-  ctx.pages.push(tool, silent, owner);
-  await it.webSocketMessage(tool, JSON.stringify({ type: 'hello', key: 'tool' }));
-  assert.equal(tool.closed, 4001);
-  await it.webSocketMessage(silent, JSON.stringify({ type: 'approve', track: 1 }));
-  assert.equal((await it.read(key)).draft.approved, undefined);
-  assert.match(text(await tools.write_scenery({ project: 'test-room.tool', file: 'landscape.js', code: 'export default () => {}' })), /not approved/);
+  const write = () => tools.write_scenery({ about: 'Adds a hill', project, file: 'landscape.js', code: land(1) });
+  assert.match(text(await tools.start_scenery({ project, track: 1 })), /no track yet/);
+  await tools.propose_track({ project, design: loop });
+  assert.match(text(await write()), /has not agreed.*start_scenery/);
+  await tools.propose_track({ project, design: loop });
+  assert.match(text(await tools.start_scenery({ project, track: 1 })), /newest track is version 2/);
+  // An open page follows at once, and it has no way to agree by itself.
+  const [stranger, owner] = [page(), page()];
+  ctx.pages.push(stranger, owner);
+  await it.webSocketMessage(stranger, JSON.stringify({ type: 'hello', key: 'tool' }));
+  assert.equal(stranger.closed, 4001);
   await it.webSocketMessage(owner, JSON.stringify({ type: 'hello', key: 'app' }));
-  await it.webSocketMessage(owner, JSON.stringify({ type: 'approve', track: 1 }));
-  assert.equal((await it.read(key)).draft.approved, 1);
+  await it.webSocketMessage(owner, JSON.stringify({ type: 'approve', track: 2 }));
+  assert.equal((await it.read(key)).draft.approved, undefined);
+  assert.ok(!(await tools.start_scenery({ project, track: 2 })).isError);
+  assert.equal(owner.sent.at(-1).draft.approved, 2);
+  assert.ok(!(await write()).isError);
+  assert.equal(owner.sent.at(-1).draft.latest, 'Adds a hill');
+});
+
+test('nothing in the scenery is lost, so no tool is destructive', async () => {
+  const { it, ctx } = await room(),
+    { tools, labels } = connector(it);
+  // AI apps stop and ask before each call of a tool with this label, also in their automatic mode.
+  for (const [name, { annotations, title }] of Object.entries(labels)) {
+    assert.equal(annotations.destructiveHint, false, name);
+    assert.ok(title, name);
+  }
+  await tools.propose_track({ project, design: loop });
+  await tools.start_scenery({ project, track: 1 });
+  const file = 'landscape.js';
+  const write = (change) => tools.write_scenery({ about: 'Changes the hill', project, file, ...change });
+  const detail = async () => JSON.parse(text(await tools.get_status({ project, detail: file })));
+  await write({ code: land(1) });
+  await write({ replace: [{ old: '1', new: '2' }] });
+  await write({ code: land(3) });
+  const [second, first] = (await detail()).earlierRevisions;
+  await write({ restore: first });
+  assert.equal((await detail()).file, land(1));
+  assert.equal((await detail()).earlierRevisions.length, 3, 'Bringing one back keeps the others');
+  await write({ remove: true });
+  assert.equal((await detail()).file, 'There is no such file.');
+  await write({ restore: second });
+  assert.equal((await detail()).file, land(2));
+  assert.match(text(await write({ restore: 9999 })), /no landscape\.js from revision 9999.*Earlier versions/s);
+  assert.match(text(await write({ code: land(1), remove: true })), /exactly one/);
+  // Old versions end somewhere.
+  for (let i = 0; i < earlier.versions + 5; i++) await write({ code: land(i) });
+  assert.equal((await detail()).earlierRevisions.length, earlier.versions);
+  assert.equal(ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM files').one().count, 1);
+});
+
+test('a layout that was started before versions were kept goes on', async () => {
+  const { it, ctx } = await room(),
+    { tools } = connector(it);
+  await tools.propose_track({ project, design: loop });
+  // What such a room holds: no table for earlier versions, no mark for the link, a list of requests
+  ctx.storage.sql.exec('DROP TABLE earlier');
+  ctx.storage.sql.exec("INSERT INTO files (name, text, revision) VALUES ('landscape.js', 'export default () => 0', 2)");
+  const { linked: _, ...locks } = ctx.kv.get('locks');
+  ctx.kv.set('locks', locks);
+  ctx.kv.set('head', { ...ctx.kv.get('head'), approved: 1, asked: [{ text: 'More trees', revision: 2 }] });
+  const status = JSON.parse(text(await tools.get_status({ project, detail: 'landscape.js' })));
+  assert.equal(status.file, land(0));
+  assert.equal(status.link, undefined, 'Its link can’t be worked out');
+  assert.ok(!(await tools.write_scenery({ about: 'Adds trees', project, file: 'landscape.js', code: land(1) })).isError);
+  assert.deepEqual(JSON.parse(text(await tools.get_status({ project, detail: 'landscape.js' }))).earlierRevisions, [2]);
+});
+
+test('the owner’s answers reach the AI app, and only for the newest questions', async () => {
+  const { it } = await room(),
+    { tools } = connector(it);
+  const form = {
+    project,
+    understood: 'A loop.',
+    table: { width: 2400, depth: 1200 },
+    questions: [{ id: 'season', question: 'Which season?', options: [{ label: 'Spring' }, { label: 'Autumn' }], suggested: ['Spring'] }],
+  };
+  const wrong = (change) => tools.ask_owner({ ...form, questions: [{ ...form.questions[0], ...change }] });
+  assert.match(text(await wrong({ suggested: ['Summer'] })), /not one of its options/);
+  assert.match(text(await wrong({ suggested: ['Spring', 'Autumn'] })), /takes one answer/);
+  const { structuredContent: shown } = await tools.ask_owner(form);
+  assert.equal(shown.card, 'questions');
+  // Apps that read only one of the two get the same.
+  assert.deepEqual(JSON.parse(text(await tools.ask_owner(form))).questions, shown.questions);
+  assert.match(text(await tools.get_status({ project })), /not answered/);
+  const send = (number) => tools.card_state({ project, answers: { number, table: { width: 3000, depth: 1500 }, choices: { season: ['Autumn'] } } });
+  assert.match(text(await send(1)), /newer questions/);
+  assert.equal((await send(2)).structuredContent.form, 2);
+  assert.deepEqual(JSON.parse(text(await tools.get_status({ project }))).answers, ['Table: 3.00 × 1.50 m', 'Which season? Autumn']);
+});
+
+test('the AI app can always repeat the owner’s link', async () => {
+  let opened;
+  const it = { create: async (id, title, locks) => (opened = { id, locks }), read: async () => ({ draft: { title: 'Test', revision: 1, setting: {} }, files: [], app: 'closed', linked: true }) };
+  const { tools } = connector(it);
+  const { project: value, link } = JSON.parse(text(await tools.open_project({ title: 'Test' })));
+  assert.equal(JSON.parse(text(await tools.get_status({ project: value }))).link, link);
+  assert.equal(await digest(link.split('.').at(-1)), opened.locks.app);
+  // The link opens the page and not the tools.
+  assert.notEqual(value.split('.')[1], link.split('.').at(-1));
 });
 
 test('one address can’t use up everyone’s new projects', async () => {

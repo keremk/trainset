@@ -1,4 +1,4 @@
-# Scenery: from an approved track to a finished world
+# Scenery: from a track to a finished world
 
 Build a place, not a set of props. The built-in layouts set the bar: every wall has a texture, every platform has people,
 every hillside has rock, grass and paths, and lights come on in the evening. Expect to write 8 to 20 model files and a
@@ -30,7 +30,8 @@ Use `get_status` with `detail: "path"` for the track's positions and places. For
 7. Own vehicles, if the app has none that fit the place and time.
 8. `update_project` with colors, light, train and views. Look again, and fix.
 
-Files stay on the owner's page, so they see each step as you write it. Send small changes with `replace`.
+Files stay on the owner's page, so they see each step as you write it. `about` is the line they read there, so say what they will see.
+Send small changes with `replace`. If a change made things worse, `restore` brings back the file from an earlier revision.
 
 ## The land
 

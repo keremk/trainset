@@ -17,27 +17,29 @@ export function accompany(project: OpenProject, kept: Kept) {
   const scenery = () => document.getElementById('show-scenery')!.click();
   let draft = kept.draft!;
   const track = project.line as Network;
-  const live = kept.key
-    ? follow(kept, {
-        change(now) {
-          const same = now.track?.revision === draft.track!.revision;
-          draft = now;
-          // Another track needs another preview.
-          if (!same) return location.reload();
-          const { theme, title } = compose(now);
-          installThemes([{ ...project, theme }], theme);
-          document.querySelector('.project-switch span')!.textContent = title;
-          show();
-        },
-        async ask() {
-          if (!Object.keys(draft.files).length) return { error: 'There is no scenery yet.' };
-          // Scenery is drawn on its own page. The question reaches it there.
-          location.assign(layoutUrl(project.id, 'run'));
-          return new Promise(() => {});
-        },
-      })
-    : undefined;
-  const show = () => proposal(panel, { draft, track, live, scenery });
+  if (kept.key)
+    follow(kept, {
+      change(now) {
+        const same = now.track?.revision === draft.track!.revision;
+        const first = !Object.keys(draft.files).length && Object.keys(now.files).length;
+        draft = now;
+        // Another track needs another preview.
+        if (!same) return location.reload();
+        // The scenery begins, so let the owner watch it grow.
+        if (first) return location.assign(layoutUrl(project.id, 'run'));
+        const { theme, title } = compose(now);
+        installThemes([{ ...project, theme }], theme);
+        document.querySelector('.project-switch span')!.textContent = title;
+        show();
+      },
+      async ask() {
+        if (!Object.keys(draft.files).length) return { error: 'There is no scenery yet.' };
+        // Scenery is drawn on its own page. The question reaches it there.
+        location.assign(layoutUrl(project.id, 'run'));
+        return new Promise(() => {});
+      },
+    });
+  const show = () => proposal(panel, { draft, track, scenery });
   show();
   void sketchCard(document.getElementById('stage')!, project.id);
 }

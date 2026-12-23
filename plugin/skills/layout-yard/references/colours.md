@@ -25,7 +25,7 @@ sun, 45 to 60 a summer day. `day` and `evening` each take `sun`, `sky`, `bounce`
 ## Train
 
 `train` lists vehicles from front to back. Use ids from the topic `models`, or `made/<name>` for a vehicle that
-you write yourself. Vehicles of your own can be written only after the track is approved. Until then send the closest ones the app has,
+you write yourself. Vehicles of your own can be written only after the owner has agreed to the track. Until then send the closest ones the app has,
 and describe the real ones in `suggestions`. The whole train must be shorter than the "Longest train" fact. It looks best when it also fits
 the platform and covers no more than a third of its loop. A 17 m coach is about 200 mm on the table.
 

@@ -158,7 +158,7 @@ test('values of the wrong kind can’t stop the start page or hang a drawing', (
   const draft = again((d) => {
     d.setting = { place: odd, era: 7, description: ['x'], light: { day: null }, views: [null, { id: 'gate', name: odd }], suggestions: 'none' };
     d.track.places = [null, { id: 'gate', name: odd, kind: 'station', x: 0, z: 0, height: 34, degrees: 0, length: 400 }, { id: 'lost', x: 'left' }];
-    d.asked = [odd];
+    d.latest = odd;
     d.by = odd;
   });
   assert.equal(draft.setting.place, undefined);

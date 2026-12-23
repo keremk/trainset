@@ -100,8 +100,6 @@ export function follow(kept: Kept, { change, ask, state }: Listener) {
   document.addEventListener('visibilitychange', seen);
   connect();
   return {
-    approve: (track: number) => send({ type: 'approve', track }),
-    request: (text: string) => send({ type: 'request', text }),
     close() {
       over = true;
       clearTimeout(timer);

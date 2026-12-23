@@ -91,8 +91,8 @@ async function ownCoaches(): Promise<Coach[]> {
             built
               ? description
               : stage === 'approved'
-                ? 'You approved the track. Your AI app can now build the scenery.'
-                : 'A track is ready for you to look at and approve.',
+                ? 'The track is settled. Your AI app is building the scenery.'
+                : 'A track is ready. Look at it, then tell your AI app what you think.',
           art:
             stage === 'finished'
               ? { still: pictures!.window, turns: [pictures!.table], top: pictures!.top, thumb: pictures!.top }

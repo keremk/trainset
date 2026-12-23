@@ -4,7 +4,6 @@ import '@ui-sdk/web/menu';
 import { brand, connectBrand, layoutUrl } from '../interface/layouts.ts';
 import { euro } from '../project/facts.ts';
 import { plain, type Draft } from '../project/draft.ts';
-import type { Live } from '../project/live.ts';
 import { catalog, type VehicleId } from '../railway/catalog.ts';
 import type { OpenProject } from '../railway/projects.ts';
 import { plan } from '../track/drawing.ts';
@@ -43,7 +42,7 @@ function shape(sku: number) {
   return `<svg viewBox="0 0 46 20"><path d="M12 ${10 - 3 * left}h22M12 ${10 - 3 * left}q12 0 21 ${8 * left}"/></svg>`;
 }
 
-export function parts(project: OpenProject, draft?: Draft, live?: Live) {
+export function parts(project: OpenProject, draft?: Draft) {
   document.title = project.title + ' parts and budget — Layout Yard';
   const track = project.line.single ? undefined : (project.line as Network);
   const list = track && shopping(track.runs);
@@ -141,7 +140,7 @@ export function parts(project: OpenProject, draft?: Draft, live?: Live) {
         ${
           wasteful.length
             ? `<div class="hint"><p>${names} ${wasteful.length > 1 ? 'come' : 'comes'} only in packs much larger than you need. The spare pieces cost about ${euro(spare)}.</p>${
-                draft ? `<button type="button" id="avoid" class="main">Ask ${who} to avoid them</button>` : ''
+                draft ? `<button type="button" id="avoid" class="main">Copy a request to avoid them</button>` : ''
               }<p id="avoid-reply" role="status"></p></div>`
             : ''
         }
@@ -195,12 +194,11 @@ export function parts(project: OpenProject, draft?: Draft, live?: Live) {
   };
   const avoid = root.querySelector<HTMLButtonElement>('#avoid');
   if (avoid)
-    avoid.onclick = () => {
-      const wish = `Please change the track so that it needs fewer pieces of ${names}. They only come in large packs.`;
-      const sent = live?.request(wish);
-      avoid.disabled = !!sent;
-      $('#avoid-reply').textContent = sent
-        ? `Sent. If ${who} has stopped, tell it to look at your request.`
-        : `Not connected. Ask ${who} in your chat instead.`;
+    avoid.onclick = async () => {
+      const wish = `Please change the track of my layout “${project.title}” so that it needs fewer pieces of ${names}. They only come in large packs.`;
+      $('#avoid-reply').textContent = await navigator.clipboard.writeText(wish).then(
+        () => `Copied. Paste it into your chat with ${who}.`,
+        () => `Could not copy. Ask ${who} in your chat for fewer of these pieces.`,
+      );
     };
 }

@@ -73,15 +73,14 @@ async function openParts(project: OpenProject, kept?: Kept) {
     theme(import('./parts/parts.css?inline')),
   ]);
   const { follow } = await import('./project/live.ts');
-  const live =
-    kept?.key &&
+  if (kept?.key)
     follow(kept, {
       change: (now, before) => {
         if (now.track?.revision !== before?.track?.revision) location.reload();
       },
       ask: async () => ({ error: 'The owner is reading the parts list. Ask them to open the scenery.' }),
     });
-  parts(project, kept?.draft, live || undefined);
+  parts(project, kept?.draft);
   boot.remove();
 }
 async function openLayout(project: OpenProject, kept?: Kept) {

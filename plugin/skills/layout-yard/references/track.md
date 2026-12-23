@@ -9,9 +9,9 @@ turnouts, slopes and bridges, and checks clearance. Never list rails yourself.
    and end on another track, which end in nothing, where lines cross, where a station, bridge or
    tunnel is marked, and any size written on it.
    In a photo taken at an angle, straighten the sheet in your mind first: far things are drawn too small.
-2. Trace each line as points. Pick a scale so that the whole drawing fits the table. If no size is
-   given, use about 2.4 × 1.2 m for a simple loop and 3 × 1.5 m for several tracks. Ask the owner only
-   if they mentioned a room, a shelf or a table without its size.
+2. Trace each line as points. Pick a scale so that the whole drawing fits the table. Its size comes from
+   the owner's answers. Suggest about 2.4 × 1.2 m for a simple loop and 3 × 1.5 m for several tracks. If they
+   left the size to you, leave out `width` and `depth` and set only `margins`.
 3. Points are corners, not dense samples. The app rounds every corner. An oval needs 4 points: the
    corners of its bounding box. Use 6 to 12 points for a winding loop.
 4. Two lines that run close together all the way are one `loop` and one `parallel`. Two that split
@@ -69,7 +69,7 @@ canyon under a level line has up to 6 m of depth without raising anything.
 ## Land for scenery
 
 `board` sets the table's `width` and `depth`. Its `margins` keep land between the outermost track and the edge, in millimetres. Without
-them there are only 85 mm, which is 7 m in the scene. Think of the place now, because the track can't change after it is approved:
+them there are only 85 mm, which is 7 m in the scene. Think of the place now, because scenery is built around the track:
 
 - A platform with a station building beside the outer track: 230 mm on that side. Or put the building inside the loop.
 - A platform between two tracks: 2.8 m wide between tracks side by side, and about 9 m between two loops 155 mm apart. The
@@ -94,7 +94,7 @@ ramp more track. A `warning` is saved, but fix it if you can without leaving the
 
 Always compare the returned picture with the drawing: the number of loops, what lies inside what,
 the side each siding is on, and what passes over what. If it differs, change the design before you
-show it. Three tries are normal. Send them with `trial: true`, which saves nothing, and send the one you want without it.
+show it. Three tries are normal. Use `try_track` for them, which saves nothing, and send the one you want with `propose_track`.
 
 The board size is a limit, not a target. If the track does not fit, the app shrinks it. Say so.
 

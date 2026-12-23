@@ -79,12 +79,12 @@ export interface Draft {
   // Goes up with every change
   revision: number;
   track?: TrackVersion;
-  // The track version that the owner approved. Only the app sets this.
+  // The track version that the owner agreed to in the conversation with their AI app
   approved?: number;
   setting: Setting;
   files: Record<string, { text: string; revision: number }>;
-  // What the owner asked for in the app, newest last
-  asked: { text: string; revision: number }[];
+  // What the last change to the scenery was for, in the AI app's words
+  latest?: string;
   // The result of the last scenery check in the app
   checked?: { revision: number; ok: boolean; notes: string[] };
 }
@@ -95,7 +95,6 @@ export const newDraft = (id: string, title: string): Draft => ({
   revision: 1,
   setting: {},
   files: {},
-  asked: [],
 });
 
 export const kitVersion = 1;
@@ -198,7 +197,8 @@ export function readDraft(value: unknown): Draft {
   draft.revision = Number.isInteger(draft.revision) ? draft.revision : 1;
   if (typeof draft.by !== 'string') delete draft.by;
   draft.setting = readSetting(draft.setting);
-  draft.asked = objects(draft.asked, 20).map((a) => ({ text: text(a.text, 2000) ?? '', revision: Number(a.revision) || 1 }));
+  draft.latest = text(draft.latest, 160);
+  if (!draft.latest) delete draft.latest;
   draft.files = {};
   let total = 0;
   for (const [name, file] of Object.entries(files)) {

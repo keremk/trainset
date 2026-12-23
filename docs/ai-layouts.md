@@ -5,9 +5,9 @@ Someone draws a track on paper, tells Claude, ChatGPT or Codex where and when it
 ## From a drawing to a landscape
 
 1. The owner connects their AI app once. [The start page](../src/start/design.ts) has the steps for each app.
-2. The model opens a project and gives the owner a link. The owner's page connects to that project and stays connected.
+2. The model opens a project, gives the owner a link and asks a few questions: how large the table is, and what else the drawing leaves open. The owner's page connects to that project and stays connected.
 3. The model reads the drawing and sends lines, stations and bridges in millimetres. The [solver](../src/track/design.ts) turns them into Märklin C Track pieces that close, adds ramps for overpasses and explains what doesn't fit. The model gets a picture of the result to compare with the drawing.
-4. The owner sees the track on a wooden table with suggested trains, buildings and people. They approve it or ask for changes. No tool can approve a track, and scenery is refused until the owner has.
+4. The owner sees the track in the conversation, and in Layout Yard on a wooden table with suggested trains, buildings and people. They answer in the conversation. A yes there starts the scenery, and the app has no button for it.
 5. The model writes scenery code: the land, its own buildings, people and vehicles, lamps and planting. The owner's page builds it and sends back a check and pictures, so the model can correct what it sees.
 6. The finished layout opens in Run and Build like the starters. The owner can move and repaint everything, and the [parts list](../src/parts) shows what to order and what it costs.
 
@@ -59,15 +59,27 @@ Scenery is built again each time the layout opens, which takes 3 to 4 seconds fo
 
 ## The connector
 
-[A small Worker](../connector/index.ts) answers at `layoutyard.com/mcp` with nine tools and passes messages to the owner's page. One Durable Object holds each draft for 30 days after its last use. The website stays a set of static files and keeps working without the connector.
+[A small Worker](../connector/index.ts) answers at `layoutyard.com/mcp` with [its tools](../connector/tools.ts) and passes messages to the owner's page. One Durable Object holds each draft for 30 days after its last use. The website stays a set of static files and keeps working without the connector.
 
-Each project has two secrets: one in the value the AI app uses, one in the owner's link. The room stores only their hashes. Whoever has the owner's link can see and approve that draft, so it should be treated like a shared document link.
+Each project has two secrets: one in the value the AI app uses, one in the owner's link. The room stores only their hashes. The second follows from the first, so the AI app can repeat the link at any time. Whoever has the owner's link can see that draft, so it should be treated like a shared document link.
 
-The AI app passes that link on to the owner, so approval is a step in the work and not a lock. No tool approves a track and the guides tell the model to wait. But an app that can also run programs could open the link itself. What it could reach that way is this one draft, never the owner's other layouts, their account or anything they have to pay for.
+The owner's yes is a step in the work and not a lock. `start_scenery` records it, and `write_scenery` refuses to work before that, so that a model which forgets to ask is stopped. But the connector can't hear the conversation and relies on the model to report it. A wrong report costs some scenery code in one draft, never the owner's other layouts, their account or anything they have to pay for.
+
+### Working while the owner is away
+
+Building a landscape takes dozens of calls. Claude and Codex stop for a confirmation at each call of a tool that is marked as destructive, even in their automatic modes. One such tool is enough to stop a build overnight. So no tool here is destructive, and that has to stay true and not only be claimed: before a scenery file changes or goes, the room [keeps the text it had](../connector/room.ts), up to 20 versions of each file, and `restore` brings one back. A test fails if a tool gets the label.
+
+Every change also comes with one plain sentence about what it does. An AI app that does ask shows it beside the code, and the owner's page shows it as progress.
+
+### Cards in the conversation
+
+`ask_owner` and `propose_track` show [a card](../connector/card/card.ts) in Claude and ChatGPT, by the [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps) standard that both share. The [bundler](../tools/card.mjs) puts its script and styles into one HTML text, and it loads nothing from outside. A button in a card writes a message for the owner to send, so the conversation always holds what they decided. The card also saves the answers in the room, to show them when the conversation is opened again.
+
+Terminals show no cards. The result of each tool holds the same data as text, and tells the model to ask the questions itself there.
 
 [Limits](../connector/limits.ts) bound the cost: 300 new projects a day for the whole service and at most 100 from one address, 600 calls a day for each project, plus limits per minute, on sizes and on processor time. The key is checked before anything else happens. Working out a track counts its steps, stops at a fixed number and has a daily total for each project.
 
-Text from the model or a layout file is cleaned in `readDraft()` and shown as text. The owner's remarks go to the model as data.
+Text from the model or a layout file is cleaned in `readDraft()` and shown as text.
 
 ## Working on it
 
@@ -80,7 +92,7 @@ The app runs at port 5187 and the connector at 5188. Links from the local connec
 
 `pnpm check:made` runs landscapes, common mistakes and forged data through the box.
 
-`pnpm check:connector` builds the example from the guides over MCP, against the built site with its published headers. It covers the approval, the scenery check, pictures, a syntax error, the box and wrong keys. Its pictures go to `.local/connector/`. Because it reads the examples from the guides, an example that no longer works fails the check.
+`pnpm check:connector` builds the example from the guides over MCP, against the built site with its published headers. It covers the questions and the track card in [a stand-in for the chat](../tools/chat.mjs), the owner's yes, the scenery check, pictures, a syntax error, the box and wrong keys. Its pictures go to `.local/connector/`. Because it reads the examples from the guides, an example that no longer works fails the check.
 
 The guides are the connector's instructions and part of the [plugin](../plugin/README.md) for Claude and Codex. When you change the kit, solver or a tool, change the guide in the same commit.
 

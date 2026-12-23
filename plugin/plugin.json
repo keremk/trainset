@@ -20,7 +20,7 @@
       "interface": {
         "displayName": "Layout Yard",
         "shortDescription": "Turn a sketch into a model railway",
-        "longDescription": "Give a drawing or a description. Layout Yard builds it from real Märklin H0 C Track, with a parts list and prices. After you approve the track in your browser, it gets its landscape, buildings, people and trains in 3D.",
+        "longDescription": "Give a drawing or a description. Layout Yard builds it from real Märklin H0 C Track, with a parts list and prices. Once you say yes to the track, it gets its landscape, buildings, people and trains in 3D.",
         "developerName": "Layout Yard",
         "category": "Creativity",
         "capabilities": [

@@ -33,7 +33,7 @@ Inside a layout, open the menu on its name to change to another one. The arrow b
 
 ### Design your own
 
-**Design with AI** on the start page connects Claude, ChatGPT or Codex to Layout Yard. Give it a drawing of a track and describe the place and time. It proposes Märklin H0 track on the table. Once you approve it, it builds the landscape, trains and colors around it. The layout then works like the ones above, and **Parts list** shows the track to order with prices. [How it works](docs/ai-layouts.md).
+**Design with AI** on the start page connects Claude, ChatGPT or Codex to Layout Yard. Give it a drawing of a track and describe the place and time. It proposes Märklin H0 track on the table. Once you say yes in the chat, it builds the landscape, trains and colors around it. The layout then works like the ones above, and **Parts list** shows the track to order with prices. [How it works](docs/ai-layouts.md).
 
 Select **Plan** in the track preview and scrub along the elevation profile. Press **Show scenery** to see how the railway fits into its landscape. **Track plan** returns to the exposed rails. See the [Bernina Pass guide](docs/bernina.md) for routes, cameras, inspiration and physical limits.
 
@@ -159,7 +159,7 @@ pnpm check:live
 | [src/railway](src/railway) | Catalog, layout commands, local save format, route, gauge, vehicle poses, crank geometry and motion |
 | [src/vehicles](src/vehicles) | Individual models, common running gear, finishes, coupling and exhaust |
 | [src/track](src/track) | The track plan, elevations, routes, shared train movement, preview controls and tabletop |
-| [src/project](src/project) | The format of a layout, drafts from AI apps, their storage and the approval panel |
+| [src/project](src/project) | The format of a layout, drafts from AI apps, their storage and the panel beside the track |
 | [src/box](src/box) · [src/made](src/made) | The scenery kit and its isolated worker · building, placing, lighting and photographing what comes out of it |
 | [src/parts](src/parts) | The parts list with order numbers and budget |
 | [connector](connector) · [plugin](plugin) | The MCP connector for AI apps · the guides and the plugin for Claude and Codex |

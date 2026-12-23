@@ -9,6 +9,8 @@ import { request as forward } from 'node:http';
 import { resolve } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { chromium } from 'playwright-core';
+import { card } from './card.mjs';
+import { chat } from './chat.mjs';
 import { serveSite } from './site.mjs';
 
 const live = process.argv.includes('--live');
@@ -25,7 +27,7 @@ async function local() {
     publicDir: false,
     cacheDir: resolve('node_modules/.vite-connector-check'),
     server: { host: '127.0.0.1', port: 0, hmr: false, watch: null },
-    plugins: [cloudflare({ inspectorPort: false, persistState: false })],
+    plugins: [card(), cloudflare({ inspectorPort: false, persistState: false })],
     logLevel: 'error',
   });
   await connector.listen();
@@ -69,7 +71,7 @@ const client = new Client({ name: 'layout-yard-check', version: '1' });
 async function tool(name, args) {
   const answer = await client.callTool({ name, arguments: args });
   const text = answer.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n');
-  return { failed: !!answer.isError, text, image: answer.content.find((c) => c.type === 'image') };
+  return { failed: !!answer.isError, text, image: answer.content.find((c) => c.type === 'image'), answer };
 }
 async function good(name, args) {
   const answer = await tool(name, args);
@@ -90,8 +92,10 @@ try {
   const { tools } = await client.listTools();
   assert.deepEqual(
     tools.map((t) => t.name).sort(),
-    ['check_scenery', 'get_status', 'list_parts', 'look', 'open_project', 'propose_track', 'read_guide', 'update_project', 'write_scenery'],
+    ['ask_owner', 'card_state', 'check_scenery', 'get_status', 'list_parts', 'look', 'open_project', 'propose_track', 'read_guide', 'start_scenery', 'try_track', 'update_project', 'write_scenery'],
   );
+  // One tool with this label is enough to stop a build that runs while its owner is away.
+  assert.deepEqual(tools.filter((t) => t.annotations?.destructiveHint !== false).map((t) => t.name), []);
   for (const topic of ['track', 'colours', 'models', 'scenery', 'kit', 'look'])
     assert.ok((await good('read_guide', { topic })).text.length > 800, topic);
   const opened = JSON.parse((await good('open_project', { title: 'Check' })).text);
@@ -107,29 +111,82 @@ try {
   await page.goto(link);
   await page.waitForFunction(() => !location.hash.includes('draft='));
 
-  // The track, up to the owner's approval
+  // The questions, answered in the conversation
+  const talk = await chat(context, client);
+  const questions = {
+    project,
+    understood: 'A loop with a station at the front.',
+    table: { width: 2400, depth: 1200 },
+    questions: [
+      { id: 'season', question: 'Which season?', options: [{ label: 'Summer' }, { label: 'Winter' }], suggested: ['Summer'] },
+      { id: 'must', question: 'What must be there?', several: true, options: [{ label: 'A boathouse', note: 'Red, on stilts' }, { label: 'A lighthouse' }], suggested: ['A boathouse'] },
+    ],
+  };
+  const asked = await good('ask_owner', questions);
+  await talk.show('ask_owner', questions, asked.answer);
+  await talk.page.screenshot({ path: dir + '/questions.png', fullPage: true });
+  await talk.card.getByRole('button', { name: 'Large' }).click();
+  await talk.card.getByLabel('Width').press('ArrowRight');
+  await talk.card.getByRole('button', { name: 'Winter' }).click();
+  await talk.card.getByRole('button', { name: 'Something else' }).last().click();
+  await talk.card.getByRole('textbox').last().fill('My grandfather’s kiosk');
+  await talk.card.getByRole('button', { name: 'Design my track' }).click();
+  await talk.card.getByText('Sent to the chat').waitFor();
+  assert.deepEqual(talk.said.splice(0), [
+    'My answers for Check:\n- Table: 3.05 × 1.50 m\n- Which season? Winter\n- What must be there? A boathouse, My grandfather’s kiosk',
+  ]);
+  assert.match((await good('get_status', { project })).text, /3\.05 × 1\.50 m[\s\S]*kiosk/);
+  // The conversation is opened again later.
+  await talk.show('ask_owner', questions, asked.answer);
+  await talk.card.getByText('You have answered').waitFor();
+  assert.equal(await talk.card.getByRole('textbox').last().inputValue(), 'My grandfather’s kiosk');
+  assert.equal(await talk.card.getByRole('button', { name: 'Winter' }).getAttribute('aria-pressed'), 'true');
+
+  // The track, up to the owner's yes
   const lost = { ...design, tracks: [design.tracks[0], { ...design.tracks[1], beside: 'nothing' }] };
-  assert.match((await tool('propose_track', { project, design: lost })).text, /nothing/);
+  assert.match((await tool('try_track', { project, design: lost })).text, /nothing/);
   const before = JSON.parse((await good('get_status', { project })).text).revision;
-  const trial = await good('propose_track', { project, design, trial: true });
+  const trial = await good('try_track', { project, design });
   assert.ok(trial.image);
   assert.equal(JSON.parse((await good('get_status', { project })).text).revision, before, 'A trial must change nothing');
   const track = await good('propose_track', { project, design });
   assert.ok(track.image, 'The track should come with a picture');
+  await talk.show('propose_track', { project, design }, track.answer, 'dark');
+  await talk.page.screenshot({ path: dir + '/track.png', fullPage: true });
+  await talk.card.getByRole('button', { name: 'Open in 3D' }).click();
+  await talk.page.waitForTimeout(300);
+  assert.deepEqual(talk.opened, [opened.link]);
+  talk.refuse(true);
+  await talk.card.getByRole('button', { name: 'Build the scenery' }).click();
+  await talk.card.getByText('Write it in the chat instead').waitFor();
+  talk.refuse(false);
+  await talk.card.getByRole('button', { name: 'Build the scenery' }).click();
+  await talk.card.getByText('Sent to the chat').waitFor();
+  assert.deepEqual(talk.said, ['I like track version 1. Go ahead and build the scenery.']);
   // A name that the app doesn't know is not left out in silence.
   const odd = await good('update_project', { project, train: ['engine', 'tanker', 'made/railcar'], others: [{ track: 'main' }] });
   for (const said of [/no vehicle \\"tanker/, /models\/railcar\.js/, /main\\" is not a separate loop/]) assert.match(odd.text, said);
   const set = await good('update_project', { project, others: [], train: ['engine', 'coach', 'coach'], era: 'Around 1960', place: 'Norway' });
   assert.doesNotMatch(set.text, /problems/);
-  assert.match((await tool('write_scenery', { project, file: files[0].file, code: files[0].code })).text, /approve/i);
+  const write = (more) => ({ project, about: 'Adds a part of the fjord', ...more });
+  assert.match((await tool('write_scenery', write(files[0]))).text, /start_scenery/);
   assert.match((await good('list_parts', { project })).text, /24\d\d\d/);
-  await page.click('#approve');
+  // The page has nothing to press. It follows what was said in the conversation.
+  await page.getByText('Do you like it? Say so in your chat').waitFor();
+  assert.equal(await page.locator('#proposal button').count(), 1, 'Only the download');
+  await good('start_scenery', { project, track: 1 });
   await page.waitForSelector('#show-made');
-  assert.match((await good('get_status', { project })).text, /"approved": ?true|approved/);
+  await talk.show('propose_track', { project, design }, track.answer);
+  await talk.card.getByText('You agreed to this track').waitFor();
+  assert.deepEqual(talk.errors, []);
+  await talk.page.close();
 
   // The scenery, from a mistake to a finished layout
-  assert.match((await tool('write_scenery', { project, file: 'landscape.js', code: 'export default (kit) => {\n  const a = ;\n}' })).text, /\(2:12\)/);
-  for (const { file, code } of files) await good('write_scenery', { project, file, code });
+  assert.match((await tool('write_scenery', write({ file: 'landscape.js', code: 'export default (kit) => {\n  const a = ;\n}' }))).text, /\(2:12\)/);
+  for (const file of files) await good('write_scenery', write(file));
+  // The page goes from the plan to the landscape by itself.
+  await page.waitForURL((url) => url.searchParams.get('view') === 'follow');
+  await page.waitForSelector('#notice', { state: 'attached' });
   const checked = JSON.parse((await good('check_scenery', { project })).text);
   assert.ok(checked.ok, JSON.stringify(checked));
   assert.ok(!checked.problems?.length, JSON.stringify(checked.problems));
@@ -155,13 +212,15 @@ try {
     kit.ground({ height: () => 0 });
     throw Error('SPY ' + JSON.stringify(out));
   }`;
-  await good('write_scenery', { project, file: 'landscape.js', code: spy });
+  await good('write_scenery', write({ file: 'landscape.js', code: spy }));
   const spied = (await tool('check_scenery', { project })).text;
   assert.match(spied, /SPY/);
   assert.ok(!spied.includes('open'), spied);
   // The blocked attempts themselves are written to the page's console.
   errors.splice(0);
-  await good('write_scenery', { project, file: 'landscape.js', code: files.find((f) => f.file === 'landscape.js').code });
+  // Back to the version before it
+  const [earlier] = JSON.parse((await good('get_status', { project, detail: 'landscape.js' })).text).earlierRevisions;
+  await good('write_scenery', write({ file: 'landscape.js', restore: earlier }));
   assert.ok(JSON.parse((await good('check_scenery', { project })).text).ok);
 
   // It stays in this browser, without the connector.
