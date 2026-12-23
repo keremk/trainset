@@ -4,6 +4,7 @@ import { gap, scale } from './line.ts';
 import { bernina } from '../project/bernina.ts';
 import { falkenried } from '../project/falkenried.ts';
 import { kyoto } from '../project/kyoto.ts';
+import { montana } from '../project/montana.ts';
 import type { Project } from '../project/format.ts';
 import type { Track } from '../track/network.ts';
 import { trackOf, unit } from '../track/running.ts';
@@ -29,7 +30,7 @@ export function open(project: Project): OpenProject {
 }
 
 // The starters are part of the app. Others are added from this browser's storage.
-export const starters = { falkenried, bernina, kyoto };
+export const starters = { falkenried, bernina, kyoto, montana };
 export const projects: Record<string, OpenProject> = Object.fromEntries(
   Object.entries(starters).map(([id, project]) => [id, open(project)]),
 );

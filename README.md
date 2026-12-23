@@ -1,8 +1,8 @@
 # Layout Yard · Trainset
 
-A navigable H0 model railway workshop. Run a steam train around Falkenried ride a red Swiss electric train through the snow on Bernina Pass, or watch the Shinkansen pass Kyoto in cherry blossom. Preview the track and its elevations, assemble a train, place houses and figures, then follow it through the finished scene.
+A navigable H0 model railway workshop. Run a steam train around Falkenried, ride a red Swiss electric train through the snow on Bernina Pass, watch the Shinkansen pass Kyoto in cherry blossom, or haul freight below the Rockies in Montana in 1905. Preview the track and its elevations, assemble a train, place houses and figures, then follow it through the finished scene.
 
-[Open Layout Yard](https://layoutyard.com/) · [Ride the Bernina Express](https://layoutyard.com/?layout=bernina&view=follow) · [Visit Kyoto](https://layoutyard.com/?layout=kyoto&view=layout) · [Preview High Crossing](https://layoutyard.com/?layout=bernina&track) · [Place a cottage](https://layoutyard.com/?place=cottage) · [Watch the steam train](https://layoutyard.com/?run)
+[Open Layout Yard](https://layoutyard.com/) · [Ride the Bernina Express](https://layoutyard.com/?layout=bernina&view=follow) · [Visit Kyoto](https://layoutyard.com/?layout=kyoto&view=layout) · [Ride through Montana](https://layoutyard.com/?layout=montana&view=follow) · [Preview High Crossing](https://layoutyard.com/?layout=bernina&track) · [Place a cottage](https://layoutyard.com/?place=cottage) · [Watch the steam train](https://layoutyard.com/?run)
 
 ![Falkenried with the tank engine and its train at the station](docs/images/falkenried.jpg)
 
@@ -30,6 +30,7 @@ Inside a layout, open the menu on its name to change to another one. The arrow b
 | Falkenried · Bavaria, steam era | Single Loop · one continuous circuit with a decorative siding in the finished scene | [Track](http://127.0.0.1:5187/?layout=falkenried&track) · [Run](http://127.0.0.1:5187/?layout=falkenried&view=follow) |
 | Bernina Pass · Swiss Alps, modern era | High Crossing · three circuits, two shuttles, a crossover and a viaduct | [Track](http://127.0.0.1:5187/?layout=bernina&track) · [Run](http://127.0.0.1:5187/?layout=bernina&view=follow) · [Build](http://127.0.0.1:5187/?layout=bernina&build) |
 | Kyoto in Spring · Japan, modern era | Double Loop · two level circuits with a train each, an island platform and four river bridges | [Track](http://127.0.0.1:5187/?layout=kyoto&track) · [Run](http://127.0.0.1:5187/?layout=kyoto&view=follow) · [Build](http://127.0.0.1:5187/?layout=kyoto&build) |
+| Montana Steam, 1905 · Rural Montana, summer 1905 | Valley and Bluff · a valley main line, a raised town loop with its own train on canyon trestles and a yard with four tracks | [Track](http://127.0.0.1:5187/?layout=montana&track) · [Run](http://127.0.0.1:5187/?layout=montana&view=follow) · [Build](http://127.0.0.1:5187/?layout=montana&build) |
 
 ### Design your own
 

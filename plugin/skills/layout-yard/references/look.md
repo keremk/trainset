@@ -6,7 +6,7 @@ build on, and again after each change. Ten to twenty pictures for a layout are n
 ## Every round
 
 1. `table`: does the whole read as one place? Is there a clear main feature, and calm areas around it?
-2. `follow`: this is what the owner sees most. Is the train clear of trees and walls? What is in the first 20 metres?
+2. `follow`: this is what the owner sees most. Is the train clear of trees and walls? What is in the first 20 metres? Then `cab`: do you see the track ahead?
 3. The view of each station, where the train stands at the platform. `train` parks it at a place in any other picture. Then each named view, and two cameras of your own at eye height, about 2 m above the ground, beside the station and beside
    the main feature.
 4. A close look at every model you wrote, with `model`. It shows the front and the back by day. Add `from` and `look`, in the model's

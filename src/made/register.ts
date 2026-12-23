@@ -11,6 +11,7 @@ import {
   type SceneryId,
 } from '../railway/catalog.ts';
 import { guestParts, type Part } from '../railway/finish.ts';
+import { railTop } from '../railway/line.ts';
 import type { OpenProject } from '../railway/projects.ts';
 import { Batch, signs } from '../render/kit.ts';
 import { blued, casting } from '../vehicles/finishes.ts';
@@ -104,8 +105,9 @@ export function register(models: Pack['models'], bodies: Map<string, Unpacked>, 
         const [forward, up, across, turn] = Array.isArray(info.cab) ? info.cab : [];
         entry.cab = [
           inRange(forward, -16, 16, length / 2),
-          inRange(up, 1, 6, 3.3),
-          inRange(across, -2, 2, 0),
+          // The author measures from the rail and to the right, as for everything on the model.
+          inRange(up, 1, 6, 3.3) + railTop,
+          -inRange(across, -2, 2, 0),
           inRange(turn, -Math.PI, Math.PI, 0),
         ];
         entry.headlight = inRange(info.headlight, -16, 16, length / 2);

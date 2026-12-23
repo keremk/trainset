@@ -217,6 +217,7 @@
   bottom: -3%;
   height: calc(100% + min(13vh, 130px));
   aspect-ratio: 1.44;
+  max-width: 54%;
   pointer-events: none;
 }
 .table img {
@@ -390,6 +391,12 @@ mask path {
   font-size: clamp(32px, 4.1vw, 62px);
   white-space: normal;
   text-wrap: balance;
+}
+/* The table model stands to the right of the name. */
+@media (min-width: 821px) {
+  .below:has(.table) h2.long {
+    max-width: 53%;
+  }
 }
 .fresh .below > :not(h2, .go) {
   max-width: 760px;
@@ -824,6 +831,7 @@ mask path {
     bottom: auto;
     order: -1;
     width: 100%;
+    max-width: none;
     height: auto;
     margin: -15% 0 -7%;
   }
@@ -962,13 +970,18 @@ mask path {
   .below h2 {
     font-size: clamp(30px, 5vw, 46px);
   }
+  .below:has(.table) h2.long {
+    max-width: none;
+    font-size: clamp(24px, 3.4vw, 38px);
+  }
   .belt .below {
     border-left: 5px solid var(--lining);
   }
   .below dl {
     justify-content: start;
-    gap: 4px 20px;
+    gap: 4px 14px;
     width: 100%;
+    font-size: 14.5px;
   }
   .go :is(a, button, button.main) {
     flex: none;

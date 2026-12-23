@@ -4,7 +4,7 @@
 
 A first visit should put a running train within one tap. Someone who already has an idea can describe it in their own words. Once the railway appears, pointing at a particular stretch should make “change this part” precise. Leave part selection, snapping and closing gaps to the software.
 
-**Current state.** Three starter projects are playable in the local [layout chooser](http://127.0.0.1:5187/?layouts). Falkenried uses Single Loop. [Bernina Pass](../bernina.md) pairs High Crossing with the modern Swiss Alps. Kyoto in Spring was designed with the [tools for AI apps](../ai-layouts.md). They share the track preview and builder. Each has a separate browser save. Twin Circuit and the place and era selector remain proposed. External agents and sketch input now work through the [connector for AI apps](../ai-layouts.md). See the [track studies](starter-railways.md) for what has been checked.
+**Current state.** Four starter projects are playable in the local [layout chooser](http://127.0.0.1:5187/?layouts). Falkenried uses Single Loop. [Bernina Pass](../bernina.md) pairs High Crossing with the modern Swiss Alps. Kyoto in Spring and Montana Steam, 1905 were designed with the [tools for AI apps](../ai-layouts.md). They share the track preview and builder. Each has a separate browser save. Twin Circuit and the place and era selector remain proposed. External agents and sketch input now work through the [connector for AI apps](../ai-layouts.md). See the [track studies](starter-railways.md) for what has been checked.
 
 ![Single Loop, High Crossing with two levels and terminating sidings, and Twin Circuit with connected return routes](starter-routes.png)
 

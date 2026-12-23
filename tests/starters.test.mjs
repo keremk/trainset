@@ -11,7 +11,7 @@ const read = (dir) => readdirSync(dir, { recursive: true }).filter((name) => nam
 
 test('every starter has a save of its own, and no draft can take its name', () => {
   const all = Object.values(starters);
-  assert.deepEqual(Object.keys(starters).slice(0, 3), ['falkenried', 'bernina', 'kyoto']);
+  assert.deepEqual(Object.keys(starters).slice(0, 4), ['falkenried', 'bernina', 'kyoto', 'montana']);
   assert.equal(new Set(all.map((p) => p.save)).size, all.length);
   for (const [id, project] of Object.entries(starters)) {
     assert.equal(project.id, id);

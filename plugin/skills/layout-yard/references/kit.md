@@ -105,6 +105,8 @@ The app measures the floor from what you draw up to 2 m above the ground. Eaves 
 
 Vehicles stand on the rail at y = 0 and drive towards +x. Add `length` over buffers, `pivots` (distance between bogies),
 `axles: 2` or `4`, `axleSpan`, `wheel` (radius), `cab: [x, y, z, 0]` (the driver's eyes), `headlight` (x) and, for steam, `chimney: [x, y]`.
+Put the eyes where the track ahead can be seen, because Cab view shows the picture from there: just behind the windscreen,
+or for steam beside the boiler, just ahead of the cab. If the engine itself is in the way, the app moves them.
 The app draws and turns the wheels and bogies. With `gear: false` you draw them yourself. Stay within 3.4 m width and 4.6 m height.
 
 Wheels and rods of your own turn with the distance driven. `kit.moving({ x, y, radius })` returns a batch that you draw around 0, 0, 0,

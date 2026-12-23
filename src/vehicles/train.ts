@@ -5,7 +5,8 @@ import { initialLayout, type Vehicle } from '../railway/layout.ts';
 import { Batch } from '../render/kit.ts';
 import { Exhaust } from './exhaust.ts';
 import { blued } from './finishes.ts';
-import { ModelLibrary, type RunningModel } from './library.ts';
+import { guests, ModelLibrary, type RunningModel } from './library.ts';
+import { clearSeat, type Seat } from './sight.ts';
 
 function drawbar() {
   const b = new Batch();
@@ -31,6 +32,7 @@ export class Train {
   steam: Exhaust;
   path?: Path;
   private couplers: T.Group[] = [];
+  private seats = new Map<string, Seat>();
 
   constructor(scene: T.Scene, library = new ModelLibrary([]), items = initialLayout().train) {
     this.scene = scene;
@@ -43,6 +45,19 @@ export class Train {
     const first = this.stock[0];
     if (first.kind !== 'Locomotives') throw Error('Missing locomotive');
     return first;
+  }
+
+  // The driver's eyes. Built-in engines have a good place already. Others are looked at once.
+  get seat(): Seat {
+    const { model } = this.items[0],
+      engine = this.engine;
+    if (!guests.has(model)) return engine.cab as Seat;
+    let seat = this.seats.get(model);
+    if (!seat) {
+      seat = clearSeat(this.models[0].root, engine.cab as Seat, engine.length, 'chimney' in engine);
+      this.seats.set(model, seat);
+    }
+    return seat;
   }
 
   configure(items: Vehicle[]) {

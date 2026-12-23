@@ -127,7 +127,7 @@ function plainDeep<T>(value: T, depth = 0): T {
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 export const draftId = /^[a-z\d-]{3,64}$/;
 // Names that mean something else in an address
-export const reserved = (id: string) => ['falkenried', 'bernina', 'kyoto', 'new'].includes(id);
+export const reserved = (id: string) => ['falkenried', 'bernina', 'kyoto', 'montana', 'new'].includes(id);
 
 // Far more than the largest table needs, and little enough to draw at once
 const planLimits = { values: 60_000, reach: 50_000, lines: 300, corners: 100, bays: 80 };

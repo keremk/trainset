@@ -74,6 +74,13 @@ export class Skyline {
       incline = Math.max(incline, (this.look(map, x + u * d, z + v * d) - y + 1.25) / d);
     return Math.atan(incline);
   }
+  // How far out a line that rises from this point is still inside the hill
+  buried(x: number, y: number, z: number, u: number, v: number, tilt: number, range: number) {
+    let out = 0;
+    for (let d = 2; d <= range; d += 1)
+      if (this.look(this.land, x + u * d, z + v * d) > y + d * Math.tan(tilt)) out = d;
+    return out / Math.cos(tilt);
+  }
   // For a still camera, such as the one that opens Build
   angle = (x: number, y: number, z: number, u: number, v: number, range: number) =>
     Math.min(1.13, this.need(true, x, y, z, u, v, 2.24, range) + 0.07);
@@ -97,6 +104,8 @@ function railHeading(route: Route, distance: number) {
 const step = 4;
 interface Plan {
   tilt: Float32Array;
+  // How many times farther away than usual
+  away: Float32Array;
   version: number;
 }
 export function follower(track: Track, skyline: Skyline) {
@@ -167,12 +176,16 @@ export function follower(track: Track, skyline: Skyline) {
   choose();
   function plan(route: Route) {
     const known = plans.get(route.name);
-    if (known?.version === skyline.version) return known.tilt;
+    if (known?.version === skyline.version) return known;
     const { land, leaves } = survey(route, side),
       n = land.length;
-    const wide = new Float32Array(n);
-    for (let i = 0; i < n; i++)
-      for (let k = -5; k <= 5; k++) wide[i] = Math.max(wide[i], around(land, i + k, route.closed));
+    const widened = (values: Float32Array) =>
+      values.map((_, i) => {
+        let most = 0;
+        for (let k = -5; k <= 5; k++) most = Math.max(most, around(values, i + k, route.closed));
+        return most;
+      });
+    const wide = widened(land);
     // A single tree may pass in front of the train. A wood may not.
     const wood = smoothed(leaves, route.closed, 5, 1);
     const tilt = smoothed(
@@ -181,25 +194,38 @@ export function follower(track: Track, skyline: Skyline) {
       5,
       3,
     );
-    plans.set(route.name, { tilt, version: skyline.version });
-    return tilt;
+    // A tunnel can run under a peak that is taller than the camera's distance. Step back then, so
+    // that the mountain is in the picture until the train comes out, and not the rock in front.
+    const back = tilt.map((angle, i) => {
+      const s = (i * route.length * unit) / n,
+        p = scene(route.at(s / unit)),
+        turn = side * lead - railHeading(route, s);
+      const out = skyline.buried(p.x, p.y + 2.2, p.z, Math.cos(turn), Math.sin(turn), angle, 90);
+      return out < 14 ? 0 : clamp((out + 75) / range, 1, 3.4) - 1;
+    });
+    const away = back.some((v) => v > 0) ? smoothed(widened(widened(back)), route.closed, 4, 3).map((v) => v + 1) : back.fill(1);
+    const made = { tilt, away, version: skyline.version };
+    plans.set(route.name, made);
+    return made;
   }
   type Shot = { heading: number; bearing: number; tilt: number; range: number; trail: number };
   function shot(route: Route, distance: number, first: boolean, portrait: boolean): Shot {
-    const tilts = plan(route),
+    const { tilt: tilts, away } = plan(route),
       n = tilts.length;
     const at = (distance / (route.length * unit)) * n,
       i = Math.floor(at),
       f = at - i;
     const a = around(tilts, i, route.closed),
       b = around(tilts, i + 1, route.closed);
+    const back = around(away, i, route.closed),
+      reach = back + (around(away, i + 1, route.closed) - back) * f;
     const tilt = a + (b - a) * smooth(0, 1, f),
       t = clamp((tilt / radians - 13) / 26, 0, 1);
     return {
       heading: railHeading(route, distance),
       bearing: side * (first ? 42 - 15 * t : 56 - 24 * t) * radians,
       tilt: tilt + (first ? 0 : 2 * radians),
-      range: first ? 41 : 34,
+      range: (first ? 41 : 34) * reach,
       trail: first ? (portrait ? 1.18 : 3.94) - 3.1 * t : 0.481,
     };
   }

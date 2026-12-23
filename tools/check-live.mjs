@@ -124,15 +124,20 @@ try {
   );
 
   // Its scenery is built in the box, which has an address and headers of its own.
-  await page.click('#desk .home');
-  await page.click('#shelf [data-to=kyoto]');
-  await coachAtRest(page, 'kyoto');
-  await page.click('[data-coach=kyoto] .go .main');
-  await page.waitForSelector('#boot.ready', { state: 'attached' });
-  assert.equal(await page.textContent('#carname'), 'Shinkansen N700S');
-  await moving();
-  assert.deepEqual(errors, []);
-  console.log('Kyoto in Spring built its scenery and ran the Shinkansen.');
+  for (const [id, engine] of [
+    ['kyoto', 'Shinkansen N700S'],
+    ['montana', 'Ten-wheeler No. 328'],
+  ]) {
+    await page.click('#desk .home');
+    await page.click(`#shelf [data-to=${id}]`);
+    await coachAtRest(page, id);
+    await page.click(`[data-coach=${id}] .go .main`);
+    await page.waitForSelector('#boot.ready', { state: 'attached' });
+    assert.equal(await page.textContent('#carname'), engine);
+    await moving();
+    assert.deepEqual(errors, []);
+  }
+  console.log('Kyoto in Spring and Montana Steam, 1905 built their scenery and ran their trains.');
 } finally {
   await browser.close();
 }

@@ -73,6 +73,7 @@ export class Navigation {
   private follow?: (s: number, lead: boolean, portrait: boolean) => FollowShot;
   private followAxis?: T.Vector3;
   private trail?: number;
+  private reach?: number;
   private terrain: (x: number, z: number) => number;
   private routeDistance = 0;
   subject = 0;
@@ -286,6 +287,7 @@ export class Navigation {
         : undefined;
     this.previous = shot?.heading ?? heading(this.distance);
     this.trail = shot?.trail;
+    this.reach = shot?.range;
     this.followAxis = undefined;
     if (view !== 'free' || was === 'free' || was === 'cab')
       cam.fov = portrait ? 46 : view === 'follow' ? (this.subject === 0 ? 24.72 : 26.4) : 38;
@@ -341,7 +343,7 @@ export class Navigation {
 
   // Use the camera for a picture from somewhere else, then give the owner their view back.
   borrow<R>(aspect: number, work: () => R): R {
-    const { camera: cam, controls: c, view, subject, touched, previous, trail, pinned, building } = this,
+    const { camera: cam, controls: c, view, subject, touched, previous, trail, reach, pinned, building } = this,
       { cabPan, cabTilt, cabZoom, onChange } = this,
       axis = this.followAxis?.clone();
     const { fov, aspect: shape } = cam,
@@ -355,7 +357,8 @@ export class Navigation {
     try {
       return work();
     } finally {
-      Object.assign(this, { view, subject, touched, previous, trail, pinned, building, cabPan, cabTilt, cabZoom });
+      Object.assign(this, { view, subject, touched, previous, trail, reach, pinned, building });
+      Object.assign(this, { cabPan, cabTilt, cabZoom });
       Object.assign(this, { onChange, followAxis: axis });
       Object.assign(cam, { fov, aspect: shape });
       cam.updateProjectionMatrix();
@@ -414,7 +417,7 @@ export class Navigation {
       this.cabPan = clamp(this.cabPan - horiz * dt, -PI, PI);
       this.cabTilt = clamp(this.cabTilt + ahead * dt, -1.23, 0.84);
       // Each engine has a seat position and a clear sight line through its own window.
-      const [forward, y, across, yaw] = this.train.engine.cab;
+      const [forward, y, across, yaw] = this.train.seat;
       cam.position.set(
         x + forward * dx + dz * across,
         y + (position.y ?? railTop) - railTop + forward * Math.sin(position.pitch ?? 0),
@@ -433,6 +436,9 @@ export class Navigation {
       const shot = this.follow?.(distance, this.subject === 0, cam.aspect < 1);
       const current = shot?.heading ?? heading(distance);
       v.subVectors(cam.position, c.target);
+      // Step back and come closer with the shot, from whatever distance the user has zoomed to.
+      if (shot && this.reach && !this.building && !this.pinned) v.multiplyScalar(shot.range / this.reach);
+      this.reach = shot?.range;
       // OrbitControls starts a gesture even on a tap or wheel zoom.
       // Only a change of viewing direction hands the orbit to the user.
       if (this.touched && this.followAxis && this.followAxis.dot(v) < v.length() * (1 - 1e-8))
