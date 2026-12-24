@@ -17,6 +17,7 @@ import { Movement, length, stationStart, track, type Car, type Frame } from '../
 import { viewsFor, type View } from '../render/navigation.ts';
 import { icon, viewIcon, type Icon } from './icons.ts';
 import type { RailwaySound } from '../sound/player.ts';
+import type { Graphics } from '../render/resolution.ts';
 import { signalFor } from '../sound/mix.ts';
 
 const names: Record<string, string> = { free: 'Orbit', follow: 'Follow', cab: 'Cab', layout: 'Layout' };
@@ -57,6 +58,8 @@ export function desk(
   hooks: {
     change: (v: View, car?: number) => void;
     sound: RailwaySound;
+    graphics: Graphics;
+    quality: (mode: Graphics) => void;
     light: (dusk: boolean) => void;
     lens: (on: boolean) => void;
     key: (code: string, down: boolean) => void;
@@ -134,6 +137,15 @@ export function desk(
      <button id="mix-toggle" class="plain"></button>
      <div>Trains ${makeSlider('train-volume', 'Train volume', 0, 100, 80)}</div>
      <div>Scenery ${makeSlider('scenery-volume', 'Scenery volume', 0, 100, 55)}</div>
+   </div>
+   <div class="graphics">
+     <strong id="graphics-label">Graphics</strong>
+     <div class="segments" role="group" aria-labelledby="graphics-label" aria-describedby="graphics-hint">
+       <button id="graphics-auto">Auto</button>
+       <button id="graphics-smoother">Smoother</button>
+       <button id="graphics-detail">More detail</button>
+     </div>
+     <div id="graphics-hint" aria-live="polite"></div>
    </div>
    <p id="route-help">Click the route map to place the train anywhere on the loop. Use the arrows around the car name to follow a different wagon.</p>
    <dl>${help(views.length)
@@ -390,6 +402,22 @@ export function desk(
     tell(focus ? 'Miniature focus' : 'Deep focus');
   };
   $('aperture').setAttribute('aria-pressed', 'true');
+  const hints = {
+    auto: 'Adjusts detail as the train runs.',
+    smoother: 'Shows less distant detail for smoother motion.',
+    detail: 'Keeps fine detail. Motion may be less smooth.',
+  };
+  const modes = Object.keys(hints) as Graphics[];
+  function showGraphics(mode: Graphics) {
+    for (const choice of modes) $('graphics-' + choice).setAttribute('aria-pressed', String(mode === choice));
+    $('graphics-hint').textContent = hints[mode];
+  }
+  showGraphics(hooks.graphics);
+  for (const mode of modes)
+    $('graphics-' + mode).onclick = () => {
+      hooks.quality(mode);
+      showGraphics(mode);
+    };
   $('help').onclick = () => (guide.open = true);
   function toggle() {
     root.classList.remove('clean');

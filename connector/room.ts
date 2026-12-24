@@ -66,6 +66,19 @@ const same = (a: string, b: string) => {
   return p.byteLength === q.byteLength && crypto.subtle.timingSafeEqual(p, q);
 };
 
+// Accept old and new pages alike. Only copy the fields used for this question.
+function reply(ask: Ask, value: unknown): Answer {
+  if (value && typeof value === 'object') {
+    const { error, ok, notes, picture, text } = value as Record<string, unknown>;
+    if (typeof error === 'string') return { error };
+    if (ask.kind === 'check' && typeof ok === 'boolean' && Array.isArray(notes) && notes.every((n) => typeof n === 'string'))
+      return { ok, notes };
+    if (ask.kind === 'look' && typeof picture === 'string' && picture.length && picture.length <= pictureSize && typeof text === 'string')
+      return { picture, text };
+  }
+  return { error: 'The page sent an incomplete ' + (ask.kind === 'check' ? 'report' : 'picture') + '. Try again.' };
+}
+
 // One draft: its data, the app pages that show it, and the questions waiting for them.
 export class Room extends DurableObject {
   private waiting = new Map<string, { ask: Ask; done: (answer: Answer) => void }>();
@@ -77,14 +90,23 @@ export class Room extends DurableObject {
   private get head() {
     return this.ctx.storage.kv.get<Head>('head');
   }
+  // Every file operation appends one revision, including removal (null).
+  // Only the newest entry for each name belongs to the scene.
   private table() {
-    this.ctx.storage.sql.exec(
-      'CREATE TABLE IF NOT EXISTS files (name TEXT PRIMARY KEY, text TEXT NOT NULL, revision INTEGER NOT NULL)',
-    );
-    // What a change replaced. No tool call loses anything.
-    this.ctx.storage.sql.exec(
-      'CREATE TABLE IF NOT EXISTS earlier (name TEXT NOT NULL, revision INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (name, revision))',
-    );
+    const { sql, kv } = this.ctx.storage;
+    if (kv.get('edits')) return;
+    sql.exec('CREATE TABLE IF NOT EXISTS edits (name TEXT NOT NULL, revision INTEGER NOT NULL, text TEXT, PRIMARY KEY (name, revision))');
+    if (this.head) {
+      // An existing draft may predate file history. Leave its old tables intact.
+      sql.exec('CREATE TABLE IF NOT EXISTS earlier (name TEXT NOT NULL, revision INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (name, revision))');
+      sql.exec('INSERT OR IGNORE INTO edits SELECT name, revision, text FROM files');
+      sql.exec('INSERT OR IGNORE INTO edits SELECT name, revision, text FROM earlier');
+    }
+    sql.exec(`CREATE VIEW IF NOT EXISTS current_files AS
+      SELECT name, revision, text FROM edits
+      WHERE (name, revision) IN (SELECT name, MAX(revision) FROM edits GROUP BY name)
+      AND text IS NOT NULL`);
+    kv.put('edits', true);
   }
   private files(names?: string[]) {
     if (names?.length === 0) return {};
@@ -92,7 +114,7 @@ export class Room extends DurableObject {
     const only = names?.length === 1;
     const rows = this.ctx.storage.sql
       .exec<{ name: string; text: string; revision: number }>(
-        'SELECT name, text, revision FROM files' + (only ? ' WHERE name = ?' : ''),
+        'SELECT name, text, revision FROM current_files' + (only ? ' WHERE name = ?' : ''),
         ...(only ? names : []),
       )
       .toArray();
@@ -114,7 +136,13 @@ export class Room extends DurableObject {
   async alarm() {
     const changed = this.ctx.storage.kv.get<number>('changed') ?? 0;
     const until = changed + keepDays * day;
-    if (until > Date.now()) return this.ctx.storage.setAlarm(until);
+    if (until > Date.now()) {
+      if (this.ctx.storage.kv.get('cleanup')) {
+        this.trimHistory();
+        this.ctx.storage.kv.put('cleanup', false);
+      }
+      return this.ctx.storage.setAlarm(until);
+    }
     for (const socket of this.ctx.getWebSockets()) socket.close(4004, 'This draft has expired.');
     await this.ctx.storage.deleteAll();
   }
@@ -146,8 +174,6 @@ export class Room extends DurableObject {
   }
   private save(head: Head, files: string[] = []) {
     head.revision++;
-    for (const name of files)
-      this.ctx.storage.sql.exec('UPDATE files SET revision = ? WHERE name = ?', head.revision, name);
     this.ctx.storage.kv.put('head', head);
     this.ctx.storage.kv.put('changed', Date.now());
     this.sendDraft(head, this.names(), files);
@@ -159,8 +185,9 @@ export class Room extends DurableObject {
     this.send({ type: 'draft', draft: head, files: this.files(changed), names, sounds }, to);
   }
   private names() {
+    this.table();
     return this.ctx.storage.sql
-      .exec<{ name: string; revision: number }>('SELECT name, revision FROM files ORDER BY name')
+      .exec<{ name: string; revision: number }>('SELECT name, revision FROM current_files ORDER BY name')
       .toArray()
       .map(({ name, revision }) => [name, revision] as [string, number]);
   }
@@ -200,7 +227,11 @@ export class Room extends DurableObject {
       this.table();
       const now = this.files([name])[name];
       const before = this.ctx.storage.sql
-        .exec<{ revision: number }>('SELECT revision FROM earlier WHERE name = ? ORDER BY revision DESC', name)
+        .exec<{ revision: number }>(
+          'SELECT revision FROM edits WHERE name = ? AND text IS NOT NULL AND revision <> ? ORDER BY revision DESC',
+          name,
+          now?.revision ?? -1,
+        )
         .toArray()
         .map((r) => r.revision);
       if (revision === undefined || revision === now?.revision) return { text: now?.text, earlier: before };
@@ -210,7 +241,7 @@ export class Room extends DurableObject {
             (before.length ? 'Earlier versions: ' + before.join(', ') + '.' : 'It has no earlier versions.'),
         );
       const { text } = this.ctx.storage.sql
-        .exec<{ text: string }>('SELECT text FROM earlier WHERE name = ? AND revision = ?', name, revision)
+        .exec<{ text: string }>('SELECT text FROM edits WHERE name = ? AND revision = ?', name, revision)
         .one();
       return { text: text as string | undefined, earlier: before };
     });
@@ -270,7 +301,7 @@ export class Room extends DurableObject {
   write(key: string, name: string, text: string | undefined, about: string, base?: number) {
     return attempt(() => this.put(key, name, text, about, base));
   }
-  private put(key: string, name: string, text: string | undefined, about: string, base?: number) {
+  private async put(key: string, name: string, text: string | undefined, about: string, base?: number) {
     const head = this.prove(key);
     this.base(head, base);
     if (!head.track || head.approved !== head.track.revision)
@@ -284,26 +315,26 @@ export class Room extends DurableObject {
       return refuse('Name the file landscape.js, models/<name>.js or shared/<name>.js, in small letters.');
     if (sound && text !== undefined && !isRecording(text))
       return refuse('Send a base64 MP3 of at most 420 kB. The sounds guide explains how to attach it.');
-    const { sql } = this.ctx.storage;
     this.table();
-    if (text === undefined) {
-      this.setAside(name);
-      sql.exec('DELETE FROM files WHERE name = ?', name);
-    } else {
-      if (!sound) this.checkScenerySize(name, text);
-      this.setAside(name);
-      sql.exec('INSERT OR REPLACE INTO files (name, text, revision) VALUES (?, ?, 0)', name, text);
-    }
+    if (!sound && text !== undefined) this.checkScenerySize(name, text);
+    const { sql, kv } = this.ctx.storage;
+    sql.exec('INSERT INTO edits (name, revision, text) VALUES (?, ?, ?)', name, head.revision + 1, text ?? null);
     head.latest = about;
     if (!sound) delete head.checked;
     else if (head.checked?.revision === head.revision) head.checked.revision++;
-    return this.state(this.save(head, text === undefined ? [] : [name]));
+    const state = this.state(this.save(head, text === undefined ? [] : [name]));
+    // Retention runs independently of the tool call. One alarm covers a day of edits.
+    if (!kv.get('cleanup')) {
+      kv.put('cleanup', true);
+      await this.ctx.storage.setAlarm(Date.now() + day);
+    }
+    return state;
   }
   // The four recording slots have their own bounds and never consume the scenery budget.
   private checkScenerySize(name: string, text: string) {
     const other = this.ctx.storage.sql
       .exec<{ count: number; size: number }>(
-        "SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(text)), 0) AS size FROM files WHERE name <> ? AND name NOT LIKE 'sounds/%'",
+        "SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(text)), 0) AS size FROM current_files WHERE name <> ? AND name NOT LIKE 'sounds/%'",
         name,
       )
       .one();
@@ -316,35 +347,37 @@ export class Room extends DurableObject {
             : `The project's files may have ${limits.total} characters together, and with this one they would have ${other.size + text.length}.`,
       );
   }
-  // Keep a file's present text before it changes. Only the oldest versions make room for new ones.
-  private setAside(name: string) {
+  private trimHistory() {
     const { sql } = this.ctx.storage;
-    sql.exec(
-      'INSERT OR REPLACE INTO earlier (name, revision, text) SELECT name, revision, text FROM files WHERE name = ?',
-      name,
-    );
     const versions = new Map<string, number>();
     const size = { scenery: 0, sounds: 0 };
     for (const old of sql
-      .exec<{ name: string; revision: number; size: number }>(
-        'SELECT name, revision, LENGTH(text) AS size FROM earlier ORDER BY revision DESC',
+      .exec<{ name: string; revision: number; size: number | null }>(
+        `SELECT name, revision, LENGTH(text) AS size FROM edits
+         WHERE (name, revision) NOT IN (SELECT name, MAX(revision) FROM edits GROUP BY name)
+         ORDER BY revision DESC`,
       )
       .toArray()) {
+      // A newer revision has superseded this removal. The latest removal
+      // stays in place, so cleanup can never bring a removed file back.
+      if (old.size === null) {
+        sql.exec('DELETE FROM edits WHERE name = ? AND revision = ?', old.name, old.revision);
+        continue;
+      }
       const count = (versions.get(old.name) ?? 0) + 1;
       versions.set(old.name, count);
       const group = slotOf(old.name) ? 'sounds' : 'scenery';
       size[group] += old.size;
       if (count > earlier.versions || size[group] > earlier.total)
-        sql.exec('DELETE FROM earlier WHERE name = ? AND revision = ?', old.name, old.revision);
+        sql.exec('DELETE FROM edits WHERE name = ? AND revision = ?', old.name, old.revision);
     }
   }
 
   // Have an open page do something that needs the renderer.
   ask(key: string, ask: Ask) {
-    return attempt(() => this.request(key, ask));
+    return attempt(() => this.request(ask, this.enter(key).revision));
   }
-  private async request(key: string, ask: Ask): Promise<Answer> {
-    this.enter(key);
+  private async request(ask: Ask, revision: number, retry = true): Promise<Answer> {
     // A page that is loading a new version comes back by itself.
     const open = this.cards().length > 0;
     if (!open && Date.now() - this.left > returnWait) return { error: 'closed' };
@@ -362,8 +395,15 @@ export class Room extends DurableObject {
       this.waiting.set(id, { ask, done });
       this.send({ type: 'ask', id, ask }, 'one');
     });
+    const head = this.head;
+    if (!head) return { error: 'closed' };
+    // A reply from the previous view cannot certify the new files. Reissue it
+    // with a fresh ID once, without charging the agent for a second tool call.
+    if (head.revision !== revision)
+      return retry
+        ? this.request(ask, head.revision, false)
+        : { error: 'The scenery is still changing. Try again after the last edit.' };
     if (ask.kind === 'check' && 'notes' in answer) {
-      const head = this.head!;
       head.checked = { revision: head.revision, ok: answer.ok, notes: answer.notes.slice(0, 60) };
       this.ctx.storage.kv.put('head', head);
     }
@@ -392,7 +432,8 @@ export class Room extends DurableObject {
       }
   }
   async fetch() {
-    if (!this.head) return new Response('No such draft', { status: 404 });
+    // An expired draft closes with 4004 on hello. A failed HTTP upgrade looks
+    // like a network outage to the browser and would make it retry forever.
     if (this.cards().length >= sockets) return new Response('Too many open pages', { status: 429 });
     // Whoever knows only the name of a draft must not keep its owner out. Silent connections go.
     const silent = this.ctx
@@ -420,6 +461,7 @@ export class Room extends DurableObject {
     let message: FromApp;
     try {
       message = JSON.parse(data) as FromApp;
+      if (!message || typeof message.type !== 'string') return socket.close(4000, 'Not a message');
     } catch {
       return socket.close(4000, 'Not a message');
     }
@@ -442,7 +484,10 @@ export class Room extends DurableObject {
     if (!card.open) return socket.close(4009, 'Say hello first');
     if (message.type === 'seen')
       return socket.serializeAttachment({ ...card, seen: Date.now(), visible: !!message.visible } satisfies Card);
-    if (message.type === 'answer') this.waiting.get(message.id)?.done(message.answer);
+    if (message.type === 'answer') {
+      const pending = this.waiting.get(message.id);
+      if (pending) pending.done(reply(pending.ask, message.answer));
+    }
   }
   webSocketClose(socket: WebSocket, code: number, reason: string) {
     this.left = Date.now();

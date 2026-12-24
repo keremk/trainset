@@ -83,8 +83,8 @@ export function reconcile(storage: Store, rules: LayoutRules, base: Layout, plot
       console.warn('Could not read the earlier version', e);
     }
   const now = JSON.stringify({ train: base.train, scenery: base.scenery });
-  if (before === now) return;
-  if (saved && before)
+  let arrangement = saved;
+  if (saved && before && before !== now)
     try {
       const next = merge(JSON.parse(saved), JSON.parse(before), base, known, (item, others) => {
         const { x, z, yaw } = item.pose!;
@@ -93,9 +93,28 @@ export function reconcile(storage: Store, rules: LayoutRules, base: Layout, plot
         const near = plots.suggest(item, others, { x, z }, yaw);
         return near.issue ? undefined : near.pose;
       });
-      storage.setItem(rules.key, JSON.stringify(next));
+      arrangement = JSON.stringify(next);
     } catch (e) {
       console.warn('Could not carry changes over', e);
     }
-  storage.setItem(name, now);
+  // Let Workshop validate and draw the result before changing either key.
+  let ready = false;
+  return {
+    getItem: () => arrangement,
+    setItem(key: string, value: string) {
+      if (ready) storage.setItem(key, value);
+    },
+    commit() {
+      const changed = arrangement !== saved;
+      if (changed) storage.setItem(rules.key, arrangement!);
+      try {
+        if (before !== now) storage.setItem(name, now);
+      } catch (error) {
+        // If a larger baseline filled storage, keep the old pair together.
+        if (changed) storage.setItem(rules.key, saved!);
+        throw error;
+      }
+      ready = true;
+    },
+  };
 }

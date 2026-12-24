@@ -278,10 +278,6 @@ async function build({ plan, places, files, unchecked }: Order): Promise<{ pack:
     shapes = most('triangles', 40_000, (n) => (n / 1e6).toFixed(2));
   if (calls) notes.add('Most draw calls: ' + calls + '.');
   if (shapes) notes.add('Most triangles, in millions: ' + shapes + '.');
-  if (drawn.triangles > 4_000_000)
-    problems.push('The scenery has ' + (drawn.triangles / 1e6).toFixed(1) + ' million triangles. Stay below 4 million.');
-  if (drawn.calls > 900) problems.push('The scenery needs ' + drawn.calls + ' draw calls. Stay below 900: share materials, and use kit.repeat.');
-  if (drawn.megabytes > 500) problems.push('The scenery needs ' + drawn.megabytes + ' MB. Stay below 500 MB: use smaller textures.');
   const heights = land.heights.slice();
   transfers.add(heights.buffer);
   return {

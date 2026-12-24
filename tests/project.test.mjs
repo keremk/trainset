@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { starter } from '../tools/starter.mjs';
 import { compose, draftFormat, limits, newDraft, plain, readDraft } from '../src/project/draft.ts';
 import { contrast, themeOf } from '../src/project/colors.ts';
-import { align, merge } from '../src/made/reconcile.ts';
+import { recovery } from '../src/made/recovery.ts';
+import { align, merge, reconcile } from '../src/made/reconcile.ts';
 import { design } from '../src/track/design.ts';
 import { initialLayout } from '../src/railway/layout.ts';
 
@@ -186,4 +187,65 @@ test('values of the wrong kind can’t stop the start page or hang a drawing', (
   assert.throws(plan((p) => (p.lines[0].pieces = Array(70_000).fill(24360))), /damaged/);
   assert.throws(plan((p) => (p.bridges = [{ line: p.lines[0].id, from: 0, to: 100, bays: 1e4 }])), /damaged/);
   assert.throws(plan((p) => (p.title = odd)), /damaged/);
+});
+
+test('a multiline starter title remains data inside the generated TypeScript', () => {
+  const title = 'North Yard\nSouth Yard';
+  const { code, project } = starter(example({ approved: 3, title }), 'north');
+  assert.equal(project.title, title);
+  assert.ok(code.includes('North Yard\\nSouth Yard'));
+  assert.ok(!code.includes(title));
+});
+
+test('a preview and a failed baseline write both leave the previous arrangement intact', () => {
+  const base = initialLayout([], ['engine']);
+  const before = { train: base.train, scenery: [copy('station-1', 'station', 0, 0)] };
+  const saved = { ...base, scenery: [copy('station-1', 'station', 0, 0, { color: 123 })] };
+  const entries = { railway: JSON.stringify(saved), 'railway.base': JSON.stringify(before) };
+  const original = { ...entries };
+  const store = {
+    getItem: (key) => entries[key],
+    setItem(key, value) {
+      if (key.endsWith('.base')) throw Error('Storage full');
+      entries[key] = value;
+    },
+  };
+  const next = reconcile(store, { key: 'railway' }, base, {}, () => true);
+  next.setItem('railway', 'a preview edit');
+  assert.deepEqual(entries, original);
+  assert.throws(next.commit, /Storage full/);
+  assert.deepEqual(entries, original);
+});
+
+test('renderer recovery tries the previous scenery only on the same track and stops after the bare view', () => {
+  const draft = example({ revision: 6, approved: 3 });
+  const working = { track: 3, revision: 5, files: draft.files };
+  const kept = { id: draft.id, draft, working };
+  let reloads = 0;
+  const store = new Map();
+  globalThis.sessionStorage = {
+    getItem: (key) => store.get(key),
+    setItem: (key, value) => store.set(key, value),
+    removeItem: (key) => store.delete(key),
+  };
+  globalThis.location = { reload: () => reloads++ };
+  try {
+    assert.equal(recovery(kept).skip, false);
+    assert.ok(recovery(kept).retry());
+    assert.equal(recovery(kept).skip, true);
+    assert.equal(recovery(kept).previous, working.files);
+    assert.ok(recovery(kept).retry());
+    assert.equal(recovery(kept).previous, undefined);
+    assert.equal(recovery(kept).retry(), false);
+    assert.equal(reloads, 2);
+    draft.revision++;
+    draft.track.revision++;
+    assert.equal(recovery(kept).skip, false);
+    assert.equal(recovery(kept).previous, undefined);
+    recovery(kept).ready();
+    assert.equal(store.size, 0);
+  } finally {
+    delete globalThis.sessionStorage;
+    delete globalThis.location;
+  }
 });

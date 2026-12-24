@@ -86,7 +86,7 @@ Run `pnpm dev`, then open one of the following views. Remove `still` to move or 
 - [Cab view approaching the stream](http://127.0.0.1:5187/?view=cab&s=57)
 - [Entire board](http://127.0.0.1:5187/?view=layout)
 
-The parameters also work on the portable file. `s` is the distance of the engine reference point along the route in represented metres. `car` ranges from 0 to 3. `view` takes `free`, `follow`, `cab`, `platform`, `bridge` or `layout`. For a free camera, `cam` takes six comma-separated coordinates in the order camera X, Y, Z and target X, Y, Z. The default budget stays fixed while running and paused. Use [`fullres`](http://127.0.0.1:5187/?fullres&car=1) for up to 3.9 million pixels, or [`adaptive`](http://127.0.0.1:5187/?adaptive) to allow automatic resolution reductions if frame times rise on a less powerful device.
+The parameters also work on the portable file. `s` is the distance of the engine reference point along the route in represented metres. `car` ranges from 0 to 3. `view` takes `free`, `follow`, `cab`, `platform`, `bridge` or `layout`. For a free camera, `cam` takes six comma-separated coordinates in the order camera X, Y, Z and target X, Y, Z. Graphics defaults to Auto. During visible playback it adjusts rendering to sustained frame times. Use [`fullres`](http://127.0.0.1:5187/?fullres&car=1) for More detail or [`adaptive`](http://127.0.0.1:5187/?adaptive) for Auto regardless of the stored preference. The lap comparison uses `benchmark` to hold resolution steady.
 
 ## Performance record
 

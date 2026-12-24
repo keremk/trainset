@@ -29,7 +29,7 @@ crypto.subtle.timingSafeEqual ??= (a, b) => Buffer.compare(Buffer.from(a), Buffe
 const { register } = await import('../connector/tools.ts');
 const { Room, digest } = await import('../connector/room.ts');
 const { Meter } = await import('../connector/meter.ts');
-const { earlier, perDay, perMinute, sockets, strangers } = await import('../connector/limits.ts');
+const { day, earlier, keepDays, perDay, perMinute, sockets, strangers } = await import('../connector/limits.ts');
 
 function page(open = false, seen = Date.now()) {
   let card = { open, seen, visible: true };
@@ -61,7 +61,8 @@ function context() {
           return { toArray: () => rows, one: () => rows[0] };
         },
       },
-      setAlarm: async () => {},
+      setAlarm: async (time) => { kv.set('alarm', time); },
+      deleteAll: async () => kv.clear(),
     },
     getWebSockets: () => pages.filter((p) => !p.closed),
     setWebSocketAutoResponse() {},
@@ -173,7 +174,7 @@ test('scenery starts after a yes in the conversation, for the newest track only'
   assert.equal(owner.sent.at(-1).draft.latest, 'Adds a hill');
 });
 
-test('nothing in the scenery is lost, so no tool is destructive', async () => {
+test('generation only appends scenery revisions, including restores and removals', async () => {
   const { it, ctx } = await room(),
     { tools, labels } = connector(it);
   // AI apps stop and ask before each call of a tool with this label, also in their automatic mode.
@@ -199,10 +200,18 @@ test('nothing in the scenery is lost, so no tool is destructive', async () => {
   assert.equal((await detail()).file, land(2));
   assert.match(text(await write({ restore: 9999 })), /no landscape\.js from revision 9999.*Earlier versions/s);
   assert.match(text(await write({ code: land(1), remove: true })), /exactly one/);
-  // Old versions end somewhere.
+  // A long run does not erase the first revision. Retention runs separately.
   for (let i = 0; i < earlier.versions + 5; i++) await write({ code: land(i) });
+  assert.ok((await detail()).earlierRevisions.includes(first));
+  assert.equal(ctx.storage.sql.exec('SELECT text FROM edits WHERE revision = ?', first).one().text, land(1));
+  assert.equal(ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM edits WHERE text IS NULL').one().count, 1);
+  await it.alarm();
   assert.equal((await detail()).earlierRevisions.length, earlier.versions);
-  assert.equal(ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM files').one().count, 1);
+  assert.equal(ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM current_files').one().count, 1);
+  await write({ remove: true });
+  await it.alarm();
+  assert.equal((await detail()).file, 'There is no such file.');
+  assert.ok(!(await write({ restore: (await detail()).earlierRevisions[0] })).isError);
 });
 
 test('a layout that was started before versions were kept goes on', async () => {
@@ -210,7 +219,8 @@ test('a layout that was started before versions were kept goes on', async () => 
     { tools } = connector(it);
   await tools.propose_track({ project, design: loop });
   // What such a room holds: no table for earlier versions, no mark for the link, a list of requests
-  ctx.storage.sql.exec('DROP TABLE earlier');
+  ctx.kv.delete('edits');
+  ctx.storage.sql.exec('CREATE TABLE files (name TEXT PRIMARY KEY, text TEXT NOT NULL, revision INTEGER NOT NULL)');
   ctx.storage.sql.exec("INSERT INTO files (name, text, revision) VALUES ('landscape.js', 'export default () => 0', 2)");
   const { linked: _, ...locks } = ctx.kv.get('locks');
   ctx.kv.set('locks', locks);
@@ -304,4 +314,89 @@ test('one address can’t use up everyone’s new projects', async () => {
   for (let i = 0; i < perDay.share; i++) assert.ok(await meter.take(perDay.projects, perDay.share, 'a'));
   assert.equal(await meter.take(perDay.projects, perDay.share, 'a'), false);
   assert.equal(await meter.take(perDay.projects, perDay.share, 'b'), true);
+});
+
+test('a late check follows the new revision once and ignores duplicate replies from another tab', async () => {
+  const { it, ctx, key } = await room();
+  const client = page(true);
+  ctx.pages.push(client);
+  const pending = it.ask(key, { kind: 'check' });
+  const first = client.sent.at(-1);
+  const answer = (id, note) =>
+    it.webSocketMessage(client, JSON.stringify({ type: 'answer', id, answer: { ok: true, notes: [note], extra: true } }));
+  await it.update(key, 'Revised', {});
+  await answer(first.id, 'old');
+  const second = client.sent.at(-1);
+  assert.notEqual(first.id, second.id);
+  assert.equal(ctx.kv.get('head').checked, undefined);
+  await answer(first.id, 'duplicate');
+  await answer(second.id, 'new');
+  assert.deepEqual(await pending, { ok: true, notes: ['new'] });
+  assert.deepEqual(ctx.kv.get('head').checked, { revision: 2, ok: true, notes: ['new'] });
+  assert.equal(ctx.kv.get('calls').count, 2);
+});
+
+test('two more edits leave a check pending for a later pass without looping', async () => {
+  const { it, ctx, key } = await room();
+  const client = page(true);
+  ctx.pages.push(client);
+  const result = it.ask(key, { kind: 'check' });
+  for (const title of ['First', 'Second']) {
+    const { id } = client.sent.at(-1);
+    await it.update(key, title, {});
+    await it.webSocketMessage(client, JSON.stringify({ type: 'answer', id, answer: { ok: true, notes: [] } }));
+  }
+  assert.match((await result).error, /still changing/);
+  assert.equal(ctx.kv.get('head').checked, undefined);
+  assert.equal(client.sent.filter((m) => m.type === 'ask').length, 2);
+});
+
+test('only the fields needed for the requested report or picture matter', async () => {
+  const { it, ctx, key } = await room();
+  const client = page(true);
+  ctx.pages.push(client);
+  const reply = async (kind, answer) => {
+    const result = it.ask(key, { kind });
+    await it.webSocketMessage(client, JSON.stringify({ type: 'answer', id: client.sent.at(-1).id, answer }));
+    return result;
+  };
+  for (const value of [null, { picture: 'abc', text: '' }, { ok: 'no', notes: [] }, { ok: true, notes: [{}] }])
+    assert.match((await reply('check', value)).error, /incomplete report/);
+  assert.equal(ctx.kv.get('head').checked, undefined);
+  assert.match((await reply('look', { ok: true, notes: [] })).error, /incomplete picture/);
+  assert.deepEqual(await reply('look', { text: 'Hill', picture: 'jpg', other: 2 }), { text: 'Hill', picture: 'jpg' });
+  assert.deepEqual(await reply('check', { error: 'Still drawing' }), { error: 'Still drawing' });
+});
+
+test('an existing draft keeps its latest file and older versions on the first new edit', async () => {
+  const { it, ctx, key } = await room();
+  ctx.kv.delete('edits');
+  ctx.storage.sql.exec('CREATE TABLE files (name TEXT PRIMARY KEY, text TEXT NOT NULL, revision INTEGER NOT NULL)');
+  ctx.storage.sql.exec('CREATE TABLE earlier (name TEXT NOT NULL, text TEXT NOT NULL, revision INTEGER NOT NULL)');
+  const name = 'landscape.js';
+  ctx.storage.sql.exec('INSERT INTO files VALUES (?, ?, ?)', name, land(3), 3);
+  ctx.storage.sql.exec('INSERT INTO earlier VALUES (?, ?, ?)', name, land(2), 2);
+  ctx.kv.set('head', { ...ctx.kv.get('head'), revision: 3, approved: 1, track: { revision: 1 } });
+  await it.write(key, name, land(4), 'Adds a hill');
+  assert.deepEqual(await it.file(key, name), { text: land(4), earlier: [3, 2] });
+  assert.equal((await it.file(key, name, 2)).text, land(2));
+});
+
+test('history maintenance preserves the original 30-day expiry and closes connected and returning pages', async () => {
+  const { it, ctx, key } = await room();
+  const client = page(true);
+  ctx.pages.push(client);
+  await it.propose(key, {});
+  await it.begin(key, 1);
+  await it.write(key, 'landscape.js', land(1), 'A hill');
+  const changed = ctx.kv.get('changed');
+  assert.ok(Math.abs(ctx.kv.get('alarm') - changed - day) < 1000);
+  await it.alarm();
+  assert.equal(ctx.kv.get('alarm'), changed + keepDays * day);
+  ctx.kv.set('changed', Date.now() - keepDays * day - 1);
+  await it.alarm();
+  assert.equal(client.closed, 4004);
+  const later = page();
+  await it.webSocketMessage(later, JSON.stringify({ type: 'hello', key: 'app' }));
+  assert.equal(later.closed, 4004);
 });

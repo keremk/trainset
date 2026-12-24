@@ -72,7 +72,7 @@ Run restores the previous speed, direction and play or pause state. For a still 
 
 Each visit starts muted. The **?** panel remembers separate volumes for trains and scenery in this browser. Pausing, entering Build or hiding the tab silences the railway. On the site, only the sounds needed for the current layout load when you turn them on.
 
-The normal view keeps a fixed rendering resolution. Try [tracking the tanker](http://127.0.0.1:5187/?car=1&s=36) to inspect the ladder and lettering in motion. [Extra detail](http://127.0.0.1:5187/?fullres&car=1&s=36) raises the pixel budget on capable machines. [Adaptive resolution](http://127.0.0.1:5187/?adaptive) is an optional trade-off on slower devices.
+In **? → Controls → Graphics**, **Auto** adjusts resolution and distant detail as the train runs. **Smoother** favors motion and **More detail** favors sharpness. The choice applies immediately and stays in this browser across layouts. Try [tracking the tanker](http://127.0.0.1:5187/?car=1&s=36) to compare the lettering in motion.
 
 | Action | Control |
 | --- | --- |

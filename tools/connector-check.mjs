@@ -16,6 +16,8 @@ import { serveSite } from './site.mjs';
 import { attachSound } from '../plugin/skills/layout-yard/scripts/attach-sound.mjs';
 
 const live = process.argv.includes('--live');
+// The local HTTP handler is stateless, so send the test client name with each request.
+const host = live ? undefined : process.argv.includes('--codex') ? 'Codex' : 'Claude';
 const dir = '.local/connector';
 await mkdir(dir, { recursive: true });
 
@@ -36,7 +38,8 @@ async function local() {
   const port = connector.httpServer.address().port;
   const { site, origin, close } = await serveSite((path, request, response) => {
     if (path !== '/mcp' && !path.startsWith('/connect/')) return false;
-    const onward = forward({ host: '127.0.0.1', port, path: request.url, method: request.method, headers: request.headers }, (answer) => {
+    const headers = { ...request.headers, 'user-agent': 'layout-yard-test-' + host };
+    const onward = forward({ host: '127.0.0.1', port, path: request.url, method: request.method, headers }, (answer) => {
       response.writeHead(answer.statusCode, answer.headers);
       answer.pipe(response);
     });
@@ -69,7 +72,7 @@ async function local() {
 const { origin, close } = live ? { origin: 'https://layoutyard.com', close: async () => {} } : await local();
 
 // ---- The AI app
-const client = new Client({ name: 'layout-yard-check', version: '1' });
+const client = new Client({ name: host ? 'test-' + host : 'layout-yard-check', version: '1' });
 async function tool(name, args) {
   const answer = await client.callTool({ name, arguments: args });
   const text = answer.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n');
@@ -120,6 +123,21 @@ try {
   page.setDefaultTimeout(30_000);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  const stored = (id) => new Promise((resolve, reject) => {
+    const opening = indexedDB.open('layoutyard');
+    opening.onerror = () => reject(opening.error);
+    opening.onsuccess = () => {
+      const read = opening.result.transaction('layouts').objectStore('layouts').get(id);
+      read.onsuccess = () => resolve(read.result);
+      read.onerror = () => reject(read.error);
+      opening.result.close();
+    };
+  });
+  const prompts = [];
+  page.on('dialog', (dialog) => {
+    prompts.push(dialog.message());
+    void dialog.dismiss();
+  });
   await page.goto(link);
   await page.waitForFunction(() => !location.hash.includes('draft='));
 
@@ -218,6 +236,22 @@ try {
   }
   console.log('A layout went from the guide examples to a finished landscape over MCP.');
 
+  // The owner's paint and the baseline must outlive a broken intermediate build.
+  const id = new URL(page.url()).searchParams.get('layout');
+  const storage = 'layoutyard.project.' + id;
+  const painted = await page.evaluate((name) => {
+    const baseline = localStorage.getItem(name + '.base');
+    const base = JSON.parse(baseline);
+    base.scenery[0].color = 0x1432cd;
+    const saved = JSON.stringify({ ...base, version: 2, variants: [] });
+    localStorage.setItem(name, saved);
+    return [saved, baseline];
+  }, storage);
+  const arrangement = () => page.evaluate((name) =>
+    [localStorage.getItem(name), localStorage.getItem(name + '.base')], storage);
+  const current = await page.evaluate(stored, id);
+  if (host) assert.equal(current.draft.by, host);
+  assert.ok(current.working.files['landscape.js']);
   // Scenery code can't reach the network, the site or its storage.
   const spy = `export default async function (kit) {
     const out = {};
@@ -236,6 +270,11 @@ try {
   const spied = (await tool('check_scenery', { project })).text;
   assert.match(spied, /SPY/);
   assert.ok(!spied.includes('open'), spied);
+  assert.deepEqual(await arrangement(), painted);
+  assert.match(await page.textContent('#notice'), /last working scenery/);
+  const failed = await page.evaluate(stored, id);
+  assert.equal(failed.draft.files['landscape.js'].text, spy);
+  assert.notEqual(failed.working.files['landscape.js'].text, spy);
   // The blocked attempts themselves are written to the page's console.
   errors.splice(0);
   // Back to the version before it
@@ -243,8 +282,11 @@ try {
   await good('write_scenery', write({ file: 'landscape.js', restore: earlier }));
   assert.ok(JSON.parse((await good('check_scenery', { project })).text).ok);
 
+  assert.deepEqual(await arrangement(), painted);
+  assert.deepEqual(prompts, []);
+  assert.ok((await good('look', { project, view: 'table' })).image);
+  console.log('The failed edit showed the previous scenery, kept the repaint and recovered without a dialog.');
   // Change the whistle in the open page. The new one is 3.5 s, the default is 1.18 s.
-  const id = await page.evaluate(() => new URL(location.href).searchParams.get('layout'));
   const whistle = 'src/sound/media/western.mp3';
   const mp3 = (await readFile(whistle)).toString('base64');
   const hear = async (target, seconds) => {
@@ -257,16 +299,6 @@ try {
   const attached = await attachSound(project, 'horn', whistle, origin);
   assert.equal(attached.file, 'sounds/horn.mp3');
   assert.ok(JSON.parse((await good('get_status', { project })).text).files.includes(attached.file));
-  const stored = (id) => new Promise((resolve, reject) => {
-    const opening = indexedDB.open('layoutyard');
-    opening.onerror = () => reject(opening.error);
-    opening.onsuccess = () => {
-      const read = opening.result.transaction('layouts').objectStore('layouts').get(id);
-      read.onsuccess = () => resolve(read.result);
-      read.onerror = () => reject(read.error);
-      opening.result.close();
-    };
-  });
   async function waitForSave(revision, pictures = false) {
     const until = Date.now() + 20_000;
     for (;;) {
@@ -375,10 +407,19 @@ try {
   const backup = JSON.parse(await readFile(await (await download).path(), 'utf8'));
   assert.equal(backup.sounds.horn.text, mp3);
   assert.equal(backup.key, undefined);
+  assert.equal(backup.working, undefined);
+  assert.equal(backup.graphics, undefined);
   await start.close();
   const layoutFile = (draft) => ({
     name: 'x.layout.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(draft)),
   });
+  const imported = async (target) => {
+    await target.waitForURL((url) => url.searchParams.get('layout')?.startsWith('copy-'));
+    const copy = new URL(target.url()).searchParams.get('layout');
+    assert.notEqual(copy, id);
+    assert.equal((await target.evaluate(stored, copy)).key, undefined);
+    return copy;
+  };
   if (!live) {
     // Simulate moving a download to another computer with an empty browser and no network.
     const fresh = await browser.newContext({ offline: true });
@@ -390,10 +431,10 @@ try {
     });
     await portable.goto(pathToFileURL('dist/falkenried.html').href);
     await portable.setInputFiles('#layout-file', layoutFile(backup));
-    await portable.waitForURL((url) => url.searchParams.get('layout') === id);
+    const offline = await imported(portable);
     await portable.click('#sound');
     await hear(portable, 3.5);
-    assert.equal((await portable.evaluate(stored, id)).draft.sounds.horn.text, mp3);
+    assert.equal((await portable.evaluate(stored, offline)).draft.sounds.horn.text, mp3);
     assert.deepEqual(requests, []);
     await fresh.close();
     console.log('The exported railway and its whistle also worked in a clean browser entirely offline.');
@@ -403,15 +444,23 @@ try {
   const other = { ...saved, id: 'falkenried', title: 'From a file', setting: { ...saved.setting, train: ['made/railcar'] }, files: { ...saved.files, 'models/railcar.js': railcar } };
   const pick = (draft) => alone.setInputFiles('#layout-file', layoutFile(draft));
   await pick(backup);
-  await alone.waitForURL(new RegExp('layout=' + id + '-2'));
+  const copy = await imported(alone);
   await alone.click('#sound');
   await hear(alone, 3.5);
-  await alone.goto(origin + '/#' + id + '-2');
-  await alone.click('[data-more="' + id + '-2"]');
+  const name = 'layoutyard.project.' + copy;
+  assert.ok(await alone.evaluate((name) => localStorage.getItem(name + '.base'), name));
+  const otherTab = await context.newPage();
+  await otherTab.goto(origin + '/?layout=' + copy + '&track');
+  await otherTab.waitForSelector('#proposal');
+  await alone.goto(origin + '/#' + copy);
+  await alone.click('[data-more="' + copy + '"]');
   await alone.click('#ask-delete');
   await alone.click('#delete-it');
   await alone.waitForURL(origin + '/');
-  assert.equal(await alone.evaluate(stored, id + '-2'), undefined);
+  await otherTab.waitForURL(origin + '/');
+  await otherTab.close();
+  assert.equal(await alone.evaluate(stored, copy), undefined);
+  assert.deepEqual(await alone.evaluate((name) => [localStorage.getItem(name), localStorage.getItem(name + '.base')], name), [null, null]);
   assert.equal((await alone.evaluate(stored, id)).draft.sounds.horn.text, mp3);
   console.log('A whistle was added, removed and restored across tabs. The sketch, pictures and whistle survived together.');
   console.log('The whistle played live, from browser storage and from a downloaded layout copy.');
@@ -422,19 +471,55 @@ try {
   // A file can have an MP3 header but no playable frames. It cannot silence the original whistle.
   const truncated = Buffer.from(mp3, 'base64').subarray(0, 160).toString('base64');
   await pick({ ...backup, id: 'broken-horn', sounds: { horn: { text: truncated, revision: 1 } } });
-  await alone.waitForURL(/layout=broken-horn/);
+  await imported(alone);
   await alone.click('#sound');
   await alone.waitForFunction(() => document.getElementById('tip').textContent.includes('built-in sound'));
   await hear(alone, 1.18);
   await alone.goto(origin + '/');
   console.log('A damaged recording fell back to the built-in whistle.');
   await pick(other);
-  await alone.waitForURL(/layout=falkenried-2/);
-  await alone.goto(origin + '/?layout=falkenried-2&parts');
+  const railcarLayout = await imported(alone);
+  await alone.goto(origin + '/?layout=' + railcarLayout + '&parts');
   await alone.getByText('Blue railcar').first().waitFor({ state: 'attached' });
   await alone.goto(origin + '/');
   assert.doesNotMatch(await alone.locator('[data-coach=falkenried] h2').textContent(), /From a file/);
-  assert.match(await alone.locator('[data-coach=falkenried-2] h2').textContent(), /From a file/);
+  assert.match(await alone.locator('[data-coach=' + railcarLayout + '] h2').textContent(), /From a file/);
+  if (!live) {
+    const fresh = await browser.newContext();
+    const owner = await fresh.newPage();
+    await owner.goto(origin + '/');
+    await owner.setInputFiles('#layout-file', layoutFile(backup));
+    const detached = await imported(owner);
+    // A bad key cannot create a record or block a valid link.
+    await owner.goto(link.replace(/.$/, (c) => c === 'a' ? 'b' : 'a'));
+    await owner.getByText('This link has expired').waitFor();
+    assert.equal(await owner.evaluate(stored, id), undefined);
+    await owner.goto(link);
+    await owner.waitForSelector('#proposal');
+    assert.ok((await owner.evaluate(stored, id)).key);
+    await good('write_sound', { project, slot: 'horn', remove: true });
+    await waitForSave(backup.revision + 1);
+    const still = await owner.evaluate(stored, detached);
+    assert.equal(still.draft.revision, backup.revision);
+    assert.equal(still.key, undefined);
+    assert.equal(still.draft.sounds.horn.text, mp3);
+    const until = Date.now() + 10_000;
+    while ((await owner.evaluate(stored, id)).draft.revision !== backup.revision + 1) {
+      assert.ok(Date.now() < until, 'The connected record did not receive the edit');
+      await owner.waitForTimeout(100);
+    }
+    await owner.routeWebSocket(/\/connect\//, (socket) => socket.close({ code: 4004, reason: 'Expired' }));
+    await owner.reload();
+    await owner.waitForSelector('#proposal');
+    const before = Date.now();
+    while ((await owner.evaluate(stored, id)).key) {
+      assert.ok(Date.now() - before < 10_000, 'The expired key was not forgotten');
+      await owner.waitForTimeout(100);
+    }
+    assert.equal((await owner.evaluate(stored, id)).draft.revision, backup.revision + 1);
+    await fresh.close();
+    console.log('A fresh import stayed independent when the original link reconnected, and expiry kept the connected copy.');
+  }
   // A stranger who guesses the address sees nothing.
   const stranger = await (await browser.newContext()).newPage();
   await stranger.goto(origin + '/');

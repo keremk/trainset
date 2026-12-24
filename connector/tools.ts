@@ -255,8 +255,8 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
     if ('refused' in result) return fail(result.refused);
     return then(result as T, found);
   }
-  // No tool here is destructive, because the room keeps what a change to the scenery replaces. AI
-  // apps ask before every call of a destructive tool, also when nobody is there to answer.
+  // Routine generation appends revisions. Retention and draft expiry run
+  // separately. Keep the conversation's single track approval sufficient.
   const read = { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     change = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
   registerAppResource(
@@ -301,7 +301,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
         project: id + '.' + tool,
         link: `${site}/#draft=${id}.${app}`,
         next: 'Write the link to the owner now, before your next call. Then ask them about the table and whatever else is open with ask_owner, unless they told you not to ask. Keep the project value to yourself.',
-        kept: `The draft stays here for ${keepDays} days after its last change. The owner's browser keeps its own copy.`,
+        kept: `Keep the link private. The browser saves a copy. The online draft expires ${keepDays} days after the last change.`,
       });
     },
   );
@@ -607,7 +607,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
     {
       title: 'Build scenery',
       description:
-        'Write one JavaScript file of the scenery, once the owner has agreed to the track. landscape.js shapes the land and places models. models/<name>.js builds one building, person or vehicle. shared/<name>.js holds helpers. Read the guide topics "scenery" and "kit" first. Send code for a whole file, replace for small changes, restore for an earlier version, or remove. Nothing is lost: the last versions of every file are kept, also of a removed one.',
+        'Write one JavaScript file of the scenery, once the owner has agreed to the track. landscape.js shapes the land and places models. models/<name>.js builds one building, person or vehicle. shared/<name>.js holds helpers. Read the guide topics "scenery" and "kit" first. Send code for a whole file, replace for small changes, restore for an earlier version, or remove. Recent revisions are available for restore, including for a removed file.',
       inputSchema: earlier(z.strictObject({
         about: z.string().min(1).max(140).describe('What this adds or changes, in plain words for the owner, such as: Adds the stone bridge and the path along the river'),
         project,

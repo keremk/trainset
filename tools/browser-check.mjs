@@ -8,7 +8,7 @@ import { checkContact } from './contact-check.mjs';
 
 const profile = process.argv.includes('--profile'),
   shots = process.argv.includes('--shots');
-const dir = '.local/review';
+const dir = process.env.REVIEW_DIR ?? '.local/review';
 if (shots) await mkdir(dir, { recursive: true });
 const server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } });
 const url = server.resolvedUrls.local[0];
@@ -142,6 +142,22 @@ try {
   assert.equal(await p.getAttribute('#aperture', 'aria-pressed'), 'false');
   await p.click('#help');
   assert.ok(await p.isVisible('#guide'));
+  assert.equal(await p.getAttribute('#graphics-auto', 'aria-pressed'), 'true');
+  await p.waitForTimeout(210);
+  await capture('graphics');
+  const pixels = () => p.evaluate(() => document.getElementById('railway').width);
+  const normal = await pixels();
+  const choose = async (mode) => {
+    const before = await pixels();
+    await p.click('#graphics-' + mode);
+    assert.equal(await p.getAttribute('#graphics-' + mode, 'aria-pressed'), 'true');
+    await p.waitForFunction((w) => document.getElementById('railway').width !== w, before);
+    await settled();
+  };
+  await choose('smoother');
+  assert.ok((await pixels()) < normal);
+  await choose('detail');
+  assert.ok((await pixels()) > normal);
   await p.keyboard.press('Escape');
   await p.click('#hide');
   assert.ok(await p.isVisible('#restore'));
@@ -152,6 +168,11 @@ try {
   await p.waitForTimeout(210);
   assert.match(await p.getAttribute('#play', 'aria-label'), /^Pause /);
   await load('still');
+  await p.click('#help');
+  assert.equal(await p.getAttribute('#graphics-detail', 'aria-pressed'), 'true', 'Remember the graphics setting');
+  await choose('auto');
+  await p.keyboard.press('Escape');
+  assert.equal(await pixels(), normal);
   // From the fixed default camera, this position hits the broad side of the tank wagon.
   await p.mouse.dblclick(974, 347);
   assert.equal(await p.textContent('#carname'), 'Tank wagon');
@@ -248,6 +269,15 @@ try {
     });
     assert.equal(bad, false, 'Controls overlap at ' + w + '×' + h);
     if (w === 390 || w === 844) await capture('mobile' + w);
+    if (w === 390 || w === 320) {
+      await p.click('#help');
+      await p.waitForSelector('#graphics-detail');
+      assert.ok(await p.locator('.graphics button').evaluateAll((buttons) =>
+        buttons.every((button) => button.scrollWidth <= button.clientWidth)));
+      await p.waitForTimeout(210);
+      await capture('graphics-' + w);
+      await p.keyboard.press('Escape');
+    }
   }
   await p.setViewportSize({ width: 1280, height: 800 });
   const attempted = [];
@@ -309,11 +339,10 @@ try {
     // Simulation caps one time step at 100 ms. Allow for marker rounding.
     assert.ok(lap.longestStep < 1.8);
     assert.ok(lap.largestGap < 11.7);
-    assert.deepEqual(
-      lap.renderSizes,
-      ['1600×1000'],
-      'Default resolution must stay fixed through a full lap',
-    );
+    for (const size of lap.renderSizes) {
+      const [width, height] = size.split('×').map(Number);
+      assert.ok(width >= 1152 && width <= 2498 && Math.abs(width / height - 1.6) < 0.003, size);
+    }
   }
   assert.deepEqual(attempted, [], 'Portable HTML must make no network requests');
   await p.close();

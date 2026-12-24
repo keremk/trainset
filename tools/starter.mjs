@@ -53,8 +53,8 @@ export function starter(value, id, title, summary) {
   const name = id.replace(/-(\w)/g, (_, c) => c.toUpperCase());
   const { suggestions } = draft.setting;
   const settings = { ...project, revision: 1, save: 'layoutyard.' + id + '.v1', suggestions, scene };
-  const code = `// ${project.title}, designed with the same tools and building kit that owners use for their own
-// layouts. Its scenery files are in src/${id} and are built in the box when it opens.
+  const code = `// Designed with the same building kit as user layouts. The scenery files in
+// src/${id} are built in the box when this layout opens.
 import type { PiecePlan, Project } from './format.ts';
 import type { VehicleId } from '../railway/catalog.ts';
 
@@ -79,7 +79,7 @@ if (import.meta.main) {
   save(`src/project/${id}.ts`, code);
   save(
     `src/${id}/files.ts`,
-    `// The scenery of ${project.title} as text. It runs in the box, like scenery from an AI app,
+    `// The scenery as text. It runs in the box, like scenery from an AI app,
 // and never becomes part of the app's own code.
 const texts = import.meta.glob<string>(['./landscape.js', './models/*.js', './shared/*.js'], {
   query: '?raw',

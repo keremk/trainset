@@ -1,7 +1,7 @@
 // The line between an open page and the connector that a design tool uses.
 import { readDraft, type Draft } from './draft.ts';
 import type { Answer, Ask, FromApp, ToApp } from './messages.ts';
-import { keep, type Kept } from './store.ts';
+import { forgetKey, keep, type Kept } from './store.ts';
 import { slotOf, slots, soundPath, type Recordings } from './sounds.ts';
 
 const place = () =>
@@ -13,7 +13,7 @@ export interface Listener {
   // Whether the page is connected, and why not when the draft is gone
   state?: (state: 'on' | 'off' | 'gone') => void;
 }
-export function follow(kept: Kept, { change, ask, state }: Listener) {
+export function follow(kept: Kept, { change, ask, state }: Listener, joining = false) {
   let socket: WebSocket | undefined,
     draft = kept.draft,
     tries = 0,
@@ -55,7 +55,9 @@ export function follow(kept: Kept, { change, ask, state }: Listener) {
     const next = readDraft({ ...message.draft, files, ...(message.sounds?.length ? { sounds } : {}) });
     draft = next;
     saving = saving.then(async () => {
-      await keep({ id: kept.id, draft: next }, { create: false });
+      if (over) return;
+      await keep({ id: kept.id, draft: next, ...(joining ? { key: kept.key } : {}) }, { create: joining });
+      joining = false;
       saveError = '';
       document.getElementById('save-warning')?.remove();
     }).catch(() => {
@@ -67,7 +69,7 @@ export function follow(kept: Kept, { change, ask, state }: Listener) {
       document.body.append(warning);
     });
     await saving;
-    if (!saveError && draft === next) change(next, before);
+    if (!over && !saveError && draft === next) change(next, before);
   }
   // A line can die without a word: a laptop that slept, a changed network. Ask every 20
   // seconds, and start again when nothing comes back.
@@ -108,7 +110,8 @@ export function follow(kept: Kept, { change, ask, state }: Listener) {
       if (over) return;
       // The key is wrong or the draft has expired. The copy in this browser stays.
       if (code === 4001 || code === 4004) {
-        over = true;
+        close();
+        if (!joining) void forgetKey(kept.id, kept.key!).catch(console.warn);
         return state?.('gone');
       }
       state?.('off');
@@ -125,14 +128,13 @@ export function follow(kept: Kept, { change, ask, state }: Listener) {
   };
   document.addEventListener('visibilitychange', seen);
   connect();
-  return {
-    close() {
-      over = true;
-      clearTimeout(timer);
-      clearInterval(pulse);
-      document.removeEventListener('visibilitychange', seen);
-      socket?.close();
-    },
-  };
+  function close() {
+    over = true;
+    clearTimeout(timer);
+    clearInterval(pulse);
+    document.removeEventListener('visibilitychange', seen);
+    socket?.close();
+  }
+  return { close };
 }
 export type Live = ReturnType<typeof follow>;

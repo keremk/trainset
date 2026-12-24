@@ -41,7 +41,7 @@ try {
     assert.ok(['follow', 'cab', 'layout', 'bridge', 'platform'].includes(view));
     for (let i = 0; i < passes; i++)
       for (const tag of i % 2 ? [...builds].reverse() : builds) {
-        const params = '?clean&view=' + view + '&s=18' + (values.fullres ? '&fullres' : '');
+        const params = '?clean&benchmark&view=' + view + '&s=18' + (values.fullres ? '&fullres' : '');
         await page.goto(pathToFileURL(values[tag]).href + params);
         await page.waitForSelector('#boot.ready', { state: 'attached' });
         assert.equal(await page.getAttribute('[data-cam][aria-pressed=true]', 'data-cam'), view);

@@ -18,6 +18,7 @@ import { contains } from '../world/plots.ts';
 import { Settlement, clearings } from '../world/settlement.ts';
 import type { Site } from '../world/sites.ts';
 import { village } from '../world/village.ts';
+import type { Recovery } from './recovery.ts';
 import { build } from './box.ts';
 import { Skyline, follower } from './follow.ts';
 import { lampLight } from './lamps.ts';
@@ -90,7 +91,7 @@ function planting(plants: T.InstancedMesh[]) {
 const starterFiles = import.meta.glob<{ files: Record<string, string> }>('../*/files.ts');
 
 // "alone": no AI model is working on it, so nobody asks what is wrong with the scenery.
-export async function made(scene: T.Scene, project: OpenProject, alone = false) {
+export async function made(scene: T.Scene, project: OpenProject, alone = false, recovery?: Recovery) {
   const line = project.line,
     plan = project.track as PiecePlan,
     half = line.extent;
@@ -102,12 +103,12 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false) 
   let outcome: Outcome | undefined, pack: Pack | undefined, landscape: Unpacked | undefined;
   const bodies = new Map<string, Unpacked>(),
     lit: Lit[] = [];
-  if (Object.keys(files).length) {
-    outcome = await build({ plan, places: [...places], files: { ...files }, unchecked: alone });
-    if ('pack' in outcome)
+  async function assemble(source: Record<string, string>, unchecked: boolean): Promise<Outcome> {
+    const built = await build({ plan, places: [...places], files: { ...source }, unchecked });
+    if ('pack' in built)
       try {
         const budget = new Budget(),
-          result = checked(outcome.pack);
+          result = checked(built.pack);
         const land = unpack(result.scene, { time, night }, budget);
         for (const [name, { body }] of Object.entries(result.models)) bodies.set(name, unpack(body, { time, night }, budget));
         landOf(result, half);
@@ -115,9 +116,21 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false) 
         [pack, landscape] = [result, land];
       } catch (e) {
         console.error(e);
-        outcome = { error: String((e as Error).message), notes: [] };
+        bodies.clear();
+        return { error: String((e as Error).message), notes: [] };
       }
+    return built;
   }
+  if (Object.keys(files).length) {
+    outcome = recovery?.skip
+      ? { error: 'The browser could not draw this revision. The saved files are still available.', notes: [] }
+      : await assemble(files, alone);
+    // Keep reporting the failed revision to the agent, even while drawing a
+    // working copy for the player. Never show scenery from a different track.
+    if ('error' in outcome && recovery?.previous)
+      await assemble(Object.fromEntries(Object.entries(recovery.previous).map(([name, f]) => [name, f.text])), true);
+  }
+  const fallback = !!pack && !!outcome && 'error' in outcome;
   for (const part of [landscape, ...bodies.values()]) if (part) lit.push(...part.lit);
 
   const view = readTrack(plan, [...places]),
@@ -209,6 +222,7 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false) 
     library,
     scenery,
     outcome,
+    fallback,
     lamps: lamps.spots,
     dusk,
     grade(items: Copy[], invalid?: string) {
@@ -221,12 +235,12 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false) 
       angle: skyline.angle,
       height: (x: number, z: number) => (view.edge(x, z) > 0 ? plots.level(x, z) : tableTop),
     },
-    update(camera: T.Camera) {
+    update(camera: T.Camera, detail = 1) {
       lamps.update(camera);
       eye.copy(camera.position);
       for (const { mesh, from, all, center, radius } of fading) {
         const near = Math.max(0, eye.distanceTo(center) - radius);
-        mesh.count = Math.round(all * smooth(from, from * 0.35, near));
+        mesh.count = Math.round(all * smooth(from, from * 0.35, near / detail));
         mesh.visible = mesh.count > 0;
       }
     },

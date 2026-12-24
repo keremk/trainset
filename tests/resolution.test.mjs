@@ -1,50 +1,59 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Resolution } from '../src/render/resolution.ts';
+import { graphics, Resolution } from '../src/render/resolution.ts';
 
-test('normal running stays at inspection resolution even after sustained frame drops', () => {
-  for (const [w, h, dpr] of [
-    [1280, 800, 1],
-    [750, 1246, 2],
-    [390, 844, 3],
-    [3840, 2160, 1],
-  ]) {
+const sample = (r, n, dt) => {
+  for (let i = 0; i < n; i++) r.observe(dt);
+};
+
+test('Auto starts from screen size and ignores loading and occasional stalls', () => {
+  for (const [w, h, dpr] of [[1280, 800, 1], [750, 1246, 2], [390, 844, 3], [3840, 2160, 1]]) {
     const r = new Resolution();
     const initial = r.ratio(w, h, dpr, false);
     assert.ok(initial * initial * w * h <= 2350000.1);
     assert.ok(initial <= 2);
-    for (let i = 0; i < 1200; i++) r.observe(1 / 28);
+    sample(r, 16, 0.1);
+    for (let i = 0; i < 96; i++) r.observe(i % 9 === 0 ? 0.1 : 1 / 60);
     assert.equal(r.ratio(w, h, dpr, false), initial);
     assert.equal(r.ratio(w, h, dpr, true), initial);
   }
   assert.equal(new Resolution().ratio(1280, 800, 1, false), 1.25);
 });
 
-test('only opt-in adaptive mode steps down, then recovers after a sustained run', () => {
-  const r = new Resolution('adaptive'),
-    size = () => r.ratio(1440, 900, 2, false);
+test('Auto responds to sustained stalls, restores detail at rest and scales up with headroom', () => {
+  const r = new Resolution();
+  const size = () => r.ratio(1440, 900, 2, false);
   const initial = size();
-  assert.ok(Math.abs(initial * initial * 1440 * 900 - 2350000) < 0.1);
-  for (let i = 0; i < 60; i++) r.observe(i % 9 === 0 ? 0.033 : 1 / 60);
-  assert.equal(size(), initial);
-  for (let i = 0; i < 800; i++) r.observe(1 / 30);
-  const slow = size();
-  assert.ok(slow < initial && slow >= 0.72 * initial);
+  sample(r, 80, 0.1);
+  const first = size();
+  assert.ok(first < initial && r.distance(false) < 1);
+  sample(r, 300, 1 / 30);
+  assert.ok(size() < first && size() > 0);
   assert.equal(r.ratio(1440, 900, 2, true), initial);
-  for (let i = 0; i < 2300; i++) r.observe(1 / 60);
+  assert.equal(r.distance(true), 1);
+  sample(r, 3400, 1 / 60);
+  assert.ok(size() > initial && r.distance(false) > 1);
+  r.resize();
   assert.equal(size(), initial);
 });
 
-test('resize resets adaptation and the higher resolution mode keeps its own pixel cap', () => {
-  const r = new Resolution('adaptive');
-  for (let i = 0; i < 300; i++) r.observe(0.033);
-  assert.equal(r.ratio(1280, 800, 1, false), 1);
-  r.resize();
-  assert.equal(r.ratio(1280, 800, 1, false), 1.25);
-  assert.equal(r.ratio(390, 844, 3, false), 2);
-  const high = new Resolution('fullres');
-  for (let i = 0; i < 300; i++) high.observe(0.05);
-  const ratio = high.ratio(1920, 1080, 1, false);
-  assert.ok(Math.abs(ratio * ratio * 1920 * 1080 - 3900000) < 0.1);
-  assert.equal(high.ratio(800, 600, 1, true), 2);
+test('manual choices apply while paused and remain in effect regardless of frame time', () => {
+  const r = new Resolution();
+  const size = (paused) => r.ratio(1920, 1080, 1, paused);
+  const normal = size(false);
+  r.choose('smoother');
+  const low = size(true);
+  sample(r, 3000, 1 / 60);
+  assert.equal(size(false), low);
+  assert.ok(low < normal && r.distance(true) < 1);
+  r.choose('detail');
+  const high = size(true);
+  sample(r, 300, 0.1);
+  assert.equal(size(false), high);
+  assert.ok(high > normal && r.distance(true) > 1);
+  assert.equal(r.ratio(3840, 2160, 1, true), 1);
+  r.choose('auto');
+  assert.equal(size(false), normal);
+  assert.equal(graphics(new URLSearchParams('fullres')), 'detail');
+  assert.equal(graphics(new URLSearchParams('adaptive')), 'auto');
 });

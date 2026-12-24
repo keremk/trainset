@@ -35,9 +35,9 @@ Say what is wrong before you say what is good. Fix the worst thing first, then l
 
 ## Numbers
 
-The check reports draw calls, triangles and megabytes, and which parts use the most. Aim for 300 to 700 draw calls and 1.5 to 3
-million triangles. The limits are 900 and 4 million, and a layout near them is slow on a small laptop. If you are far below, there
-is room for more detail.
+The check reports draw calls, triangles, memory and the busiest parts of the scene. These measurements help diagnose
+slowdowns. Keep the detail the owner asked for. The browser adjusts rendering during playback and the owner can
+choose Smoother or More detail in Controls. Optimize expensive parts if motion suffers or the owner asks.
 
 | costs | about |
 |---|---|

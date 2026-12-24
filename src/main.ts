@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { activeProject, openingTrain, projects } from './railway/projects.ts';
+import type { Recovery } from './made/recovery.ts';
 import type { Kept } from './project/store.ts';
 import { switchView } from './interface/layouts.ts';
 import { RouteService, halfEngine, unit, serviceSpeed } from './track/running.ts';
@@ -25,7 +26,7 @@ import { workshop as buildRoom } from './world/workshop.ts';
 import { lens, stillSamples } from './render/lens.ts';
 import { Navigation, viewsFor, type View } from './render/navigation.ts';
 import { desk } from './interface/desk.ts';
-import { Resolution } from './render/resolution.ts';
+import { Resolution, graphics } from './render/resolution.ts';
 import { railwaySound } from './sound/player.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#railway')!;
@@ -62,14 +63,14 @@ function countryside(scene: T.Scene) {
 }
 
 // The table of this page, whatever it is made of
-async function table(scene: T.Scene, alone: boolean) {
+async function table(scene: T.Scene, alone: boolean, recovery?: Recovery) {
   const { kind } = project.scene;
   if (kind === 'alps') return (await import('./alps/scene.ts')).alps(scene);
   if (kind === 'meadow') return countryside(scene);
-  return (await import('./made/scene.ts')).made(scene, project, alone);
+  return (await import('./made/scene.ts')).made(scene, project, alone, recovery);
 }
 
-async function start(kept?: Kept) {
+async function start(kept?: Kept, recovery?: Recovery) {
   const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.info.autoReset = false;
@@ -78,7 +79,7 @@ async function start(kept?: Kept) {
   const scene = new T.Scene();
   const light = lighting(scene, renderer, look.light),
     room = buildRoom(scene, look.shade, line.extent);
-  const railway = await table(scene, !kept?.key);
+  const railway = await table(scene, !kept?.key, recovery);
   const made = 'outcome' in railway ? railway : undefined;
   // An owner's layout says what went wrong and whom to ask. A starter has nobody to ask.
   if (!kept && made?.outcome && 'error' in made.outcome) {
@@ -89,13 +90,24 @@ async function start(kept?: Kept) {
   }
   const { time, plots, library, update: updateMeadow, grade: settleGround } = railway;
   const initial = initialLayout(railway.scenery, openingTrain(project));
+  // A bare table, model preview or failed build must never become the new
+  // baseline. Even a complete build waits for its first frame before saving.
+  const complete = made?.outcome && 'pack' in made.outcome &&
+    (!kept || (kept.draft?.files['landscape.js']?.text.trim() && !made.outcome.pack.report.problems.length));
   let workshop: Workshop;
+  let commit: (() => void) | undefined;
   try {
+    let storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = window.localStorage;
     if (made) {
-      const { reconcile } = await import('./made/reconcile.ts');
-      reconcile(localStorage, project.rules, initial, plots, (model) => Object.hasOwn(catalog, model));
+      if (complete || made.fallback) {
+        const { reconcile } = await import('./made/reconcile.ts');
+        const changes = reconcile(localStorage, project.rules, initial, plots, (model) => Object.hasOwn(catalog, model));
+        storage = changes;
+        if (complete) commit = changes.commit;
+      } else storage = undefined;
     }
-    workshop = new Workshop(initial, window.localStorage, plots.validate, project.rules);
+    workshop = new Workshop(initial, storage, plots.validate, project.rules);
+    if (made && !complete) workshop.warning = 'This is a preview. Changes here last only until the scenery updates.';
   } catch {
     workshop = new Workshop(initial, undefined, plots.validate, project.rules);
     workshop.warning = 'Browser storage is unavailable. Changes last for this session.';
@@ -154,12 +166,18 @@ async function start(kept?: Kept) {
   let resume:
     | { view: View; id: string; paused: boolean; eye: T.Vector3; center: T.Vector3; fov: number }
     | undefined;
+  const resolution = new Resolution(graphics(query));
   const ui = desk(
     motion,
     train.stock,
     {
       change: (v, i) => nav.mode(v, i),
       sound,
+      graphics: resolution.mode,
+      quality: (mode) => {
+        resolution.choose(mode);
+        dirty = true;
+      },
       build: () => build(false),
       track: () => showTrack(),
       light: applyLight,
@@ -197,9 +215,7 @@ async function start(kept?: Kept) {
   document.addEventListener('click', (e) => {
     if (e.target instanceof Element && e.target.closest('[data-track]')) showTrack();
   });
-  const resolution = new Resolution(
-    query.has('fullres') ? 'fullres' : query.has('adaptive') ? 'adaptive' : 'fixed',
-  );
+  const benchmark = query.has('benchmark');
   let width = 1,
     height = 1;
   function setResolution() {
@@ -343,15 +359,17 @@ async function start(kept?: Kept) {
   function prepare(changed: boolean) {
     if (changed)
       light.workDistance(nav.building || nav.relief || nav.view === 'layout' ? nav.focus : 0);
-    updateMeadow(camera);
+    const detail = resolution.distance(motion.paused);
+    if (made) made.update(camera, detail);
+    else updateMeadow(camera);
     updateSun(framesOf(train, others));
     // Tiny chips disappear into the continuous textured bed beyond a pixel.
     const detailRange = canvas.height * camera.projectionMatrix.elements[5] * 0.023;
     // The material already includes gravel texture. Once the lens blurs
     // fine detail, taper the extra stones behind the subject.
-    const chipRange = focus
+    const chipRange = detail * (focus
       ? Math.min(detailRange, (nav.focus * 2.1 + 15) / Math.max(0.01, nav.blur))
-      : detailRange;
+      : detailRange);
     for (const detail of closeDetails) {
       const bounds = detail.boundingSphere!;
       const near = camera.position.distanceTo(bounds.center) - bounds.radius;
@@ -373,7 +391,7 @@ async function start(kept?: Kept) {
     last = now;
     const before = motion.distance;
     motion.advance(dt);
-    if (!motion.paused && wasMoving) resolution.observe(dt);
+    if (!benchmark && !document.hidden && !motion.paused && wasMoving) resolution.observe(dt);
     setResolution();
     if (!motion.paused) {
       time.value += dt;
@@ -452,8 +470,23 @@ async function start(kept?: Kept) {
     boot.classList.remove('ready');
     boot.textContent = 'Restoring the railway…';
   });
-  canvas.addEventListener('webglcontextrestored', () => location.reload());
+  canvas.addEventListener('webglcontextrestored', () => {
+    if (!recovery) location.reload();
+    else if (!recovery.retry()) boot.textContent = 'The browser could not restore the railway. Please reload this page.';
+  });
   frame(performance.now());
+  if (complete && shaderErrors?.size)
+    workshop.warning = 'This scenery has a rendering error. Changes here last only for this session.';
+  if (complete && !shaderErrors?.size && !renderer.getContext().isContextLost()) {
+    if (!workshop.warning) {
+      try {
+        commit?.();
+      } catch {
+        workshop.warning = 'Browser storage is full. Changes last for this session.';
+      }
+    }
+    recovery?.ready();
+  }
   if (made && live)
     live.connect(kept!, project, shaderErrors!, {
       renderer,
@@ -461,6 +494,7 @@ async function start(kept?: Kept) {
       nav,
       library,
       outcome: made.outcome,
+      fallback: made.fallback,
       sounds: sound.replace,
       building: () => !!builder?.active,
       settle() {
@@ -516,10 +550,14 @@ function copyCanvas(source: HTMLCanvasElement) {
 }
 
 async function load(kept?: Kept) {
+  let recovery: Recovery | undefined;
   try {
-    await start(kept);
+    if (kept?.draft && project.scene.kind === 'made')
+      recovery = (await import('./made/recovery.ts')).recovery(kept);
+    await start(kept, recovery);
   } catch (e) {
     console.error(e);
+    if (recovery?.retry()) return;
     boot.innerHTML =
       'Unable to start the railway<small>This scene needs WebGL 2. Try a current browser with hardware acceleration enabled, then reload.</small>';
   }

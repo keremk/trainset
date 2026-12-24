@@ -94,41 +94,53 @@ async function openLayout(project: OpenProject, kept?: Kept) {
   app.launch(kept);
 }
 // Nothing to show before the first track arrives.
-async function openWaiting(kept: Kept) {
+async function openWaiting(kept: Kept, joining = false) {
   const [{ waiting }, { follow }] = await Promise.all([
     import('./project/waiting.ts'),
     import('./project/live.ts'),
     theme(import('./project/waiting.css?inline')),
   ]);
+  let leaving = false;
   const page = waiting(kept.draft?.title ?? 'New layout');
   follow(kept, {
     change: (draft) => {
-      if (draft.track) location.replace(layoutUrl(kept.id, 'track'));
+      if (draft.track) {
+        leaving = true;
+        location.replace(layoutUrl(kept.id, 'track'));
+      }
     },
-    ask: async () => ({ error: 'There is no track yet.' }),
+    ask: async () => {
+      // A question for the railway comes back after the track page takes over.
+      if (joining && leaving) return new Promise<never>(() => {});
+      return { error: 'There is no track yet.' };
+    },
     state: (state) => {
       if (state === 'gone')
         page.say('This link has expired', 'Ask your AI app to start the layout again and give you a new link.');
     },
-  });
+  }, joining);
 }
 
 async function openPage() {
   let kept: Kept | undefined;
   const invited = invitation.exec(location.hash);
   if (invited) {
-    const [{ keep, load }, { reserved }] = await Promise.all([import('./project/store.ts'), import('./project/draft.ts')]);
+    const [{ load, watchRemoval }, { reserved }] = await Promise.all([import('./project/store.ts'), import('./project/draft.ts')]);
     const [, id, key] = invited;
     history.replaceState(null, '', location.pathname);
     if (reserved(id)) return location.reload();
-    // A draft keeps its key for life. A second one can only be wrong.
     const known = await load(id);
-    await keep({ id, key: known?.key ?? key });
-    return location.replace(layoutUrl(id, 'track'));
+    if (known?.key === key) return location.replace(layoutUrl(id, 'track'));
+    // Keep an unproven key in memory only. The first authenticated draft saves it.
+    history.replaceState(null, '', layoutUrl(id, 'track'));
+    installThemes(Object.values(projects), projects.falkenried.theme);
+    watchRemoval(id);
+    return openWaiting({ id, key, saved: 0 }, true);
   }
   const wanted = query.get('layout');
   if (inside && wanted && !Object.hasOwn(projects, wanted)) {
-    const { load } = await import('./project/store.ts');
+    const { load, watchRemoval } = await import('./project/store.ts');
+    watchRemoval(wanted);
     kept = await load(wanted).catch(() => undefined);
     if (kept?.draft?.track) {
       const { compose } = await import('./project/draft.ts');

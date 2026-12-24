@@ -57,7 +57,7 @@ export function openDesign(root: HTMLElement) {
             : ''}For new recordings, ask Codex with the Sound plugin. Your browser saves them with the layout.</p></div>`).join('')}</section>
           <section><h3>2. Ask for a layout</h3><p>Add a photo of your drawing if you have one. A rough line is enough. For example:</p>
           <ul class="ideas">${ideas.map((text) => `<li><button type="button" data-copy="${text}"><span>${text}</span>${icon('copy')}</button></li>`).join('')}</ul></section>
-          <section><h3>3. Say yes to the track</h3><p>Your AI app asks about your table, then shows you the track with its price and a link to see it here. Say yes in the chat, and it builds the scenery while you watch. Keep this page open until it’s done.</p></section>
+          <section><h3>3. Say yes to the track</h3><p>Your AI app asks about your table, then shows you the track with its price and a link to see it here. Say yes in the chat, and it builds the scenery while you watch. Keep this page open until it’s done.</p><p>Keep the link private. Your browser saves the layout. The online draft expires 30 days after the last change.</p></section>
           <p id="copied" role="status"></p>`,
       ),
     );

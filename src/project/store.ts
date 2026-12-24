@@ -1,10 +1,14 @@
 // Layouts made with an AI model are kept in this browser. Accounts can replace this file later.
-import { readDraft, reserved, saveName, type Draft } from './draft.ts';
+import { readDraft, saveName, type Draft } from './draft.ts';
 import { encodedLimit, slots } from './sounds.ts';
+
+const copyId = () => 'copy-' + [...crypto.getRandomValues(new Uint8Array(16))].map((n) => n.toString(16).padStart(2, '0')).join('');
 
 export interface Kept {
   id: string;
   draft?: Draft;
+  // Scenery that reached a frame on this track, even while the next draft is unfinished.
+  working?: { track: number; revision: number; files: Draft['files'] };
   // Lets this browser follow the draft while a design tool works on it
   key?: string;
   saved: number;
@@ -50,24 +54,71 @@ export async function keep({ id, ...change }: Omit<Kept, 'saved'>, { create = tr
   await run<Kept | undefined>('readwrite', (store) => {
     const request = store.get(id);
     request.onsuccess = () => {
-      const current: Kept | undefined = request.result;
+      let current: Kept | undefined = request.result;
       if (!current && !create) return;
+      // Older versions imported a file under its online ID. If the real
+      // link arrives later, keep that offline copy independent too.
+      if (change.key && change.draft && current?.draft && !current.key) {
+        const copy = copyId();
+        for (const suffix of ['', '.base']) {
+          const value = localStorage.getItem(saveName(id) + suffix);
+          if (value) localStorage.setItem(saveName(copy) + suffix, value);
+        }
+        store.put({ ...current, id: copy, draft: { ...current.draft, id: copy } });
+        current = undefined;
+      }
       if (change.draft && current?.draft && change.draft.revision < current.draft.revision) return;
       if (change.pictures && current?.pictures && change.pictures.revision < current.pictures.revision) return;
-      store.put({ ...current, id, ...change, saved: Date.now() });
+      if (change.working) {
+        if (current?.draft?.revision !== change.working.revision) return;
+        // Share the same file objects until a new draft arrives.
+        store.put({ ...current, working: { ...change.working, files: current.draft.files } });
+      } else store.put({ ...current, id, ...change, saved: Date.now() });
     };
     return request;
   });
   // Ask the browser not to clear these layouts when space runs low.
   if (create) void navigator.storage?.persist?.().catch(() => {});
 }
+// Only clear the failed connection. Another tab may already have saved a valid one.
+export async function forgetKey(id: string, key: string) {
+  await run('readwrite', (store) => {
+    const request = store.get(id);
+    request.onsuccess = () => {
+      const current: Kept | undefined = request.result;
+      if (current?.key !== key) return;
+      if (!current.draft) store.delete(id);
+      else {
+        delete current.key;
+        store.put(current);
+      }
+    };
+    return request;
+  });
+}
+
+// A deleted railway must also close in tabs that could still save edits to it.
+const removals = () => typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('layoutyard.removed');
+export function watchRemoval(id: string) {
+  const channel = removals();
+  if (channel) channel.onmessage = ({ data }) => {
+    if (data === id) location.replace(location.pathname);
+  };
+  window.addEventListener('pageshow', async ({ persisted }) => {
+    if (persisted && !(await load(id))) location.replace(location.pathname);
+  });
+}
 export async function remove(id: string) {
   await run('readwrite', (store) => store.delete(id));
   try {
     localStorage.removeItem(saveName(id));
+    localStorage.removeItem(saveName(id) + '.base');
   } catch {
     /* private mode */
   }
+  const channel = removals();
+  channel?.postMessage(id);
+  channel?.close();
 }
 
 // ---- One file that holds everything, for a backup or another computer
@@ -98,9 +149,8 @@ export async function openFile(file: File) {
   }
   const { arrangement, ...rest } = (value ?? {}) as { arrangement?: unknown };
   const draft = readDraft(rest);
-  // A file never replaces a layout that is already here, or a starter. It becomes a copy.
-  const [id, title] = [draft.id.slice(0, 58), draft.title];
-  for (let n = 2; reserved(draft.id) || (await load(draft.id)); n++) Object.assign(draft, { id: id + '-' + n, title: title + ' ' + n });
+  // Even the first import on a new device must be independent of the original chat link.
+  draft.id = copyId();
   try {
     await keep({ id: draft.id, draft });
   } catch {

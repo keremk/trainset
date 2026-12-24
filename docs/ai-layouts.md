@@ -33,7 +33,9 @@ A [project](../src/project/format.ts) holds the track, setting, colors, cameras,
 | Optional recordings | MP3 clips for the landscape, engine, wheels and horn | The model, with the owner's agreement |
 | Layout | Train, moved and repainted copies | The owner, in Build |
 
-The browser keeps drafts in [IndexedDB](../src/project/store.ts) and asks for persistent storage. **Download layout file** saves everything in one file that opens in any browser. Accounts can later replace this one module. When the model sends new scenery after the owner has edited the layout, [reconcile](../src/made/reconcile.ts) keeps the owner's changes.
+The browser keeps drafts in [IndexedDB](../src/project/store.ts). **Download layout file** includes the latest draft, the owner's arrangement and recordings. The connection key, comparison drawing, graphics preference and recovery files stay in the browser. Each import gets a fresh local ID, so opening the original chat link leaves it alone.
+
+The browser keeps the last scenery that reached a frame on the same track. A broken draft stays available for repair while the player sees that previous scenery. Bare tables and failed previews cannot overwrite the [owner's edits](../src/made/reconcile.ts) or their baseline. Deleting a layout removes both, closes its other local tabs and leaves the online draft to expire.
 
 A loop that the main train can't reach gets [a train of its own](../src/vehicles/others.ts). It starts and stops with the main one. Build and the cameras deal with the main train only.
 
@@ -61,7 +63,7 @@ Scenery is real code, since that is what gives the built-in layouts their detail
 
 - [The box](../public/box.html) is an iframe with an address of its own that nobody else shares. Its [headers](../public/_headers) allow no network at all. The code runs in a [worker](../src/box/worker.ts) inside it, without a page, storage or the site's address.
 - It uses [the kit](../src/box/kit.ts), which wraps the same batches, finishes, leaves and grass as the starters. Its own materials change a standard one at [fixed places](../src/box/dress.ts), so the app's light, shadows and evening keep working.
-- Only [plain data](../src/box/wire.ts) comes back. The page [checks every part](../src/made/unpack.ts) and refuses what it doesn't know. Limits: two minutes (up to four when the browser runs the page slowly in the background; the skill asks for less than 40 seconds), 4 million triangles, 900 draw calls, 500 MB and 64 lamps.
+- Only [plain data](../src/box/wire.ts) comes back. The page [validates the scene](../src/made/unpack.ts) before drawing. The sandbox timeout is two minutes, up to four when the browser runs slowly. Geometry, memory and message safety checks remain in place. The report lists build time, draw calls, triangles and estimated memory for performance tuning.
 - Finished meshes go through the normal renderer, shadow cache and lens, at the same speed as built-in scenery.
 
 - Wheels and rods that a vehicle brings along are marked in that data and [turned by the app](../src/vehicles/library.ts) with the distance driven.
@@ -72,15 +74,17 @@ Scenery is built again each time the layout opens, which takes 3 to 4 seconds fo
 
 ## The connector
 
-[A small Worker](../connector/index.ts) answers at `layoutyard.com/mcp` with [its tools](../connector/tools.ts) and passes messages to the owner's page. One Durable Object holds each draft for 30 days after its last use. The website stays a set of static files and keeps working without the connector.
+[A small Worker](../connector/index.ts) answers at `layoutyard.com/mcp` with [its tools](../connector/tools.ts) and passes messages to the owner's page. One Durable Object holds each draft for 30 days after creation or its last saved change. The website stays a set of static files and keeps working without the connector.
 
-Each project has two secrets: one in the value the AI app uses, one in the owner's link. The room stores only their hashes. The second follows from the first, so the AI app can repeat the link at any time. Whoever has the owner's link can see that draft, so it should be treated like a shared document link.
+Each project has two secrets: one in the value the AI app uses, one in the owner's link. The room stores only their hashes. The second follows from the first, so the AI app can repeat the link at any time. Keep the original chat link private. It lets anyone holding it view the temporary draft. The browser saves a new key only after receiving an authenticated draft and forgets an invalid or expired key while keeping the local layout.
 
 The owner's yes is a step in the work and not a lock. `start_scenery` records it, and `write_scenery` refuses to work before that, so that a model which forgets to ask is stopped. But the connector can't hear the conversation and relies on the model to report it. A wrong report costs some scenery code in one draft, never the owner's other layouts, their account or anything they have to pay for.
 
 ### Working while the owner is away
 
-Building a landscape takes dozens of calls. Claude and Codex stop for a confirmation at each call of a tool that is marked as destructive, even in their automatic modes. One such tool is enough to stop a build overnight. So no tool here is destructive, and that has to stay true and not only be claimed: before a scenery file changes or goes, the room [keeps the text it had](../connector/room.ts), up to 20 versions of each file, and `restore` brings one back. A test fails if a tool gets the label.
+After a single track approval in chat, the agent can generate scenery, check it, request pictures and make repairs without further Layout Yard prompts. Keep the page open. Each file change, restore or removal [appends a revision](../connector/room.ts). A separate cleanup runs a day after the first edit and keeps up to 20 earlier versions per file, with separate history budgets for scenery and recordings. A late check or picture retries once against the latest revision. Continued edits leave the new revision unchecked.
+
+Before a connector release, run one build in each of Claude and Codex with the page open. Approve the track once and verify that an edit, retry, check and picture all finish unattended. The local test checks the tool annotations and page behavior. Only the host can establish which prompts the player sees.
 
 AI apps refresh their list of tools only now and then. After a release, the connector still accepts scenery and status calls in their earlier form, so a build that is under way goes on.
 
@@ -107,7 +111,7 @@ The app runs at port 5187 and the connector at 5188. Links from the local connec
 
 `pnpm check:made` runs landscapes, common mistakes and forged data through the box.
 
-`pnpm check:connector` builds the example from the guides over MCP, against the built site with its published headers. It covers the questions and the track card in [a stand-in for the chat](../tools/chat.mjs), the owner's yes, the scenery check, pictures, a syntax error, the box and wrong keys. It tests a custom whistle across two tabs, a disconnected page and a downloaded layout file. Its pictures go to `.local/connector/`. Because it reads the examples from the guides, an example that no longer works fails the check.
+`pnpm check:connector` exercises the Claude client-name path locally. `pnpm check:connector --codex` exercises the Codex path. Both use a test client and a [simulated conversation](../tools/chat.mjs). Each run builds the example from the guides with one approval, requests checks and pictures, then breaks and restores the scenery. It verifies the repaint survives, the broken source stays available for repair and no browser dialog interrupts the work. It also checks the sandbox, sound revisions, wrong keys, expiry, deletion across tabs and independent file imports. Pictures go to `.local/connector/`.
 
 The guides are the connector's instructions and part of the [plugin](../plugin/README.md) for Claude and Codex. When you change the kit, solver or a tool, change the guide in the same commit.
 

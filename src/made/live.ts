@@ -14,6 +14,7 @@ import { portray } from './pictures.ts';
 
 export interface Page extends Stage {
   outcome?: Outcome;
+  fallback: boolean;
   sounds: (recordings: Draft['sounds']) => void;
   building: () => boolean;
   // Draw the owner's view again
@@ -97,7 +98,8 @@ export function connect(kept: Kept, project: OpenProject, errors: Set<string>, p
           // The question comes again after the page has the new version.
           if (draft.track?.revision === drawn.track!.revision) {
             again();
-            setInterval(again, 9000);
+            // A background browser can defer the first navigation.
+            setTimeout(again, 9000);
           }
           return new Promise(() => {});
         }
@@ -144,8 +146,6 @@ export function connect(kept: Kept, project: OpenProject, errors: Set<string>, p
     }
     const { problems, notes, milliseconds, drawn: size } = outcome.pack.report;
     const wrong = [...problems, ...errors];
-    if (!outcome.slower && milliseconds > 40_000)
-      wrong.push(`Building takes ${Math.round(milliseconds / 1000)} seconds. Every visitor waits for that, so bring it below 40.`);
     return {
       ok: !wrong.length,
       notes: [
@@ -159,7 +159,8 @@ export function connect(kept: Kept, project: OpenProject, errors: Set<string>, p
 
   if (page.outcome && 'error' in page.outcome) {
     const text = fault(page.outcome);
-    tell(`The scenery has a mistake in it, so the table is bare. ${who} can find and correct it.`, {
+    const view = page.fallback ? 'Showing the last working scenery.' : 'The table is bare for now.';
+    tell(`${view} ${who} can correct the new scenery.`, {
       name: 'Copy the error',
       run: () => void navigator.clipboard.writeText(text),
     });
@@ -170,6 +171,8 @@ export function connect(kept: Kept, project: OpenProject, errors: Set<string>, p
         : 'The scenery appears here once you have agreed to the track in your chat.',
       { name: 'Track plan', run: track },
     );
+  else if (!drawn.files['landscape.js'])
+    tell(`${who} is making the scenery. It appears here.`);
   else if (kept.pictures?.revision !== drawn.revision)
     // Pictures for the start page, once nothing else is going on
     setTimeout(() => {

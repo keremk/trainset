@@ -44,6 +44,16 @@ const cases = {
     assert.deepEqual(models, ['hut']);
     assert.equal(placed, 1);
   }],
+  'detail counts are advice, even over four million triangles': [small, {
+    'landscape.js': page + `
+      kit.ground({ height: () => 0 });
+      const spots = Array.from({ length: 30000 }, (_, i) => ({ x: (i % 200) / 10, z: Math.floor(i / 200) / 10 }));
+      kit.repeat('Pebbles', spots, (b) => b.ball(0x887766, [0, 0, 0], [0.05, 0.05, 0.05]));
+    }`,
+  }, ({ report }) => {
+    assert.ok(report.drawn.triangles > 4_000_000, 'Triangles: ' + report.drawn.triangles);
+    assert.deepEqual(report.problems, []);
+  }],
   // The same railway and landscape as the built-in Bernina Pass, built with the kit alone
   'Bernina Pass from the kit': [crossing, read('tools/made/bernina'), ({ report }) => {
     // Three of its chalets stand on a slope, as they do in the original.
