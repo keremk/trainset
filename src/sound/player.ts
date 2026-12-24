@@ -31,6 +31,20 @@ interface Sample {
 }
 type Ready = Promise<Sample | undefined>;
 
+// On iPhone the default Web Audio session follows the ringer's Silent Mode.
+// Only request media playback while the railway is actually playing.
+function setSessionType(type: string) {
+  try {
+    const { audioSession } = navigator as Navigator & { audioSession?: { type: string } };
+    if (!audioSession) return;
+    const previous = audioSession.type;
+    audioSession.type = type;
+    return previous;
+  } catch {
+    // Browsers that disallow changing the session can still play Web Audio.
+  }
+}
+
 // Each voice has its own level, placement and playback speed, even when two trains
 // use the same decoded recording.
 function voice(context: AudioContext, output: AudioNode, sample: Ready, loop: boolean, offset = 0) {
@@ -92,6 +106,7 @@ export function railwaySound(
   recordings?: Recordings,
 ) {
   let context: AudioContext | undefined;
+  let previousSessionType: string | undefined;
   let playing: ReturnType<typeof start> | undefined;
   let enabled = false,
     hidden = document.hidden,
@@ -236,6 +251,10 @@ export function railwaySound(
   function silence() {
     playing?.stop();
     playing = undefined;
+    if (previousSessionType !== undefined) {
+      setSessionType(previousSessionType);
+      previousSessionType = undefined;
+    }
     clearTimeout(suspend);
     suspend = window.setTimeout(() => {
       if (!playing) void context?.suspend().catch(() => {});
@@ -249,15 +268,21 @@ export function railwaySound(
   window.addEventListener('pagehide', () => visibility(true));
   window.addEventListener('pageshow', () => visibility(document.hidden));
 
+  function resume() {
+    context ??= new AudioContext();
+    if (context.state !== 'running') void context.resume().catch(unavailable);
+    return context;
+  }
+
   // A horn press can arrive before the first animation frame after unmuting.
   // Keep the railway running even on browsers missing part of the Web Audio API.
   function playback() {
-    if (!enabled || !context || hidden || motion.paused) return;
+    if (!enabled || hidden || motion.paused) return;
     if (!playing) {
       clearTimeout(suspend);
       try {
-        if (context.state !== 'running') void context.resume().catch(unavailable);
-        playing = start(context);
+        previousSessionType = setSessionType('playback');
+        playing = start(resume());
       } catch {
         unavailable();
       }
@@ -273,19 +298,16 @@ export function railwaySound(
       return enabled;
     },
     toggle() {
-      if (enabled) {
-        enabled = false;
-        silence();
+      enabled = !enabled;
+      if (!enabled) return silence();
+      if (!motion.paused) {
+        playback();
         return;
       }
-      enabled = true;
+      // Unlock Web Audio during the tap, but wait for the train to run before taking playback.
       try {
-        context ??= new AudioContext();
-        // The user gesture is available here, even if they turn on sound while paused.
-        if (motion.paused) {
-          void context.resume().catch(unavailable);
-          silence();
-        } else playback();
+        resume();
+        silence();
       } catch {
         unavailable();
       }

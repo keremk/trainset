@@ -65,6 +65,13 @@ try {
       return probe?.state === 'running' && probe.peak > 0.001 && probe.loops.length === count;
     }, count);
   const silent = () => page.waitForFunction(() => window.soundProbe().state === 'suspended');
+  // An analyser still sees samples when an iPhone's Silent Mode mutes the default session.
+  const mockSession = (type, writable = true) =>
+    page.evaluate(({ type, writable }) => {
+      const session = Object.defineProperty({}, 'type', { value: type, writable });
+      Object.defineProperty(navigator, 'audioSession', { value: session });
+    }, { type, writable });
+  const sessionType = () => page.evaluate(() => navigator.audioSession.type);
   const visibility = (hidden) =>
     page.evaluate((hidden) => {
       if (hidden) Object.defineProperty(document, 'hidden', { value: true, configurable: true });
@@ -92,6 +99,8 @@ try {
     ['montana', 'freight', 'prairie', 'western', 3.5, 5],
   ]) {
     await load(origin + '/?layout=' + id + '&view=follow');
+    if (id === 'falkenried') await mockSession('auto');
+    if (id === 'bernina') await mockSession('auto', false);
     await page.click('#sound');
     await audible(count);
     assert.deepEqual(requests.sort(), [...motors.split(' '), place, signal, 'brake', 'wheels'].sort());
@@ -99,10 +108,13 @@ try {
     await heard(duration);
     await shot(id);
     if (id === 'falkenried') {
+      assert.equal(await sessionType(), 'playback');
       await visibility(true);
       await silent();
+      assert.equal(await sessionType(), 'auto');
       await visibility(false);
       await audible(3);
+      assert.equal(await sessionType(), 'playback');
       await page.evaluate(() => {
         document.querySelector('#sound').click();
         document.querySelector('#sound').click();
@@ -116,9 +128,11 @@ try {
       await heard(0.85);
       await keys('Space');
       await silent();
+      assert.equal(await sessionType(), 'auto');
       assert.equal(await page.isDisabled('#signal'), true);
       await keys('Space');
       await audible(3);
+      assert.equal(await sessionType(), 'playback');
       await keys('b');
       await silent();
       await page.click('.side-view[data-id="car-1"]');
@@ -177,6 +191,7 @@ try {
     }
     await keys('m');
     await silent();
+    if (id === 'falkenried') assert.equal(await sessionType(), 'auto');
     assert.equal(await page.getAttribute('#sound', 'aria-pressed'), 'false');
     console.log(id, 'plays', count, 'loops and its own signal, then mutes.');
   }
@@ -199,19 +214,25 @@ try {
     return route.abort();
   });
   await load(pathToFileURL('dist/falkenried.html').href + '?layout=bernina&still');
+  await mockSession('ambient');
   await keys('m');
+  assert.equal(await sessionType(), 'ambient');
   await keys('Space');
   await audible(3);
+  assert.equal(await sessionType(), 'playback');
   await keys('t');
   await heard(2.48);
   await page.click('#sound');
   await silent();
+  assert.equal(await sessionType(), 'ambient');
   await page.addInitScript(() => {
     delete window.AudioContext;
   });
   await load(pathToFileURL('dist/falkenried.html').href + '?layout=falkenried');
+  await mockSession('auto');
   await page.click('#sound');
   assert.match(await page.textContent('#tip'), /unavailable/);
+  assert.equal(await sessionType(), 'auto');
   assert.equal(await page.getAttribute('#sound', 'aria-pressed'), 'false');
   assert.equal(await page.isDisabled('#signal'), true);
   await keys('Space');
