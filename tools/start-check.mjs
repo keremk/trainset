@@ -152,54 +152,69 @@ try {
   await p.waitForSelector('#start-help ui-dialog-content', { state: 'hidden' });
   await current(second);
 
-  // A layout of your own: the steps for each AI app, and a file that is not a layout
+  // A layout of your own: say what to build, connect the app once, and carry on there
   await p.click('#shelf [data-to=new]');
   await current('new');
   await visible('new');
-  await p.click(coach('new') + '.main');
-  await p.waitForSelector('#design ui-dialog-content[data-open]');
-  const link = new URL(await p.getAttribute('[data-steps=claude] a', 'href'));
-  assert.equal(link.searchParams.get('connectorUrl'), 'https://layoutyard.com/mcp');
-  for (const app of ['chatgpt', 'claude-code', 'codex', 'claude']) {
-    await p.click('[data-app=' + app + ']');
-    assert.equal(await p.locator('[data-steps]:visible').getAttribute('data-steps'), app);
-  }
-  await shot('design');
-  const headings = () => p.locator('#design h3').allTextContents();
+  await p.context().route(/^https:\/\/(claude\.ai|chatgpt\.com)\//, (route) => route.fulfill({ body: 'ok' }));
+  const title = () => p.textContent('#design ui-dialog-title');
+  const main = () => p.locator('#design .primary:visible');
+  const openDesign = async (button = 'header [data-design]') => {
+    await p.click(button);
+    await p.waitForSelector('#design ui-dialog-content[data-open]');
+  };
   const closeDesign = async () => {
     await p.keyboard.press('Escape');
     await p.waitForSelector('#design ui-dialog-content', { state: 'hidden' });
   };
-  const openDesign = async () => {
-    await p.click('header [data-design]');
-    await p.waitForSelector('#design ui-dialog-content[data-open]');
+  // Follow a link into a new tab, and return what the app would receive.
+  const follow = async (link) => {
+    const [tab] = await Promise.all([p.context().waitForEvent('page'), link.click()]);
+    const url = new URL(tab.url());
+    await tab.close();
+    return url;
   };
-  assert.deepEqual(await headings(), ['Connect your AI app, once', 'Ask for a layout', 'Say yes to the track']);
-  // Once an app is connected, asking comes first. The other apps keep their steps.
-  await p.getByLabel('I’ve connected Claude', { exact: true }).check();
-  assert.equal(await p.locator('#design .how:visible').count(), 0);
+  await openDesign(coach('new') + '.main');
+  assert.equal(await title(), 'What would you like to build?');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'wish');
+  await p.click('[data-idea="1"]');
+  await p.fill('#wish', 'A tram & a harbour, 100% rain #1');
+  await p.click('[data-idea="0"]');
+  assert.match(await p.inputValue('#wish'), /^A tram & a harbour, 100% rain #1\n.*drawing/, 'An example must not replace what someone wrote');
+  // Each app that isn't connected shows how, with one main button at a time.
+  for (const [app, name] of [['chatgpt', 'ChatGPT'], ['claude-code', 'Claude Code'], ['codex', 'Codex'], ['claude', 'Claude']]) {
+    await p.click('[data-app=' + app + ']');
+    assert.deepEqual(await main().allTextContents(), ['Connect ' + name]);
+    await main().click();
+    assert.equal(await title(), 'Connect ' + name);
+    assert.equal(await p.locator('[data-connect]:visible').getAttribute('data-connect'), app);
+    assert.equal(await main().count(), 1);
+    if (app !== 'claude') await p.click('[data-back]');
+  }
+  assert.equal(await p.getAttribute('[data-connect=claude-code] [data-copy]', 'data-copy'), 'claude mcp add --transport http --scope user layout-yard https://layoutyard.com/mcp');
+  const added = await follow(main());
+  assert.equal(added.searchParams.get('connectorUrl'), 'https://layoutyard.com/mcp');
+  assert.deepEqual(await main().allTextContents(), ['Open in Claude']);
+  await shot('design-connect');
+  const chat = await follow(main());
+  assert.equal(chat.origin + chat.pathname, 'https://claude.ai/new');
+  assert.match(chat.searchParams.get('q'), /^Use Layout Yard to design this model railway: A tram & a harbour, 100% rain #1\n/);
+  assert.equal(await title(), 'Send it in Claude');
+  assert.match(await p.textContent('#next'), /Add your drawing first/);
+  await shot('design-sent');
   await closeDesign();
+  // From then on the dialog goes straight to that app. The others are still there.
   await p.reload();
   await p.waitForSelector('#start');
   await openDesign();
-  assert.deepEqual(await headings(), ['Ask Claude for a layout', 'Say yes to the track', 'Your AI apps']);
+  assert.deepEqual(await main().allTextContents(), ['Open in Claude']);
   assert.equal(await p.locator('#design [data-app]:visible').count(), 4);
-  assert.equal(await p.getAttribute('[data-app=claude]', 'aria-label'), 'Claude, connected');
+  await shot('design');
   await p.click('[data-app=codex]');
-  assert.ok(await p.isVisible('[data-steps=codex] .how'));
-  await shot('design-connected');
-  await p.getByLabel('I’ve connected Codex').check();
-  await closeDesign();
-  await openDesign();
-  assert.equal((await headings())[0], 'Ask Claude or Codex for a layout');
-  // Taking both back brings the setup to the top again.
-  await p.getByLabel('I’ve connected Claude', { exact: true }).uncheck();
-  assert.ok(await p.isVisible('[data-steps=claude] .how'));
-  await p.click('[data-app=codex]');
-  await p.getByLabel('I’ve connected Codex').uncheck();
-  await closeDesign();
-  await openDesign();
-  assert.equal((await headings())[0], 'Connect your AI app, once');
+  assert.deepEqual(await main().allTextContents(), ['Connect Codex']);
+  await main().click();
+  assert.match(await p.getAttribute('.actions [data-go]', 'href'), /^codex:\/\/new\?prompt=Use%20Layout%20Yard/);
+  assert.equal(await p.getAttribute('.actions [data-go]', 'target'), '');
   await closeDesign();
   await p.setInputFiles('#layout-file', 'package.json');
   await p.waitForFunction(() => /not a Layout Yard/.test(document.getElementById('file-reply').textContent));

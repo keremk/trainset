@@ -4,7 +4,7 @@ Someone draws a track on paper, tells Claude, ChatGPT or Codex where and when it
 
 ## From a drawing to a landscape
 
-1. The owner connects their AI app once. [The start page](../src/start/design.ts) has the steps for each app. The browser [remembers](../src/project/connected.ts) which apps are connected, from the layouts they made and from a box the owner can tick. The dialog then opens with what to ask, and the steps for the other apps stay below.
+1. The owner says what to build on [the start page](../src/start/design.ts) and carries on in their AI app, which opens with that request filled in. An app that isn't connected yet is connected on the way, once. The browser [remembers](../src/project/connected.ts) which apps are.
 2. The model opens a project, gives the owner a link and asks a few questions: how large the table is, and what else the drawing leaves open. The owner's page connects to that project and stays connected.
 3. The model reads the drawing and sends lines, stations and bridges in millimetres. The [solver](../src/track/design.ts) turns them into Märklin C Track pieces that close, adds ramps for overpasses and explains what doesn't fit. The model gets a picture of the result to compare with the drawing.
 4. The owner sees the track in the conversation, and in Layout Yard on a wooden table with suggested trains, buildings and people. They answer in the conversation. A yes there starts the scenery, and the app has no button for it.
