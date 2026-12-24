@@ -2,10 +2,12 @@
 // filled in. An app that isn't connected yet is connected on the way, once.
 //
 // Links that fill in a request, checked in December 2026:
+// claude.ai/code https://code.claude.com/docs/en/web-quickstart#pre-fill-sessions and, for its phone
+// app, https://code.claude.com/docs/en/mobile#start-a-session-from-a-link
 // claude-cli:// https://code.claude.com/docs/en/deep-links
 // codex:// https://learn.chatgpt.com/docs/reference/commands#deep-links
-// Claude and ChatGPT document no such link for the web. Both fill the box and wait for the owner
-// to send it. In case that changes, the last step can copy the request.
+// ChatGPT documents no such link for the web. It fills the box and waits for the owner to send it.
+// In case that changes, the last step can copy the request.
 import { modal, modalHead, type UiDialogElement } from '../interface/controls.ts';
 import { icon } from '../interface/icons.ts';
 import { connectedApps, rememberApp, type App } from '../project/connected.ts';
@@ -14,11 +16,14 @@ const address = 'https://layoutyard.com/mcp';
 const copy = (text: string) =>
   `<span class="copy"><code>${text}</code><button type="button" data-copy="${text}" title="Copy" aria-label="Copy ${text}">${icon('copy')}</button></span>`;
 
-const apps: { id: App; name: string; open: string; connect: string }[] = [
+const apps: { id: App; name: string; open: string; first?: string; connect: string }[] = [
   {
+    // A landscape is code, so Claude builds it in a cloud session of Claude Code. The connector
+    // belongs to the Claude account and works there, too.
     id: 'claude',
-    name: 'Claude',
-    open: 'https://claude.ai/new?q=',
+    name: 'Claude Code',
+    open: 'https://claude.ai/code/new?q=',
+    first: 'Choose <b>No repository</b>.',
     connect: `<p><a class="primary" target="_blank" rel="noopener" href="https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Layout%20Yard&connectorUrl=${encodeURIComponent(address)}">Add to Claude</a></p>
       <p>Choose <b>Add</b> there, then come back.</p>`,
   },
@@ -32,7 +37,7 @@ const apps: { id: App; name: string; open: string; connect: string }[] = [
   },
   {
     id: 'claude-code',
-    name: 'Claude Code',
+    name: 'Claude Code CLI',
     open: 'claude-cli://open?q=',
     // The link opens a session in the home folder, so every folder needs the server.
     connect: `<p>Run this in a terminal:</p><p>${copy('claude mcp add --transport http --scope user layout-yard ' + address)}</p>`,
@@ -78,7 +83,7 @@ function build(root: HTMLElement) {
         </section>
         <section data-step="sent">
           <p id="next"></p>
-          <p>Empty chat? <button type="button" class="link" id="copy-wish">Copy your request</button></p>
+          <p>Request missing? <button type="button" class="link" id="copy-wish">Copy your request</button></p>
           <p>Layout Yard missing? <button type="button" class="link" id="connect-again">Connect again</button></p>
         </section>
         <p id="copied" role="status"></p>`,
@@ -95,8 +100,8 @@ function build(root: HTMLElement) {
   const request = () => {
     const text = wish.value.trim();
     return text
-      ? 'Use Layout Yard to design this model railway: ' + text
-      : 'Use Layout Yard to design a model railway with me.';
+      ? 'Use the Layout Yard connector to design this model railway: ' + text
+      : 'Use the Layout Yard connector to design a model railway with me.';
   };
   const link = () => {
     for (const a of every<HTMLAnchorElement>('[data-go]')) a.href = app.open + encodeURIComponent(request());
@@ -161,9 +166,13 @@ function build(root: HTMLElement) {
     a.onclick = () => {
       rememberApp(app.id);
       sent = wish.value;
-      $('#next').textContent =
-        (/draw|sketch|photo|picture/i.test(sent) ? 'Add your drawing first. ' : '') +
-        `${app.name} then gives you a link to watch it grow here.`;
+      $('#next').innerHTML = [
+        app.first,
+        /draw|sketch|photo|picture/i.test(sent) && 'Add your drawing.',
+        `${app.name} then gives you a link to watch it grow here.`,
+      ]
+        .filter(Boolean)
+        .join(' ');
       show('sent');
       $('#copy-wish').focus();
     };

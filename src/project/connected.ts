@@ -7,7 +7,7 @@ export const apps = ['claude', 'chatgpt', 'claude-code', 'codex'] as const;
 export type App = (typeof apps)[number];
 
 const saveAs = 'layoutyard.apps';
-// The connector calls both of Anthropic's apps Claude.
+// The connector calls Claude in the browser and Claude Code in a terminal both Claude.
 const makers = new Map<string | undefined, readonly App[]>([
   ['Claude', ['claude', 'claude-code']],
   ['ChatGPT', ['chatgpt']],

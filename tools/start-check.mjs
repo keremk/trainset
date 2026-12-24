@@ -182,7 +182,7 @@ try {
   await p.click('[data-idea="0"]');
   assert.match(await p.inputValue('#wish'), /^A tram & a harbour, 100% rain #1\n.*drawing/, 'An example must not replace what someone wrote');
   // Each app that isn't connected shows how, with one main button at a time.
-  for (const [app, name] of [['chatgpt', 'ChatGPT'], ['claude-code', 'Claude Code'], ['codex', 'Codex'], ['claude', 'Claude']]) {
+  for (const [app, name] of [['chatgpt', 'ChatGPT'], ['claude-code', 'Claude Code CLI'], ['codex', 'Codex'], ['claude', 'Claude Code']]) {
     await p.click('[data-app=' + app + ']');
     assert.deepEqual(await main().allTextContents(), ['Connect ' + name]);
     await main().click();
@@ -194,26 +194,26 @@ try {
   assert.equal(await p.getAttribute('[data-connect=claude-code] [data-copy]', 'data-copy'), 'claude mcp add --transport http --scope user layout-yard https://layoutyard.com/mcp');
   const added = await follow(main());
   assert.equal(added.searchParams.get('connectorUrl'), 'https://layoutyard.com/mcp');
-  assert.deepEqual(await main().allTextContents(), ['Open in Claude']);
+  assert.deepEqual(await main().allTextContents(), ['Open in Claude Code']);
   await shot('design-connect');
   const chat = await follow(main());
-  assert.equal(chat.origin + chat.pathname, 'https://claude.ai/new');
-  assert.match(chat.searchParams.get('q'), /^Use Layout Yard to design this model railway: A tram & a harbour, 100% rain #1\n/);
-  assert.equal(await title(), 'Send it in Claude');
-  assert.match(await p.textContent('#next'), /Add your drawing first/);
+  assert.equal(chat.origin + chat.pathname, 'https://claude.ai/code/new');
+  assert.match(chat.searchParams.get('q'), /^Use the Layout Yard connector to design this model railway: A tram & a harbour, 100% rain #1\n/);
+  assert.equal(await title(), 'Send it in Claude Code');
+  assert.match(await p.textContent('#next'), /No repository.*Add your drawing/);
   await shot('design-sent');
   await closeDesign();
   // From then on the dialog goes straight to that app. The others are still there.
   await p.reload();
   await p.waitForSelector('#start');
   await openDesign();
-  assert.deepEqual(await main().allTextContents(), ['Open in Claude']);
+  assert.deepEqual(await main().allTextContents(), ['Open in Claude Code']);
   assert.equal(await p.locator('#design [data-app]:visible').count(), 4);
   await shot('design');
   await p.click('[data-app=codex]');
   assert.deepEqual(await main().allTextContents(), ['Connect Codex']);
   await main().click();
-  assert.match(await p.getAttribute('.actions [data-go]', 'href'), /^codex:\/\/new\?prompt=Use%20Layout%20Yard/);
+  assert.match(await p.getAttribute('.actions [data-go]', 'href'), /^codex:\/\/new\?prompt=Use%20the%20Layout%20Yard/);
   assert.equal(await p.getAttribute('.actions [data-go]', 'target'), '');
   await closeDesign();
   await p.setInputFiles('#layout-file', 'package.json');

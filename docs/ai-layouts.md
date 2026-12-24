@@ -92,9 +92,9 @@ Every change also comes with one plain sentence about what it does. An AI app th
 
 ### Cards in the conversation
 
-`ask_owner` and `propose_track` show [a card](../connector/card/card.ts) in Claude and ChatGPT, by the [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps) standard that both share. The [bundler](../tools/card.mjs) puts its script and styles into one HTML text, and it loads nothing from outside. A button in a card writes a message for the owner to send, so the conversation always holds what they decided. The card also saves the answers in the room, to show them when the conversation is opened again.
+`ask_owner` and `propose_track` show [a card](../connector/card/card.ts) in chats with Claude and ChatGPT, by the [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps) standard that both share. The [bundler](../tools/card.mjs) puts its script and styles into one HTML text, and it loads nothing from outside. A button in a card writes a message for the owner to send, so the conversation always holds what they decided. The card also saves the answers in the room, to show them when the conversation is opened again.
 
-Terminals show no cards. The result of each tool holds the same data as text, and tells the model to ask the questions itself there.
+Terminals and Claude Code, also [in the cloud](https://claude.com/docs/connectors/building/mcp-apps/quickstart#see-the-ui-render-in-claude), show no cards. The result of each tool holds the same data as text, and tells the model to ask the questions itself there.
 
 [Limits](../connector/limits.ts) bound the cost: 300 new projects a day for the whole service and at most 100 from one address, 600 calls a day for each project, plus limits per minute, on sizes and on processor time. The key is checked before anything else happens. Working out a track counts its steps, stops at a fixed number and has a daily total for each project.
 

@@ -62,4 +62,5 @@ Leave out what the drawing or the wish already says, and repeat it in `understoo
 in the owner's language, and put your own choice in `suggested`. If they said "just build it" or something like that, don't ask at all. Choose
 sensible answers and tell them what you chose.
 
-In a terminal, such as Claude Code or Codex CLI, no form appears. Ask the same questions there in one message.
+Claude Code, in the cloud or anywhere else, and terminals such as Codex CLI show no form and no picture of the track. Ask the same questions there
+in one message, and send the owner to the Layout Yard link to see the track.

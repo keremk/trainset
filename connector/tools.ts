@@ -355,7 +355,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
           show({
             card: 'questions',
             ...asked,
-            next: 'End your turn now. In Claude and ChatGPT the owner sees these questions as a form, so say in one short sentence that you have a few questions, without repeating them. Their answers come as their next message, and get_status has them, too. Where no form can appear, such as in a terminal, ask the same questions in one message, with your suggestions.',
+            next: 'End your turn now. In Claude Code, in the cloud or anywhere else, and in every terminal no form appears: ask the same questions in one message, with your suggestions. In a Claude or ChatGPT chat the owner sees these questions as a form, so say in one short sentence that you have a few questions, without repeating them. Their answers come as their next message, and get_status has them, too.',
           }),
       );
     },
@@ -488,7 +488,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
             ...(state.linked ? { link } : {}),
             ...summary(state),
             ...report,
-            next: 'Send colors, train and suggestions with update_project. Then tell the owner what you drew, its size and its price, ask whether they like it, and end your turn. In Claude and ChatGPT they see this track in the conversation, too. When they say yes in any words, call start_scenery. If they told you before to go ahead without asking, call it now. If they want a change, make it and propose again.',
+            next: 'Send colors, train and suggestions with update_project. Then tell the owner what you drew, its size and its price, ask whether they like it, and end your turn. In a Claude or ChatGPT chat they see this track in the conversation, too. In Claude Code and terminals they see it only in Layout Yard, so give them the link. When they say yes in any words, call start_scenery. If they told you before to go ahead without asking, call it now. If they want a change, make it and propose again.',
           },
           picture,
         );
