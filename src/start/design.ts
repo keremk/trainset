@@ -51,7 +51,10 @@ export function openDesign(root: HTMLElement) {
         modalHead('Design with AI', 'close-design', 'Close') +
           `<section><h3>1. Connect your AI app, once</h3>
           <div class="segments" role="group" aria-label="AI app">${apps.map((a, i) => `<button type="button" data-app="${a.id}" aria-pressed="${!i}">${a.name}</button>`).join('')}</div>
-          ${apps.map((a, i) => `<div data-steps="${a.id}"${i ? ' hidden' : ''}>${a.steps}</div>`).join('')}</section>
+          ${apps.map((a, i) => `<div data-steps="${a.id}"${i ? ' hidden' : ''}>${a.steps}
+          <p><b>Sound effects</b> come with every layout. ${a.id.startsWith('claude')
+            ? a.name + ' can choose built-in sounds but may be unable to generate new ones. '
+            : ''}For new recordings, ask Codex with the Sound plugin. Your browser saves them with the layout.</p></div>`).join('')}</section>
           <section><h3>2. Ask for a layout</h3><p>Add a photo of your drawing if you have one. A rough line is enough. For example:</p>
           <ul class="ideas">${ideas.map((text) => `<li><button type="button" data-copy="${text}"><span>${text}</span>${icon('copy')}</button></li>`).join('')}</ul></section>
           <section><h3>3. Say yes to the track</h3><p>Your AI app asks about your table, then shows you the track with its price and a link to see it here. Say yes in the chat, and it builds the scenery while you watch. Keep this page open until it’s done.</p></section>

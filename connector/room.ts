@@ -8,6 +8,7 @@ import {
   type TrackVersion,
 } from '../src/project/draft.ts';
 import type { Ask, Answer, FromApp, ToApp } from '../src/project/messages.ts';
+import { isRecording, slotOf } from '../src/project/sounds.ts';
 import type { Answers, Form } from './card/form.ts';
 import {
   answerWait,
@@ -24,7 +25,7 @@ import {
   today,
 } from './limits.ts';
 
-type Head = Omit<Draft, 'files'>;
+type Head = Omit<Draft, 'files' | 'sounds'>;
 interface Locks {
   // SHA-256 of the two keys. The design tool has one and the app has the other.
   tool: string;
@@ -86,8 +87,14 @@ export class Room extends DurableObject {
     );
   }
   private files(names?: string[]) {
+    if (names?.length === 0) return {};
+    // Most writes change a single file. Avoid reading every recording to send one update.
+    const only = names?.length === 1;
     const rows = this.ctx.storage.sql
-      .exec<{ name: string; text: string; revision: number }>('SELECT name, text, revision FROM files')
+      .exec<{ name: string; text: string; revision: number }>(
+        'SELECT name, text, revision FROM files' + (only ? ' WHERE name = ?' : ''),
+        ...(only ? names : []),
+      )
       .toArray();
     return Object.fromEntries(
       rows
@@ -143,8 +150,13 @@ export class Room extends DurableObject {
       this.ctx.storage.sql.exec('UPDATE files SET revision = ? WHERE name = ?', head.revision, name);
     this.ctx.storage.kv.put('head', head);
     this.ctx.storage.kv.put('changed', Date.now());
-    this.send({ type: 'draft', draft: head, files: this.files(files), names: this.names() });
+    this.sendDraft(head, this.names(), files);
     return head;
+  }
+  private sendDraft(head: Head, index: [string, number][], changed: string[], to?: WebSocket) {
+    const names = index.filter(([n]) => !slotOf(n));
+    const sounds = index.filter(([n]) => slotOf(n));
+    this.send({ type: 'draft', draft: head, files: this.files(changed), names, sounds }, to);
   }
   private names() {
     return this.ctx.storage.sql
@@ -181,7 +193,7 @@ export class Room extends DurableObject {
       return {};
     });
   }
-  // A scenery file as it is now, or as it was at an earlier revision
+  // Scenery or a recording as it is now, or as it was at an earlier revision
   file(key: string, name: string, revision?: number) {
     return attempt(() => {
       this.enter(key);
@@ -267,35 +279,42 @@ export class Room extends DurableObject {
           ? `The owner has not agreed to track version ${head.track.revision} yet. Ask them in the conversation. After their yes, call start_scenery.`
           : 'There is no track yet. Send one with propose_track, and ask the owner whether they like it.',
       );
-    if (!fileName.test(name))
+    const sound = slotOf(name);
+    if (!sound && !fileName.test(name))
       return refuse('Name the file landscape.js, models/<name>.js or shared/<name>.js, in small letters.');
+    if (sound && text !== undefined && !isRecording(text))
+      return refuse('Send a base64 MP3 of at most 420 kB. The sounds guide explains how to attach it.');
     const { sql } = this.ctx.storage;
     this.table();
     if (text === undefined) {
       this.setAside(name);
       sql.exec('DELETE FROM files WHERE name = ?', name);
-    }
-    else {
-      const other = sql
-        .exec<{ count: number; size: number }>(
-          'SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(text)), 0) AS size FROM files WHERE name <> ?',
-          name,
-        )
-        .one();
-      if (text.length > limits.file || other.size + text.length > limits.total || other.count >= limits.files)
-        return refuse(
-          text.length > limits.file
-            ? `This file is too long. One file may have ${limits.file} characters, and it has ${text.length}. Move part of it to a file in shared/.`
-            : other.count >= limits.files
-              ? `The project has ${limits.files} files, and that is the most. Join small models into one file in shared/, or delete one.`
-              : `The project's files may have ${limits.total} characters together, and with this one they would have ${other.size + text.length}.`,
-        );
+    } else {
+      if (!sound) this.checkScenerySize(name, text);
       this.setAside(name);
       sql.exec('INSERT OR REPLACE INTO files (name, text, revision) VALUES (?, ?, 0)', name, text);
     }
     head.latest = about;
-    delete head.checked;
+    if (!sound) delete head.checked;
+    else if (head.checked?.revision === head.revision) head.checked.revision++;
     return this.state(this.save(head, text === undefined ? [] : [name]));
+  }
+  // The four recording slots have their own bounds and never consume the scenery budget.
+  private checkScenerySize(name: string, text: string) {
+    const other = this.ctx.storage.sql
+      .exec<{ count: number; size: number }>(
+        "SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(text)), 0) AS size FROM files WHERE name <> ? AND name NOT LIKE 'sounds/%'",
+        name,
+      )
+      .one();
+    if (text.length > limits.file || other.size + text.length > limits.total || other.count >= limits.files)
+      return refuse(
+        text.length > limits.file
+          ? `This file is too long. One file may have ${limits.file} characters, and it has ${text.length}. Move part of it to a file in shared/.`
+          : other.count >= limits.files
+            ? `The project has ${limits.files} files, and that is the most. Join small models into one file in shared/, or delete one.`
+            : `The project's files may have ${limits.total} characters together, and with this one they would have ${other.size + text.length}.`,
+      );
   }
   // Keep a file's present text before it changes. Only the oldest versions make room for new ones.
   private setAside(name: string) {
@@ -305,7 +324,7 @@ export class Room extends DurableObject {
       name,
     );
     const versions = new Map<string, number>();
-    let size = 0;
+    const size = { scenery: 0, sounds: 0 };
     for (const old of sql
       .exec<{ name: string; revision: number; size: number }>(
         'SELECT name, revision, LENGTH(text) AS size FROM earlier ORDER BY revision DESC',
@@ -313,8 +332,9 @@ export class Room extends DurableObject {
       .toArray()) {
       const count = (versions.get(old.name) ?? 0) + 1;
       versions.set(old.name, count);
-      size += old.size;
-      if (count > earlier.versions || size > earlier.total)
+      const group = slotOf(old.name) ? 'sounds' : 'scenery';
+      size[group] += old.size;
+      if (count > earlier.versions || size[group] > earlier.total)
         sql.exec('DELETE FROM earlier WHERE name = ? AND revision = ?', old.name, old.revision);
     }
   }
@@ -340,7 +360,7 @@ export class Room extends DurableObject {
         resolve(value);
       };
       this.waiting.set(id, { ask, done });
-      this.send({ type: 'ask', id, ask }, true);
+      this.send({ type: 'ask', id, ask }, 'one');
     });
     if (ask.kind === 'check' && 'notes' in answer) {
       const head = this.head!;
@@ -357,15 +377,14 @@ export class Room extends DurableObject {
       .map((s) => s.deserializeAttachment() as Card | null)
       .filter((c): c is Card => !!c?.open);
   }
-  private send(message: ToApp, one = false) {
+  private send(message: ToApp, to?: 'one' | WebSocket) {
     const text = JSON.stringify(message);
-    const ready = this.ctx
-      .getWebSockets()
+    const ready = (to && to !== 'one' ? [to] : this.ctx.getWebSockets())
       .map((socket) => ({ socket, card: socket.deserializeAttachment() as Card | null }))
       .filter(({ card }) => card?.open)
       // A page that is showing draws faster than one in the background.
       .sort((a, b) => Number(b.card!.visible) - Number(a.card!.visible) || b.card!.seen - a.card!.seen);
-    for (const { socket } of one ? ready.slice(0, 1) : ready)
+    for (const { socket } of to === 'one' ? ready.slice(0, 1) : ready)
       try {
         socket.send(text);
       } catch {
@@ -414,9 +433,10 @@ export class Room extends DurableObject {
       const have = message.have ?? {};
       const names = this.names();
       const missing = names.filter(([name, revision]) => have[name] !== revision).map(([name]) => name);
-      this.send({ type: 'draft', draft: head, files: this.files(missing), names });
+      // Only this page needs its missing files, which can include several recordings.
+      this.sendDraft(head, names, missing, socket);
       // A page reloads to show new scenery. It gets the open questions again.
-      for (const [id, { ask }] of this.waiting) this.send({ type: 'ask', id, ask }, true);
+      for (const [id, { ask }] of this.waiting) this.send({ type: 'ask', id, ask }, 'one');
       return;
     }
     if (!card.open) return socket.close(4009, 'Say hello first');

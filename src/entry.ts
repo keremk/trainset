@@ -123,7 +123,7 @@ async function openPage() {
     if (reserved(id)) return location.reload();
     // A draft keeps its key for life. A second one can only be wrong.
     const known = await load(id);
-    await keep({ ...known, id, key: known?.key ?? key });
+    await keep({ id, key: known?.key ?? key });
     return location.replace(layoutUrl(id, 'track'));
   }
   const wanted = query.get('layout');

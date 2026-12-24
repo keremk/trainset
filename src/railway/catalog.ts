@@ -3,6 +3,7 @@
 export const drivingAxles = [-2.22, -0.49, 1.24] as const;
 export const pilot = { x: 3.88, radius: 0.389 };
 const steamGear = {
+  sound: 'steam',
   length: 10,
   wheelbase: drivingAxles[2] - drivingAxles[0],
   axleCenter: drivingAxles[1],
@@ -18,6 +19,7 @@ const rhbGear = { wheelbase: 10.1, wheelRadius: 0.405, truckSpan: 2.14 };
 export const swiss = {
   allegra: {
     kind: 'Locomotives',
+    sound: 'electric',
     name: 'Allegra ABe 8/12',
     number: '3507',
     color: 0xcf1426,
@@ -49,6 +51,7 @@ export const swiss = {
   },
   albula: {
     kind: 'Locomotives',
+    sound: 'electric',
     name: 'RhB Ge 4/4 III',
     number: '642',
     color: 0xb61824,
@@ -62,6 +65,7 @@ export const swiss = {
   },
   re460: {
     kind: 'Locomotives',
+    sound: 'electric',
     name: 'SBB Re 460',
     number: '460 033-4',
     color: 0xdb1626,
@@ -129,6 +133,7 @@ export const catalog = {
   },
   shunter: {
     kind: 'Locomotives',
+    sound: 'diesel',
     name: 'Shunter',
     color: 0x303436,
     number: 'V 20 18',
@@ -197,6 +202,7 @@ export const catalog = {
   },
   electric: {
     kind: 'Locomotives',
+    sound: 'electric',
     name: 'Electric',
     color: 0x203d59,
     number: 'E 71 22',

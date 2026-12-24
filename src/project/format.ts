@@ -4,6 +4,7 @@
 import type { ModelId, SceneryId, VehicleId } from '../railway/catalog.ts';
 import type { Spot } from '../track/design.ts';
 import type { Suggestion } from './draft.ts';
+import type { Ambience } from './sounds.ts';
 
 export const format = 'layoutyard/project@1';
 export type Vec = readonly [number, number, number];
@@ -191,6 +192,7 @@ export interface Project {
   // The train at the start and its speed in km/h.
   service: readonly VehicleId[];
   speed: number;
+  ambience: Ambience;
   // Trains on loops of their own. A loop without an entry gets the same train.
   others?: readonly { loop: string; service?: readonly VehicleId[]; speed?: number; backwards?: boolean }[];
   // Models that belong to this setting come first in the catalog.

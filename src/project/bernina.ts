@@ -15,6 +15,7 @@ export const bernina: Project = {
   track: highCrossing,
   service: ['allegra', 'allegraCentre', 'allegraTail', 'berninaFirst', 'berninaSecond'],
   speed: 49,
+  ambience: 'alpine',
   prefer: [Object.keys(swiss) as ModelId[], ['chalet', 'alpineStation', 'skier', 'skiGuest']],
   first: 'chalet',
   theme: {

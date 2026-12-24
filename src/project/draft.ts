@@ -7,6 +7,7 @@ import { trackOf } from '../track/running.ts';
 import { catalog, isVehicle, type ModelId, type VehicleId } from '../railway/catalog.ts';
 import { isColor, mix, number, plainColors, themeOf, type Colors } from './colors.ts';
 import { format, type Light, type PiecePlan, type Project, type Shot, type Sky, type Vec } from './format.ts';
+import { ambiences, readRecordings, type Ambience, type Recordings } from './sounds.ts';
 
 export const draftFormat = 'layoutyard/draft@1';
 // Scene distances are full-size metres. 0, 0 is the middle of the table and y = 0 its top.
@@ -55,6 +56,7 @@ export interface Setting {
   era?: string;
   train?: string[];
   speed?: number;
+  ambience?: Ambience;
   // Trains on loops that the first train can't reach
   others?: { track: string; train?: string[]; speed?: number; backwards?: boolean }[];
   colors?: Colors;
@@ -83,6 +85,7 @@ export interface Draft {
   approved?: number;
   setting: Setting;
   files: Record<string, { text: string; revision: number }>;
+  sounds?: Recordings;
   // What the last change to the scenery was for, in the AI app's words
   latest?: string;
   // The result of the last scenery check in the app
@@ -164,6 +167,7 @@ function readSetting(value: unknown): Setting {
     description: text(s.description, 200),
     place: text(s.place, 60),
     era: text(s.era, 60),
+    ambience: ambiences.find((name) => name === s.ambience),
     ...(s.others ? { others: objects(s.others, 12) } : {}),
     ...(s.views ? { views: objects(s.views, 12).map((v) => ({ ...v, name: text(v.name, 60) ?? 'View' })) } : {}),
     ...(s.suggestions
@@ -189,7 +193,7 @@ function readSetting(value: unknown): Setting {
 // Check a draft from a file or the server before anything uses it.
 export function readDraft(value: unknown): Draft {
   if (!isObject(value) || value.format !== draftFormat) throw Error('This is not a Layout Yard layout.');
-  const { files, ...rest } = value as unknown as Draft;
+  const { files, sounds, ...rest } = value as unknown as Draft;
   if (!isObject(files)) throw Error('This layout file has no list of scenery files.');
   const draft = plainDeep(rest) as Draft;
   if (typeof draft.id !== 'string' || !draftId.test(draft.id)) throw Error('This layout file has no valid name.');
@@ -200,6 +204,7 @@ export function readDraft(value: unknown): Draft {
   draft.latest = text(draft.latest, 160);
   if (!draft.latest) delete draft.latest;
   draft.files = {};
+  if (sounds !== undefined) draft.sounds = readRecordings(sounds);
   let total = 0;
   for (const [name, file] of Object.entries(files)) {
     if (!fileName.test(name) || typeof file?.text !== 'string') throw Error('Unknown scenery file ' + plain(name));
@@ -397,6 +402,7 @@ export function compose(draft: Draft): Project {
     track: draft.track.plan,
     service: train.length ? train : ['branch', 'coach', 'coach', 'coach'],
     speed: clamp(setting.speed, 5, 200, 50),
+    ambience: setting.ambience ?? 'meadow',
     ...(others.length ? { others } : {}),
     prefer: [],
     first: 'cottage',

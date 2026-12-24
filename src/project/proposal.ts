@@ -76,8 +76,7 @@ export async function sketchCard(stage: HTMLElement, id: string) {
     if (input) input.onchange = () => input.files?.[0] && read(input.files[0]);
   };
   async function save(sketch?: string) {
-    const kept = await load(id);
-    if (kept) await keep({ ...kept, sketch });
+    await keep({ id, sketch }, { create: false });
     show(sketch);
   }
   async function read(file: File) {

@@ -1,6 +1,7 @@
 import './shim.ts';
 import * as T from 'three';
 import { random } from '../math.ts';
+import { engineSound } from '../project/sounds.ts';
 import { readTrack, type TrackView } from './track.ts';
 import { Kit, LandscapeKit, type Sizes } from './kit.ts';
 import { finishes } from './finishes.ts';
@@ -104,6 +105,7 @@ function describe(raw: unknown, file: string, root: T.Object3D): ModelInfo {
       number(cab[3], -Math.PI, Math.PI, 0),
     ],
     headlight: number(o.headlight, -16, 16, length / 2 - 0.1),
+    sound: engineSound(o.sound),
     ...(kind === 'locomotive' && Array.isArray(o.chimney)
       ? { chimney: [number(o.chimney[0], -16, 16, 3), number(o.chimney[1], 2, 6, 4.4)] as [number, number] }
       : {}),

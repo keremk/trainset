@@ -2,6 +2,7 @@
 import { readDraft, type Draft } from './draft.ts';
 import type { Answer, Ask, FromApp, ToApp } from './messages.ts';
 import { keep, type Kept } from './store.ts';
+import { slotOf, slots, soundPath, type Recordings } from './sounds.ts';
 
 const place = () =>
   import.meta.env.DEV ? 'ws://127.0.0.1:5188' : location.protocol.replace('http', 'ws') + '//' + location.host;
@@ -20,6 +21,7 @@ export function follow(kept: Kept, { change, ask, state }: Listener) {
     timer = 0,
     heard = 0;
   let saving = Promise.resolve();
+  let saveError = '';
   const send = (message: FromApp) => {
     if (socket?.readyState !== WebSocket.OPEN) return false;
     socket.send(JSON.stringify(message));
@@ -29,23 +31,43 @@ export function follow(kept: Kept, { change, ask, state }: Listener) {
     if (message.type === 'ask') {
       // Finish storing what came before the question.
       await saving;
+      if (saveError) return void send({ type: 'answer', id: message.id, answer: { error: saveError } });
       const answer = await ask(message.ask).catch((e: unknown) => ({ error: String((e as Error)?.message ?? e) }));
       send({ type: 'answer', id: message.id, answer });
       return;
     }
+    if (message.draft.id !== kept.id || (draft && message.draft.revision < draft.revision)) return;
+    // An older page may already have this revision without the recordings.
+    if (draft && message.draft.revision === draft.revision && !saveError && !Object.keys(message.files).length) return;
     const files: Draft['files'] = {};
     for (const [name] of message.names) {
       const file = message.files[name] ?? draft?.files[name];
       if (file) files[name] = file;
     }
+    const sounds: Recordings = {};
+    for (const [name, revision] of message.sounds ?? []) {
+      const slot = slotOf(name);
+      if (!slot) continue;
+      const file = message.files[name] ?? draft?.sounds?.[slot];
+      if (file?.revision === revision) sounds[slot] = file;
+    }
     const before = draft;
-    const next = readDraft({ ...message.draft, files });
-    if (next.id !== kept.id) return;
-    if (before && next.revision === before.revision) return;
+    const next = readDraft({ ...message.draft, files, ...(message.sounds?.length ? { sounds } : {}) });
     draft = next;
-    saving = saving.then(() => keep({ ...kept, draft: next })).catch((e) => console.warn(e));
+    saving = saving.then(async () => {
+      await keep({ id: kept.id, draft: next }, { create: false });
+      saveError = '';
+      document.getElementById('save-warning')?.remove();
+    }).catch(() => {
+      saveError = 'This browser could not save the latest layout. Free some space, then reopen the project link.';
+      const warning = document.getElementById('save-warning') ?? document.createElement('p');
+      warning.id = 'save-warning';
+      warning.setAttribute('role', 'alert');
+      warning.textContent = saveError;
+      document.body.append(warning);
+    });
     await saving;
-    if (draft === next) change(next, before);
+    if (!saveError && draft === next) change(next, before);
   }
   // A line can die without a word: a laptop that slept, a changed network. Ask every 20
   // seconds, and start again when nothing comes back.
@@ -70,6 +92,10 @@ export function follow(kept: Kept, { change, ask, state }: Listener) {
       tries = 0;
       heard = Date.now();
       const have = Object.fromEntries(Object.entries(draft?.files ?? {}).map(([n, f]) => [n, f.revision]));
+      for (const slot of slots) {
+        const clip = draft?.sounds?.[slot];
+        if (clip) have[soundPath(slot)] = clip.revision;
+      }
       send({ type: 'hello', key: kept.key!, visible: !document.hidden, have });
       state?.('on');
     };

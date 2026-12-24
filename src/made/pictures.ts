@@ -1,7 +1,7 @@
 // Pictures of a finished layout for the start page, kept in this browser. They match the
 // ready-made ones of the starters, which come from tools/start-media.
 import * as T from 'three';
-import { keep, load } from '../project/store.ts';
+import { keep } from '../project/store.ts';
 import type { OpenProject } from '../railway/projects.ts';
 import type { Page } from './live.ts';
 
@@ -120,6 +120,5 @@ export async function portray(id: string, page: Page, project: OpenProject, revi
   high.updateMatrixWorld();
   const top = saved(cutOut(page, high, Math.round((wide + 1) * 10), Math.round((deep + 1) * 10)));
   page.settle();
-  const kept = await load(id);
-  if (kept) await keep({ ...kept, pictures: { window, table, top, revision } });
+  await keep({ id, pictures: { window, table, top, revision } }, { create: false });
 }

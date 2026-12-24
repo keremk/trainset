@@ -13,6 +13,7 @@ import {
 import { guestParts, type Part } from '../railway/finish.ts';
 import { railTop } from '../railway/line.ts';
 import type { OpenProject } from '../railway/projects.ts';
+import { engineSound } from '../project/sounds.ts';
 import { Batch, signs } from '../render/kit.ts';
 import { blued, casting } from '../vehicles/finishes.ts';
 import { driven, guests } from '../vehicles/library.ts';
@@ -113,6 +114,7 @@ export function register(models: Pack['models'], bodies: Map<string, Unpacked>, 
         entry.headlight = inRange(info.headlight, -16, 16, length / 2);
         if (Array.isArray(info.chimney))
           entry.chimney = [inRange(info.chimney[0], -16, 16, 3), inRange(info.chimney[1], 2, 6, 4.4)];
+        entry.sound = engineSound(info.sound) ?? ('chimney' in entry ? 'steam' : 'electric');
       }
       const own = info.gear === false,
         rigid = info.axles === 2;

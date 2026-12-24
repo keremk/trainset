@@ -1,6 +1,7 @@
 import { tenWheeler } from '../shared/engines.js';
 export const info = {
   kind: 'locomotive',
+  sound: 'freight',
   name: 'Ten-wheeler No. 41',
   about: 'Passenger engine in green with a slender capped stack',
   color: 0x2f4638,

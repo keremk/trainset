@@ -64,13 +64,13 @@ const track: PiecePlan = ${write(track)};
 
 export const ${name}: Project = ${write({ ...settings, track: 0 })};
 `.replace('\n  track: 0,\n', '\n  track,\n');
-  return { project: { ...settings, track }, code, files };
+  return { project: { ...settings, track }, code, files, sounds: draft.sounds };
 }
 
 if (import.meta.main) {
   const [file, id, title, summary] = process.argv.slice(2);
   if (!file || !id) throw Error('Name the layout file and the starter: node tools/starter.mjs layout.json kyoto');
-  const { project, code, files } = starter(JSON.parse(readFileSync(file, 'utf8')), id, title, summary);
+  const { project, code, files, sounds } = starter(JSON.parse(readFileSync(file, 'utf8')), id, title, summary);
   const save = (path, text) => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
@@ -90,5 +90,7 @@ export const files = Object.fromEntries(Object.entries(texts).map(([path, text])
 `,
   );
   for (const [name, text] of Object.entries(files)) save(`src/${id}/${name}`, text);
+  for (const [slot, clip] of Object.entries(sounds ?? {}))
+    save(`src/sound/media/${id}-${slot}.mp3`, Buffer.from(clip.text, 'base64'));
   console.log(`${project.title}: ${Object.keys(files).length} scenery files in src/${id}, and src/project/${id}.ts`);
 }

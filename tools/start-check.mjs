@@ -18,6 +18,7 @@ const types = {
   '.webp': 'image/webp',
   '.jpg': 'image/jpeg',
   '.mp4': 'video/mp4',
+  '.mp3': 'audio/mpeg',
   '.woff2': 'font/woff2',
 };
 const policy = /Content-Security-Policy: (.+)/.exec(await readFile('dist/_headers', 'utf8'))[1];

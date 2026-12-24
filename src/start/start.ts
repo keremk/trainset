@@ -4,7 +4,6 @@ import { layoutUrl } from '../interface/layouts.ts';
 import { icon } from '../interface/icons.ts';
 import { open, projects, starters, tableSize } from '../railway/projects.ts';
 import type { UiDialogElement } from '../interface/controls.ts';
-import type { Kept } from '../project/store.ts';
 import { artwork, type Artwork } from './media.ts';
 import { sketchToTrack } from './sketch.ts';
 
@@ -33,7 +32,7 @@ interface Coach {
   belt?: boolean;
   stage: Stage;
   // Made with an AI app and kept in this browser
-  own?: Kept;
+  own?: boolean;
 }
 const drawnTrack = 'drawn';
 
@@ -46,6 +45,7 @@ const helpText = `
   <p>Each coach is a complete H0 model railway. Pick one along the bottom, or choose <b>All layouts</b> to see them side by side at the same scale.</p>
   <dl>
     <div><dt>Run the train</dt><dd>Ride along, change cameras and set the speed</dd></div>
+    <div><dt>Sound</dt><dd>In Run, use the speaker or M to listen and T to blow the whistle or horn</dd></div>
     <div><dt>Build</dt><dd>Change the train, paint models and place scenery</dd></div>
     <div><dt>Track plan</dt><dd>See the bare track and its heights</dd></div>
     <div><dt>Turn a layout</dt><dd>Drag the table, or use ← and → on it</dd></div>
@@ -73,7 +73,7 @@ async function ownCoaches(): Promise<Coach[]> {
     const { id, draft, pictures } = own;
     const nothing = { still: '', turns: [], top: '', thumb: '' };
     const waiting: Coach = {
-      ...{ id, own, title: draft?.title ?? 'New layout', place: draft?.setting.place ?? '', era: '' },
+      ...{ id, own: true, title: draft?.title ?? 'New layout', place: draft?.setting.place ?? '', era: '' },
       description: 'Your AI app is working on the first track. It appears here as soon as it’s ready.',
       ...{ art: nothing, focus: 50, zoom: 1, stage: 'waiting' },
     };
@@ -87,7 +87,7 @@ async function ownCoaches(): Promise<Coach[]> {
       const { title, description, place, era, track } = project;
       return [
         {
-          ...{ id, own, title, place, era, stage, track: track.title, size: tableSize(project) },
+          ...{ id, own: true, title, place, era, stage, track: track.title, size: tableSize(project) },
           description:
             built
               ? description
@@ -419,7 +419,7 @@ export async function start(query: URLSearchParams) {
   const design = async () => (await import('./design.ts')).openDesign(root);
   for (const b of every('[data-design]')) b.onclick = design;
   for (const b of every('[data-more]'))
-    b.onclick = async () => (await import('./manage.ts')).manage(root, coachOf[b.dataset.more!].own!);
+    b.onclick = async () => (await import('./manage.ts')).manage(root, b.dataset.more!);
   const file = $<HTMLInputElement>('#layout-file');
   $('#open-file').onclick = () => file.click();
   file.onchange = async () => {

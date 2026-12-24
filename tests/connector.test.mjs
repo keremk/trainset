@@ -16,7 +16,7 @@ registerHooks({
         : next(name, context),
   load(url, context, next) {
     const file = url.split('?')[0];
-    if (!/\.(md|js)$/.test(file) || (file.endsWith('.js') && !url.includes('?raw'))) return next(url, context);
+    if (!/\.(md|m?js)$/.test(file) || (!file.endsWith('.md') && !url.includes('?raw'))) return next(url, context);
     return { format: 'module', shortCircuit: true, source: 'export default ' + JSON.stringify(readFileSync(fileURLToPath(file), 'utf8')) };
   },
 });
@@ -220,6 +220,49 @@ test('a layout that was started before versions were kept goes on', async () => 
   assert.equal(status.link, undefined, 'Its link can’t be worked out');
   assert.ok(!(await tools.write_scenery({ about: 'Adds trees', project, file: 'landscape.js', code: land(1) })).isError);
   assert.deepEqual(JSON.parse(text(await tools.get_status({ project, detail: 'landscape.js' }))).earlierRevisions, [2]);
+});
+
+test('sound attachments use the same key, track approval and history, separately from scenery', async () => {
+  const { it, ctx } = await room(), { tools } = connector(it);
+  const slot = 'horn', detail = 'sounds/horn.mp3';
+  const mp3 = readFileSync('src/sound/media/whistle.mp3').toString('base64');
+  const write = (change) => tools.write_sound({ project, slot, ...change });
+  const status = async () => JSON.parse(text(await tools.get_status({ project, detail })));
+  assert.match(text(await write({ mp3, project: 'test-room.wrong' })), /No project has this key/);
+  await tools.propose_track({ project, design: loop });
+  assert.match(text(await write({ mp3 })), /start_scenery/);
+  await tools.start_scenery({ project, track: 1 });
+  const owner = page(true);
+  ctx.pages.push(owner);
+  const before = (await status()).revision;
+  for (const change of [{ mp3: 'https://example.com' }, { mp3: 'A'.repeat(564_000) }, { mp3, remove: true }, { mp3, base: before - 1 }])
+    assert.ok((await write(change)).isError);
+  assert.equal((await status()).revision, before);
+  const first = JSON.parse(text(await write({ mp3 })));
+  const sent = owner.sent.at(-1);
+  assert.equal(sent.files[detail].text, mp3);
+  assert.deepEqual(sent.names, [], 'An audio file must never reach the scenery worker');
+  assert.deepEqual(sent.sounds, [[detail, first.revision]]);
+  assert.equal(sent.draft.sounds, undefined, 'The draft header stays small');
+  await tools.write_scenery({ about: 'Adds land', project, file: 'landscape.js', code: land(1) });
+  assert.equal(owner.sent.at(-1).files[detail], undefined, 'A scenery change does not resend a clip');
+  assert.deepEqual(owner.sent.at(-1).sounds, sent.sounds);
+  assert.ok(!JSON.stringify(await status()).includes(mp3));
+  assert.ok(!(await write({ remove: true })).isError);
+  assert.deepEqual(owner.sent.at(-1).sounds, []);
+  assert.deepEqual((await status()).earlierRevisions, [first.revision]);
+  assert.ok(!(await write({ restore: first.revision })).isError);
+  assert.equal(owner.sent.at(-1).files[detail].text, mp3);
+  const current = (await status()).revision;
+  const second = page(true);
+  ctx.pages.push(second);
+  await it.webSocketMessage(owner, JSON.stringify({ type: 'hello', key: 'app', have: { [detail]: current } }));
+  assert.equal(owner.sent.at(-1).files[detail], undefined);
+  await it.webSocketMessage(owner, JSON.stringify({ type: 'hello', key: 'app' }));
+  assert.equal(owner.sent.at(-1).files[detail].text, mp3);
+  assert.equal(second.sent.length, 0, 'Reconnecting does not resend audio to other pages');
+  await write({ remove: true });
+  assert.deepEqual(second.sent.at(-1).sounds, [], 'New edits still reach every page');
 });
 
 test('the owner’s answers reach the AI app, and only for the newest questions', async () => {

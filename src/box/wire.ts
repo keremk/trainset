@@ -4,6 +4,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Spot } from '../track/design.ts';
 import type { PiecePlan } from '../project/format.ts';
+import type { EngineSound } from '../project/sounds.ts';
 
 export type Numbers = Float32Array | Uint32Array | Uint16Array | Uint8Array | Int8Array | Int16Array | Int32Array;
 export interface WireAttribute {
@@ -110,6 +111,7 @@ export interface ModelInfo {
   headlight: number;
   // Where steam comes out: forward and up
   chimney?: [number, number];
+  sound?: EngineSound;
 }
 export interface PlacedModel {
   id: string;

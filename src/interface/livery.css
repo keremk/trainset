@@ -427,6 +427,19 @@ ui-dialog-title {
 .warning {
   color: var(--warn);
 }
+#save-warning {
+  position: fixed;
+  inset: calc(var(--bar) + 60px) 12px auto;
+  z-index: 10;
+  pointer-events: none;
+  max-width: 500px;
+  margin: auto;
+  padding: 14px 18px;
+  color: var(--warn);
+  background: var(--raise);
+  border-radius: 12px;
+  box-shadow: var(--lift);
+}
 .modal a {
   color: var(--tint);
   text-underline-offset: 3px;

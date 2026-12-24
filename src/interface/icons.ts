@@ -17,6 +17,9 @@ const drawing = {
   pause:
     '<rect x="5.6" y="4.1" width="4.4" height="15.8" rx="1.3" fill="currentColor" stroke="none"/><rect x="14" y="4.1" width="4.4" height="15.8" rx="1.3" fill="currentColor" stroke="none"/>',
   reverse: '<path d="M5 7h15l-4-4M19 17H4l4 4"/>',
+  sound: '<path d="M3 9h4l5-4v14l-5-4H3zM15.5 9a4 4 0 0 1 0 6M18.5 6a8 8 0 0 1 0 12"/>',
+  muted: '<path d="M3 9h4l5-4v14l-5-4H3zM16 9.5l5 5m0-5-5 5"/>',
+  horn: '<path d="M2 10h5c3 0 6-1 9-4v12c-3-3-6-4-9-4H2zM5 10v4M16 5v14M19 11l2-1m-2 3 2 1"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.3 9.2a2.8 2.8 0 1 1 4.7 2c-1 .9-2 1.3-2 2.8M12 17v.1"/>',
   expand: '<path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/>',
   shrink: '<path d="M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5"/>',

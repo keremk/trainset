@@ -14,6 +14,7 @@ import { portray } from './pictures.ts';
 
 export interface Page extends Stage {
   outcome?: Outcome;
+  sounds: (recordings: Draft['sounds']) => void;
   building: () => boolean;
   // Draw the owner's view again
   settle: () => void;
@@ -81,6 +82,7 @@ export function connect(kept: Kept, project: OpenProject, errors: Set<string>, p
         const news = now.latest !== draft.latest && now.latest;
         draft = now;
         if (now.track?.revision !== drawn.track!.revision) return track();
+        page.sounds(now.sounds);
         clearTimeout(timer);
         if (!old()) return;
         if (page.building()) return tell('New scenery is ready.', { name: 'Show it', run: again });

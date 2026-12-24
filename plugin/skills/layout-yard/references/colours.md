@@ -31,6 +31,9 @@ the platform and covers no more than a third of its loop. A 17 m coach is about 
 
 `others` sets the trains on loops that the first train can't reach. Without it they get the same train, running the other way round.
 
+Set `ambience` to `meadow`, `alpine`, `river`, `prairie` or `none`. Every app can use the built-in recordings.
+See [sounds](sounds.md) if the owner wants a new recording.
+
 ## Views
 
 Three to six named views. `look` is the point in the middle of the picture and `from` is the camera,

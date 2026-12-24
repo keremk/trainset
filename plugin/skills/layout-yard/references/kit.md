@@ -105,6 +105,8 @@ The app measures the floor from what you draw up to 2 m above the ground. Eaves 
 
 Vehicles stand on the rail at y = 0 and drive towards +x. Add `length` over buffers, `pivots` (distance between bogies),
 `axles: 2` or `4`, `axleSpan`, `wheel` (radius), `cab: [x, y, z, 0]` (the driver's eyes), `headlight` (x) and, for steam, `chimney: [x, y]`.
+Give each locomotive an `info.sound` of `steam`, `freight` (heavy steam), `diesel`, `electric` or `express` (high-speed electric).
+If omitted, an engine with a chimney gets steam and the rest get electric. The app plays the sounds outside the scenery box.
 Put the eyes where the track ahead can be seen, because Cab view shows the picture from there: just behind the windscreen,
 or for steam beside the boiler, just ahead of the cab. If the engine itself is in the way, the app moves them.
 The app draws and turns the wheels and bogies. With `gear: false` you draw them yourself. Stay within 3.4 m width and 4.6 m height.

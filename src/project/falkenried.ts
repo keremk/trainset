@@ -17,6 +17,7 @@ export const falkenried: Project = {
   track: singleLoop,
   service: originalTrain,
   speed: 20,
+  ambience: 'meadow',
   prefer: [],
   first: 'cottage',
   theme: {

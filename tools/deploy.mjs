@@ -114,7 +114,7 @@ function checkPackage() {
     const linked = [...html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)].map((m) => m[1]);
     assert.ok(linked.includes(manifest['index.html'].file) && linked.every((path) => bundles.has(path)));
     for (const name of bundles)
-      assert.match(name, /^assets\/[\w-]+-[\w-]+\.(js|css|woff2|webp|jpg|mp4)$/);
+      assert.match(name, /^assets\/[\w-]+-[\w-]+\.(js|css|woff2|webp|jpg|mp4|mp3)$/);
     // No local saves, source maps, standalone build or unrelated public files.
     assert.deepEqual(
       files.sort(),

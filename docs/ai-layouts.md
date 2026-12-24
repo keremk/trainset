@@ -28,8 +28,9 @@ A [project](../src/project/format.ts) holds the track, setting, colors, cameras,
 | --- | --- | --- |
 | Design | Lines, places and heights in millimetres | The model, from the drawing |
 | Piece plan | Catalog pieces, joints, turnouts, routes | The solver |
-| Setting | Era, place, five colors, light, trains, views | The model, within limits |
+| Setting | Era, place, five colors, light, trains, views and ambience | The model, within limits |
 | Scenery files | `landscape.js`, `models/*.js`, `shared/*.js` | The model |
+| Optional recordings | MP3 clips for the landscape, engine, wheels and horn | The model, with the owner's agreement |
 | Layout | Train, moved and repainted copies | The owner, in Build |
 
 The browser keeps drafts in [IndexedDB](../src/project/store.ts) and asks for persistent storage. **Download layout file** saves everything in one file that opens in any browser. Accounts can later replace this one module. When the model sends new scenery after the owner has edited the layout, [reconcile](../src/made/reconcile.ts) keeps the owner's changes.
@@ -41,6 +42,18 @@ Kyoto in Spring and Montana Steam, 1905 are starters that Claude designed throug
 ### Adding a track system or scale
 
 Piece geometry is in [parts.ts](../src/track/parts.ts), prices and pack sizes in [shopping.ts](../src/track/shopping.ts). The plan names its system, currently always `maerklin-c`. A second system needs its own straights, curves and turnouts there, a choice in the design and a review of the solver's clearances, which use H0 dimensions. The prices are Märklin's list prices with the date they were read. They age, so the parts list shows that date.
+
+## Sound effects
+
+All AI apps can choose a background with `update_project` and give a custom locomotive an `info.sound` from the [library](../src/sound/media). Old layouts get meadow sounds and an engine voice automatically. Choose `none` for a quiet background. For a new recording, Codex can use the Sound plugin when available. Claude and Claude Code may only have the built-in options. A layout works without any audio service.
+
+After `start_scenery`, the [sounds guide](../plugin/skills/layout-yard/references/sounds.md) and its file helper explain how to attach an MP3 with `write_sound`. The four optional slots are `ambience`, `engine`, `wheels` and `horn`. Each holds up to 420 kB. The browser checks that a loop is between 0.1 and 30 seconds or a signal between 0.1 and 6 seconds. If decoding or playback validation fails, it uses the built-in sound. Changing the lead locomotive in Build gives it its own engine and signal.
+
+The connector keeps the clips with its temporary draft. It sends a separate list of sound revisions and only the missing bytes. `get_status` lists the filenames, and `detail` for a filename lists its earlier revisions. A recording never goes through the scenery worker. An open Run page picks up a new clip without rebuilding the landscape.
+
+The browser stores `draft.sounds` as base64 MP3 data in the same IndexedDB record as the rendered pictures. Each save merges just the changed fields, so a late picture cannot replace a new sound. The recordings stay available after the link expires. Downloading the layout includes the recordings, and deleting the local layout removes its copy. Clearing this site's browser data also clears the local copy, so download a file before switching devices.
+
+When a layout becomes a starter, [the import](../tools/starter.mjs) writes attached MP3s to `src/sound/media/<id>-<slot>.mp3`. They ship as cacheable assets online and are embedded in the portable file.
 
 ## How scenery code runs
 
@@ -94,7 +107,7 @@ The app runs at port 5187 and the connector at 5188. Links from the local connec
 
 `pnpm check:made` runs landscapes, common mistakes and forged data through the box.
 
-`pnpm check:connector` builds the example from the guides over MCP, against the built site with its published headers. It covers the questions and the track card in [a stand-in for the chat](../tools/chat.mjs), the owner's yes, the scenery check, pictures, a syntax error, the box and wrong keys. Its pictures go to `.local/connector/`. Because it reads the examples from the guides, an example that no longer works fails the check.
+`pnpm check:connector` builds the example from the guides over MCP, against the built site with its published headers. It covers the questions and the track card in [a stand-in for the chat](../tools/chat.mjs), the owner's yes, the scenery check, pictures, a syntax error, the box and wrong keys. It tests a custom whistle across two tabs, a disconnected page and a downloaded layout file. Its pictures go to `.local/connector/`. Because it reads the examples from the guides, an example that no longer works fails the check.
 
 The guides are the connector's instructions and part of the [plugin](../plugin/README.md) for Claude and Codex. When you change the kit, solver or a tool, change the guide in the same commit.
 

@@ -7,11 +7,13 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { request as forward } from 'node:http';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { chromium } from 'playwright-core';
 import { card } from './card.mjs';
 import { chat } from './chat.mjs';
 import { serveSite } from './site.mjs';
+import { attachSound } from '../plugin/skills/layout-yard/scripts/attach-sound.mjs';
 
 const live = process.argv.includes('--live');
 const dir = '.local/connector';
@@ -92,11 +94,11 @@ try {
   const { tools } = await client.listTools();
   assert.deepEqual(
     tools.map((t) => t.name).sort(),
-    ['ask_owner', 'card_state', 'check_scenery', 'get_status', 'list_parts', 'look', 'open_project', 'propose_track', 'read_guide', 'start_scenery', 'try_track', 'update_project', 'write_scenery'],
+    ['ask_owner', 'card_state', 'check_scenery', 'get_status', 'list_parts', 'look', 'open_project', 'propose_track', 'read_guide', 'start_scenery', 'try_track', 'update_project', 'write_scenery', 'write_sound'],
   );
   // One tool with this label is enough to stop a build that runs while its owner is away.
   assert.deepEqual(tools.filter((t) => t.annotations?.destructiveHint !== false).map((t) => t.name), []);
-  for (const topic of ['track', 'colours', 'models', 'scenery', 'kit', 'look'])
+  for (const topic of ['track', 'colours', 'models', 'scenery', 'kit', 'look', 'sounds'])
     assert.ok((await good('read_guide', { topic })).text.length > 800, topic);
   const opened = JSON.parse((await good('open_project', { title: 'Check' })).text);
   const { project } = opened,
@@ -104,6 +106,16 @@ try {
 
   browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu'] });
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const probe = () => {
+    const start = AudioBufferSourceNode.prototype.start;
+    window.signals = [];
+    window.loops = [];
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      (this.loop ? window.loops : window.signals).push(this.buffer.duration);
+      return start.apply(this, args);
+    };
+  };
+  await context.addInitScript(probe);
   const page = await context.newPage();
   page.setDefaultTimeout(30_000);
   page.on('pageerror', (e) => errors.push(e.message));
@@ -171,7 +183,7 @@ try {
   // A name that the app doesn't know is not left out in silence.
   const odd = await good('update_project', { project, train: ['engine', 'tanker', 'made/railcar'], others: [{ track: 'main' }] });
   for (const said of [/no vehicle \\"tanker/, /models\/railcar\.js/, /main\\" is not a separate loop/]) assert.match(odd.text, said);
-  const set = await good('update_project', { project, others: [], train: ['engine', 'coach', 'coach'], era: 'Around 1960', place: 'Norway' });
+  const set = await good('update_project', { project, others: [], train: ['engine', 'coach', 'coach'], ambience: 'alpine', era: 'Around 1960', place: 'Norway' });
   assert.doesNotMatch(set.text, /problems/);
   const write = (more) => ({ project, about: 'Adds a part of the fjord', ...more });
   assert.match((await tool('write_scenery', write(files[0]))).text, /start_scenery/);
@@ -231,8 +243,118 @@ try {
   await good('write_scenery', write({ file: 'landscape.js', restore: earlier }));
   assert.ok(JSON.parse((await good('check_scenery', { project })).text).ok);
 
-  // It stays in this browser, without the connector.
+  // Change the whistle in the open page. The new one is 3.5 s, the default is 1.18 s.
   const id = await page.evaluate(() => new URL(location.href).searchParams.get('layout'));
+  const whistle = 'src/sound/media/western.mp3';
+  const mp3 = (await readFile(whistle)).toString('base64');
+  const hear = async (target, seconds) => {
+    await target.click('#signal');
+    await target.waitForFunction((n) => Math.abs(window.signals.at(-1) - n) < 0.1, seconds);
+  };
+  await page.click('#sound');
+  await hear(page, 1.18);
+  await page.waitForFunction(() => window.loops.length === 3);
+  const attached = await attachSound(project, 'horn', whistle, origin);
+  assert.equal(attached.file, 'sounds/horn.mp3');
+  assert.ok(JSON.parse((await good('get_status', { project })).text).files.includes(attached.file));
+  const stored = (id) => new Promise((resolve, reject) => {
+    const opening = indexedDB.open('layoutyard');
+    opening.onerror = () => reject(opening.error);
+    opening.onsuccess = () => {
+      const read = opening.result.transaction('layouts').objectStore('layouts').get(id);
+      read.onsuccess = () => resolve(read.result);
+      read.onerror = () => reject(read.error);
+      opening.result.close();
+    };
+  });
+  async function waitForSave(revision, pictures = false) {
+    const until = Date.now() + 20_000;
+    for (;;) {
+      const current = await page.evaluate(stored, id);
+      if (current.draft.revision === revision && (!pictures || current.pictures)) return current;
+      assert.ok(Date.now() < until, 'The recording and preview images never reached browser storage.');
+      await page.waitForTimeout(250);
+    }
+  }
+  await waitForSave(attached.revision);
+  await hear(page, 3.5);
+  assert.equal(await page.evaluate(() => window.loops.length), 3, 'A whistle change interrupted the train');
+  if (!live) {
+    // Replace every loop, including a near-limit stereo MP3. Only the changed
+    // sound should start each time. The others should keep their place.
+    let count = 3;
+    for (const [slot, name, seconds] of [
+      ['ambience', 'meadow', 17.7],
+      ['engine', 'freight', 6.15],
+      ['wheels', 'wheels', 9.95],
+    ]) {
+      const clip = await attachSound(project, slot, 'src/sound/media/' + name + '.mp3', origin);
+      await waitForSave(clip.revision);
+      await page.waitForFunction((n) => window.loops.length >= n, ++count);
+      const loops = await page.evaluate(() => window.loops);
+      assert.equal(loops.length, count);
+      assert.ok(Math.abs(loops.at(-1) - seconds) < 0.1, slot);
+    }
+    for (const slot of ['ambience', 'engine', 'wheels']) {
+      const answer = await good('write_sound', { project, slot, remove: true });
+      await waitForSave(JSON.parse(answer.text).revision);
+    }
+    await page.waitForFunction(() => window.loops.length === 9);
+    console.log('The four recording slots can change independently while the train runs.');
+  }
+
+  // A track tab can be saving the owner's drawing while a sound changes and the
+  // Run tab finishes its start-page pictures. All three belong to the same record.
+  const plan = await context.newPage();
+  await plan.goto(origin + '/?layout=' + id + '&track');
+  await plan.waitForSelector('#sketch input', { state: 'attached' });
+  await page.bringToFront();
+  const [removed] = await Promise.all([
+    good('write_sound', { project, slot: 'horn', remove: true }),
+    plan.setInputFiles('#sketch input', dir + '/table.jpg'),
+  ]);
+  await plan.waitForSelector('#sketch img', { state: 'attached' });
+  assert.equal((await waitForSave(JSON.parse(removed.text).revision)).draft.sounds, undefined);
+  await hear(page, 1.18);
+  // Open the start page while the whistle is missing. Its download should include
+  // the change made in the other tab after this page loaded.
+  const start = await context.newPage();
+  await start.goto(origin + '/#' + id);
+  await start.waitForSelector('[data-more="' + id + '"]');
+  await page.bringToFront();
+  const restored = await good('write_sound', { project, slot: 'horn', restore: attached.revision });
+  const all = await waitForSave(JSON.parse(restored.text).revision, true);
+  assert.equal(all.draft.sounds.horn.text, mp3);
+  assert.match(all.sketch, /^data:image\/jpeg/);
+  for (const kind of ['table', 'window', 'top']) assert.ok(all.pictures[kind].length > 1000, kind);
+  await hear(page, 3.5);
+  await plan.close();
+
+  if (!live) {
+    // Simulate an interrupted write. Keep the last complete copy and make the failed
+    // local save visible. A subsequent successful edit should clear the warning.
+    await page.evaluate(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (value, ...args) {
+        if (this.name === 'layouts' && !value.draft.sounds) {
+          IDBObjectStore.prototype.put = put;
+          this.transaction.abort();
+          return;
+        }
+        return put.call(this, value, ...args);
+      };
+    });
+    await good('write_sound', { project, slot: 'horn', remove: true });
+    await page.waitForSelector('#save-warning');
+    assert.equal((await page.evaluate(stored, id)).draft.sounds.horn.text, mp3);
+    const retry = await good('write_sound', { project, slot: 'horn', restore: attached.revision });
+    await waitForSave(JSON.parse(retry.text).revision);
+    await page.waitForSelector('#save-warning', { state: 'detached' });
+    console.log('An aborted save kept the previous recording and the following edit recovered.');
+  }
+  await page.click('#sound');
+
+  // It stays in this browser, without the connector.
   const alone = await context.newPage();
   alone.on('pageerror', (e) => errors.push(e.message));
   await alone.routeWebSocket(/\/connect\//, (socket) => socket.close());
@@ -242,26 +364,70 @@ try {
   // A finished landscape fills the picture with detail. An empty table doesn't.
   assert.ok((await alone.screenshot({ path: dir + '/alone.png' })).length > 700_000, 'The saved layout has no scenery');
   // A layout file can't take the place of a starter, and its own vehicles are in the parts list.
-  const saved = await alone.evaluate(
-    (id) =>
-      new Promise((done, no) => {
-        const opening = indexedDB.open('layoutyard');
-        opening.onerror = no;
-        opening.onsuccess = () => {
-          const reading = opening.result.transaction('layouts').objectStore('layouts').get(id);
-          reading.onsuccess = () => done(reading.result.draft);
-          reading.onerror = no;
-        };
-      }),
-    id,
-  );
+  const { draft: saved } = await alone.evaluate(stored, id);
+  assert.equal(saved.sounds.horn.text, mp3);
+  await alone.click('#sound');
+  await hear(alone, 3.5);
+  await start.click('[data-more="' + id + '"]');
+  assert.match(await start.textContent('#keep-or-go'), /includes your custom sounds/);
+  const download = start.waitForEvent('download');
+  await start.click('#save-file');
+  const backup = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+  assert.equal(backup.sounds.horn.text, mp3);
+  assert.equal(backup.key, undefined);
+  await start.close();
+  const layoutFile = (draft) => ({
+    name: 'x.layout.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(draft)),
+  });
+  if (!live) {
+    // Simulate moving a download to another computer with an empty browser and no network.
+    const fresh = await browser.newContext({ offline: true });
+    await fresh.addInitScript(probe);
+    const portable = await fresh.newPage(), requests = [];
+    portable.on('pageerror', (e) => errors.push(e.message));
+    portable.on('request', (request) => {
+      if (/^https?:/.test(request.url())) requests.push(request.url());
+    });
+    await portable.goto(pathToFileURL('dist/falkenried.html').href);
+    await portable.setInputFiles('#layout-file', layoutFile(backup));
+    await portable.waitForURL((url) => url.searchParams.get('layout') === id);
+    await portable.click('#sound');
+    await hear(portable, 3.5);
+    assert.equal((await portable.evaluate(stored, id)).draft.sounds.horn.text, mp3);
+    assert.deepEqual(requests, []);
+    await fresh.close();
+    console.log('The exported railway and its whistle also worked in a clean browser entirely offline.');
+  }
+  await alone.goto(origin + '/#' + id);
   const railcar = { text: "export default (kit) => kit.vehicle({ name: 'Blue railcar' });", revision: 1 };
   const other = { ...saved, id: 'falkenried', title: 'From a file', setting: { ...saved.setting, train: ['made/railcar'] }, files: { ...saved.files, 'models/railcar.js': railcar } };
-  const pick = (draft) =>
-    alone.setInputFiles('#layout-file', { name: 'x.layout.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(draft)) });
-  await alone.goto(origin + '/');
+  const pick = (draft) => alone.setInputFiles('#layout-file', layoutFile(draft));
+  await pick(backup);
+  await alone.waitForURL(new RegExp('layout=' + id + '-2'));
+  await alone.click('#sound');
+  await hear(alone, 3.5);
+  await alone.goto(origin + '/#' + id + '-2');
+  await alone.click('[data-more="' + id + '-2"]');
+  await alone.click('#ask-delete');
+  await alone.click('#delete-it');
+  await alone.waitForURL(origin + '/');
+  assert.equal(await alone.evaluate(stored, id + '-2'), undefined);
+  assert.equal((await alone.evaluate(stored, id)).draft.sounds.horn.text, mp3);
+  console.log('A whistle was added, removed and restored across tabs. The sketch, pictures and whistle survived together.');
+  console.log('The whistle played live, from browser storage and from a downloaded layout copy.');
   await pick({ ...other, track: { ...other.track, plan: { ...other.track.plan, outline: 'round' } } });
   await alone.waitForFunction(() => /damaged/.test(document.querySelector('#file-reply').textContent));
+  await pick({ ...backup, sounds: { horn: { text: 'https://example.com/horn.mp3', revision: 1 } } });
+  await alone.waitForFunction(() => /invalid or oversized sound/.test(document.querySelector('#file-reply').textContent));
+  // A file can have an MP3 header but no playable frames. It cannot silence the original whistle.
+  const truncated = Buffer.from(mp3, 'base64').subarray(0, 160).toString('base64');
+  await pick({ ...backup, id: 'broken-horn', sounds: { horn: { text: truncated, revision: 1 } } });
+  await alone.waitForURL(/layout=broken-horn/);
+  await alone.click('#sound');
+  await alone.waitForFunction(() => document.getElementById('tip').textContent.includes('built-in sound'));
+  await hear(alone, 1.18);
+  await alone.goto(origin + '/');
+  console.log('A damaged recording fell back to the built-in whistle.');
   await pick(other);
   await alone.waitForURL(/layout=falkenried-2/);
   await alone.goto(origin + '/?layout=falkenried-2&parts');

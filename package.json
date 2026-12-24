@@ -17,6 +17,7 @@
     "check:start": "node tools/start-check.mjs",
     "check:bernina": "node tools/bernina-check.mjs",
     "check:browser": "node tools/browser-check.mjs",
+    "check:sound": "node tools/sound-check.mjs",
     "check:builder": "node tools/builder-check.mjs",
     "check:placement": "node tools/placement-check.mjs",
     "check:orbit": "node tools/orbit-check.mjs",

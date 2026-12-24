@@ -63,6 +63,7 @@ export const kyoto: Project = {
   track,
   service: own('n700-front', 'n700-panto', 'n700-mid', 'n700-rear'),
   speed: 110,
+  ambience: 'river',
   others: [
     {
       loop: 'inner-loop',

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { starter } from '../tools/starter.mjs';
 import { compose, draftFormat, limits, newDraft, plain, readDraft } from '../src/project/draft.ts';
 import { contrast, themeOf } from '../src/project/colors.ts';
 import { align, merge } from '../src/made/reconcile.ts';
@@ -32,6 +34,18 @@ function example(change = {}) {
 test('a draft survives being saved as a file', () => {
   const draft = example({ approved: 3 });
   assert.deepEqual(readDraft(JSON.parse(JSON.stringify(draft))), JSON.parse(JSON.stringify(draft)));
+});
+
+test('a starter inherits the chosen ambience and ships recordings separately from scenery code', () => {
+  assert.equal(compose(example()).ambience, 'meadow', 'Older drafts have a background too');
+  const horn = { text: readFileSync('src/sound/media/whistle.mp3').toString('base64'), revision: 5 };
+  const draft = example({ approved: 3, revision: 5, setting: { ambience: 'river' }, sounds: { horn } });
+  const imported = starter(draft, 'canals');
+  assert.equal(imported.project.ambience, 'river');
+  assert.deepEqual(imported.sounds, { horn });
+  assert.deepEqual(Object.keys(imported.files), Object.keys(draft.files));
+  assert.ok(!imported.code.includes(horn.text));
+  assert.equal(compose(example({ setting: { ambience: 'none' } })).ambience, 'none');
 });
 
 test('a file from somewhere else can’t bring markup, odd names or broken track', () => {

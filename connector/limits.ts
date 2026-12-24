@@ -6,7 +6,7 @@ export const perDay = { projects: 300, share: 100, calls: 600, steps: 400e6 };
 // Messages from one of the owner's pages
 export const perMinute = 240;
 export const keepDays = 30;
-// Earlier versions of each scenery file, and characters for all of them together
+// Revisions per file and total characters per group. Scenery and sounds each have their own budget.
 export const earlier = { versions: 20, total: 10_000_000 };
 // Pages that follow a draft, and connections that haven't shown their key yet
 export const sockets = 6;

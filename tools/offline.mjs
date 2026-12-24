@@ -32,7 +32,7 @@ const result = await build({
   ],
   build: {
     write: false,
-    // Fonts and pictures become part of the page.
+    // Fonts, pictures and sound effects become part of the page.
     assetsInlineLimit: Number.MAX_SAFE_INTEGER,
     modulePreload: false,
     cssCodeSplit: false,

@@ -16,6 +16,8 @@ import { activeProject, projects } from '../railway/projects.ts';
 import { Movement, length, stationStart, track, type Car, type Frame } from '../railway/line.ts';
 import { viewsFor, type View } from '../render/navigation.ts';
 import { icon, viewIcon, type Icon } from './icons.ts';
+import type { RailwaySound } from '../sound/player.ts';
+import { signalFor } from '../sound/mix.ts';
 
 const names: Record<string, string> = { free: 'Orbit', follow: 'Follow', cab: 'Cab', layout: 'Layout' };
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -41,6 +43,8 @@ const help = (views: number) => [
   ['Pause / resume', 'Space'],
   ['Change speed', '↑   ↓'],
   ['Reverse', 'R'],
+  ['Sound on / off', 'M'],
+  ['Whistle or horn', 'T'],
   ['Switch lighting', 'L'],
   ['Toggle focus effect', 'F'],
   ['Hide / show controls', 'H'],
@@ -52,6 +56,7 @@ export function desk(
   stock: Car[],
   hooks: {
     change: (v: View, car?: number) => void;
+    sound: RailwaySound;
     light: (dusk: boolean) => void;
     lens: (on: boolean) => void;
     key: (code: string, down: boolean) => void;
@@ -62,6 +67,7 @@ export function desk(
   initial = { dusk: false, clean: false },
 ) {
   const root = $('desk');
+  const { sound } = hooks;
   const service = motion instanceof RouteService ? motion : undefined;
   const drive = service?.drive;
   const id = activeProject(new URLSearchParams(location.search));
@@ -80,6 +86,8 @@ export function desk(
      </div>
      <div class="bar-tools">
        <button class="track-view" data-track title="Preview the track without scenery">Track plan</button>
+       ${button('sound', 'muted', 'Turn on sound (M)')}
+       ${button('signal', 'horn', 'Sound the horn (T)')}
        ${button('daylight', 'sun', 'Switch to dusk (L)')}
        ${button('aperture', 'focus', 'Turn off miniature focus (F)')}
        ${button('help', 'help', 'Controls (?)')}
@@ -122,6 +130,11 @@ export function desk(
  ${modal(
    'guide',
    `${modalHead('Controls', 'dismiss', 'Close')}
+   <div class="sound-mix">
+     <button id="mix-toggle" class="plain"></button>
+     <div>Trains ${makeSlider('train-volume', 'Train volume', 0, 100, 80)}</div>
+     <div>Scenery ${makeSlider('scenery-volume', 'Scenery volume', 0, 100, 55)}</div>
+   </div>
    <p id="route-help">Click the route map to place the train anywhere on the loop. Use the arrows around the car name to follow a different wagon.</p>
    <dl>${help(views.length)
      .map(([action, key]) => '<div><dt>' + action + '</dt><dd>' + key + '</dd></div>')
@@ -220,6 +233,11 @@ export function desk(
   const dots: SVGCircleElement[] = [];
   function setStock(cars: Car[]) {
     stock = cars;
+    const engine = cars[0];
+    const whistle = engine.kind === 'Locomotives' && signalFor(engine.sound) !== 'horn';
+    const signal = $('signal');
+    signal.title = whistle ? 'Blow the whistle (T)' : 'Sound the horn (T)';
+    signal.setAttribute('aria-label', signal.title);
     while (dots.length > stock.length) dots.pop()!.remove();
     while (dots.length < stock.length) {
       const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
@@ -269,7 +287,45 @@ export function desk(
     btn.setAttribute('aria-label', label);
     btn.title = label;
   }
+  function showSound() {
+    const on = sound.enabled;
+    changeButton('sound', on ? 'sound' : 'muted', on ? 'Mute sound (M)' : 'Turn on sound (M)');
+    $('sound').setAttribute('aria-pressed', String(on));
+    $('mix-toggle').textContent = on ? 'Mute sound' : 'Enable sound';
+    $<HTMLButtonElement>('signal').disabled = !on || motion.paused;
+  }
+  sound.notice = (message) => {
+    showSound();
+    tell(message, 4000);
+  };
+  $('sound').onclick = $('mix-toggle').onclick = () => {
+    const on = sound.enabled;
+    sound.toggle();
+    showSound();
+    if (sound.enabled !== on)
+      tell(on ? 'Sound off' : motion.paused ? 'Sound on when the train runs' : 'Sound on · Adjust volume in Controls (?)');
+  };
+  $('signal').onclick = () => sound.signal();
+  for (const [id, channel] of [['train-volume', 'trains'], ['scenery-volume', 'scenery']] as const) {
+    const control = $<UiSliderElement>(id);
+    const key = 'layoutyard.volume.' + channel;
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved !== null && Number(saved) >= 0 && Number(saved) <= 100) {
+        control.value = Number(saved);
+        sound[channel] = Number(saved) / 100;
+      }
+    } catch { /* The mix still works without storage. */ }
+    control.addEventListener('valuechange', (event) => {
+      const value = Number(event.detail.value);
+      sound[channel] = value / 100;
+      try {
+        localStorage.setItem(key, String(value));
+      } catch { /* Keep the volume for this session. */ }
+    });
+  }
   function sync() {
+    showSound();
     changeButton(
       'play',
       motion.paused ? 'play' : 'pause',
@@ -412,6 +468,8 @@ export function desk(
         Space: 'play',
         KeyB: 'enter-build',
         KeyR: 'reverse',
+        KeyM: 'sound',
+        KeyT: 'signal',
         KeyH: 'hide',
         KeyL: 'daylight',
         KeyF: 'aperture',

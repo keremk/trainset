@@ -31,6 +31,8 @@ The typeface is [Archivo](https://github.com/Omnibus-Type/Archivo), in its wider
 
 The railway has single-key shortcuts. An open menu, list or dialog keeps the keyboard to itself, and so does a focused slider for its arrow keys. Use `keyboardTaken` and `movesSlider` when adding a shortcut.
 
+Run starts muted. The speaker button and **M** enable sound. The next button and **T** play the lead engine's whistle or horn while the train runs. The **?** dialog holds the Trains and Scenery volume sliders. Their levels persist across layouts. Verify the buttons against each layout color and at phone widths with `pnpm check:sound --shots`.
+
 The package is a beta, so its version is pinned. Run the browser checks before updating it.
 
 ## Phones
@@ -61,7 +63,7 @@ Visitors who ask for less motion or less data keep the still. So does the offlin
 
 ## Adding a layout
 
-1. Describe it in [projects.ts](../src/railway/projects.ts) with a title, place, era, track and save key.
+1. Describe it in [projects.ts](../src/railway/projects.ts) with a title, place, era, track, ambience and save key. Choose an [engine sound](../plugin/skills/layout-yard/references/sounds.md) for each locomotive.
 2. Give it a livery in `livery.css` and inspector colors in `bench` in [builder.ts](../src/interface/builder.ts).
 3. Set the window crop and table size in `framing` in [start.ts](../src/start/start.ts).
 4. Render its pictures and clip as above.

@@ -26,6 +26,7 @@ import { lens, stillSamples } from './render/lens.ts';
 import { Navigation, viewsFor, type View } from './render/navigation.ts';
 import { desk } from './interface/desk.ts';
 import { Resolution } from './render/resolution.ts';
+import { railwaySound } from './sound/player.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#railway')!;
 const boot = document.getElementById('boot')!;
@@ -147,6 +148,7 @@ async function start(kept?: Kept) {
     },
   );
   const camera = nav.camera;
+  const sound = railwaySound(project, train, others, motion, camera, kept?.draft?.sounds);
   const render = lens(renderer, camera, railway.lamps, region.bounds, look);
   let builder: Builder | undefined;
   let resume:
@@ -157,6 +159,7 @@ async function start(kept?: Kept) {
     train.stock,
     {
       change: (v, i) => nav.mode(v, i),
+      sound,
       build: () => build(false),
       track: () => showTrack(),
       light: applyLight,
@@ -249,6 +252,7 @@ async function start(kept?: Kept) {
       fov: camera.fov,
     };
     motion.paused = true;
+    sound.silence();
     nav.building = true;
     document.getElementById('desk')!.hidden = true;
     builder ??= new Builder(workshop, scene, renderer, nav, train, library, plots, {
@@ -387,6 +391,7 @@ async function start(kept?: Kept) {
     const activeCamera = studio?.camera ?? camera;
     const focusDistance = studio?.controls.getDistance() ?? nav.focus;
     activeCamera.updateMatrix();
+    sound.update(nav.view === 'cab');
     // Orbit damping, zoom and keyboard travel must still work while the clock is stopped.
     // Avoid rendering and updating the DOM when the paused scene has settled.
     const changed =
@@ -442,6 +447,8 @@ async function start(kept?: Kept) {
     dirty = true;
   });
   canvas.addEventListener('webglcontextlost', () => {
+    sound.silence();
+    motion.paused = true;
     boot.classList.remove('ready');
     boot.textContent = 'Restoring the railway…';
   });
@@ -454,6 +461,7 @@ async function start(kept?: Kept) {
       nav,
       library,
       outcome: made.outcome,
+      sounds: sound.replace,
       building: () => !!builder?.active,
       settle() {
         dirty = true;

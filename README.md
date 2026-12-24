@@ -36,6 +36,8 @@ Inside a layout, open the menu on its name to change to another one. The arrow b
 
 **Design with AI** on the start page connects Claude, ChatGPT or Codex to Layout Yard. Give it a drawing of a track and describe the place and time. It proposes Märklin H0 track on the table. Once you say yes in the chat, it builds the landscape, trains and colors around it. The layout then works like the ones above, and **Parts list** shows the track to order with prices. [How it works](docs/ai-layouts.md).
 
+Every layout comes with sound effects. Claude and Claude Code can choose built-in sounds and may lack the tools to generate new recordings. For a custom effect, try asking Codex with the Sound plugin to add gulls to a harbor railway. Your browser saves the recording with the layout and includes it in **Download file**. [How custom sounds work](docs/ai-layouts.md#sound-effects).
+
 Select **Plan** in the track preview and scrub along the elevation profile. Press **Show scenery** to see how the railway fits into its landscape. **Track plan** returns to the exposed rails. See the [Bernina Pass guide](docs/bernina.md) for routes, cameras, inspiration and physical limits.
 
 ## Build
@@ -66,6 +68,10 @@ Applied edits and saved variants are stored locally for this browser and address
 
 Run restores the previous speed, direction and play or pause state. For a still look at the train, start at [the station](http://127.0.0.1:5187/?still). Press Space to start it moving.
 
+**Press M or tap the speaker to listen.** Try the Station camera as a train passes, then Cab to hear the difference. Engines and wheels follow the train's speed and position. Falkenried has a short steam whistle and meadow birds, Bernina Pass has an electric train in the mountain wind, Kyoto has high-speed trains by the river, and Montana has a long steam whistle over the prairie.
+
+Each visit starts muted. The **?** panel remembers separate volumes for trains and scenery in this browser. Pausing, entering Build or hiding the tab silences the railway. On the site, only the sounds needed for the current layout load when you turn them on.
+
 The normal view keeps a fixed rendering resolution. Try [tracking the tanker](http://127.0.0.1:5187/?car=1&s=36) to inspect the ladder and lettering in motion. [Extra detail](http://127.0.0.1:5187/?fullres&car=1&s=36) raises the pixel budget on capable machines. [Adaptive resolution](http://127.0.0.1:5187/?adaptive) is an optional trade-off on slower devices.
 
 | Action | Control |
@@ -76,9 +82,11 @@ The normal view keeps a fixed rendering resolution. Try [tracking the tanker](ht
 | Choose a camera | 1 Orbit · 2 Follow · 3 Cab · 4 Station · 5 Bridge · 6 Layout · 7 Ski run on Bernina Pass |
 | Follow the next or previous car | Left or right arrow, or the arrows beside the car name |
 | Pause, reverse, adjust speed | Space, R, up or down arrow, or the speed slider |
+| Sound on or off | M or the speaker button |
+| Whistle or horn | T or the horn button while the train runs with sound on |
 | Reposition the train | Click the small route map. Station and Bridge have a placement button. Home returns to the starting composition. |
 | Lighting, miniature focus, interface | L, F, H. Escape restores the interface. |
-| Help | ? |
+| Help and volume controls | ? |
 
 To inspect the planting, try [the station verge](http://127.0.0.1:5187/?still&cam=-5,2.4,42.5,6,1.85,34&s=32), [the riverside spruce](http://127.0.0.1:5187/?still&cam=-48,6.7,37,-40.5,5.85,26&s=32) or [the woodland path](http://127.0.0.1:5187/?still&cam=6,5,13,22,3.8,11&s=32). These are starting points for the Orbit camera. Press 2 to follow the locomotive and Space to set it moving.
 
@@ -109,7 +117,7 @@ pnpm build
 pnpm preview
 ```
 
-The build type-checks the app and creates a cacheable static site in `dist/`, plus the self-contained `dist/falkenried.html`. This file includes all three layouts. Its start page shows still pictures in place of the moving windows and turning tables. Use the printed preview URL for the normal web build. The generated folder is ignored by Git.
+The build type-checks the app and creates a cacheable static site in `dist/`, plus the self-contained `dist/falkenried.html`. This file includes all four layouts and their sounds. Its start page shows still pictures in place of the moving windows and turning tables. Use the printed preview URL for the normal web build. The generated folder is ignored by Git.
 
 With Google Chrome installed, run the browser checks against the production build in another terminal.
 
@@ -120,10 +128,13 @@ pnpm check:start --shots
 pnpm check:bernina --shots --lap
 pnpm check:starters
 pnpm check:browser --profile --shots --lap
+pnpm check:sound --shots
 pnpm check:connector
 ```
 
 The Bernina check switches layouts, inspects track, tries all seven cameras, edits a train and places winter scenery. It checks mobile widths and an offline round trip. Add `--shots` for screenshots under `.local/bernina/` and `--lap` for a timed station circuit.
+
+The sound check measures the audio from all four layouts inside Chrome. It covers changing locomotives, speed, mute, pause, hidden tabs, phone controls, offline use and browsers without audio support. Screenshots go to `.local/sounds/`. The connector check also attaches a whistle, restores it, and plays it from browser storage and from an exported copy.
 
 The start page check turns a table, visits every coach and link, and tries six window sizes. It serves the build with the published headers, so a blocked font, picture or clip fails the check. Screenshots go to `.local/start/`. After changing a scene, build, run `pnpm start-media` to refresh its pictures and clips, then build again. See [the interface guide](docs/interface.md#pictures-and-clips).
 
@@ -159,6 +170,7 @@ pnpm check:live
 | --- | --- |
 | [src/railway](src/railway) | Catalog, layout commands, local save format, route, gauge, vehicle poses, crank geometry and motion |
 | [src/vehicles](src/vehicles) | Individual models, common running gear, finishes, coupling and exhaust |
+| [src/sound](src/sound) | Sound effects made with the Sound plugin, train and scenery playback, camera position and volume |
 | [src/track](src/track) | The track plan, elevations, routes, shared train movement, preview controls and tabletop |
 | [src/project](src/project) | The format of a layout, drafts from AI apps, their storage and the panel beside the track |
 | [src/box](src/box) · [src/made](src/made) | The scenery kit and its isolated worker · building, placing, lighting and photographing what comes out of it |

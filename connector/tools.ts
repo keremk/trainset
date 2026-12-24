@@ -4,6 +4,7 @@ import card from 'virtual:card';
 import { z } from 'zod';
 import { DesignError, design, spent, type Design, type Finding, type TrackDesign } from '../src/track/design.ts';
 import { fileName, limits, type Setting, type TrackVersion } from '../src/project/draft.ts';
+import { ambiences, encodedLimit, slotOf, slots, soundPath } from '../src/project/sounds.ts';
 import { crossingsOf, euro, factsOf, pathOf, placesOf } from '../src/project/facts.ts';
 import { trackOf } from '../src/track/running.ts';
 import { catalog, isEngine, isVehicle, type ModelId, type VehicleId } from '../src/railway/catalog.ts';
@@ -521,7 +522,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
   server.registerTool(
     'update_project',
     {
-      title: 'Set colors, light, train and views',
+      title: 'Set colors, light, train, views and ambience',
       description:
         'Set anything about the layout besides its track and scenery files. Send only the fields that change. Positions are in scene metres: full-size metres with 0, 0 in the middle of the table and y = 0 at the table top.',
       inputSchema: z.strictObject({
@@ -533,6 +534,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
         era: name.optional(),
         train: z.array(z.string().max(48)).min(1).max(16).optional().describe('Vehicles from front to back: ids from the guide topic "models", or made/<name> for vehicles in your own files'),
         speed: z.number().min(5).max(200).optional().describe('km/h'),
+        ambience: z.enum(ambiences).optional().describe('Built-in background sound. Every AI app can choose one. See the sounds guide for optional custom effects.'),
         others: z
           .array(
             z.strictObject({
@@ -656,6 +658,40 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
     },
   );
 
+  server.registerTool(
+    'write_sound',
+    {
+      title: 'Attach a sound effect',
+      description:
+        'Attach one short MP3 to the approved layout. This tool stores audio and cannot generate it. Read the sounds guide before use. Send the actual bytes from a file, or restore or remove an attachment. With no recording, use the built-in effects.',
+      inputSchema: z.strictObject({
+        project,
+        base,
+        slot: z.enum(slots).describe('Background, driving engine, wheels or horn (including a steam whistle)'),
+        mp3: z.string().max(encodedLimit).optional().describe('Plain base64 of an MP3 up to 420 kB. Use the helper in the sounds guide.'),
+        restore: z.number().int().optional().describe('Earlier revision from get_status with detail sounds/<slot>.mp3'),
+        remove: z.boolean().optional().describe('Return to the built-in recording. Earlier versions can be restored.'),
+      }),
+      annotations: change,
+    },
+    async ({ project: value, base: from, slot, mp3, restore, remove }) => {
+      if ([mp3, restore, remove || undefined].filter((v) => v !== undefined).length !== 1)
+        return fail('Send exactly one of mp3, restore or remove.');
+      const file = soundPath(slot);
+      return using(
+        value,
+        ({ room, key }) => room.file(key, file, restore),
+        async (old, { room, key }) => {
+          if (remove && old.text === undefined) return fail('There is no ' + file + '.');
+          const about = (remove ? 'Restores the built-in ' : 'Adds a custom ') + slot + ' sound.';
+          const state = await room.write(key, file, restore === undefined ? mp3 : old.text, about, from);
+          if ('refused' in state) return fail(state.refused);
+          return say({ ...summary(state), file, attached: !remove });
+        },
+      );
+    },
+  );
+
   // The page starts again when new files arrive, and may miss a question then.
   const later = (error: string) =>
     /timeout|closed|seconds/.test(error) ? ' Try again, up to three times: the page may still be building your last change. Behind other windows that takes a large layout over a minute.' : '';
@@ -720,7 +756,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
       inputSchema: earlier(
         z.strictObject({
           project,
-          detail: z.string().max(60).optional().describe('design, path, settings, or the name of a scenery file'),
+          detail: z.string().max(60).optional().describe('design, path, settings, a scenery file or sounds/<slot>.mp3 for its revisions'),
         }),
         ({ wait: _, ...input }) => input,
       ),
@@ -740,9 +776,11 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
             const network = trackOf(track.plan) as Network;
             more.path = pathOf(network);
             more.scene = trackReport(network, track).scene;
-          } else if (detail && fileName.test(detail)) {
+          } else if (detail && (fileName.test(detail) || slotOf(detail))) {
             const file = await room.file(key, detail);
-            more.file = 'refused' in file ? file.refused : (file.text ?? 'There is no such file.');
+            // Never put a large block of base64 in the conversation.
+            more.file = 'refused' in file ? file.refused : file.text === undefined
+              ? 'There is no such file.' : slotOf(detail) ? detail : file.text;
             if ('earlier' in file && file.earlier.length) more.earlierRevisions = file.earlier;
           }
           return say({

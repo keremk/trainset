@@ -22,6 +22,32 @@ body {
   inset: 0 0 auto;
   transition: opacity 0.25s;
 }
+/* The title can elide before the tools reach the Build / Run switch. */
+@media (min-width: 561px) {
+  #desk .bar {
+    grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  }
+}
+#sound[aria-pressed='true'] {
+  color: var(--sel-on);
+  background: var(--sel);
+}
+.sound-mix {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  align-items: center;
+  gap: 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--edge);
+}
+.sound-mix > div {
+  min-width: 0;
+  font-size: 15px;
+}
+.sound-mix .plain {
+  min-width: 110px;
+  padding-inline: 8px;
+}
 #desk > footer {
   position: absolute;
   bottom: max(env(safe-area-inset-bottom), var(--gap));
@@ -337,6 +363,10 @@ body {
   }
 }
 @media (max-width: 560px) {
+  #sound[aria-pressed='true'] {
+    color: var(--on);
+    background: var(--act);
+  }
   .route-panel #map {
     display: none;
   }
@@ -345,6 +375,16 @@ body {
   }
   #desk .bar-tools {
     flex-direction: column;
+  }
+  #subject,
+  #bring {
+    max-width: calc(100% - 124px);
+  }
+  #subject span {
+    min-width: 0;
+    padding-inline: 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .route-panel {
     gap: 2px;
@@ -362,6 +402,13 @@ body {
   }
 }
 @media (max-width: 370px) {
+  .sound-mix {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .sound-mix .plain {
+    grid-column: span 2;
+  }
   #desk .map:not(.route-panel) #restart {
     display: none;
   }

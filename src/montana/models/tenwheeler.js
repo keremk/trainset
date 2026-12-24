@@ -1,6 +1,7 @@
 import { tenWheeler } from '../shared/engines.js';
 export const info = {
   kind: 'locomotive',
+  sound: 'freight',
   name: 'Ten-wheeler No. 328',
   about: 'Freight engine of the Montana Central with a diamond stack and cowcatcher',
   color: 0x46525b,

@@ -260,6 +260,7 @@ export const montana: Project = {
     made('caboose'),
   ],
   speed: 32,
+  ambience: 'prairie',
   others: [
     {
       loop: 'town-loop',

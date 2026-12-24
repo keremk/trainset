@@ -22,15 +22,17 @@ to fill in.
    Say in one sentence that you have a few questions, and end your turn. Their answers are their next message.
 3. **Track.** Read [track](references/track.md). Call `try_track` until the returned picture matches the drawing and the answers. Then send
    that design with `propose_track`, which shows it to the owner in the conversation and in Layout Yard.
-4. **Proposal.** Read [colours](references/colours.md). Call `update_project` with place, era, colors, light, train and `suggestions` for engine, cars,
+4. **Proposal.** Read [colours](references/colours.md). Call `update_project` with place, era, colors, light, train, ambience and `suggestions` for engine, cars,
    buildings, people and scenery. Tell the owner the table size and the price, repeat the link, ask whether they like the track, and end your turn.
 5. **Their answer.** Any yes counts, such as "looks good" or "go on". Call `start_scenery`, and never ask them to confirm it somewhere else.
    If they want a change, make it and propose again.
 6. **Scenery.** Read [scenery](references/scenery.md) and [kit](references/kit.md). Write `landscape.js` and the models file by file with `write_scenery`. Run
-   `check_scenery` after each few files.
+   `check_scenery` after each few files. Choose [sounds](references/sounds.md) for the trains and landscape.
+   If the owner requests new recordings, Codex with the Sound plugin can generate and attach them. When that tool is
+   unavailable, as it may be in Claude, explain the limit and finish with the built-in sounds. No other service is required.
 7. **Improve.** Read [look](references/look.md). Take pictures with `look`, name what is wrong, fix it, and repeat. The first version is never good enough.
 8. **Hand over.** Tell the owner what you built, name two or three views to try, and mention that they can move and repaint things in
-   Build, see the parts list, and download the layout as a file.
+   Build, turn on sound in Run, see the parts list, and download the layout as a file.
 
 From step 6 on the owner may be away for hours. Work through to the end without questions, and decide small things yourself. Mention them
 at the end.

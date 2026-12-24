@@ -29,10 +29,12 @@ export type FromApp =
 export type ToApp =
   | {
       type: 'draft';
-      draft: Omit<Draft, 'files'>;
+      draft: Omit<Draft, 'files' | 'sounds'>;
       // Files that changed or that this page does not have, and the names of all
       files: Draft['files'];
       names: [string, number][];
+      // Separate index so older pages never try to run recordings as scenery files.
+      sounds?: [string, number][];
     }
   | { type: 'ask'; id: string; ask: Ask };
 export type { Suggestion };
