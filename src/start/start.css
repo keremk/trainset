@@ -467,6 +467,13 @@ mask path {
 #design section + section {
   margin-top: 22px;
 }
+#design .flow {
+  counter-reset: step;
+}
+#design section:not(.later) h3::before {
+  counter-increment: step;
+  content: counter(step) '. ';
+}
 #design h3 {
   margin: 0 0 10px;
   font-size: 18px;
@@ -484,6 +491,34 @@ mask path {
 #design .segments {
   display: inline-flex;
   flex-wrap: wrap;
+}
+#design #add-app {
+  margin-bottom: 12px;
+}
+#design .segments svg {
+  display: none;
+  width: 17px;
+  margin-left: 4px;
+}
+#design .segments .connected svg {
+  display: block;
+}
+#design label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  min-height: 44px;
+  margin-top: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#design [type='checkbox'] {
+  appearance: auto;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--act);
+  cursor: inherit;
 }
 #design a:not(.main) {
   color: inherit;

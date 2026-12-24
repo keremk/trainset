@@ -2,6 +2,7 @@
 // pictures and clips, so it never loads the 3D scenes.
 import { layoutUrl } from '../interface/layouts.ts';
 import { icon } from '../interface/icons.ts';
+import { recognize } from '../project/connected.ts';
 import { open, projects, starters, tableSize } from '../railway/projects.ts';
 import type { UiDialogElement } from '../interface/controls.ts';
 import { artwork, type Artwork } from './media.ts';
@@ -65,6 +66,7 @@ async function ownCoaches(): Promise<Coach[]> {
   const { list } = await import('../project/store.ts');
   const all = await list();
   if (!all.length) return [];
+  all.forEach(recognize);
   const [{ compose }, { planPicture }] = await Promise.all([
     import('../project/draft.ts'),
     import('../track/drawing.ts'),

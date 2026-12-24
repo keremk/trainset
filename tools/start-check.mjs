@@ -165,8 +165,42 @@ try {
     assert.equal(await p.locator('[data-steps]:visible').getAttribute('data-steps'), app);
   }
   await shot('design');
-  await p.keyboard.press('Escape');
-  await p.waitForSelector('#design ui-dialog-content', { state: 'hidden' });
+  const headings = () => p.locator('#design h3').allTextContents();
+  const closeDesign = async () => {
+    await p.keyboard.press('Escape');
+    await p.waitForSelector('#design ui-dialog-content', { state: 'hidden' });
+  };
+  const openDesign = async () => {
+    await p.click('header [data-design]');
+    await p.waitForSelector('#design ui-dialog-content[data-open]');
+  };
+  assert.deepEqual(await headings(), ['Connect your AI app, once', 'Ask for a layout', 'Say yes to the track']);
+  // Once an app is connected, asking comes first. The other apps keep their steps.
+  await p.getByLabel('I’ve connected Claude', { exact: true }).check();
+  assert.equal(await p.locator('#design .how:visible').count(), 0);
+  await closeDesign();
+  await p.reload();
+  await p.waitForSelector('#start');
+  await openDesign();
+  assert.deepEqual(await headings(), ['Ask Claude for a layout', 'Say yes to the track', 'Your AI apps']);
+  assert.equal(await p.locator('#design [data-app]:visible').count(), 4);
+  assert.equal(await p.getAttribute('[data-app=claude]', 'aria-label'), 'Claude, connected');
+  await p.click('[data-app=codex]');
+  assert.ok(await p.isVisible('[data-steps=codex] .how'));
+  await shot('design-connected');
+  await p.getByLabel('I’ve connected Codex').check();
+  await closeDesign();
+  await openDesign();
+  assert.equal((await headings())[0], 'Ask Claude or Codex for a layout');
+  // Taking both back brings the setup to the top again.
+  await p.getByLabel('I’ve connected Claude', { exact: true }).uncheck();
+  assert.ok(await p.isVisible('[data-steps=claude] .how'));
+  await p.click('[data-app=codex]');
+  await p.getByLabel('I’ve connected Codex').uncheck();
+  await closeDesign();
+  await openDesign();
+  assert.equal((await headings())[0], 'Connect your AI app, once');
+  await closeDesign();
   await p.setInputFiles('#layout-file', 'package.json');
   await p.waitForFunction(() => /not a Layout Yard/.test(document.getElementById('file-reply').textContent));
   await p.click('#shelf [data-to=' + second + ']');

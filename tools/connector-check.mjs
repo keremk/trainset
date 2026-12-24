@@ -251,6 +251,8 @@ try {
     [localStorage.getItem(name), localStorage.getItem(name + '.base')], storage);
   const current = await page.evaluate(stored, id);
   if (host) assert.equal(current.draft.by, host);
+  // The start page then knows that this app is connected.
+  if (host) assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('layoutyard.apps'))), { [host.toLowerCase()]: true });
   assert.ok(current.working.files['landscape.js']);
   // Scenery code can't reach the network, the site or its storage.
   const spy = `export default async function (kit) {

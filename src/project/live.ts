@@ -1,5 +1,6 @@
 // The line between an open page and the connector that a design tool uses.
 import { readDraft, type Draft } from './draft.ts';
+import { recognize } from './connected.ts';
 import type { Answer, Ask, FromApp, ToApp } from './messages.ts';
 import { forgetKey, keep, type Kept } from './store.ts';
 import { slotOf, slots, soundPath, type Recordings } from './sounds.ts';
@@ -57,6 +58,7 @@ export function follow(kept: Kept, { change, ask, state }: Listener, joining = f
     saving = saving.then(async () => {
       if (over) return;
       await keep({ id: kept.id, draft: next, ...(joining ? { key: kept.key } : {}) }, { create: joining });
+      recognize({ id: kept.id, draft: next });
       joining = false;
       saveError = '';
       document.getElementById('save-warning')?.remove();
