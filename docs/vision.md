@@ -2,7 +2,7 @@
 
 The long-term goal is a browser-based model railway workshop. Someone should be able to describe a dream layout, see it from the table edge, walk the platform, run trains through it, and take home a plan that respects the physical products they can buy.
 
-Four playable starter projects pair a track with a place, era, service and scenery. Falkenried runs a steam train on Single Loop. [Bernina Pass](bernina.md) runs modern Swiss rolling stock through a snowy version of High Crossing. Kyoto in Spring runs two Shinkansen trains on Double Loop. Montana Steam, 1905 runs freight through a valley and a passenger train around a town on a bluff. All of them open in track view before scenery if desired. Users can already mix catalog items between them. Choosing a different place and era for the entire landscape remains a future step. The models and markings are visual interpretations. Product compatibility has not been verified.
+Five playable starter projects pair a track with a place, era, service and scenery. Falkenried runs a steam train on Single Loop. [Bernina Pass](bernina.md) runs modern Swiss rolling stock through a snowy version of High Crossing. Kyoto in Spring runs two Shinkansen trains on Double Loop. Montana Steam, 1905 runs freight through a valley and a passenger train around a town on a bluff. Christmas in Lapland runs the Santa Express around a Christmas market and a night train past a frozen lake. All of them open in track view before scenery if desired. Users can already mix catalog items between them. Choosing a different place and era for the entire landscape remains a future step. The models and markings are visual interpretations. Product compatibility has not been verified.
 
 ## A first experience worth building toward
 

@@ -22,7 +22,7 @@ AI app ── MCP ──→ connector ←── WebSocket ──→ the owner's 
 
 ## One format for every layout
 
-A [project](../src/project/format.ts) holds the track, setting, colors, cameras, light and opening train as plain data. The four starters use it too. A [draft](../src/project/draft.ts) is a project in the making. It keeps what the model asked for, and `compose()` works out the rest: positions, gaps, counts, contrast and camera limits. A design tool therefore can't send a track that doesn't close or text nobody can read.
+A [project](../src/project/format.ts) holds the track, setting, colors, cameras, light and opening train as plain data. The five starters use it too. A [draft](../src/project/draft.ts) is a project in the making. It keeps what the model asked for, and `compose()` works out the rest: positions, gaps, counts, contrast and camera limits. A design tool therefore can't send a track that doesn't close or text nobody can read.
 
 | Layer | Contents | Who decides |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ The browser keeps the last scenery that reached a frame on the same track. A bro
 
 A loop that the main train can't reach gets [a train of its own](../src/vehicles/others.ts). It starts and stops with the main one. Build and the cameras deal with the main train only.
 
-Kyoto in Spring and Montana Steam, 1905 are starters that Claude designed through the connector. Each has a project ([Kyoto](../src/project/kyoto.ts), [Montana](../src/project/montana.ts)), which is the finished draft as plain data, and files ([Kyoto](../src/kyoto), [Montana](../src/montana)), which are the scenery code that the box builds when someone opens it. They load only then. To turn another draft into a starter, download its layout file and run [the import](../tools/starter.mjs), which writes both. Then list the project in [projects.ts](../src/railway/projects.ts), reserve its name in `draft.ts`, set the crop of its window in `start.ts`, choose the scene of its clip in [start-media.mjs](../tools/start-media.mjs) and make its pictures. The tests and `pnpm check:starters` name whatever is missing.
+Christmas in Lapland, Kyoto in Spring and Montana Steam, 1905 are starters that Claude designed through the connector. Each has a project ([Lapland](../src/project/lapland.ts), [Kyoto](../src/project/kyoto.ts), [Montana](../src/project/montana.ts)), which is the finished draft as plain data, and files ([Lapland](../src/lapland), [Kyoto](../src/kyoto), [Montana](../src/montana)), which are the scenery code that the box builds when someone opens it. They load only then. To turn another draft into a starter, download its layout file and run [the import](../tools/starter.mjs), which writes both. Then list the project in [projects.ts](../src/railway/projects.ts), which also sets the order on the start page, reserve its name in `draft.ts`, set the crop of its window in `start.ts`, choose the scene of its clip in [start-media.mjs](../tools/start-media.mjs) and make its pictures. The tests and `pnpm check:starters` name whatever is missing.
 
 ### Adding a track system or scale
 

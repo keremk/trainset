@@ -1,6 +1,6 @@
 // The starters that were designed with an AI model, on the built site with its production headers:
 // from the start page to a changed train, the track plan, the parts list and the offline file.
-//   node tools/starters-check.mjs [kyoto|montana]      Pictures: .local/starters
+//   node tools/starters-check.mjs [lapland|kyoto|montana]      Pictures: .local/starters
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -10,6 +10,7 @@ import { serveSite } from './site.mjs';
 
 // What the pages must say
 const expected = {
+  lapland: { engine: 'Santa Express engine', parts: [/98 pieces/, /Nordic night train/] },
   kyoto: { engine: 'Shinkansen N700S', parts: [/53 pieces/, /Doctor Yellow/] },
   montana: { engine: 'Ten-wheeler No. 328', parts: [/103 pieces/, /Slatted cattle car/] },
 };

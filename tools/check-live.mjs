@@ -94,7 +94,9 @@ try {
   const copy = (await saved()).scenery.at(-1);
   assert.equal(copy.model, 'cottage');
   await page.goto(origin + '/');
-  await page.waitForSelector('[data-coach=falkenried] video.playing');
+  await page.waitForSelector('[data-coach=lapland] video.playing');
+  await page.click('#shelf [data-to=falkenried]');
+  await coachAtRest(page, 'falkenried');
   await page.click('[data-coach=falkenried] .go .main');
   await page.waitForSelector('#boot.ready', { state: 'attached' });
   assert.deepEqual((await saved()).scenery.at(-1), copy);
@@ -125,6 +127,7 @@ try {
 
   // Its scenery is built in the box, which has an address and headers of its own.
   for (const [id, engine] of [
+    ['lapland', 'Santa Express engine'],
     ['kyoto', 'Shinkansen N700S'],
     ['montana', 'Ten-wheeler No. 328'],
   ]) {
@@ -137,7 +140,7 @@ try {
     await moving();
     assert.deepEqual(errors, []);
   }
-  console.log('Kyoto in Spring and Montana Steam, 1905 built their scenery and ran their trains.');
+  console.log('Christmas in Lapland, Kyoto in Spring and Montana Steam, 1905 built their scenery and ran their trains.');
 } finally {
   await browser.close();
 }

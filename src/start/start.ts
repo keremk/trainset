@@ -11,6 +11,7 @@ import { sketchToTrack } from './sketch.ts';
 // Where to crop the window, how large the table stands under it, and whether
 // the window band has its own color and belt line.
 const framing: Record<keyof typeof starters, { focus: number; zoom: number; belt?: boolean }> = {
+  lapland: { focus: 50, zoom: 0.95, belt: true },
   falkenried: { focus: 62, zoom: 1.16 },
   bernina: { focus: 46, zoom: 1, belt: true },
   kyoto: { focus: 50, zoom: 0.98, belt: true },

@@ -1,5 +1,5 @@
 // Regenerate the start page artwork from the real scenes after a build:
-//   node tools/start-media.mjs [falkenried|bernina|kyoto|montana] [tables|clips]
+//   node tools/start-media.mjs [lapland|falkenried|bernina|kyoto|montana] [tables|clips]
 // Uses a fresh browser profile, so saved edits never enter the pictures.
 // The window clips also need ffmpeg on the PATH.
 import { execFileSync } from 'node:child_process';
@@ -45,6 +45,7 @@ async function tables(browser, id, url) {
 // Ten seconds of the Follow camera, cross-faded into a seven second loop.
 // The loop opens on the best view, which is also the still picture.
 const views = {
+  lapland: { query: '&s=66&speed=20', opens: 2 },
   falkenried: { query: '&s=36.5', opens: 1.1 },
   bernina: { query: '&s=70&speed=12', opens: 2 },
   kyoto: { query: '&s=55&speed=20', opens: 2 },

@@ -1,8 +1,8 @@
 # Layout Yard · Trainset
 
-A navigable H0 model railway workshop. Run a steam train around Falkenried, ride a red Swiss electric train through the snow on Bernina Pass, watch the Shinkansen pass Kyoto in cherry blossom, or haul freight below the Rockies in Montana in 1905. Preview the track and its elevations, assemble a train, place houses and figures, then follow it through the finished scene.
+A navigable H0 model railway workshop. Ride the Santa Express around a Christmas market in Lapland, run a steam train around Falkenried, ride a red Swiss electric train through the snow on Bernina Pass, watch the Shinkansen pass Kyoto in cherry blossom, or haul freight below the Rockies in Montana in 1905. Preview the track and its elevations, assemble a train, place houses and figures, then follow it through the finished scene.
 
-[Open Layout Yard](https://layoutyard.com/) · [Ride the Bernina Express](https://layoutyard.com/?layout=bernina&view=follow) · [Visit Kyoto](https://layoutyard.com/?layout=kyoto&view=layout) · [Ride through Montana](https://layoutyard.com/?layout=montana&view=follow) · [Preview High Crossing](https://layoutyard.com/?layout=bernina&track) · [Place a cottage](https://layoutyard.com/?place=cottage) · [Watch the steam train](https://layoutyard.com/?run)
+[Open Layout Yard](https://layoutyard.com/) · [Ride the Santa Express](https://layoutyard.com/?layout=lapland&view=follow) · [Ride the Bernina Express](https://layoutyard.com/?layout=bernina&view=follow) · [Visit Kyoto](https://layoutyard.com/?layout=kyoto&view=layout) · [Ride through Montana](https://layoutyard.com/?layout=montana&view=follow) · [Preview High Crossing](https://layoutyard.com/?layout=bernina&track) · [Place a cottage](https://layoutyard.com/?place=cottage) · [Watch the steam train](https://layoutyard.com/?run)
 
 ![Falkenried with the tank engine and its train at the station](docs/images/falkenried.jpg)
 
@@ -27,6 +27,7 @@ Inside a layout, open the menu on its name to change to another one. The arrow b
 
 | Layout | Track | Try it locally |
 | --- | --- | --- |
+| Christmas in Lapland · Arctic Circle, Christmas Eve | Polar Circle · a big oval with a night train, a raised oval around the Christmas market, two joining lines and three gift sidings | [Track](http://127.0.0.1:5187/?layout=lapland&track) · [Run](http://127.0.0.1:5187/?layout=lapland&view=follow) · [Build](http://127.0.0.1:5187/?layout=lapland&build) |
 | Falkenried · Bavaria, steam era | Single Loop · one continuous circuit with a decorative siding in the finished scene | [Track](http://127.0.0.1:5187/?layout=falkenried&track) · [Run](http://127.0.0.1:5187/?layout=falkenried&view=follow) |
 | Bernina Pass · Swiss Alps, modern era | High Crossing · three circuits, two shuttles, a crossover and a viaduct | [Track](http://127.0.0.1:5187/?layout=bernina&track) · [Run](http://127.0.0.1:5187/?layout=bernina&view=follow) · [Build](http://127.0.0.1:5187/?layout=bernina&build) |
 | Kyoto in Spring · Japan, modern era | Double Loop · two level circuits with a train each, an island platform and four river bridges | [Track](http://127.0.0.1:5187/?layout=kyoto&track) · [Run](http://127.0.0.1:5187/?layout=kyoto&view=follow) · [Build](http://127.0.0.1:5187/?layout=kyoto&build) |
@@ -68,7 +69,7 @@ Applied edits and saved variants are stored locally for this browser and address
 
 Run restores the previous speed, direction and play or pause state. For a still look at the train, start at [the station](http://127.0.0.1:5187/?still). Press Space to start it moving.
 
-**Press M or tap the speaker to listen.** Try the Station camera as a train passes, then Cab to hear the difference. Engines and wheels follow the train's speed and position. Falkenried has a short steam whistle and meadow birds, Bernina Pass has an electric train in the mountain wind, Kyoto has high-speed trains by the river, and Montana has a long steam whistle over the prairie.
+**Press M or tap the speaker to listen.** Try the Station camera as a train passes, then Cab to hear the difference. Engines and wheels follow the train's speed and position. Christmas in Lapland has a steam train in the winter wind, Falkenried has a short steam whistle and meadow birds, Bernina Pass has an electric train in the mountain wind, Kyoto has high-speed trains by the river, and Montana has a long steam whistle over the prairie.
 
 Each visit starts muted. The **?** panel remembers separate volumes for trains and scenery in this browser. Pausing, entering Build or hiding the tab silences the railway. On the site, only the sounds needed for the current layout load when you turn them on.
 
@@ -117,7 +118,7 @@ pnpm build
 pnpm preview
 ```
 
-The build type-checks the app and creates a cacheable static site in `dist/`, plus the self-contained `dist/falkenried.html`. This file includes all four layouts and their sounds. Its start page shows still pictures in place of the moving windows and turning tables. Use the printed preview URL for the normal web build. The generated folder is ignored by Git.
+The build type-checks the app and creates a cacheable static site in `dist/`, plus the self-contained `dist/falkenried.html`. This file includes all five layouts and their sounds. Its start page shows still pictures in place of the moving windows and turning tables. Use the printed preview URL for the normal web build. The generated folder is ignored by Git.
 
 With Google Chrome installed, run the browser checks against the production build in another terminal.
 
@@ -134,7 +135,7 @@ pnpm check:connector
 
 The Bernina check switches layouts, inspects track, tries all seven cameras, edits a train and places winter scenery. It checks mobile widths and an offline round trip. Add `--shots` for screenshots under `.local/bernina/` and `--lap` for a timed station circuit.
 
-The sound check measures the audio from all four layouts inside Chrome. It covers changing locomotives, speed, mute, pause, hidden tabs, phone controls, offline use and browsers without audio support. Screenshots go to `.local/sounds/`. The connector check also attaches a whistle, restores it, and plays it from browser storage and from an exported copy.
+The sound check measures the audio from all five layouts inside Chrome. It covers changing locomotives, speed, mute, pause, hidden tabs, phone controls, offline use and browsers without audio support. Screenshots go to `.local/sounds/`. The connector check also attaches a whistle, restores it, and plays it from browser storage and from an exported copy.
 
 The start page check turns a table, visits every coach and link, and tries six window sizes. It serves the build with the published headers, so a blocked font, picture or clip fails the check. Screenshots go to `.local/start/`. After changing a scene, build, run `pnpm start-media` to refresh its pictures and clips, then build again. See [the interface guide](docs/interface.md#pictures-and-clips).
 

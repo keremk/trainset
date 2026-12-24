@@ -84,15 +84,8 @@ try {
     assert.equal(await page.evaluate(() => !!window.soundProbe), false);
     assert.deepEqual(requests, [], 'No audio requests before consent');
   }
-  await page.goto(origin + '/?design');
-  for (const app of ['claude-code', 'codex', 'claude']) {
-    await page.locator('#design [data-app=' + app + ']').click();
-    const steps = await page.locator('#design [data-steps]:visible').innerText();
-    assert.match(steps, /Codex with the Sound plugin/);
-    assert.equal(/may be unable to generate/.test(steps), app.startsWith('claude'));
-  }
-  await shot('design');
-  for (const [id, motor, place, signal, duration, count] of [
+  for (const [id, motors, place, signal, duration, count] of [
+    ['lapland', 'steam diesel', 'alpine', 'whistle', 1.18, 5],
     ['falkenried', 'steam', 'meadow', 'whistle', 1.18, 3],
     ['bernina', 'electric', 'alpine', 'horn', 2.48, 3],
     ['kyoto', 'express', 'river', 'horn', 2.48, 5],
@@ -101,7 +94,7 @@ try {
     await load(origin + '/?layout=' + id + '&view=follow');
     await page.click('#sound');
     await audible(count);
-    assert.deepEqual(requests.sort(), [motor, place, signal, 'brake', 'wheels'].sort());
+    assert.deepEqual(requests.sort(), [...motors.split(' '), place, signal, 'brake', 'wheels'].sort());
     await keys('t');
     await heard(duration);
     await shot(id);

@@ -2,7 +2,7 @@
 
 [Start page](http://127.0.0.1:5187/) · [All layouts](http://127.0.0.1:5187/?layouts) · [Falkenried builder](http://127.0.0.1:5187/?layout=falkenried&build) · [Bernina Pass builder](http://127.0.0.1:5187/?layout=bernina&build)
 
-![The start page with Falkenried as a green railway coach, its table below the window and Bernina Pass next in line](images/start-page.jpg)
+![The start page with Christmas in Lapland as a dark blue railway coach, its table below the window and Falkenried next in line](images/start-page.jpg)
 
 ## Start page
 
