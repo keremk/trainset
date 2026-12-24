@@ -1,7 +1,7 @@
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  Content-Security-Policy: default-src 'self'; connect-src 'self' wss://layoutyard.com; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'
+  Content-Security-Policy: default-src 'self'; connect-src 'self' wss://layoutyard.com https://eu.i.posthog.com; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'
 
 # Scenery code runs here, cut off from the site: no address of its own, storage or network.
 /box

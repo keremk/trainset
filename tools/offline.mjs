@@ -1,7 +1,7 @@
 // Build a self-contained alternative for file:// use. The normal static site
 // keeps its separate, cacheable engine and app modules.
 import { build } from 'vite';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
@@ -21,13 +21,16 @@ const result = await build({
     box({ embed: true }),
     // The start page keeps one picture of each kind and no clips, so that the
     // file stays small enough to pass around.
+    // Nor does it send or ask anything for analytics.
     {
       name: 'offline-start',
       enforce: 'pre',
       resolveId: (source, importer) =>
         source === './media.ts' && importer?.endsWith('/src/start/start.ts')
           ? resolve('src/start/media-offline.ts')
-          : null,
+          : /\/analytics\.ts$/.test(source) && importer && resolve(dirname(importer), source) === resolve('src/analytics/analytics.ts')
+            ? resolve('src/analytics/analytics-offline.ts')
+            : null,
     },
   ],
   build: {

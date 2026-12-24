@@ -1,6 +1,7 @@
 // Save a copy of a layout, or delete it.
 import { modal, modalHead, type UiDialogElement } from '../interface/controls.ts';
 import { download, load, remove } from '../project/store.ts';
+import { track } from '../analytics/analytics.ts';
 
 export async function manage(root: HTMLElement, id: string) {
   // A Run tab can receive new recordings while the start page is open. Read the
@@ -29,7 +30,10 @@ export async function manage(root: HTMLElement, id: string) {
     $('#really').hidden = !yes;
     $(yes ? '#keep-it' : '#ask-delete').focus();
   };
-  if (draft) $('#save-file').onclick = () => download(draft);
+  if (draft) $('#save-file').onclick = () => {
+    download(draft);
+    track('layout_file', { action: 'downloaded' });
+  };
   $('#ask-delete').onclick = () => ask(true);
   $('#keep-it').onclick = () => ask(false);
   $('#delete-it').onclick = async () => {

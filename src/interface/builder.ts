@@ -19,6 +19,7 @@ import { ModelEditor } from './model-editor.ts';
 import { modelName, type Choice } from '../railway/choices.ts';
 import { $, button, workspace } from './workspace.ts';
 import { icon, type Icon } from './icons.ts';
+import { track } from '../analytics/analytics.ts';
 
 interface Actions {
   resize: () => void;
@@ -325,6 +326,7 @@ export class Builder {
       return;
     }
     const layout = this.db.current;
+    track('layout_edited', { what: cmd.type });
     this.proposal = this.intent = undefined;
     this.collection.stop();
     if (cmd.type === 'insert') this.selected = layout.train[cmd.at].id;

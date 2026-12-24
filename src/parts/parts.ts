@@ -10,6 +10,7 @@ import { plan } from '../track/drawing.ts';
 import type { Network } from '../track/network.ts';
 import { curves, straights } from '../track/parts.ts';
 import { control, pieceName, priced, productPage, shopping, type Item } from '../track/shopping.ts';
+import { privacyLinks, track as count } from '../analytics/analytics.ts';
 
 const link = (article: number, text: string | number = article) =>
   `<a href="${productPage(article)}" target="_blank" rel="noopener">${text}</a>`;
@@ -145,6 +146,7 @@ export function parts(project: OpenProject, draft?: Draft) {
             : ''
         }
         <p class="missing">Not counted: supports for raised track, wires, the table${things.length ? ', and items without a price' : ''}.</p>
+        ${privacyLinks()}
       </section>
       <section class="lists">
         <div class="segments" role="group" aria-label="Lists">${tabs
@@ -173,7 +175,10 @@ export function parts(project: OpenProject, draft?: Draft) {
     tr.onpointerleave = tr.onblur = () => mark();
   }
   $('#to-track').onclick = () => location.assign(layoutUrl(project.id, 'track'));
-  $('#print-list').onclick = () => window.print();
+  $('#print-list').onclick = () => {
+    count('parts_list_used', { how: 'printed' });
+    window.print();
+  };
   const copy = $<HTMLButtonElement>('#copy-list');
   copy.onclick = async () => {
     const lines = list
@@ -190,6 +195,7 @@ export function parts(project: OpenProject, draft?: Draft) {
       () => 'Could not copy',
     );
     copy.textContent = done;
+    if (done === 'Copied') count('parts_list_used', { how: 'copied' });
     setTimeout(() => (copy.textContent = 'Copy list'), 1800);
   };
   const avoid = root.querySelector<HTMLButtonElement>('#avoid');

@@ -12,6 +12,7 @@ export default defineConfig({
       '@ui-sdk/web/menu',
       '@ui-sdk/web/select',
       '@ui-sdk/web/slider',
+      'posthog-js/dist/module.slim.no-external',
       'three',
       'three/addons/controls/OrbitControls.js',
       'three/addons/geometries/RoundedBoxGeometry.js',
@@ -28,6 +29,7 @@ export default defineConfig({
           if (id.includes('/three/build/three.core.js')) return 'three-core';
           if (id.includes('/three/build/three.module.js') || id.includes('/three/examples/jsm/'))
             return 'three-webgl';
+          if (id.includes('/posthog-js/')) return 'posthog';
         },
       },
     },

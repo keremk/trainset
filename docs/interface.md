@@ -35,6 +35,8 @@ Run starts muted. The speaker button and **M** enable sound. The next button and
 
 The package is a beta, so its version is pinned. Run the browser checks before updating it.
 
+The [analytics banner](analytics.md#consent) sits at the top right under the header and takes the colors of the layout. On phones it fills the width. It stays until the visitor answers. Every help dialog ends with the links to the privacy notice and to the banner.
+
 ## Phones
 
 Safari's bars leave an iPhone about 714 px of page height upright and as little as

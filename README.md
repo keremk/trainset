@@ -107,6 +107,7 @@ While paused, let the camera settle for a moment. On supported devices the view 
 - [Compare the first and revised models](docs/comparison.html) with the same camera. The [In motion view](docs/comparison.html#motion) compares the earlier and revised image filters with both trains running. The launch link uses the portable file when opened from disk.
 - [Shader guide](shaders-for-a-model-railway.html) contains the original concept artwork and the educational examples.
 - [Vertical slice review](docs/vertical-slice.md) covers the rendering techniques, repeatable views, speed measurements and current limits.
+- [Analytics](docs/analytics.md) lists what the site counts, the consent banner and the PostHog dashboard.
 - [Architecture under evaluation](docs/architecture.md) explains how editable layout data, railway logic and the 3D scene fit together.
 - [Product direction](docs/vision.md) describes the potential path from a virtual layout to a checked physical parts list.
 
@@ -131,6 +132,7 @@ pnpm check:starters
 pnpm check:browser --profile --shots --lap
 pnpm check:sound --shots
 pnpm check:connector
+pnpm check:analytics
 ```
 
 The Bernina check switches layouts, inspects track, tries all seven cameras, edits a train and places winter scenery. It checks mobile widths and an offline round trip. Add `--shots` for screenshots under `.local/bernina/` and `--lap` for a timed station circuit.
@@ -182,8 +184,9 @@ pnpm check:live
 | [src/render](src/render) | Camera, lighting, geometry batching, render resolution and photographic effects |
 | [src/shaders](src/shaders) | GLSL for paint, foliage, ground, placement outlines, water, shadows and the lens |
 | [src/start](src/start) | Start page, its pictures and window clips |
+| [src/analytics](src/analytics) | Page counts, the consent banner and the privacy notice |
 | [src/interface](src/interface) | Layout colors, shared controls, builder, catalog, placement controls, train strip, inspector, driver controls, keyboard and touch |
 | [tests](tests) · [tools](tools) | Simulation, landscape and placement tests, browser checks, lap comparisons and offline packaging |
 | [docs](docs) | Product, design and visual review material |
 
-The local shader skill installation is optional for building the project. Its source revision is recorded in [skills-lock.json](skills-lock.json). See [third-party notices](public/third-party.txt) for Three.js, UI SDK, the Archivo typeface, Tabler Icons and the adapted GLSL functions.
+The local shader skill installation is optional for building the project. Its source revision is recorded in [skills-lock.json](skills-lock.json). See [third-party notices](public/third-party.txt) for Three.js, UI SDK, the Archivo typeface, Tabler Icons, PostHog and the adapted GLSL functions.

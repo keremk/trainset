@@ -11,6 +11,7 @@
 import { modal, modalHead, type UiDialogElement } from '../interface/controls.ts';
 import { icon } from '../interface/icons.ts';
 import { connectedApps, rememberApp, type App } from '../project/connected.ts';
+import { track } from '../analytics/analytics.ts';
 
 const address = 'https://layoutyard.com/mcp';
 const copy = (text: string) =>
@@ -62,6 +63,7 @@ export function openDesign(root: HTMLElement) {
   const dialog = root.querySelector<UiDialogElement>('#design') ?? build(root);
   dialog.dispatchEvent(new Event('restart'));
   dialog.open = true;
+  track('design_opened', {});
 }
 function build(root: HTMLElement) {
   // On a phone the keyboard would cover the rest.
@@ -154,6 +156,7 @@ function build(root: HTMLElement) {
   for (const b of every('[data-app]')) b.onclick = () => choose(b.dataset.app as App);
   $('#connect-app').onclick = $('#connect-again').onclick = () => {
     show('connect');
+    track('connect_opened', { app: app.id });
     $(`[data-connect="${app.id}"] :is(a, button)`).focus();
   };
   for (const a of every('[data-connect] a')) a.addEventListener('click', () => emphasize(true));
@@ -165,6 +168,7 @@ function build(root: HTMLElement) {
   for (const a of every('[data-go]'))
     a.onclick = () => {
       rememberApp(app.id);
+      track('design_sent', { app: app.id });
       sent = wish.value;
       $('#next').innerHTML = [
         app.first,

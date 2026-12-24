@@ -30,11 +30,14 @@
     "deploy:www": "node tools/deploy.mjs www",
     "rollback:production": "node tools/deploy.mjs rollback",
     "rollback:connector": "node tools/deploy.mjs rollback-connector",
-    "check:live": "node tools/check-live.mjs"
+    "check:live": "node tools/check-live.mjs",
+    "check:analytics": "node tools/analytics-check.mjs",
+    "analytics:dashboard": "node tools/analytics-dashboard.mjs"
   },
   "dependencies": {
     "@ui-sdk/core": "0.1.0-beta.26",
     "@ui-sdk/web": "0.1.0-beta.26",
+    "posthog-js": "1.458.0",
     "three": "0.180.0"
   },
   "devDependencies": {

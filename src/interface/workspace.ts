@@ -2,6 +2,7 @@ import { brand } from './layouts.ts';
 import { activeProject } from '../railway/projects.ts';
 import { modal, modalHead, picker, slider } from './controls.ts';
 import { icon, type Icon } from './icons.ts';
+import { privacyLinks } from '../analytics/analytics.ts';
 
 export const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
 export const button = (id: string, image: Icon, label: string, word = '') =>
@@ -190,7 +191,8 @@ export function workspace() {
       </dl>
       <p>Select a building or person to move, rotate, duplicate, edit or remove it. Changes save in this browser.</p>
       <p>H0 models are visual approximations. Dimensions and fit are unverified.</p>
-      <div class="actions"><button id="reset-layout" class="plain">Restore starting layout</button></div>`,
+      <div class="actions"><button id="reset-layout" class="plain">Restore starting layout</button></div>
+      ${privacyLinks()}`,
     )}`;
   document.body.append(root);
   return root;

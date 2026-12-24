@@ -10,6 +10,7 @@ import { projects } from '../railway/projects.ts';
 import type { Track } from './network.ts';
 import { configure, setStart, serviceSpeed } from './running.ts';
 import { scale } from '../railway/line.ts';
+import { privacyLinks } from '../analytics/analytics.ts';
 
 export function study(options?: {
   train: Vehicle[];
@@ -77,7 +78,7 @@ export function study(options?: {
   get('plan-name').textContent = track.title;
   document.querySelector('.title p')!.textContent = metres + space + '·' + space + track.summary;
   get('fit').querySelector('ui-dialog-title')!.textContent = track.title;
-  get('fit').querySelector('.modal-head')!.insertAdjacentHTML('afterend', fitNotes(track));
+  get('fit').querySelector('.modal-head')!.insertAdjacentHTML('afterend', fitNotes(track) + (options ? privacyLinks() : ''));
   canvas.setAttribute(
     'aria-label',
     track.title + ' model railway. Drag to orbit. Use scroll or pinch to zoom.',

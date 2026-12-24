@@ -4,6 +4,7 @@ import { installThemes } from './project/theme.ts';
 import type { Kept } from './project/store.ts';
 import { initialLayout, readTrain } from './railway/layout.ts';
 import { layoutUrl, switchView } from './interface/layouts.ts';
+import { trackPage } from './analytics/analytics.ts';
 
 const query = new URLSearchParams(location.search);
 // Links into a layout carry at least one of these. Any other address,
@@ -29,6 +30,17 @@ async function openStart() {
     theme(import('./start/start.css?inline')),
   ]);
   await start(query);
+  boot.remove();
+}
+async function openPrivacy() {
+  document.title = 'Privacy notice — Layout Yard';
+  document.getElementById('railway')!.remove();
+  document.getElementById('desk')!.remove();
+  const [{ privacy }] = await Promise.all([
+    import('./analytics/privacy.ts'),
+    theme(import('./analytics/privacy.css?inline')),
+  ]);
+  privacy();
   boot.remove();
 }
 async function openTrack(project: OpenProject, kept?: Kept) {
@@ -135,6 +147,7 @@ async function openPage() {
     history.replaceState(null, '', layoutUrl(id, 'track'));
     installThemes(Object.values(projects), projects.falkenried.theme);
     watchRemoval(id);
+    trackPage('waiting', id);
     return openWaiting({ id, key, saved: 0 }, true);
   }
   const wanted = query.get('layout');
@@ -155,8 +168,18 @@ async function openPage() {
   document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = inside
     ? getComputedStyle(document.documentElement).getPropertyValue('--body')
     : '#262b28';
-  if (!inside) return openStart();
-  if (kept && !kept.draft?.track) return openWaiting(kept);
+  if (!inside) {
+    const notice = query.has('privacy');
+    trackPage(notice ? 'privacy' : query.has('layouts') ? 'layouts' : 'home');
+    return notice ? openPrivacy() : openStart();
+  }
+  const waiting = kept && !kept.draft?.track;
+  const building = ['build', 'model', 'place'].some((name) => query.has(name));
+  trackPage(
+    waiting ? 'waiting' : query.has('parts') ? 'parts' : query.has('track') ? 'track' : building ? 'build' : 'run',
+    id,
+  );
+  if (waiting) return openWaiting(kept!);
   if (query.has('parts')) return openParts(project, kept);
   return query.has('track') ? openTrack(project, kept) : openLayout(project, kept);
 }

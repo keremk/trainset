@@ -28,6 +28,7 @@ import { Navigation, viewsFor, type View } from './render/navigation.ts';
 import { desk } from './interface/desk.ts';
 import { Resolution, graphics } from './render/resolution.ts';
 import { railwaySound } from './sound/player.ts';
+import { trackPage } from './analytics/analytics.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#railway')!;
 const boot = document.getElementById('boot')!;
@@ -259,6 +260,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
 
   function build(initial: boolean) {
     if (builder?.active) return;
+    trackPage('build', id);
     resume = {
       view: nav.view,
       id: train.items[nav.subject].id,
@@ -295,6 +297,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
         renderer.shadowMap.needsUpdate = true;
       },
       run: (selected) => {
+        trackPage('run', id);
         const previous = resume!;
         motion.paused = previous.paused;
         nav.building = false;

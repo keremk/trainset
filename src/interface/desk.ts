@@ -19,6 +19,7 @@ import { icon, viewIcon, type Icon } from './icons.ts';
 import type { RailwaySound } from '../sound/player.ts';
 import type { Graphics } from '../render/resolution.ts';
 import { signalFor } from '../sound/mix.ts';
+import { privacyLinks, track as count } from '../analytics/analytics.ts';
 
 const names: Record<string, string> = { free: 'Orbit', follow: 'Follow', cab: 'Cab', layout: 'Layout' };
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -151,7 +152,8 @@ export function desk(
    <dl>${help(views.length)
      .map(([action, key]) => '<div><dt>' + action + '</dt><dd>' + key + '</dd></div>')
      .join('')}</dl>
-   <p>Double-click a car to follow it. Double-click a detail on that car to keep it in view as it moves. In Cab, drag to look around. Choose Follow again to return to the locomotive.</p>`,
+   <p>Double-click a car to follow it. Double-click a detail on that car to keep it in view as it moves. In Cab, drag to look around. Choose Follow again to return to the locomotive.</p>
+   ${privacyLinks()}`,
  )}`;
   connectBrand(root, id, 'run', (url) => location.assign(url), hooks.track);
   let trace: SVGPathElement | undefined;
@@ -314,6 +316,7 @@ export function desk(
     const on = sound.enabled;
     sound.toggle();
     showSound();
+    if (sound.enabled && !on) count('sound_turned_on', {});
     if (sound.enabled !== on)
       tell(on ? 'Sound off' : motion.paused ? 'Sound on when the train runs' : 'Sound on · Adjust volume in Controls (?)');
   };

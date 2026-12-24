@@ -1,0 +1,68 @@
+/* The top right corner is free on every page. The bottom holds the controls. */
+#analytics-banner {
+  position: fixed;
+  z-index: 8;
+  top: calc(var(--bar) + 76px);
+  right: max(var(--cut-r), 20px);
+  width: 360px;
+  max-height: calc(100dvh - var(--bar) - 88px);
+  padding: 18px 20px;
+  overflow: auto;
+  color: var(--ink);
+  background: var(--raise);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  box-shadow: var(--lift);
+  font-size: 15px;
+  line-height: 1.45;
+  user-select: text;
+}
+#analytics-banner p {
+  color: color-mix(in srgb, var(--ink) 88%, var(--raise));
+  text-wrap: pretty;
+}
+#analytics-banner a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+#analytics-banner div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+  margin-top: 14px;
+}
+.privacy-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+p.privacy-links > :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.privacy-links button:hover {
+  background: none;
+}
+@media (max-width: 760px), (max-height: 540px) {
+  #analytics-banner {
+    top: calc(var(--bar) + 10px);
+    max-height: calc(100dvh - var(--bar) - 20px);
+  }
+}
+@media (max-width: 560px) {
+  #analytics-banner {
+    left: 10px;
+    right: 10px;
+    width: auto;
+    padding: 15px 17px;
+  }
+}
+@media print {
+  #analytics-banner {
+    display: none;
+  }
+}

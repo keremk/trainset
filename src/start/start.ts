@@ -7,6 +7,7 @@ import { open, projects, starters, tableSize } from '../railway/projects.ts';
 import type { UiDialogElement } from '../interface/controls.ts';
 import { artwork, type Artwork } from './media.ts';
 import { sketchToTrack } from './sketch.ts';
+import { privacyLinks, track, trackPage } from '../analytics/analytics.ts';
 
 // Where to crop the window, how large the table stands under it, and whether
 // the window band has its own color and belt line.
@@ -54,7 +55,8 @@ const helpText = `
     <div><dt>Next coach</dt><dd>Scroll sideways, or use ← and →</dd></div>
     <div><dt>Design with AI</dt><dd>Turn your own drawing into a layout with Claude, ChatGPT or Codex</dd></div>
   </dl>
-  <p>This browser saves your changes for each layout separately.</p>`;
+  <p>This browser saves your changes for each layout separately.</p>
+  ${privacyLinks()}`;
 
 const starterCoach = (id: keyof typeof starters): Coach => {
   const { title, description, place, era, track } = projects[id];
@@ -273,6 +275,7 @@ export async function start(query: URLSearchParams) {
   };
   function show(yard: boolean) {
     root.classList.toggle('yard', yard);
+    trackPage(yard ? 'layouts' : 'home');
     if (yard) $('#yard').scrollTop = 0;
     else {
       mark(current);
@@ -432,6 +435,7 @@ export async function start(query: URLSearchParams) {
     const { openFile } = await import('../project/store.ts');
     try {
       const id = await openFile(picked);
+      track('layout_file', { action: 'opened' });
       const { draft } = (await (await import('../project/store.ts')).load(id))!;
       const ready = draft?.track && draft.approved === draft.track.revision && Object.keys(draft.files).length;
       location.assign(layoutUrl(id, ready ? 'run' : 'track'));

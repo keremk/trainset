@@ -5,6 +5,7 @@ dist/
 .wrangler/
 .dev.vars*
 .deploy.vars
+.publish.vars
 .DS_Store
 *.log
 .env*
