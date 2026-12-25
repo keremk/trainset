@@ -258,18 +258,19 @@ export default function (kit) {
   for (const p of [road, santaRoad]) kit.road(p, { color: 0x85807d, edge: 0xd9dee6 });
   for (const p of [lakePath, workPath, iglooPath]) kit.road(p, { color: 0x9a9592, edge: 0xdfe4eb });
   // A groomed ski trail round the lake, and one from the igloos into the forest
-  const ribbon = (path, off, half, lift, color, name) => {
+  const tracks = (color) => kit.material({ roughness: 0.95, side: T.DoubleSide, dress: { color: `diffuseColor.rgb = vec3(${color}) * (.94 + .1 * kNoise(kPos.xz * 1.7));` } });
+  const groomed = tracks('.72, .77, .85'), grooves = tracks('.46, .55, .70');
+  const ribbon = (path, off, half, lift, skin, name) => {
     const pos = [], index = [], q = path.closed || path === trails[0] ? [...path.points, path.points[0]] : path.points;
     q.forEach((p, i) => { const n = q[Math.min(i + 1, q.length - 1)], o = q[Math.max(i - 1, 0)], L = Math.hypot(n.x - o.x, n.z - o.z) || 1, dx = (n.x - o.x) / L, dz = (n.z - o.z) / L; for (const s of [-half, half]) { const x = p.x - dz * (off + s), z = p.z + dx * (off + s); pos.push(x, Y(x, z) + lift, z); } if (i) { const a = i * 2 - 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.computeVertexNormals();
-    const m = kit.material({ roughness: 0.95, side: T.DoubleSide, dress: { color: `diffuseColor.rgb = vec3(${color}) * (.94 + .1 * kNoise(kPos.xz * 1.7));` } });
-    const mesh = kit.mesh(g, m, name); if (mesh) mesh.castShadow = false;
+    const mesh = kit.mesh(g, skin, name); if (mesh) mesh.castShadow = false;
   };
   const trails = [
     kit.path([[-74, 4], [-79, 20], [-90, 31], [-112, 33.5], [-138, 31.5], [-156, 22], [-168, 4], [-170, -16], [-161, -33], [-140, -46], [-119, -55.5], [-100, -52], [-84, -38], [-75, -24], [-73, -8]], 2, true),
     kit.path([[92, 72], [108, 66.5], [126, 57], [142, 41], [140, 33]], 2),
   ];
-  trails.forEach((p) => { for (const s of [-0.9, -0.3, 0.3, 0.9]) ribbon(p, s, 0.3, 0.075, '.72, .77, .85', 'Ski trail'); for (const s of [-0.62, -0.32, 0.32, 0.62]) ribbon(p, s, 0.05, 0.095, '.46, .55, .70', 'Ski tracks'); });
+  trails.forEach((p) => { for (const s of [-0.9, -0.3, 0.3, 0.9]) ribbon(p, s, 0.3, 0.075, groomed, 'Ski trail'); for (const s of [-0.62, -0.32, 0.32, 0.62]) ribbon(p, s, 0.05, 0.095, grooves, 'Ski tracks'); });
   const skiers = kit.batch('Skiers');
   [[0, 0.07], [0, 0.2], [0, 0.225], [0, 0.33], [0, 0.45], [0, 0.6], [0, 0.63], [0, 0.88], [1, 0.3], [1, 0.62], [1, 0.68]].forEach(([n, t], i) => {
     const q = trails[n].points, k = Math.floor(t * (q.length - 2)) + 1, p = q[k], d = q[k + 1], turn = Math.atan2(d.x - p.x, d.z - p.z), L = Math.hypot(d.x - p.x, d.z - p.z) || 1, x = p.x - ((d.z - p.z) / L) * 0.47, z = p.z + ((d.x - p.x) / L) * 0.47;
@@ -413,7 +414,9 @@ export default function (kit) {
   kit.trees([[-54, -32, 9], [-51, -22, 7], [-30, -38, 8], [-26, -30, 6.5], [-47, 8, 7], [-40, 14, 8.5], [-22, 14, 6], [118, 4, 7], [114, 10, 8.5], [120, -24, 9], [-29, 44, 8], [-6, 46, 6.5], [40.5, 38, 7], [26.5, 34, 6], [-34, 70, 7], [-15, 72, 5], [23, 68, 6], [61.5, 41, 6.5], [-38, 43, 8], [-52, 47, 7], [-106, 50, 8], [-108, 58, 6.5], [-86, 66.5, 5]].map(([x, z, h]) => ({ x, z, kind: 'spruce', h, tall: true })));
   kit.trees(kit.scatter(70, { gap: 3, seed: 21, clear: 4, where: (x, z, l) => l.slope < 0.5 && lakeR(x, z) > 1.2 && lakeR(x, z) < 1.55 && z > 6 ? 0.5 : 0 }).map((s) => ({ ...s, kind: 'broadleaf', h: 4.5 + s.size * 2.5, color: 0x8a7f74 })));
   kit.trees(kit.scatter(170, { gap: 2.2, seed: 8, clear: 3, where: (x, z, l) => l.slope < 0.6 && !clearing(x, z) && noise(x * 0.1, z * 0.1) > 0.52 }).map((s) => ({ ...s, kind: s.size > 0.5 ? 'bush' : 'shrub' })));
-  kit.rocks(kit.scatter(210, { seed: 4, clear: 2.8, where: (x, z, l) => (l.slope > 0.45 ? 0.8 : 0) + (Math.abs(lakeR(x, z) - 1.2) < 0.07 ? 0.5 : 0) + (nearPool(x, z) > 1.35 && nearPool(x, z) < 1.8 ? 0.5 : 0) }).map((s) => ({ ...s, size: 0.35 + s.size ** 2 * 1.5 })), 0x70757d);
+  const stones = kit.scatter(210, { seed: 4, clear: 2.8, where: (x, z, l) => (l.slope > 0.45 ? 0.8 : 0) + (Math.abs(lakeR(x, z) - 1.2) < 0.07 ? 0.5 : 0) + (nearPool(x, z) > 1.35 && nearPool(x, z) < 1.8 ? 0.5 : 0) }).map((s) => ({ ...s, size: 0.35 + s.size ** 2 * 1.5 }));
+  // There are three shapes of rock. Up to 59 copies of a shape are drawn in one go, wherever they lie.
+  for (let i = 0; i < stones.length; i += 3 * 59) kit.rocks(stones.slice(i, i + 3 * 59), 0x70757d);
 
   northernLights(kit, [{ z: -84, bend: 7, from: -190, to: 190 }, { z: -96, bend: 9, from: -170, to: 180 }]);
   lamps.slice(0, 64).forEach(([p, o]) => kit.lamp(p, o));

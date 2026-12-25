@@ -1,7 +1,8 @@
 import { winter, present, star } from '../shared/winter.js';
+import { joined } from '../shared/joined.js';
 export const info = { kind: 'building', name: 'Giant Christmas tree', about: 'Twenty-metre spruce with baubles, lights and presents', color: 0x2c5638, paints: [{ name: 'Baubles', color: 0xb3231d }] };
 export default function (kit) {
-  const b = kit.batch('Christmas tree'), F = winter(kit), { boards, enamel, matte, stone, metal, blackIron } = kit.finish;
+  const b = joined(kit, 'Christmas tree'), F = winter(kit), { boards, enamel, matte, stone, metal, blackIron } = kit.finish;
   const r = kit.random(11), TAU = kit.TAU;
   const H = 19.5, base = 2.3, R = 5.6;
   const radius = (y) => R * Math.pow(kit.clamp((H - y) / (H - base), 0, 1), 0.92);

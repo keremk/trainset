@@ -1,8 +1,9 @@
 import { winter, lightString } from '../shared/winter.js';
 import { folk } from '../shared/folk.js';
+import { joined } from '../shared/joined.js';
 export const info = { kind: 'building', name: 'Ice castle', about: 'Towers of clear ice with a slide', color: 0xa9d8ea };
 export default function (kit) {
-  const b = kit.batch('Ice castle'), F = winter(kit), { TAU, PI } = kit;
+  const b = joined(kit, 'Ice castle'), F = winter(kit), { TAU, PI } = kit;
   const ice = kit.material({
     roughness: 0.12,
     dress: {

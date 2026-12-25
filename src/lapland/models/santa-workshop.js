@@ -1,7 +1,8 @@
 import { winter, icicles, garland, wreath, lightString, present, candyCane, star } from '../shared/winter.js';
+import { joined } from '../shared/joined.js';
 export const info = { kind: 'building', name: "Santa's workshop", about: 'Red toy factory with a clock tower, loading doors and a gift chute', color: 0x9a2a21, paints: [{ name: 'Trim', color: 0xf3ede0 }, { name: 'Doors', color: 0x2f5a3c }] };
 export default function (kit) {
-  const b = kit.batch('Workshop'), F = winter(kit), { boards, stone, satin, metal, brick, matte, blackIron, enamel } = kit.finish, { PI, TAU } = kit;
+  const b = joined(kit, 'Workshop'), F = winter(kit), { boards, stone, satin, metal, brick, matte, blackIron, enamel } = kit.finish, { PI, TAU } = kit;
   const red = 0x9a2a21, white = 0xf3ede0, green = 0x2f5a3c, gold = 0xd9a63a, roof = 0x3f434b, [w, h, d] = [21, 5.6, 9.4];
   kit.wall(b, 0x84878c, [0, 0.35, 0], [w + 0.4, 0.7, d + 0.4], stone);
   kit.wall(b, red, [0, 0.7 + h / 2, 0], [w, h, d], boards);

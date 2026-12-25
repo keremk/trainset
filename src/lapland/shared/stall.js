@@ -1,8 +1,9 @@
 import { winter, garland, icicles, lightString, star } from './winter.js';
 import { folk } from './folk.js';
+import { joined } from './joined.js';
 
 export function stall(kit, { sign, goods, wood = 0x8d5e39, roof = 0x7d241e, cloth = 0xa3241d, coat = 0x35513f, seed = 1 }) {
-  const b = kit.batch('Market stall'), F = winter(kit), { boards, matte, satin, blackIron, enamel, metal } = kit.finish;
+  const b = joined(kit, 'Market stall'), F = winter(kit), { boards, matte, satin, blackIron, enamel, metal } = kit.finish;
   const w = 3.5, d = 2.3, h = 2.35, r = kit.random(seed), dark = kit.blend(wood, 0x2c1c12, 0.45);
   kit.wall(b, dark, [0, 0.1, 0], [w + 0.12, 0.2, d + 0.12], boards);
   kit.wall(b, wood, [0, 0.2 + h / 2, -d / 2 + 0.06], [w, h, 0.1], boards);

@@ -1,7 +1,8 @@
 import { winter, logBox, icicles, garland, wreath, lightString } from '../shared/winter.js';
+import { joined } from '../shared/joined.js';
 export const info = { kind: 'building', name: 'Market station', about: 'Log station with a clock gable and a long canopy', color: 0x8a5c39, paints: [{ name: 'Doors and frames', color: 0x9c2b22 }] };
 export default function (kit) {
-  const b = kit.batch('Market station'), F = winter(kit), { boards, stone, matte, satin, metal, blackIron, brick } = kit.finish, { PI } = kit;
+  const b = joined(kit, 'Market station'), F = winter(kit), { boards, stone, matte, satin, metal, blackIron, brick } = kit.finish, { PI } = kit;
   const red = 0x9c2b22, white = 0xf1ece0, roof = 0x43474f;
   kit.wall(b, 0x83868b, [0, 0.3, 0], [19, 0.6, 8.2], stone);
   logBox(kit, b, F, { y: 0.6, w: 18, h: 3.5, d: 7.2 });

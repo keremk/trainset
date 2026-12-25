@@ -1,7 +1,8 @@
 import { winter, logBox, icicles, garland, wreath, lightString } from './winter.js';
+import { joined } from './joined.js';
 // A log chalet with a loft, a porch and the things that people leave outside.
 export function cabin(kit, { w = 8.4, d = 7, h = 2.9, log = 0x8a5c39, trim = 0x9c2b22, roof = 0x43474f, rise = 3.4, door = 0x2f5a3c, name = null, seed = 1, balcony = true, extra = null }) {
-  const b = kit.batch('Chalet'), F = winter(kit), { boards, stone, satin, matte, blackIron, brick } = kit.finish, { PI } = kit;
+  const b = joined(kit, 'Chalet'), F = winter(kit), { boards, stone, satin, matte, blackIron, brick } = kit.finish, { PI } = kit;
   const base = 0.75, top = base + h, cream = 0xf1ece0;
   b.box(0x7f8287, [0, base / 2, 0.8], [w + 0.6, base, d + 2.1], stone);
   logBox(kit, b, F, { y: base, w, h, d, color: log });

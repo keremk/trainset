@@ -1,7 +1,8 @@
 import { winter, icicles, wreath } from '../shared/winter.js';
+import { joined } from '../shared/joined.js';
 export const info = { kind: 'building', name: 'Glass igloo', about: 'Heated glass dome with a bed under the northern lights', color: 0xe9eef2, paints: [{ name: 'Blanket', color: 0xb3261f }] };
 export default function (kit) {
-  const b = kit.batch('Glass igloo'), F = winter(kit), { satin, boards, matte, enamel, blackIron } = kit.finish, { T, PI, TAU } = kit;
+  const b = joined(kit, 'Glass igloo'), F = winter(kit), { satin, boards, matte, enamel, blackIron } = kit.finish, { T, PI, TAU } = kit;
   const R = 3.1, y0 = 0.35;
   b.cyl(0x8a5f3f, [0, 0.2, 0], R + 0.12, 0.4, 'y', boards, 36);
   b.cyl(0xa87a52, [0, 0.42, 0], R - 0.05, 0.05, 'y', boards, 36);

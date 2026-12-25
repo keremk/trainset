@@ -1,7 +1,8 @@
 import { winter, wreath, icicles, garland } from '../shared/winter.js';
+import { joined } from '../shared/joined.js';
 export const info = { kind: 'building', name: 'Lapland church', about: 'Red timber church with white corners and a shingled spire', color: 0x8c2a20, paints: [{ name: 'Trim', color: 0xf1ece0 }] };
 export default function (kit) {
-  const b = kit.batch('Church'), F = winter(kit), { boards, stone, matte, satin, metal, blackIron } = kit.finish, { PI } = kit;
+  const b = joined(kit, 'Church'), F = winter(kit), { boards, stone, matte, satin, metal, blackIron } = kit.finish, { PI } = kit;
   const red = 0x8c2a20, white = 0xf1ece0, [w, h, d] = [8.4, 4.6, 12];
   kit.wall(b, 0x85868a, [0, 0.35, -1.5], [w + 0.4, 0.7, d + 0.4], stone);
   kit.wall(b, red, [0, 0.7 + h / 2, -1.5], [w, h, d], boards);

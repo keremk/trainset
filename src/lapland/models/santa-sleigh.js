@@ -1,8 +1,9 @@
 import { reindeer } from '../shared/reindeer.js';
 import { winter, present } from '../shared/winter.js';
+import { joined } from '../shared/joined.js';
 export const info = { kind: 'building', name: "Santa's sleigh", about: 'Red and gold sleigh with four harnessed reindeer', color: 0xa8231d, paints: [{ name: 'Gold', color: 0xd9a63a }] };
 export default function (kit) {
-  const b = kit.batch('Sleigh'), F = winter(kit), { enamel, metal, satin, matte } = kit.finish, red = 0xa8231d, gold = 0xd9a63a;
+  const b = joined(kit, 'Sleigh'), F = winter(kit), { enamel, metal, satin, matte } = kit.finish, red = 0xa8231d, gold = 0xd9a63a;
   const Z = -3.4;
   // Runners that curl up in front
   for (const s of [-1, 1]) {
