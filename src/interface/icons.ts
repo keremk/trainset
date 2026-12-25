@@ -16,6 +16,9 @@ const drawing = {
   play: '<path stroke="none" fill="currentColor" d="M6.5 4.8q0-2 2-1l12 7q1.9 1.2 0 2.4l-12 7q-2 1-2-1Z"/>',
   pause:
     '<rect x="5.6" y="4.1" width="4.4" height="15.8" rx="1.3" fill="currentColor" stroke="none"/><rect x="14" y="4.1" width="4.4" height="15.8" rx="1.3" fill="currentColor" stroke="none"/>',
+  stop: '<rect x="5.2" y="5.2" width="13.6" height="13.6" rx="2.2" fill="currentColor" stroke="none"/>',
+  points: '<path d="M5 21V3M5 15c0-6 12-4 12-12M2.5 18h5M2.5 8.5h5"/><circle cx="18" cy="17" r="3.4"/>',
+  replay: '<path d="M4 10a8 8 0 1 1 .8 6M4 4v6h6"/><path d="M10.5 9.2v5.6l4.6-2.8z" fill="currentColor"/>',
   reverse: '<path d="M5 7h15l-4-4M19 17H4l4 4"/>',
   sound: '<path d="M3 9h4l5-4v14l-5-4H3zM15.5 9a4 4 0 0 1 0 6M18.5 6a8 8 0 0 1 0 12"/>',
   muted: '<path d="M3 9h4l5-4v14l-5-4H3zM16 9.5l5 5m0-5-5 5"/>',

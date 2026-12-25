@@ -106,6 +106,7 @@ const CHARTS = [
       SELECT properties.layout AS railway,
         uniqIf($session_id, event = '$pageview') AS visits,
         uniqIf($session_id, event = '$pageview' AND properties.section = 'run') AS ran_it,
+        uniqIf($session_id, event = '$pageview' AND properties.section = 'play') AS played,
         uniqIf($session_id, event = '$pageview' AND properties.section = 'build') AS opened_build,
         uniqIf($session_id, event = '$pageview' AND properties.section = 'track') AS saw_the_track,
         uniqIf($session_id, event = '$pageview' AND properties.section = 'parts') AS saw_the_parts,

@@ -29,6 +29,8 @@ The typeface is [Archivo](https://github.com/Omnibus-Type/Archivo), in its wider
 
 [UI SDK](https://ui-sdk.dev/) runs the controls that are hard to get right: drop-downs, menus, dialogs and sliders. [controls.ts](../src/interface/controls.ts) has a small helper for each, and `livery.css` styles their parts. Buttons, tabs, text fields and swatches are plain HTML.
 
+The track board in the corner is one SVG in [board.ts](../src/interface/board.ts), used by Run and Play. Points, signals and trains on it are buttons that also work with the keyboard. Below 1180 px of width or 540 px of height it opens from a button instead. The signs over the scene in Play are HTML that follows the camera. They hide where a hill or the edge of the window is in the way, and signals give way to train names where there is no room.
+
 The railway has single-key shortcuts. An open menu, list or dialog keeps the keyboard to itself, and so does a focused slider for its arrow keys. Use `keyboardTaken` and `movesSlider` when adding a shortcut.
 
 Run starts muted. The speaker button and **M** enable sound. The next button and **T** play the lead engine's whistle or horn while the train runs. The **?** dialog holds the Trains and Scenery volume sliders. Their levels persist across layouts. Verify the buttons against each layout color and at phone widths with `pnpm check:sound --shots`.
@@ -40,7 +42,7 @@ The [analytics banner](analytics.md#consent) sits at the top right under the hea
 ## Phones
 
 Safari's bars leave an iPhone about 714 px of page height upright and as little as
-292 px on its side. `check:start` and `check:builder` test both sizes.
+292 px on its side. `check:start`, `check:builder` and `check:play` test both sizes.
 
 On its side, the camera cutout covers 62 px at each end. Backgrounds run under it;
 buttons and text stay clear by padding with `--cut-l` and `--cut-r` from
@@ -66,7 +68,8 @@ Visitors who ask for less motion or less data keep the still. So does the offlin
 ## Adding a layout
 
 1. Describe it in [projects.ts](../src/railway/projects.ts) with a title, place, era, track, ambience and save key. Choose an [engine sound](../plugin/skills/layout-yard/references/sounds.md) for each locomotive.
-2. Give it a livery in `livery.css` and inspector colors in `bench` in [builder.ts](../src/interface/builder.ts).
-3. Set the window crop and table size in `framing` in [start.ts](../src/start/start.ts).
-4. Render its pictures and clip as above.
-5. Run `pnpm check:start --shots` and look at the six window sizes in `.local/start/`.
+2. Choose `signals` for its era: `lights`, or `arms` for older railways. Give its trains `names`. If it has one train, add a `visitor` that comes for Play. Points and signal posts find their places from the track.
+3. Give it a livery in `livery.css` and inspector colors in `bench` in [builder.ts](../src/interface/builder.ts).
+4. Set the window crop and table size in `framing` in [start.ts](../src/start/start.ts).
+5. Render its pictures and clip as above.
+6. Run `pnpm check:start --shots` and look at the six window sizes in `.local/start/`. Run `pnpm test`, which checks that every signal stands clear of the track and that **Auto signals** keeps the trains apart.

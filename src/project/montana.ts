@@ -260,6 +260,8 @@ export const montana: Project = {
     made('caboose'),
   ],
   speed: 32,
+  signals: 'arms',
+  names: ['Cattle train', 'Town express', 'Way freight'],
   ambience: 'prairie',
   others: [
     {

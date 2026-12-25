@@ -25,7 +25,7 @@ const saveAs = 'layoutyard.analytics';
 
 export type Section =
   | 'home' | 'layouts' | 'privacy' // The start page and the notice
-  | 'run' | 'build' | 'track' | 'parts' | 'waiting'; // Pages of a layout
+  | 'run' | 'play' | 'build' | 'track' | 'parts' | 'waiting'; // Pages of a layout
 
 // Sent only after a Yes. Each one also carries the section and layout of its page. Never add
 // anything a visitor typed, or the title or ID of a layout they made.

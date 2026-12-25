@@ -434,6 +434,11 @@ try {
     await portable.goto(pathToFileURL('dist/falkenried.html').href);
     await portable.setInputFiles('#layout-file', layoutFile(backup));
     const offline = await imported(portable);
+    // Its own track, not that of a starter
+    await portable.waitForSelector('#boot.ready', { state: 'attached', timeout: 60_000 });
+    const falkenried = '-90 -51 180 102';
+    assert.notEqual(await portable.getAttribute('#map', 'viewBox'), falkenried, 'The offline file showed Falkenried');
+    await portable.screenshot({ path: dir + '/offline.png' });
     await portable.click('#sound');
     await hear(portable, 3.5);
     assert.equal((await portable.evaluate(stored, offline)).draft.sounds.horn.text, mp3);

@@ -255,6 +255,7 @@ export const lapland: Project = {
     made('tree-wagon'),
   ],
   speed: 30,
+  names: ['Santa Express', 'Night train', 'Elf shuttle'],
   ambience: 'alpine',
   others: [
     {

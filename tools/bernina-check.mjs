@@ -8,6 +8,7 @@ import { preview } from 'vite';
 import { makeRoute } from '../src/track/plan.ts';
 import { unit } from '../src/track/running.ts';
 import { projects } from '../src/railway/projects.ts';
+import { Yard, otherRoute } from '../src/play/yard.ts';
 import { controls } from './controls.mjs';
 
 const dir = '.local/bernina';
@@ -53,6 +54,7 @@ const train = () =>
 const shot = async (label) => {
   if (shots) await p.screenshot({ path: dir + '/' + label + '.png', animations: 'disabled' });
 };
+const named = (id) => projects.bernina.line.routes.find((r) => r.id === id).name;
 const paused = async () => assert.match(await p.getAttribute('#play', 'aria-label'), /^Resume/);
 const marks = () =>
   p.locator('#dots circle').evaluateAll((els) => els.map((el) => el.getAttribute('transform')));
@@ -187,7 +189,7 @@ try {
   await selected(cam('layout'));
   await paused();
   await selected('#reverse');
-  assert.equal(await ui().value('#run-route'), 'transfer');
+  assert.equal(await p.textContent('#route-name'), named('transfer'));
   assert.equal((await marks()).length, 5);
   await shot('snow-plan');
   await click(cam('piste'));
@@ -210,10 +212,18 @@ try {
   await click('#bring');
   await settled();
   await shot('station');
-  await ui().choose('#run-route', 'High siding');
-  assert.equal(await p.textContent('.run-route>span'), 'Next route');
+  // Tapping points asks the timetable for its route over the other track.
+  const yard = new Yard(projects.bernina.line),
+    { track } = yard;
+  yard.arrange(track.route('transfer').path.map((run) => run.id), track.route('transfer').closed);
+  const turn = yard.points.findIndex((points) => otherRoute(track, 'transfer', points) === 'high');
+  assert.ok(turn >= 0);
+  await p.locator('#map .points').nth(turn).press('Enter');
+  await p.waitForFunction((name) => document.querySelector('#route-name').textContent === name, named('high'));
+  assert.equal(await p.textContent('#route-state'), 'Next route');
+  assert.equal(await p.locator('#map .turning').count(), 1);
   await click('#restart');
-  await p.waitForFunction(() => document.querySelector('.run-route>span').textContent === 'Route');
+  await p.waitForFunction(() => document.querySelector('#route-state').textContent === 'Route');
   await ui().slide('#slider', 26);
   await click('#reverse');
   const where = await marks();
@@ -294,7 +304,7 @@ try {
   await click('#show-scenery');
   await ready();
   await paused();
-  assert.equal(await p.isVisible('#run-route'), false);
+  assert.equal(await p.locator('#map .points').count(), 0);
   await click('#enter-build');
   assert.deepEqual(await train(), projects.falkenried.service);
   assert.deepEqual(await state('bernina'), saved);

@@ -300,7 +300,7 @@ try {
     assert.equal(await p.textContent('#speed'), '60');
     await p.keyboard.press('KeyH');
     const lap = await p.evaluate(async () => {
-      const dots = Array.from(document.querySelectorAll('#map circle'));
+      const dots = [0, 1, 2, 3].map((i) => document.getElementById('dot' + i));
       const read = () =>
         dots.map((dot) => dot.getAttribute('transform').slice(10, -1).trim().split(' ').map(Number));
       const distance = ([x, z], [a, b]) => Math.hypot(x - a, z - b);

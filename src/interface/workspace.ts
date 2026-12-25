@@ -27,6 +27,7 @@ export function workspace() {
       <div class="switch" aria-label="Mode" role="group">
         <button id="build-tab" aria-pressed="true" title="Return to the layout">Build</button>
         <button id="run-tab" aria-pressed="false" title="Run the train (B)">Run</button>
+        <button id="play-tab" aria-pressed="false" title="Drive the trains yourself">Play</button>
       </div>
       <div class="bar-tools">
         <button class="track-view" data-track title="Preview the track without scenery">Track plan</button>

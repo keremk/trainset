@@ -59,7 +59,7 @@ world/ ──────────→ Three.js scene ←───────
                      final display image
 ```
 
-- **Railway** holds the original closed path, distances, gauge, vehicle dimensions and motion in plain TypeScript. The [track plan](../src/track/plan.ts) and [driver](../src/track/drive.ts) add branches, elevation, route locking and reversals for High Crossing. It imports no rendering code. The same functions feed the track mesh, train, cameras, route map and tests.
+- **Railway** holds the original closed path, distances, gauge, vehicle dimensions and motion in plain TypeScript. The [track plan](../src/track/plan.ts) and [driver](../src/track/drive.ts) add branches, elevation, route locking and reversals for High Crossing. The [timetable](../src/railway/timetable.ts) runs the trains of Run. It imports no rendering code. The same functions feed the track mesh, train, cameras, route map and tests.
 - **Vehicles** generate assemblies from shared parts. The boiler, cab, rods, axles and each wagon are separate where they need to move. A batch groups static parts by material. Repeated wheelsets reuse geometry. The drawbars keep their ends fixed to neighbouring frames.
 - **World** constructs terrain, board edges, workshop, stonework, track, viaducts, vegetation, people and buildings from fixed seeds. Instanced groups share meshes across foliage, small stones and grass.
 - **Render** supplies geometry helpers, reflection lighting, shadow setup, camera movement, picking and the lens pass. The scene uses a procedural reflection environment with bright strips that appear as highlights on boiler and tank. The background workshop is drawn separately. A fixed pixel budget keeps small parts readable as the train travels. A separate low-resolution pass estimates contact shading, then the lens combines it with the scene using depth to keep nearby surfaces apart. The steam accumulates in the scene's alpha channel so distant foliage cannot punch a sharp pattern through it.
@@ -132,6 +132,23 @@ The left column shows the original render and the right column shows the correct
 The [browser check](../tools/contact-check.mjs) renders four smooth slopes with different combinations of even and odd image dimensions, including the 1519 × 1546 frame above. It also checks both sides of a 33 cm step so that disabling the shadows cannot pass the test.
 
 At that resolution, Chrome 159 on an Apple M2 averaged 57.5 fps before the change (`b5dd9c8`) and 57.8 fps after. The test ran the electric locomotive at 60 km/h in Cab view, with one warm-up lap followed by two laps per build, reversing the order for the second pair. Both builds had a 16.7 ms median frame interval and a 16.8 ms 95th percentile. The difference in average frame rate was smaller than the variation between laps.
+
+## Play
+
+Run follows a timetable: each train keeps to its loop or to the chosen route, so nothing can go wrong. Play replaces the timetable with one driver for each train on the same track. Run keeps its own positions meanwhile.
+
+| File | What it does |
+| --- | --- |
+| [yard.ts](../src/play/yard.ts) | Finds the points in any track plan, knows which way each is set, and gives every signal its place |
+| [dispatcher.ts](../src/play/dispatcher.ts) | Moves the trains, brakes for signals and buffers, and notices when two trains touch. With **Auto signals** a train gets a stretch of track to itself before it may enter. |
+| [pileup.ts](../src/play/pileup.ts) | The collision. Every car is a stiff bar between its two ends, on the rails until the push from behind throws it off. The same crash always ends the same way. |
+| [effects.ts](../src/play/effects.ts) | Sparks, smoke, dust and the litter of each layout. Bursts carry their time, so a replay can show them again. |
+| [play.ts](../src/play/play.ts) | Ties these together, films the crash and plays it again |
+| [signalling.ts](../src/play/signalling.ts) · [markers.ts](../src/play/markers.ts) | The signals, point levers and glowing rails in the scene · the signs over them |
+
+The first four know nothing about the interface, and the first three don't draw anything, so `pnpm test` runs them without a browser. Below 9 km/h of closing speed trains only touch. Above it they crash.
+
+For the crash camera, [surface.ts](../src/render/surface.ts) draws the table once from above into a depth picture. The camera then picks a direction in which no house or hill hides the wreck. The sounds are made in the browser by [crash.ts](../src/sound/crash.ts), without recordings.
 
 ## Layouts from an AI app
 

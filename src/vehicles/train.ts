@@ -19,6 +19,10 @@ function drawbar() {
   return b.build(new T.Group(), 'Drawbar');
 }
 
+const here = new T.Vector3(),
+  there = new T.Vector3(),
+  ahead = new T.Vector3(1, 0, 0);
+
 export class Train {
   private scene: T.Scene;
   private library: ModelLibrary;
@@ -88,6 +92,32 @@ export class Train {
       this.couplers.push(bar);
       this.scene.add(bar);
     }
+  }
+
+  get parts(): T.Object3D[] {
+    return [...this.cars, ...this.couplers];
+  }
+  // Take the whole train off the table, or put it back.
+  show(on: boolean) {
+    for (const part of this.parts) part.visible = on;
+    if (!on) this.steam.reset();
+  }
+  // Cars that left the rails can lie at any angle. A coupling holds as long as it can reach.
+  lie(frames: Frame[]) {
+    this.frames = frames;
+    this.couplers.forEach((bar, i) => {
+      const u = this.stock[i].length / 2 - 0.181,
+        v = this.stock[i + 1].length / 2 - 0.181;
+      this.cars[i].updateMatrix();
+      this.cars[i + 1].updateMatrix();
+      const a = here.set(-u, 1.084, 0).applyMatrix4(this.cars[i].matrix),
+        b = there.set(v, 1.084, 0).applyMatrix4(this.cars[i + 1].matrix),
+        long = a.distanceTo(b);
+      bar.visible = long < 2.1 && this.cars[i].visible;
+      bar.position.addVectors(a, b).multiplyScalar(0.5);
+      bar.scale.x = long;
+      bar.quaternion.setFromUnitVectors(ahead, b.sub(a).normalize());
+    });
   }
 
   update(s: number, time: number, dt: number) {

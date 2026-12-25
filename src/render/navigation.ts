@@ -70,7 +70,7 @@ export class Navigation {
   // Ground that can hide the train from a low camera
   readonly relief: boolean;
   private angle?: (x: number, y: number, z: number, u: number, v: number, range: number) => number;
-  private follow?: (s: number, lead: boolean, portrait: boolean) => FollowShot;
+  private follow?: (s: number, lead: boolean, portrait: boolean) => FollowShot | undefined;
   private followAxis?: T.Vector3;
   private trail?: number;
   private reach?: number;
@@ -86,6 +86,8 @@ export class Navigation {
   private canvas: HTMLCanvasElement;
   private scene: T.Scene;
   private onChange: (v: View, car: number) => void;
+  // A tap on a train that the camera doesn't follow yet: its number and the car
+  onRide?: (train: number, car: number, twice: boolean) => void;
   private pinned?: T.Vector3;
   private lastTap = 0;
   private tapPoint = new T.Vector2();
@@ -99,7 +101,6 @@ export class Navigation {
     region: {
       bounds: { x: number; z: number };
       height: (x: number, z: number) => number;
-      follow?: Navigation['follow'];
       angle?: Navigation['angle'];
     },
   ) {
@@ -107,7 +108,6 @@ export class Navigation {
     this.bounds = region.bounds;
     this.camera.far = Math.max(870, 4.4 * Math.hypot(region.bounds.x, region.bounds.z));
     this.relief = !!region.angle;
-    this.follow = region.follow;
     this.angle = region.angle;
     this.terrain = region.height;
     this.train = train;
@@ -184,6 +184,43 @@ export class Navigation {
   private get shot() {
     return this.cameras.shots.find((shot) => shot.id === this.view);
   }
+  // Follow another train from now on, with camera work that knows its way.
+  board(train: Train, number: number, follow?: Navigation['follow']) {
+    this.train = train;
+    this.number = number;
+    this.follow = follow;
+    this.subject = Math.min(this.subject, train.stock.length - 1);
+  }
+  private number = 0;
+  // Look at an event. The next touch gives the camera back.
+  film(target: T.Vector3, eye: T.Vector3, fov: number) {
+    if (this.view !== 'free') this.mode('free');
+    const { camera: cam, controls: c } = this;
+    if (cam.fov !== fov) {
+      cam.fov = fov;
+      cam.updateProjectionMatrix();
+    }
+    c.target.copy(target);
+    cam.position.copy(eye);
+    cam.lookAt(target);
+  }
+  private rideOf(hit: T.Object3D | null) {
+    while (hit && hit.userData.vehicle === undefined && hit.userData.ride === undefined) hit = hit.parent;
+    if (!hit) return;
+    const [train, car] = (hit.userData.ride as [number, number] | undefined) ?? [0, hit.userData.vehicle as number];
+    return { part: hit, train, car };
+  }
+  // The train at a point of the canvas, unless something stands in front of it
+  pick(x: number, y: number, trains: readonly Train[]) {
+    const r = this.canvas.getBoundingClientRect();
+    this.pointer.set((2 * (x - r.left)) / r.width - 1, 1 - (2 * (y - r.top)) / r.height);
+    this.picker.setFromCamera(this.pointer, this.camera);
+    const [hit] = this.picker.intersectObjects(
+      trains.flatMap((train) => train.cars.filter((car) => car.visible)),
+      true,
+    );
+    return this.rideOf(hit?.object ?? null);
+  }
   private inspect(x: number, y: number) {
     if (this.building) return;
     if (this.view === 'cab') {
@@ -207,10 +244,14 @@ export class Navigation {
       );
     if (!hit) return;
     // Ascend from the clicked rivet, wheel or pane to the travelling car.
-    let part: T.Object3D | null = hit.object;
-    while (part && part.userData.vehicle === undefined) part = part.parent;
-    if (part && (this.view !== 'follow' || part.userData.vehicle !== this.subject)) {
-      this.mode('follow', part.userData.vehicle);
+    const ride = this.rideOf(hit.object),
+      part = ride?.part;
+    if (ride && ride.train !== this.number) {
+      this.onRide?.(ride.train, ride.car, true);
+      return;
+    }
+    if (ride && (this.view !== 'follow' || ride.car !== this.subject)) {
+      this.mode('follow', ride.car);
       return;
     }
     const span = clamp(this.controls.getDistance() * 0.49, part ? 2.75 : 4, 27);

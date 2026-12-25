@@ -1,8 +1,8 @@
 # Layout Yard · Trainset
 
-A navigable H0 model railway workshop. Ride the Santa Express around a Christmas market in Lapland, run a steam train around Falkenried, ride a red Swiss electric train through the snow on Bernina Pass, watch the Shinkansen pass Kyoto in cherry blossom, or haul freight below the Rockies in Montana in 1905. Preview the track and its elevations, assemble a train, place houses and figures, then follow it through the finished scene.
+A navigable H0 model railway workshop. Ride the Santa Express around a Christmas market in Lapland, run a steam train around Falkenried, ride a red Swiss electric train through the snow on Bernina Pass, watch the Shinkansen pass Kyoto in cherry blossom, or haul freight below the Rockies in Montana in 1905. Preview the track and its elevations, assemble a train, place houses and figures, then follow it through the finished scene. In Play, drive every train yourself, set the points and signals, and see what happens when two trains meet.
 
-[Open Layout Yard](https://layoutyard.com/) · [Ride the Santa Express](https://layoutyard.com/?layout=lapland&view=follow) · [Ride the Bernina Express](https://layoutyard.com/?layout=bernina&view=follow) · [Visit Kyoto](https://layoutyard.com/?layout=kyoto&view=layout) · [Ride through Montana](https://layoutyard.com/?layout=montana&view=follow) · [Preview High Crossing](https://layoutyard.com/?layout=bernina&track) · [Place a cottage](https://layoutyard.com/?place=cottage) · [Watch the steam train](https://layoutyard.com/?run)
+[Open Layout Yard](https://layoutyard.com/) · [Ride the Santa Express](https://layoutyard.com/?layout=lapland&view=follow) · [Ride the Bernina Express](https://layoutyard.com/?layout=bernina&view=follow) · [Visit Kyoto](https://layoutyard.com/?layout=kyoto&view=layout) · [Ride through Montana](https://layoutyard.com/?layout=montana&view=follow) · [Preview High Crossing](https://layoutyard.com/?layout=bernina&track) · [Place a cottage](https://layoutyard.com/?place=cottage) · [Watch the steam train](https://layoutyard.com/?run) · [Drive the trains in Lapland](https://layoutyard.com/?layout=lapland&play)
 
 ![Falkenried with the tank engine and its train at the station](docs/images/falkenried.jpg)
 
@@ -80,18 +80,38 @@ In **? → Controls → Graphics**, **Auto** adjusts resolution and distant deta
 | Orbit, zoom, pan | Drag, scroll or pinch, right-drag or Shift-drag |
 | Explore the table | Select Orbit, then use W A S D. Select Orbit again for the wide view. |
 | Inspect | Double-click or double-tap. Pick another car to follow it, or a detail on the current car to keep it centred. |
+| Choose a train | Click its button above the speed, click the train in the scene or on the track board, or press N. Speed, direction and the cameras then belong to that train. |
 | Choose a camera | 1 Orbit · 2 Follow · 3 Cab · 4 Station · 5 Bridge · 6 Layout · 7 Ski run on Bernina Pass |
 | Follow the next or previous car | Left or right arrow, or the arrows beside the car name |
-| Pause, reverse, adjust speed | Space, R, up or down arrow, or the speed slider |
+| Pause, reverse, adjust speed | Space, R, up or down arrow, or the speed slider. All trains start and pause together. |
+| Change the route | Click points on the track board. **Next route** shows while the train still has to clear them. |
 | Sound on or off | M or the speaker button |
 | Whistle or horn | T or the horn button while the train runs with sound on |
-| Reposition the train | Click the small route map. Station and Bridge have a placement button. Home returns to the starting composition. |
+| Reposition the train | Click the line on the track board. Station and Bridge have a placement button. Home returns to the starting composition. |
 | Lighting, miniature focus, interface | L, F, H. Escape restores the interface. |
 | Help and volume controls | ? |
 
 To inspect the planting, try [the station verge](http://127.0.0.1:5187/?still&cam=-5,2.4,42.5,6,1.85,34&s=32), [the riverside spruce](http://127.0.0.1:5187/?still&cam=-48,6.7,37,-40.5,5.85,26&s=32) or [the woodland path](http://127.0.0.1:5187/?still&cam=6,5,13,22,3.8,11&s=32). These are starting points for the Orbit camera. Press 2 to follow the locomotive and Space to set it moving.
 
 While paused, let the camera settle for a moment. On supported devices the view averages eight samples for smoother edges, then stops drawing. Cab looks forward along the engine, including when reversing. Drag to turn around.
+
+## Play
+
+[Play](http://127.0.0.1:5187/?layout=lapland&play) hands you every train, all points and all signals. Open it with the tab beside **Run** or press P. Leaving it brings back the trains of Run where they were.
+
+| Action | Control |
+| --- | --- |
+| Choose a train | Its button, its name in the scene, its dot on the track board, or N |
+| Drive it | Space starts and stops it, R reverses, up and down change the speed. A moving train brakes before it reverses. |
+| Stop all trains | X or **Stop all** |
+| Set points | Click them in the scene or on the track board. The glowing rails show the way that is set. Points under a train, or just ahead of one, stay as they are until it has passed. |
+| Hold trains at a signal | Click the signal, and click again to release it |
+| Let signals keep trains apart | **Auto signals**. Without it a signal only stops trains when you hold it. |
+| Back to the start | Home |
+
+An extra train joins in Play at Falkenried, Bernina Pass and Kyoto. Trains that touch slowly stop with a clank. Faster ones crash: cars leave the rails, and the layout adds something of its own, such as presents in Lapland. **Watch again** replays the crash from another side, and **Put the trains back** returns everything to the start. With reduced motion set in the system, the camera doesn't shake.
+
+See [how Play works](docs/architecture.md#play).
 
 ## Review and design notes
 
@@ -130,12 +150,15 @@ pnpm check:start --shots
 pnpm check:bernina --shots --lap
 pnpm check:starters
 pnpm check:browser --profile --shots --lap
+pnpm check:play
 pnpm check:sound --shots
 pnpm check:connector
 pnpm check:analytics
 ```
 
 The Bernina check switches layouts, inspects track, tries all seven cameras, edits a train and places winter scenery. It checks mobile widths and an offline round trip. Add `--shots` for screenshots under `.local/bernina/` and `--lap` for a timed station circuit.
+
+The Play check drives two trains, holds one at a signal, tries **Auto signals**, crashes them, watches the replay and puts them back. It also tries ten window sizes on three layouts. Add `--shots` for screenshots under `.local/review/`.
 
 The sound check measures the audio from all five layouts inside Chrome. It covers changing locomotives, speed, mute, pause, hidden tabs, phone controls, offline use and browsers without audio support. Screenshots go to `.local/sounds/`. The connector check also attaches a whistle, restores it, and plays it from browser storage and from an exported copy.
 
@@ -172,6 +195,7 @@ pnpm check:live
 | Directory | Responsibility |
 | --- | --- |
 | [src/railway](src/railway) | Catalog, layout commands, local save format, route, gauge, vehicle poses, crank geometry and motion |
+| [src/play](src/play) | Points, signals, several drivers on one track, collisions and their effects |
 | [src/vehicles](src/vehicles) | Individual models, common running gear, finishes, coupling and exhaust |
 | [src/sound](src/sound) | Sound effects made with the Sound plugin, train and scenery playback, camera position and volume |
 | [src/track](src/track) | The track plan, elevations, routes, shared train movement, preview controls and tabletop |

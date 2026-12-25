@@ -195,6 +195,12 @@ export interface Project {
   ambience: Ambience;
   // Trains on loops of their own. A loop without an entry gets the same train.
   others?: readonly { loop: string; service?: readonly VehicleId[]; speed?: number; backwards?: boolean }[];
+  // Lights on a post, or arms that rise. Older railways have arms.
+  signals?: 'lights' | 'arms';
+  // A train that only comes for Play, where one train alone has nobody to meet
+  visitor?: { service: readonly VehicleId[]; speed?: number };
+  // What the trains are called, in the order main train, others, visitor. Default: their engines.
+  names?: readonly string[];
   // Models that belong to this setting come first in the catalog.
   prefer: readonly (readonly ModelId[])[];
   first: SceneryId;

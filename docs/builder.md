@@ -6,7 +6,7 @@ After [starting the project](../README.md#start-here), open [the train builder](
 
 ## One table, two modes
 
-**Run** has the driving controls, cameras and route map. **Build** pauses the clock in place and frames the selected miniature. Switching back restores the previous camera mode, speed, direction and play or pause state. If you were following a car that moved in the train, the camera follows its identity to the new position. A single undo history covers applied changes to the layout.
+**Run** has the driving controls, cameras and track board. [Play](../README.md#play) hands over every train. **Build** pauses the clock in place and frames the selected miniature. Switching back restores the previous camera mode, speed, direction and play or pause state. If you were following a car that moved in the train, the camera follows its identity to the new position. A single undo history covers applied changes to the layout.
 
 For a quick trial, add a second tanker with **+**, choose **Edit**, paint it cream and give it a new number. Save a variant called “Dairy wagon” and apply the finish. Move it ahead of the red one and replace the locomotive with the blue electric. Choose **Run**. Both tankers keep their finishes. The dairy wagon remains available in the catalog even if you remove the copy on the train.
 

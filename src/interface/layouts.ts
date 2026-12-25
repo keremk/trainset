@@ -34,8 +34,14 @@ export function switchView(
   location.search = params.toString();
 }
 
-export type Mode = 'build' | 'run' | 'track' | 'parts';
-const modes: Record<Mode, string> = { build: 'build', run: 'view=follow', track: 'track', parts: 'parts' };
+export type Mode = 'build' | 'run' | 'play' | 'track' | 'parts';
+const modes: Record<Mode, string> = {
+  build: 'build',
+  run: 'view=follow',
+  play: 'play',
+  track: 'track',
+  parts: 'parts',
+};
 
 export const layoutUrl = (id: string, mode: Mode) => '?layout=' + id + '&' + modes[mode];
 // The bare address is the start page. This also holds for the offline file.
@@ -69,6 +75,8 @@ export function connectBrand(
   mode: Mode,
   leave: (url: string) => void,
   track?: () => void,
+  // Run and Play share a page.
+  now = () => mode,
 ) {
   root.querySelector<HTMLElement>('.home')!.onclick = () => leave(startPage(id));
   const menu = root.querySelector<UiMenuElement>('#' + mode + '-layouts')!;
@@ -81,6 +89,6 @@ export function connectBrand(
     // The page changes only after unsaved work is settled, so keep the mark here.
     e.preventDefault();
     menu.open = false;
-    leave(layoutUrl(e.detail.value, mode));
+    leave(layoutUrl(e.detail.value, now()));
   });
 }

@@ -23,7 +23,7 @@ import { track } from '../analytics/analytics.ts';
 
 interface Actions {
   resize: () => void;
-  run: (selected: string) => void;
+  run: (selected: string, playing: boolean) => void;
   track: () => void;
   show: (layout: Layout, invalid?: string) => void;
   redraw: () => void;
@@ -126,6 +126,7 @@ export class Builder {
       toast: (s) => this.toast(s),
     });
     $('run-tab').onclick = () => this.leave();
+    $('play-tab').onclick = () => this.leave(true);
     // Fonts and labels can change a toolbar's size while the scene stands still.
     const resized = new ResizeObserver(() => this.update());
     resized.observe(this.toolbar);
@@ -187,14 +188,14 @@ export class Builder {
     if (this.inspecting) this.editor.leave(proceed);
     else proceed();
   }
-  private leave() {
+  private leave(playing = false) {
     const run = () => {
       if (this.inspecting) this.exitViewer();
       if (this.placement.active) this.placement.close();
       if (this.intent) this.cancel();
       this.root.hidden = true;
       this.sceneSelection.clear();
-      this.hooks.run(this.selected);
+      this.hooks.run(this.selected, playing);
     };
     if (this.inspecting) this.editor.leave(run);
     else run();

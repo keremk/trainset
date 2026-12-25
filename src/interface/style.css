@@ -69,7 +69,7 @@ body {
   left: max(env(safe-area-inset-left), var(--gap));
   right: max(env(safe-area-inset-right), var(--gap));
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 10px;
   transition: opacity 0.25s;
@@ -99,9 +99,76 @@ body {
   height: 44px;
   border-radius: 12px;
 }
+.cab {
+  display: grid;
+  flex: none;
+  gap: 8px;
+  min-width: 0;
+}
 .transport {
   gap: 12px;
   padding: 7px 9px;
+}
+.transport #board-toggle {
+  display: none;
+}
+#board-toggle[aria-pressed='true'] {
+  color: var(--tint);
+}
+/* Every train has a button in the color that it has on the board. */
+#trains {
+  gap: 4px;
+  min-height: 0;
+  padding: 5px;
+  border-radius: 17px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#trains button {
+  flex: 1 0 auto;
+  justify-content: flex-start;
+  gap: 9px;
+  min-width: 132px;
+  max-width: 190px;
+  height: 46px;
+  padding: 0 11px;
+  border-radius: 12px;
+  text-align: left;
+  color: var(--mute);
+}
+#trains i {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--train);
+}
+#trains span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  line-height: 1;
+}
+#trains b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 620;
+  line-height: 1.15;
+}
+#trains small {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#trains [aria-pressed='true'] {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--train) 20%, var(--well));
+  box-shadow: inset 0 0 0 2px var(--train);
+}
+#trains .waits small {
+  color: var(--warn);
 }
 #play {
   width: 52px;
@@ -113,11 +180,15 @@ body {
 #play:hover {
   background: color-mix(in srgb, var(--act) 87%, #fff);
 }
+#play.stops {
+  color: #fff;
+  background: #c8342a;
+}
 #reverse[aria-pressed='true'] {
   color: var(--tint);
 }
 .speed {
-  width: clamp(124px, 10.5vw, 176px);
+  flex: 1 0 clamp(124px, 10.5vw, 176px);
 }
 .reading {
   display: flex;
@@ -140,11 +211,15 @@ body {
   height: 24px;
 }
 .cameras {
-  position: absolute;
-  left: 50%;
-  translate: -50%;
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
 .cameras button {
+  flex: none;
   flex-direction: column;
   white-space: nowrap;
   gap: 6px;
@@ -161,49 +236,305 @@ body {
   background: var(--act);
 }
 .map {
+  flex: none;
+  flex-direction: column;
+  align-items: stretch;
   gap: 8px;
-  padding-inline: 14px 8px;
+  width: 306px;
+  padding: 9px;
 }
-#map {
-  width: 112px;
-  height: 56px;
-  cursor: crosshair;
-}
-#map .line {
-  fill: none;
-  stroke: color-mix(in srgb, var(--ink) 52%, transparent);
-}
-#map .stop {
-  fill: color-mix(in srgb, var(--ink) 52%, transparent);
-}
-#active-route {
-  fill: none;
-  stroke: var(--tint);
-}
-#dots circle {
-  fill: var(--ink);
-}
-#dot0 {
-  fill: var(--tint) !important;
-  stroke: var(--raise);
-  stroke-width: 1.5;
+.board-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
 }
 .run-route {
   display: grid;
+  flex: 1;
   gap: 4px;
-  width: 152px;
+  min-width: 0;
+  padding-left: 6px;
+  line-height: 1;
 }
 #route-state {
-  padding-left: 2px;
   font-size: 13px;
-  line-height: 1;
   color: var(--mute);
 }
-.run-route .picker {
-  min-height: 34px;
-  padding: 0 8px 0 11px;
-  border-radius: 9px;
+#route-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 640;
+  line-height: 1.15;
+}
+.board-head button {
+  height: 38px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#halt {
+  margin-left: auto;
+  padding: 0 11px;
+}
+#restart {
+  flex: none;
+  width: 38px;
+}
+.toggle {
+  gap: 8px;
+  padding: 0 9px 0 7px;
+}
+.toggle i {
+  width: 32px;
+  height: 20px;
+  border-radius: 10px;
+  background: radial-gradient(circle at 10px 10px, var(--mute) 6.5px, transparent 7px) var(--well);
+  box-shadow: inset 0 0 0 1.5px var(--edge);
+  transition: background-position 0.16s;
+}
+.toggle[aria-pressed='true'] i {
+  background: radial-gradient(circle at 22px 10px, var(--on) 6.5px, transparent 7px) var(--act);
+}
+
+/* The track board */
+#map {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  max-height: 200px;
+  border-radius: 12px;
+  background: var(--well);
+  cursor: crosshair;
+  touch-action: none;
+}
+.playing #map {
+  cursor: default;
+}
+#map .line {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ink) 40%, var(--well));
+}
+#map .stop {
+  fill: color-mix(in srgb, var(--ink) 40%, var(--well));
+}
+#active-route {
+  fill: none;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  opacity: 0.62;
+}
+#map circle {
+  stroke: none;
+}
+#map .train circle {
+  fill: currentColor;
+  stroke: var(--well);
+}
+#map .selected circle:last-child {
+  stroke: #fff;
+}
+#map .points,
+#map .signal[tabindex] {
+  cursor: pointer;
+  outline: none;
+}
+#map .leg {
+  fill: none;
+  stroke: var(--well);
+  stroke-linecap: butt;
+}
+#map .leg.set {
+  stroke: #fff;
+  stroke-linecap: round;
+}
+#map .points circle {
+  fill: var(--raise);
+  stroke: #fff;
+}
+#map .points:hover circle {
+  fill: var(--act);
+}
+#map .points:focus-visible circle,
+#map .signal:focus-visible circle {
+  stroke: var(--lining);
+  stroke-width: 6px;
+}
+/* The timetable sets these as soon as the last car is clear. */
+#map .turning circle {
+  fill: var(--act);
+  animation: waiting 0.9s infinite alternate;
+}
+@keyframes waiting {
+  to {
+    fill: var(--raise);
+  }
+}
+#map .signal .post {
+  stroke: color-mix(in srgb, var(--ink) 40%, var(--well));
+}
+#map .signal circle {
+  fill: var(--lamp);
+}
+#map .signal.held circle {
+  stroke: #fff;
+}
+.signal {
+  --lamp: #35d07f;
+}
+.signal.yellow {
+  --lamp: #ffc02e;
+}
+.signal.red {
+  --lamp: #ff4b38;
+}
+.locked {
+  animation: locked 0.34s;
+}
+@keyframes locked {
+  25% {
+    translate: -4px;
+  }
+  75% {
+    translate: 4px;
+  }
+}
+
+/* Signs over the scene in Play */
+#signs {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  pointer-events: auto;
+  transition: none;
+  will-change: transform;
+}
+.mark:hover {
+  background: none;
+}
+.mark span {
+  display: grid;
+  place-items: center;
+  border: 2px solid #ffffffd9;
+  background: color-mix(in srgb, var(--raise) 90%, transparent);
+  box-shadow: 0 3px 12px #0000006e;
+  transition: scale 0.13s;
+}
+.mark:hover span {
+  scale: 1.1;
+}
+.mark.points span {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+.mark svg {
+  width: 34px;
+  height: 34px;
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.mark .stem,
+.mark:not(.branch) .a,
+.mark.branch .b {
+  stroke: #ffd257;
+}
+.mark .b,
+.mark.branch .a {
+  stroke: color-mix(in srgb, var(--ink) 34%, transparent);
+}
+.mark.signal span {
+  width: 27px;
+  height: 34px;
+  border-radius: 11px;
+  border-color: #ffffff8c;
+  background: #101315e0;
+}
+.mark.signal i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--lamp);
+  box-shadow: 0 0 9px var(--lamp);
+}
+.mark.held span {
+  border-color: #fff;
+  box-shadow: 0 0 0 3px #ff4b38a6, 0 3px 12px #0000006e;
+}
+.mark.train {
+  width: auto;
+  height: 42px;
+}
+.mark.train span {
+  padding: 5px 12px;
+  border-radius: 12px;
+  border-color: var(--train);
   font-size: 15px;
+  font-weight: 640;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* After a crash */
+#crash {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  /* Above the train buttons */
+  bottom: 148px;
+  translate: -50%;
+  gap: 8px;
+  width: max-content;
+  max-width: 100%;
+  padding: 9px 9px 9px 20px;
+  animation: arrive 0.3s;
+}
+#crash > div {
+  display: grid;
+  gap: 4px;
+  margin-right: 12px;
+  line-height: 1.15;
+}
+#crash b {
+  font-size: 19px;
+  font-weight: 660;
+}
+#crash span {
+  font-size: 15px;
+}
+#crash > div span {
+  color: var(--mute);
+}
+#crash button {
+  flex: none;
+  gap: 8px;
+  height: 46px;
+  padding: 0 15px;
+  border-radius: 12px;
+  font-weight: 620;
+  white-space: nowrap;
+}
+#crash .primary {
+  color: var(--on);
+  background: var(--act);
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: -50% 12px;
+  }
 }
 #subject,
 #bring {
@@ -242,7 +573,7 @@ body {
 #tip {
   position: absolute;
   left: 50%;
-  bottom: calc(100% + 14px);
+  bottom: 148px;
   translate: -50% 6px;
   width: max-content;
   max-width: 100%;
@@ -278,15 +609,38 @@ body {
 #desk.hidden #restore:is(:hover, :focus-visible) {
   opacity: 1;
 }
-.hidden > :is(header, footer) {
+.hidden > :is(header, footer, #signs) {
   opacity: 0;
   visibility: hidden;
 }
-@media (max-width: 1080px) {
-  .cameras {
-    position: static;
-    translate: none;
+/* No room for the board beside everything else. A button opens it instead. */
+@media (max-width: 1180px), (max-height: 540px) {
+  .transport #board-toggle {
+    display: flex;
   }
+  .map {
+    display: none;
+  }
+  .board-open #tip {
+    opacity: 0;
+  }
+  .board-open:not(.crashed) .map {
+    position: absolute;
+    z-index: 1;
+    right: 0;
+    bottom: calc(100% + 8px);
+    display: flex;
+    width: min(420px, 100%);
+  }
+  #map {
+    max-height: 38vh;
+  }
+  #crash,
+  #tip {
+    bottom: calc(100% + 10px);
+  }
+}
+@media (max-width: 1080px) {
   .cameras button {
     min-width: 56px;
     font-size: 13px;
@@ -296,7 +650,7 @@ body {
     gap: 8px;
   }
   .speed {
-    width: 108px;
+    flex-basis: 108px;
   }
   .reading {
     font-size: 13px;
@@ -307,21 +661,12 @@ body {
   .reading span {
     font-size: 13px;
   }
-  .run-route {
-    width: 134px;
-  }
-  .map {
-    padding-inline: 10px 4px;
-  }
-}
-@media (max-width: 980px) and (min-width: 901px) {
-  .route-panel #map {
-    display: none;
-  }
 }
 @media (max-width: 900px) and (min-height: 541px) {
   #desk > footer {
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
     max-width: 520px;
     margin: auto;
   }
@@ -329,67 +674,54 @@ body {
     border-radius: 17px;
   }
   .cameras {
-    order: 3;
-    flex: 0 0 100%;
+    gap: 2px;
     min-height: 0;
     padding: 5px;
   }
   .cameras button {
-    flex: 1;
-    min-width: 0;
+    flex: 1 0 auto;
+    min-width: 42px;
     height: 52px;
-    padding: 0;
-  }
-  .transport,
-  .map {
-    flex: 1;
-    min-height: 60px;
-    justify-content: space-between;
+    padding: 0 5px;
   }
   .transport {
+    min-height: 60px;
     padding: 5px 6px;
   }
   .speed {
-    flex: 1;
-    width: auto;
-    min-width: 66px;
+    flex-basis: 66px;
   }
   #play {
-    width: 44px;
-    height: 44px;
-  }
-  #map {
-    flex: 1;
-    width: 80px;
-    min-width: 40px;
-    height: 48px;
-  }
-  .run-route {
-    flex: 1 1 100px;
-    width: auto;
-    min-width: 0;
-  }
-  .route-panel {
-    flex: 1.15;
+    width: 48px;
+    height: 46px;
   }
   .round {
-    width: 36px;
-    height: 40px;
+    width: 42px;
+    height: 44px;
   }
 }
 @media (max-width: 560px) {
+  #trains button {
+    flex: 1 1 auto;
+    gap: 7px;
+    min-width: 72px;
+    padding: 0 8px;
+  }
+  #trains b {
+    font-size: 14px;
+  }
   #sound[aria-pressed='true'] {
     color: var(--on);
     background: var(--act);
-  }
-  .route-panel #map {
-    display: none;
   }
   #desk #full {
     display: none;
   }
   #desk .bar-tools {
     flex-direction: column;
+  }
+  .switch button {
+    padding: 0 11px;
   }
   #subject,
   #bring {
@@ -401,22 +733,40 @@ body {
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .route-panel {
-    gap: 2px;
-    padding-inline: 7px 2px;
+  #crash {
+    flex-wrap: wrap;
+    width: 100%;
+    padding: 14px 10px 10px;
   }
-  .run-route .picker {
-    padding: 0 6px 0 9px;
-    gap: 4px;
+  #crash > div {
+    flex: 0 0 100%;
+    margin: 0 0 6px;
+    padding-inline: 8px;
+  }
+  #crash button {
+    flex: 1 1 auto;
+    padding: 0 10px;
   }
 }
-/* Keep the panels still when "Paused" appears beside the speed. */
-@media (min-width: 380px) and (max-width: 560px) {
-  .speed {
-    min-width: 106px;
+/* The board needs the height that the tools take. */
+@media (max-width: 560px) and (max-height: 800px) {
+  .board-open:not(.crashed) .bar-tools {
+    visibility: hidden;
   }
 }
 @media (max-width: 370px) {
+  #trains button {
+    gap: 5px;
+    padding: 0 5px;
+  }
+  #trains b,
+  #trains small {
+    font-size: 13px;
+  }
+  #trains i {
+    width: 8px;
+    height: 8px;
+  }
   .sound-mix {
     grid-template-columns: 1fr 1fr;
     gap: 12px;
@@ -424,10 +774,9 @@ body {
   .sound-mix .plain {
     grid-column: span 2;
   }
-  #desk .map:not(.route-panel) #restart {
-    display: none;
-  }
   .cameras button {
+    min-width: 34px;
+    padding: 0 1px;
     font-size: 12px;
   }
 }
@@ -445,9 +794,7 @@ body {
     height: 38px;
     border-radius: 10px;
   }
-  .cameras span,
-  #route-state,
-  .route-panel #map {
+  .cameras span {
     display: none;
   }
   .round,
@@ -462,9 +809,49 @@ body {
   .speed ui-slider-control {
     height: 18px;
   }
+  .cab {
+    gap: 5px;
+  }
+  #trains {
+    justify-self: start;
+    max-width: 100%;
+    padding: 3px;
+  }
+  #trains button {
+    min-width: 0;
+    height: 32px;
+    padding: 0 9px;
+    border-radius: 9px;
+  }
+  #trains small {
+    display: none;
+  }
+  /* Beside the train buttons */
+  .board-open:not(.crashed) .map {
+    bottom: 54px;
+    gap: 4px;
+    width: min(340px, 46vw);
+    padding: 6px;
+  }
+  .board-head,
+  .board-head button {
+    min-height: 0;
+    height: 32px;
+  }
+  .run-route {
+    gap: 2px;
+  }
+  #route-name {
+    font-size: 15px;
+  }
   #map {
-    width: 78px;
-    height: 40px;
+    max-height: calc(100vh - 176px);
+  }
+  #crash {
+    padding: 5px 5px 5px 14px;
+  }
+  #crash button {
+    height: 38px;
   }
   #subject,
   #bring {
@@ -473,17 +860,28 @@ body {
   }
 }
 @media (max-height: 540px) and (max-width: 670px) {
-  .map:not(.route-panel) {
-    display: none;
-  }
   .transport,
   .cameras {
     gap: 2px;
   }
   .speed {
-    width: 84px;
+    flex-basis: 84px;
   }
-  .run-route {
-    width: 116px;
+  #trains button {
+    gap: 6px;
+    padding: 0 7px;
+  }
+  #trains b {
+    font-size: 14px;
+  }
+  .board-open:not(.crashed) .map {
+    width: 43vw;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #crash,
+  .locked,
+  #map .turning circle {
+    animation: none;
   }
 }

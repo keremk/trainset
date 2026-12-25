@@ -50,34 +50,3 @@
     padding: 14px 16px;
   }
 }
-
-/* These layouts can have up to twelve views. The bar stays between its neighbors and scrolls. */
-#desk .cameras {
-  position: relative;
-  flex: 0 1 auto;
-  min-width: 0;
-  left: auto;
-  translate: none;
-  overflow-x: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-}
-#desk .cameras button {
-  flex: none;
-}
-@media (max-width: 900px) and (min-height: 541px) {
-  #desk .cameras {
-    flex: 0 0 100%;
-  }
-  #desk .cameras button {
-    flex: 1 0 auto;
-    min-width: 58px;
-    padding: 0 9px;
-  }
-}
-/* A single route needs no choice, so its map has room on a phone too. */
-@media (max-width: 560px) {
-  #desk .route-panel:has(.run-route[hidden]) #map {
-    display: block;
-  }
-}

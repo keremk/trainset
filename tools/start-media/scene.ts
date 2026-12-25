@@ -115,7 +115,7 @@ function photograph(camera: T.Camera, width: number, height: number, quality: nu
   renderer.setPixelRatio(1);
   renderer.setSize(width, height, false);
   railway.update(camera as T.PerspectiveCamera);
-  sun(framesOf(train, others));
+  sun(framesOf([train, ...others.map((o) => o.train)]));
   renderer.shadowMap.needsUpdate = true;
   const plates = [0x000000, 0xffffff].map((color) => {
     const plate = new T.WebGLRenderTarget(width * 2, height * 2, { type: T.HalfFloatType, samples: 4 });

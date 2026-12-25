@@ -202,7 +202,7 @@ async function phones() {
     '?model=tank': '.build-header button, #back-to-layout, .inspect-tabs button, .commit-actions button',
     '?place=cottage':
       '.build-header button, .plot-nav button, .shelf-top > button, #plot-toolbar button',
-    '?layout=bernina&view=follow&still': '#desk button, #run-route',
+    '?layout=bernina&view=follow&still': '#desk button',
     '?layout=bernina&track':
       '.bar button, #views button, #routes button, #motion button, .caption button, #start',
   };

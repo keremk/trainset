@@ -94,8 +94,10 @@ const parts = (id, layout = starters[id]) => ({
     await ready(p);
     const bar = await p.locator('.cameras').boundingBox();
     assert.ok(bar.x >= 0 && bar.x + bar.width <= 390, 'The cameras reach past the screen');
-    // A choice of routes takes the place of the small map.
-    assert.ok(await p.locator('#map:visible, .run-route:visible').count());
+    // The board with the points opens from a button.
+    await p.tap('#board-toggle');
+    assert.ok(await p.isVisible('#map'));
+    await p.tap('#board-toggle');
     await p.waitForTimeout(700);
     await shot(p, id + '-phone');
   },

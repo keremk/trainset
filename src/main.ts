@@ -1,13 +1,20 @@
 import * as T from 'three';
-import { activeProject, openingTrain, projects } from './railway/projects.ts';
+import { activeProject, openingTrain, projects, type OpenProject } from './railway/projects.ts';
 import type { Recovery } from './made/recovery.ts';
 import type { Kept } from './project/store.ts';
 import { switchView } from './interface/layouts.ts';
 import { RouteService, halfEngine, unit, serviceSpeed } from './track/running.ts';
 import { catalog, isVehicle, modelIds } from './railway/catalog.ts';
-import { Movement, wrap } from './railway/line.ts';
+import { Movement, stationStart, wrap } from './railway/line.ts';
 import { Train } from './vehicles/train.ts';
 import { framesOf, otherTrains, runOthers } from './vehicles/others.ts';
+import { timetable } from './railway/timetable.ts';
+import type { Driver } from './railway/driver.ts';
+import { signalling } from './play/signalling.ts';
+import { Play } from './play/play.ts';
+import { markers } from './play/markers.ts';
+import { legOf, otherRoute, type Points, type Signal } from './play/yard.ts';
+import { Skyline, follower } from './made/follow.ts';
 import { ModelLibrary } from './vehicles/library.ts';
 import { initialLayout, trainLength, Workshop, type Copy } from './railway/layout.ts';
 import { Builder } from './interface/builder.ts';
@@ -24,8 +31,9 @@ import { foliage } from './world/foliage.ts';
 import { platformProps, lampPositions } from './world/platform.ts';
 import { workshop as buildRoom } from './world/workshop.ts';
 import { lens, stillSamples } from './render/lens.ts';
+import { surface } from './render/surface.ts';
 import { Navigation, viewsFor, type View } from './render/navigation.ts';
-import { desk } from './interface/desk.ts';
+import { desk, type Fleet } from './interface/desk.ts';
 import { Resolution, graphics } from './render/resolution.ts';
 import { railwaySound } from './sound/player.ts';
 import { trackPage } from './analytics/analytics.ts';
@@ -33,9 +41,8 @@ import { trackPage } from './analytics/analytics.ts';
 const canvas = document.querySelector<HTMLCanvasElement>('#railway')!;
 const boot = document.getElementById('boot')!;
 const query = new URLSearchParams(location.search);
-const id = activeProject(query),
-  project = projects[id],
-  { look, line } = project;
+// Chosen at launch. The offline file runs this module before it has read an owner's layout.
+let id: string, project: OpenProject, look: OpenProject['look'], line: OpenProject['line'];
 
 function countryside(scene: T.Scene) {
   const ground = new Ground();
@@ -124,6 +131,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
   if (!service && query.has('reverse')) motion.direction = -1;
   if (!service && query.has('front') && Number.isFinite(Number(query.get('front'))))
     motion.distance = Number(query.get('front')) * unit - halfEngine(workshop.current.train);
+  const signals = signalling(scene, project, railway.region.height);
   // Finish all static shadow casters before adding the train.
   const longest = made ? Math.max(...modelIds.map((id) => (isVehicle(id) ? catalog[id].length : 0))) / 2 : 12;
   const updateSun = bakeScenery(scene, renderer, light.sun, !line.single, longest);
@@ -137,6 +145,8 @@ async function start(kept?: Kept, recovery?: Recovery) {
   const applyLight = (evening: boolean) => {
     dirty = true;
     dusk = evening;
+    signals.dusk(dusk);
+    play.effects.dusk(dusk);
     light.set(dusk);
     room(dusk);
     interior(dusk);
@@ -152,16 +162,186 @@ async function start(kept?: Kept, recovery?: Recovery) {
     },
     train,
     look.cameras,
-    {
-      ...region,
-      follow:
-        service && 'follow' in region
-          ? (s, lead, portrait) => region.follow(service.drive.route, s, lead, portrait)
-          : undefined,
-    },
+    { bounds: region.bounds, height: region.height, angle: 'angle' in region ? region.angle : undefined },
   );
   const camera = nav.camera;
-  const sound = railwaySound(project, train, others, motion, camera, kept?.draft?.sounds);
+  // In Run the trains keep to the timetable. In Play each one does what its driver says.
+  const scheduled = timetable(project, motion, train, others);
+  let selected = 0;
+  const still = () => (play.active ? play.still : motion.paused);
+  const fleet: Fleet = {
+    get drivers(): readonly Driver[] {
+      return play.active ? play.drivers : scheduled;
+    },
+    get selected() {
+      return selected;
+    },
+    get playing() {
+      return play.active;
+    },
+    get auto() {
+      return play.auto;
+    },
+    get route() {
+      if (play.active || !service || line.routes.length < 2 || selected) return;
+      const name = (id: string) => line.routes.find((r) => r.id === id)!,
+        { route, pending } = service.drive;
+      return { name: name(route.name).name, next: pending && name(pending).name, over: pending ? name(pending).over : undefined };
+    },
+  };
+  const driver = () => fleet.drivers[selected];
+  // All trains on the table, first the one whose headlights and camera count
+  const trains = () => {
+    const all = fleet.drivers.map((d) => d.train);
+    return [all[selected], ...all.filter((_, i) => i !== selected)];
+  };
+  const sound = railwaySound(
+    project,
+    {
+      get drivers() {
+        return fleet.drivers;
+      },
+      get selected() {
+        return selected;
+      },
+      get paused() {
+        return still();
+      },
+      get waiting() {
+        return !play.active && !!service?.drive.wait;
+      },
+    },
+    camera,
+    kept?.draft?.sounds,
+  );
+  let filmed: { view: View; subject: number; eye: T.Vector3; center: T.Vector3; fov: number } | undefined;
+  const play: Play = new Play(scene, library, project, signals, {
+    sound: sound.effect,
+    tell: (text) => ui.tell(text, 3400),
+    card: (report) => ui.card(report),
+    // The camera watches a crash from the side and then goes back to where it was.
+    film(shot) {
+      if (shot) {
+        filmed ??= {
+          view: nav.view,
+          subject: nav.subject,
+          eye: camera.position.clone(),
+          center: nav.controls.target.clone(),
+          fov: camera.fov,
+        };
+        nav.film(shot.target, shot.eye, shot.fov);
+      } else if (filmed) {
+        nav.mode(filmed.view, filmed.subject);
+        if (filmed.view === 'free') restoreView(filmed);
+        filmed = undefined;
+      }
+    },
+    steered: () => nav.view !== 'free' || nav.cameraAdjusted,
+    surface: () =>
+      surface(renderer, scene, line.extent, play.trains.flatMap((t) => t.parts)),
+    eye: () => camera.position,
+  });
+  function restoreView({ eye, center, fov }: { eye: T.Vector3; center: T.Vector3; fov: number }) {
+    camera.position.copy(eye);
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+    nav.controls.target.copy(center);
+    nav.controls.update();
+  }
+  // Bernina's own camera work knows only its timetable. Trains that go anywhere need a general one.
+  let anywhere: ReturnType<typeof follower> | undefined;
+  function follow(s: number, lead: boolean, portrait: boolean) {
+    const now = driver(),
+      { route, distance } = now.course,
+      along = s + distance - now.distance;
+    if (made) return made.region.follow(route, along, lead, portrait);
+    if (!('follow' in region)) return;
+    if (!play.active) return region.follow(route, along, lead, portrait);
+    anywhere ??= follower(line, new Skyline(line.extent, region.height, []));
+    return anywhere(route, along, lead, portrait);
+  }
+  const aboard = () => nav.board(driver().train, selected, 'follow' in region ? follow : undefined);
+  function select(i: number) {
+    if (i === selected || !fleet.drivers[i]) return;
+    selected = i;
+    aboard();
+    if (nav.view === 'follow' || nav.view === 'cab') nav.mode(nav.view);
+    ui.setTrains();
+    dirty = true;
+  }
+  aboard();
+  nav.onRide = (i, car) => {
+    select(i);
+    nav.mode('follow', car);
+  };
+  // A tap on a train chooses it. A drag only turns the view.
+  let press: { x: number; y: number; at: number } | undefined;
+  canvas.addEventListener('pointerdown', (e) => {
+    press = e.isPrimary && !e.button ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : undefined;
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!press || nav.building || fleet.drivers.length < 2) return;
+    if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 7 || e.timeStamp - press.at > 400) return;
+    const hit = nav.pick(e.clientX, e.clientY, fleet.drivers.map((d) => d.train));
+    if (hit) select(hit.train);
+  });
+  function setPoints(points: Points) {
+    dirty = true;
+    if (play.active) {
+      if (play.turn(points)) return;
+      ui.shake(points);
+      return signs.shake(points);
+    }
+    // In Run the timetable decides. Take its route over the other leg.
+    const { drive } = service!,
+      now = drive.pending ?? drive.route.name,
+      next = otherRoute(line, now, points);
+    if (!next) {
+      ui.shake(points);
+      return ui.tell('The timetable never uses the other track here. In Play you can set these points.', 3800);
+    }
+    drive.select(next);
+    play.follow(scheduled);
+    const { name, over } = line.routes.find((r) => r.id === next)!;
+    const waits = drive.pending && legOf(points, over) !== points.set;
+    ui.tell(waits ? name + ' · The points change when the last car is clear' : name, 3200);
+  }
+  function hold(signal: Signal) {
+    play.toggle(signal);
+    dirty = true;
+  }
+  function drive(on: boolean) {
+    if (play.active === on) return;
+    trackPage(on ? 'play' : 'run', id);
+    sound.silence();
+    const { view } = nav;
+    if (on) {
+      play.enter(scheduled);
+      signs.trains(play.drivers);
+    } else {
+      play.leave();
+      filmed = undefined;
+      if (!scheduled[selected]) selected = 0;
+      for (const { train, distance } of scheduled) train.update(distance, time.value, 0);
+      play.follow(scheduled);
+    }
+    aboard();
+    nav.move(0, driver().train.frames, driver().distance);
+    if (view === 'follow' || view === 'cab') nav.mode(view);
+    // The whole table shows best what there is to do.
+    if (on && query.get('view') === null) nav.mode('layout');
+    travelled++;
+    dirty = true;
+    ui.setTrains();
+    if (on)
+      ui.tell(
+        (play.drivers.length > 1 ? 'Pick a train and press Start. ' : 'Press Start. ') +
+          (signals.yard.points.length
+            ? 'Tap points to send it another way.'
+            : 'Tap a signal to hold trains there.'),
+        6000,
+      );
+  }
   const render = lens(renderer, camera, railway.lamps, region.bounds, look);
   let builder: Builder | undefined;
   let resume:
@@ -169,9 +349,32 @@ async function start(kept?: Kept, recovery?: Recovery) {
     | undefined;
   const resolution = new Resolution(graphics(query));
   const ui = desk(
-    motion,
-    train.stock,
+    fleet,
+    signals,
     {
+      select,
+      play: drive,
+      points: setPoints,
+      signal: hold,
+      auto: (on) => {
+        play.auto = on;
+        dirty = true;
+      },
+      halt: () => play.halt(),
+      again: () => play.watchAgain(),
+      restore: () => play.restore(),
+      restart() {
+        if (play.active) return play.restore(true);
+        if (selected) driver().direction = 1;
+        else if (service) {
+          const { paused } = service;
+          service.approach();
+          service.paused = paused;
+        } else motion.distance = stationStart;
+        refresh();
+        nav.mode('follow');
+        ui.tell(selected ? driver().name : service ? 'Station approach' : project.title);
+      },
       change: (v, i) => nav.mode(v, i),
       sound,
       graphics: resolution.mode,
@@ -188,16 +391,23 @@ async function start(kept?: Kept, recovery?: Recovery) {
       },
       key: (code, down) => nav.key(code, down),
       seek: (s) => {
-        dirty = true;
-        if (service) service.seek(s);
-        else motion.distance = s;
-        train.steam.reset();
-        train.update(motion.distance, time.value, 0);
-        nav.move(0, train.frames, motion.distance);
+        scheduled[selected].seek(s);
+        refresh();
       },
     },
     { dusk: query.has('dusk'), clean: query.has('clean') },
   );
+  const signs = markers(document.getElementById('signs')!, signals, { points: setPoints, signal: hold, train: select });
+  // After a train was moved by hand
+  function refresh() {
+    const { train, distance } = scheduled[selected];
+    train.steam.reset();
+    train.update(distance, time.value, 0);
+    play.follow(scheduled);
+    nav.move(0, train.frames, distance);
+    travelled++;
+    dirty = true;
+  }
   function showTrack() {
     const front = service ? service.drive.front : wrap(motion.distance + halfEngine(train.items)) / unit;
     const show = () =>
@@ -216,11 +426,12 @@ async function start(kept?: Kept, recovery?: Recovery) {
   document.addEventListener('click', (e) => {
     if (e.target instanceof Element && e.target.closest('[data-track]')) showTrack();
   });
+  let travelled = 0;
   const benchmark = query.has('benchmark');
   let width = 1,
     height = 1;
   function setResolution() {
-    const ratio = resolution.ratio(width, height, window.devicePixelRatio, motion.paused);
+    const ratio = resolution.ratio(width, height, window.devicePixelRatio, still());
     if (
       renderer.getPixelRatio() !== ratio ||
       canvas.width !== Math.floor(width * ratio) ||
@@ -260,6 +471,10 @@ async function start(kept?: Kept, recovery?: Recovery) {
 
   function build(initial: boolean) {
     if (builder?.active) return;
+    drive(false);
+    // Build only knows the main train.
+    select(0);
+    play.follow(scheduled);
     trackPage('build', id);
     resume = {
       view: nav.view,
@@ -286,18 +501,19 @@ async function start(kept?: Kept, recovery?: Recovery) {
           service?.setTrain(layout.train);
           train.configure(layout.train);
           train.update(motion.distance, time.value, 0);
-          ui.setStock(train.stock);
+          play.follow(scheduled);
+          ui.setTrains();
         }
         if (library.repaint(layout.scenery)) {
           settleGround(layout.scenery, invalid);
           updateSun.invalidate();
         }
-        ui.update(train.frames);
+        ui.update();
         dirty = true;
         renderer.shadowMap.needsUpdate = true;
       },
-      run: (selected) => {
-        trackPage('run', id);
+      run: (chosen, playing) => {
+        if (!playing) trackPage('run', id);
         const previous = resume!;
         motion.paused = previous.paused;
         nav.building = false;
@@ -305,17 +521,12 @@ async function start(kept?: Kept, recovery?: Recovery) {
         resize();
         nav.move(0, train.frames, motion.distance);
         const restored = train.items.findIndex((c) => c.id === previous.id);
-        const index = train.items.findIndex((c) => c.id === selected);
+        const index = train.items.findIndex((c) => c.id === chosen);
         nav.mode(previous.view, restored < 0 ? Math.max(index, 0) : restored);
-        if (previous.view === 'free') {
-          camera.position.copy(previous.eye);
-          camera.fov = previous.fov;
-          camera.updateProjectionMatrix();
-          nav.controls.target.copy(previous.center);
-          nav.controls.update();
-        }
+        if (previous.view === 'free') restoreView(previous);
         renderer.shadowMap.needsUpdate = true;
-        ui.sync();
+        ui.setTrains();
+        if (playing) drive(true);
         canvas.focus({ preventScroll: true });
       },
     });
@@ -339,6 +550,8 @@ async function start(kept?: Kept, recovery?: Recovery) {
   const requested = query.get('view') as View;
   train.update(motion.distance, 0, 0);
   runOthers(others, 0, 0);
+  play.follow(scheduled);
+  ui.setTrains();
   nav.move(0, train.frames, motion.distance);
   const subject = Number(query.get('car'));
   nav.mode(
@@ -358,14 +571,15 @@ async function start(kept?: Kept, recovery?: Recovery) {
     }
   }
   if (query.has('model') || query.has('build') || query.has('place')) build(true);
+  else if (query.has('play')) drive(true);
   // Fit the light, the plants and the smallest stones to this camera.
   function prepare(changed: boolean) {
     if (changed)
       light.workDistance(nav.building || nav.relief || nav.view === 'layout' ? nav.focus : 0);
-    const detail = resolution.distance(motion.paused);
+    const detail = resolution.distance(still());
     if (made) made.update(camera, detail);
     else updateMeadow(camera);
-    updateSun(framesOf(train, others));
+    updateSun(framesOf(trains()));
     // Tiny chips disappear into the continuous textured bed beyond a pixel.
     const detailRange = canvas.height * camera.projectionMatrix.elements[5] * 0.023;
     // The material already includes gravel texture. Once the lens blurs
@@ -388,27 +602,31 @@ async function start(kept?: Kept, recovery?: Recovery) {
   let last = 0;
   let stillIndex = 0;
   let frames = 0;
-  let travelled = 0;
   const frame = (now: number) => {
     const dt = last === 0 ? 0 : Math.min(0.1, (now - last) / 1000);
     last = now;
-    const before = motion.distance;
-    motion.advance(dt);
-    if (!benchmark && !document.hidden && !motion.paused && wasMoving) resolution.observe(dt);
+    const quiet = still();
+    if (!benchmark && !document.hidden && !quiet && wasMoving) resolution.observe(dt);
     setResolution();
-    if (!motion.paused) {
-      time.value += dt;
+    if (!quiet) time.value += dt;
+    // Shadows are drawn again after this much movement, whichever way the trains go.
+    if (play.active) travelled += play.step(dt, time.value);
+    else if (!quiet) {
+      const before = motion.distance;
+      motion.advance(dt);
       train.update(motion.distance, time.value, dt);
-      if (others.length) {
-        runOthers(others, dt, time.value, motion.speed / project.speed);
-        // Shadows are drawn again after this much movement, whichever way the trains go.
-        travelled += Math.max(Math.abs(motion.distance - before), (motion.speed / 3.6) * dt);
-      }
-      dirty = true;
+      runOthers(others, dt, time.value);
+      const fastest = Math.max(0, ...others.map((o) => o.speed));
+      travelled += Math.max(Math.abs(motion.distance - before), (fastest / 3.6) * dt);
+      play.follow(scheduled);
     }
+    if (signals.update(dt) || !quiet) dirty = true;
+    // Nothing should cover a crash.
+    signs.show(play.active && play.phase === 'driving');
+    ui.crashed(play.phase !== 'driving');
     const studio = builder?.active && builder.inspecting ? builder.studio : undefined;
     if (studio) studio.update(dt);
-    else nav.move(dt, train.frames, motion.distance);
+    else nav.move(dt, driver().train.frames, driver().distance);
     const activeCamera = studio?.camera ?? camera;
     const focusDistance = studio?.controls.getDistance() ?? nav.focus;
     activeCamera.updateMatrix();
@@ -423,9 +641,9 @@ async function start(kept?: Kept, recovery?: Recovery) {
       activeCamera.matrix.elements.some((value, i) => Math.abs(value - lastView.elements[i]) > 1e-7);
     if (changed) stillIndex = 0;
     // Once the view settles, refine the paused photograph and then stop drawing.
-    const refine = motion.paused && !changed && stillIndex < stillSamples;
+    const refine = quiet && !changed && stillIndex < stillSamples;
     if (changed || refine) {
-      if (dirty) ui.update(train.frames);
+      if (dirty) ui.update();
       renderer.info.reset();
       if (!studio) {
         if (builder?.active && changed) builder.update();
@@ -436,14 +654,15 @@ async function start(kept?: Kept, recovery?: Recovery) {
         focusDistance,
         studio ? 0 : focus ? nav.blur : 0,
         studio ? false : dusk,
-        others.length ? travelled : motion.distance,
-        motion.paused,
+        travelled,
+        quiet,
         refine ? stillIndex : -1,
-        framesOf(train, others),
-        train.engine.headlight,
+        framesOf(trains()),
+        driver().train.engine.headlight,
         activeCamera,
-        dirty && motion.paused,
+        dirty && quiet,
       );
+      if (play.active && play.phase === 'driving') signs.update(camera, width, height, play.drivers, nav.view === 'follow' || nav.view === 'cab' ? selected : -1);
       if (refine) stillIndex = sampled ? stillIndex + 1 : stillSamples;
       if (refine && stillIndex === stillSamples) canvas.dataset.settled = 'true';
       if (changed && canvas.dataset.settled) delete canvas.dataset.settled;
@@ -452,10 +671,10 @@ async function start(kept?: Kept, recovery?: Recovery) {
       lastFov = activeCamera.fov;
       dirty = false;
     }
-    wasMoving = !motion.paused;
+    wasMoving = !quiet;
     if (frames === 0) {
       boot.classList.add('ready');
-      if (!motion.paused && !query.has('clean')) ui.welcome();
+      if (!motion.paused && !play.active && !builder?.active && !query.has('clean')) ui.welcome();
       performance.mark('railway-ready');
       if (import.meta.env.DEV)
         console.info('Railway ready', renderer.info.render.calls, renderer.info.render.triangles);
@@ -513,6 +732,8 @@ async function start(kept?: Kept, recovery?: Recovery) {
           train.update(s, time.value, 0);
           travelled++;
         };
+        // In Play the player has the trains.
+        if (play.active) at = undefined;
         if (at !== undefined) park(at);
         return nav.borrow(w / h, () => {
           if (evening !== before) applyLight(evening);
@@ -522,7 +743,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
           prepare(true);
           renderer.shadowMap.needsUpdate = true;
           for (let i = 0; i < stillSamples; i++)
-            render(scene, nav.focus, sharp ? 0 : nav.blur, evening, others.length ? travelled : motion.distance, true, i, framesOf(train, others), train.engine.headlight, camera, true);
+            render(scene, nav.focus, sharp ? 0 : nav.blur, evening, travelled, true, i, framesOf(trains()), driver().train.engine.headlight, camera, true);
           const picture = copyCanvas(canvas);
           if (evening !== before) applyLight(before);
           if (at !== undefined) park(home);
@@ -566,6 +787,9 @@ async function load(kept?: Kept) {
   }
 }
 export function launch(kept?: Kept) {
+  id = activeProject(query);
+  project = projects[id];
+  ({ look, line } = project);
   // A page in the background gets no animation frames, but its AI app may still ask for a picture.
   if (document.hidden) setTimeout(load, 0, kept);
   else requestAnimationFrame(() => requestAnimationFrame(() => load(kept)));

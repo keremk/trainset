@@ -1,19 +1,20 @@
-import { RouteService, placed, topSpeed, unit } from '../track/running.ts';
+import { unit } from '../track/running.ts';
+import { board as makeBoard } from './board.ts';
 import { brand, connectBrand } from './layouts.ts';
 import {
   keyboardTaken,
   modal,
   modalHead,
   movesSlider,
-  options,
-  picker,
   slider as makeSlider,
   type UiDialogElement,
-  type UiSelectElement,
   type UiSliderElement,
 } from './controls.ts';
 import { activeProject, projects } from '../railway/projects.ts';
-import { Movement, length, stationStart, track, type Car, type Frame } from '../railway/line.ts';
+import { trainColor, type Driver } from '../railway/driver.ts';
+import type { CrashReport } from '../play/play.ts';
+import type { Signalling } from '../play/signalling.ts';
+import type { Points, Signal } from '../play/yard.ts';
 import { viewsFor, type View } from '../render/navigation.ts';
 import { icon, viewIcon, type Icon } from './icons.ts';
 import type { RailwaySound } from '../sound/player.ts';
@@ -39,10 +40,12 @@ const help = (views: number) => [
   ['Pan the board', 'Right drag or two fingers'],
   ['Inspect a detail', 'Double click or tap twice'],
   ['Move freely', 'W A S D'],
-  ['Build and edit models', 'B'],
+  ['Build / Play', 'B / P'],
   ['Change camera', '1 – ' + Math.min(9, views)],
+  ['Next train', 'N'],
   ['Follow another car', '←   →'],
-  ['Pause / resume', 'Space'],
+  ['Start / stop', 'Space'],
+  ['Stop all trains in Play', 'X'],
   ['Change speed', '↑   ↓'],
   ['Reverse', 'R'],
   ['Sound on / off', 'M'],
@@ -50,13 +53,34 @@ const help = (views: number) => [
   ['Switch lighting', 'L'],
   ['Toggle focus effect', 'F'],
   ['Hide / show controls', 'H'],
-  ['Back to the station', 'Home'],
+  ['Back to the start', 'Home'],
 ];
 
+// The trains on the track, however they are driven now
+export interface Fleet {
+  readonly drivers: readonly Driver[];
+  readonly selected: number;
+  // Whether the player drives, or the timetable does
+  readonly playing: boolean;
+  readonly auto: boolean;
+  // The route of the timetable, and the one that follows as soon as the points are clear
+  readonly route?: { name: string; next?: string; over?: readonly string[] };
+}
+
 export function desk(
-  motion: Movement,
-  stock: Car[],
+  fleet: Fleet,
+  signals: Signalling,
   hooks: {
+    select: (train: number) => void;
+    play: (on: boolean) => void;
+    points: (p: Points) => void;
+    signal: (s: Signal) => void;
+    auto: (on: boolean) => void;
+    halt: () => void;
+    // Put the selected train, or in Play all of them, back to the start.
+    restart: () => void;
+    again: () => void;
+    restore: () => void;
     change: (v: View, car?: number) => void;
     sound: RailwaySound;
     graphics: Graphics;
@@ -72,21 +96,21 @@ export function desk(
 ) {
   const root = $('desk');
   const { sound } = hooks;
-  const service = motion instanceof RouteService ? motion : undefined;
-  const drive = service?.drive;
   const id = activeProject(new URLSearchParams(location.search));
   const { cameras } = projects[id].look,
-    views = viewsFor(cameras),
-    top = topSpeed(projects[id].speed);
+    views = viewsFor(cameras);
+  const driver = () => fleet.drivers[fleet.selected];
   const shot = (view: View) => cameras.shots.find((s) => s.id === view);
   const title = (view: View) => names[view] ?? shot(view)!.name;
   root.innerHTML = `
+ <div id="signs" hidden></div>
  <header>
    <div class="bar">
      <div class="plate">${brand(id, 'run')}</div>
      <div class="switch" role="group" aria-label="Mode">
        <button id="enter-build" aria-pressed="false" title="Build (B)">Build</button>
-       <button aria-pressed="true" title="Running the train">Run</button>
+       <button id="enter-run" title="Trains run to a timetable">Run</button>
+       <button id="enter-play" title="Drive the trains yourself (P)">Play</button>
      </div>
      <div class="bar-tools">
        <button class="track-view" data-track title="Preview the track without scenery">Track plan</button>
@@ -107,26 +131,34 @@ export function desk(
    <button id="bring" hidden></button>
  </header>
  <footer>
-   <div class="transport panel">
-    ${button('play', 'pause', 'Pause train (Space)')}
-    <div class="speed">
-      <div class="reading"><b id="speed"></b> km/h <span id="direction"></span></div>
-      ${makeSlider('slider', 'Train speed in kilometres per hour', 1, top, motion.speed)}
+   <div class="cab">
+    <div id="trains" class="panel" role="group" aria-label="Train to control"></div>
+    <div class="transport panel">
+     ${button('play', 'pause', 'Pause train (Space)')}
+     <div class="speed">
+       <div class="reading"><b id="speed"></b> km/h <span id="direction"></span></div>
+       ${makeSlider('slider', 'Train speed in kilometres per hour', 1, driver().top, driver().speed)}
+     </div>
+     ${button('reverse', 'reverse', 'Reverse train (R)')}
+     ${button('board-toggle', 'points', 'Track board')}
     </div>
-    ${button('reverse', 'reverse', 'Reverse train (R)')}
    </div>
    <nav class="cameras panel" aria-label="Camera views">
      ${views.map((v, i) => '<button data-cam="' + v + '" title="' + title(v) + (i < 9 ? ' (' + (i + 1) + ')' : '') + '">' + viewIcon(v) + '<span>' + title(v) + '</span></button>').join('')}
    </nav>
    <div class="map panel">
-    <svg id="map" viewBox="-84 -44 168 88" aria-label="Click to place the train on the route">
-      <path class="line" d="M-14 -33q5 0 10 4t10 3h26" stroke-width="1.6"/>
-      <rect class="line" x="-72" y="-33" width="144" height="66" rx="33" stroke-width="2.5"/>
-      <rect class="stop" x="-3" y="21" width="18" height="5" rx="1"/>
-      <path class="line" d="M-27 21v19m-4-19v19" stroke-width="2"/>
-      <g id="dots"></g>
-    </svg>
-    <button id="restart" title="Return train to station (Home)" aria-label="Return train to station (Home)">${icon('reset')}</button>
+    <div class="board-head">
+      <div class="run-route"><span id="route-state">Route</span><b id="route-name"></b></div>
+      <button id="auto" class="toggle" aria-pressed="false" title="Signals keep the trains apart by themselves"><i></i>Auto signals</button>
+      <button id="halt" title="Stop all trains (X)">Stop all</button>
+      <button id="restart">${icon('reset')}</button>
+    </div>
+    <svg id="map"></svg>
+   </div>
+   <div id="crash" class="panel" role="status" hidden>
+     <div><b id="crash-title"></b><span id="crash-detail"></span></div>
+     <button id="crash-again">${icon('replay')}<span>Watch again</span></button>
+     <button id="crash-restore" class="primary">Put the trains back</button>
    </div>
    <div id="tip" role="status"></div>
  </footer>
@@ -148,85 +180,54 @@ export function desk(
      </div>
      <div id="graphics-hint" aria-live="polite"></div>
    </div>
-   <p id="route-help">Click the route map to place the train anywhere on the loop. Use the arrows around the car name to follow a different wagon.</p>
+   <p id="route-help">${
+     fleet.drivers.length > 1 ? 'Choose a train above the speed, or tap one in the scene. ' : ''
+   }In Run, tap the track board to move the train${
+     projects[id].line.routes.length > 1 ? ', or tap points on it to change the route' : ''
+   }. In Play you drive every train, and set the points and signals. Trains can crash there.</p>
    <dl>${help(views.length)
      .map(([action, key]) => '<div><dt>' + action + '</dt><dd>' + key + '</dd></div>')
      .join('')}</dl>
    <p>Double-click a car to follow it. Double-click a detail on that car to keep it in view as it moves. In Cab, drag to look around. Choose Follow again to return to the locomotive.</p>
    ${privacyLinks()}`,
  )}`;
-  connectBrand(root, id, 'run', (url) => location.assign(url), hooks.track);
-  let trace: SVGPathElement | undefined;
-  let active = '';
-  let lastDirection = motion.direction;
-  let choice: UiSelectElement | undefined;
-  if (service && drive) {
-    const map = $('map'),
-      { track } = drive,
-      { x, z } = track.extent,
-      toScene = placed(track);
-    // Leave room at the edge for the dots.
-    const [w, h] = [Math.round(x + 7.3), Math.round(z + 5.97)];
-    map.setAttribute('viewBox', [-w, -h, 2 * w, 2 * h].join(' '));
-    map.setAttribute('aria-label', 'Click to move the train along the selected route');
-    const parts = track.runs.map((run) => {
-      const n = Math.ceil(run.length / 35);
-      return (
-        'M' +
-        Array.from({ length: n + 1 }, (_, i) => {
-          const p = toScene(track.sample(run, (i * run.length) / n));
-          return p.x.toFixed(2) + ' ' + p.z.toFixed(2);
-        }).join('L')
-      );
-    });
-    map.innerHTML =
-      '<path class="line" stroke-width="2.8" d="' +
-      parts.join('') +
-      '"/><path id="active-route" stroke-width="3.4"/><g id="dots"></g>';
-    trace = $<SVGPathElement & HTMLElement>('active-route');
-    const shell = map.parentElement!;
-    shell.classList.add('route-panel');
-    shell.insertAdjacentHTML(
-      'afterbegin',
-      '<div class="run-route"' + (track.routes.length < 2 ? ' hidden' : '') + '><span id="route-state">Route</span>' +
-        picker('run-route', 'Train route', options(track.routes.map((r) => [r.id, r.name] as [string, string])), drive.route.name) +
-        '</div>',
-    );
-    choice = $<UiSelectElement>('run-route');
-    choice.addEventListener('valuechange', (e) => {
-      drive.select(e.detail.value as string);
-      tell(
-        drive.pending
-          ? 'Route changes when the last car clears the points'
-          : track.routes.find((r) => r.id === drive.route.name)!.name,
-        3000,
-      );
-      updateRoute();
-    });
-    $('restart').title = 'Go to approach (Home)';
-    $('restart').setAttribute('aria-label', 'Go to approach');
-    if (track.routes.length > 1) $('route-help').textContent =
-      'Choose a route by the map. Route changes wait for all cars to clear the switches. Use the reset arrow to go straight to the approach. Click the map to move the train. Both sidings end at buffer stops and reverse automatically.';
-  }
+  connectBrand(root, id, 'run', (url) => location.assign(url), hooks.track, () => (fleet.playing ? 'play' : 'run'));
+  const plan = makeBoard(document.querySelector<SVGSVGElement>('#map')!, signals, {
+    points: hooks.points,
+    signal: hooks.signal,
+    train: (i) => hooks.select(i),
+    line(x, z) {
+      if (fleet.playing) return;
+      // The place on the selected train's own rails that is nearest to the finger
+      const { route } = driver().course,
+        length = route.length * unit;
+      let closest = Infinity,
+        s = 0;
+      for (let i = 0; i < length; i += 0.25) {
+        const p = signals.frame(route.at(i / unit)),
+          d = Math.hypot(p.x - x, p.z - z);
+        if (d < closest) {
+          closest = d;
+          s = i;
+        }
+      }
+      hooks.seek(s);
+    },
+  });
+  let lastDirection = driver().direction,
+    routeShown = '';
   function updateRoute() {
-    if (!service || !drive || !choice) return;
-    const token = [drive.route.name, drive.pending, !!drive.wait].join('/');
-    if (active !== token) {
-      active = token;
-      choice.value = drive.pending ?? drive.route.name;
-      $('route-state').textContent = drive.pending ? 'Next route' : drive.wait ? 'Reversing' : 'Route';
-      const n = 296;
-      trace!.setAttribute(
-        'd',
-        'M' +
-          Array.from({ length: n + 1 }, (_, i) => {
-            const p = service.path((drive.route.length * unit * i) / n);
-            return p.x.toFixed(2) + ' ' + p.z.toFixed(2);
-          }).join('L'),
-      );
+    const { route, playing } = fleet,
+      { course, note, direction } = driver();
+    plan.update(course.route, route?.over);
+    const shown = [route?.name, route?.next, note, playing, fleet.selected].join('/');
+    if (routeShown !== shown) {
+      routeShown = shown;
+      $('route-state').textContent = route?.next ? 'Next route' : note || (route ? 'Route' : 'Track');
+      $('route-name').textContent = route ? (route.next ?? route.name) : driver().name;
     }
-    if (lastDirection !== motion.direction) {
-      lastDirection = motion.direction;
+    if (lastDirection !== direction) {
+      lastDirection = direction;
       sync();
     }
   }
@@ -244,25 +245,73 @@ export function desk(
     },
     { passive: false },
   );
-  const dots: SVGCircleElement[] = [];
-  function setStock(cars: Car[]) {
-    stock = cars;
-    const engine = cars[0];
-    const whistle = engine.kind === 'Locomotives' && signalFor(engine.sound) !== 'horn';
-    const signal = $('signal');
+  // One button for every train, with its color on the board
+  let tabs: { node: HTMLButtonElement; now: HTMLElement; shown: string }[] = [];
+  function setTrains() {
+    const { drivers, selected, playing } = fleet;
+    root.classList.toggle('playing', playing);
+    for (const [name, on] of [['run', !playing], ['play', playing]] as const)
+      $('enter-' + name).setAttribute('aria-pressed', String(on));
+    $('trains').hidden = drivers.length < 2;
+    $('trains').innerHTML = drivers
+      .map(
+        (_, i) =>
+          `<button data-train="${i}" aria-pressed="${i === selected}" style="--train:${trainColor(i)}"><i></i><span><b></b><small></small></span></button>`,
+      )
+      .join('');
+    tabs = [...$('trains').querySelectorAll<HTMLButtonElement>('button')].map((node, i) => {
+      node.querySelector('b')!.textContent = drivers[i].name;
+      node.title = 'Control ' + drivers[i].name + ' (N for the next train)';
+      node.onclick = () => hooks.select(i);
+      return { node, now: node.querySelector('small')!, shown: '' };
+    });
+    tabs[selected]?.node.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    plan.trains(drivers, selected, playing);
+    slider.max = driver().top;
+    const { engine } = driver().train,
+      whistle = signalFor(engine.sound) !== 'horn',
+      signal = $('signal');
     signal.title = whistle ? 'Blow the whistle (T)' : 'Sound the horn (T)';
     signal.setAttribute('aria-label', signal.title);
-    while (dots.length > stock.length) dots.pop()!.remove();
-    while (dots.length < stock.length) {
-      const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      dot.id = 'dot' + dots.length;
-      dot.setAttribute('r', dots.length ? '2.7' : '5.3');
-      document.getElementById('dots')!.append(dot);
-      dots.push(dot);
-    }
+    $('auto').hidden = $('halt').hidden = !playing;
+    root.querySelector<HTMLElement>('.run-route')!.hidden = playing;
+    const back = playing ? 'Put all trains back to the start (Home)' : fleet.selected ? 'Bring the train to the front (Home)' : home;
+    $('restart').title = back;
+    $('restart').setAttribute('aria-label', back);
+    // Another train may stand still, or have a name of its own.
+    routeShown = '';
+    sync();
   }
-  setStock(stock);
+  const home = projects[id].line.single ? 'Return train to station (Home)' : 'Go to approach (Home)';
+  const status = (d: Driver) =>
+    d.note || (fleet.playing && !d.running && d.now < 1 ? 'Stopped' : Math.round(fleet.playing ? d.now : d.speed) + ' km/h');
+  function showTabs() {
+    tabs.forEach((tab, i) => {
+      const d = fleet.drivers[i],
+        shown = status(d);
+      if (tab.shown === shown) return;
+      tab.shown = tab.now.textContent = shown;
+      tab.node.classList.toggle('waits', !!d.note);
+    });
+  }
   $('enter-build').onclick = hooks.build;
+  $('enter-run').onclick = () => fleet.playing && hooks.play(false);
+  $('enter-play').onclick = () => !fleet.playing && hooks.play(true);
+  $('auto').onclick = () => {
+    hooks.auto(!fleet.auto);
+    sync();
+    tell(fleet.auto ? 'Signals stop trains before they meet' : 'Signals stay green until you tap them', 3200);
+  };
+  $('halt').onclick = () => {
+    hooks.halt();
+    sync();
+  };
+  $('crash-again').onclick = hooks.again;
+  $('crash-restore').onclick = hooks.restore;
+  $('board-toggle').onclick = () => {
+    const open = root.classList.toggle('board-open');
+    $('board-toggle').setAttribute('aria-pressed', String(open));
+  };
   let dusk = initial.dusk,
     focus = true,
     timer = 0,
@@ -306,7 +355,7 @@ export function desk(
     changeButton('sound', on ? 'sound' : 'muted', on ? 'Mute sound (M)' : 'Turn on sound (M)');
     $('sound').setAttribute('aria-pressed', String(on));
     $('mix-toggle').textContent = on ? 'Mute sound' : 'Enable sound';
-    $<HTMLButtonElement>('signal').disabled = !on || motion.paused;
+    $<HTMLButtonElement>('signal').disabled = !on || (!fleet.playing && !driver().running);
   }
   sound.notice = (message) => {
     showSound();
@@ -318,7 +367,7 @@ export function desk(
     showSound();
     if (sound.enabled && !on) count('sound_turned_on', {});
     if (sound.enabled !== on)
-      tell(on ? 'Sound off' : motion.paused ? 'Sound on when the train runs' : 'Sound on · Adjust volume in Controls (?)');
+      tell(on ? 'Sound off' : !fleet.playing && !driver().running ? 'Sound on when the train runs' : 'Sound on · Adjust volume in Controls (?)');
   };
   $('signal').onclick = () => sound.signal();
   for (const [id, channel] of [['train-volume', 'trains'], ['scenery-volume', 'scenery']] as const) {
@@ -339,45 +388,56 @@ export function desk(
       } catch { /* Keep the volume for this session. */ }
     });
   }
+  // While the player moves the speed control, its number counts and not the train's.
+  let sliding = 0,
+    wasRunning = false;
+  function showSpeed() {
+    const { speed, now, note, running, direction } = driver(),
+      wish = !fleet.playing || performance.now() < sliding || (!running && !note && now < 1);
+    const texts = {
+      speed: String(Math.round(wish ? speed : now)),
+      direction: fleet.playing
+        ? note || (running || now > 1 ? (direction > 0 ? '' : 'Reverse') : 'Stopped')
+        : !running ? 'Paused' : direction > 0 ? '' : 'Reverse',
+    };
+    for (const [id, text] of Object.entries(texts)) if ($(id).textContent !== text) $(id).textContent = text;
+  }
   function sync() {
+    const { running, name, speed, direction } = driver(),
+      { playing } = fleet;
+    wasRunning = running;
     showSound();
-    changeButton(
-      'play',
-      motion.paused ? 'play' : 'pause',
-      (motion.paused ? 'Resume' : 'Pause') + ' train (Space)',
-    );
-    $('speed').textContent = String(motion.speed);
-    slider.value = motion.speed;
-    $('direction').textContent = motion.paused ? 'Paused' : motion.direction > 0 ? '' : 'Reverse';
-    $('reverse').setAttribute('aria-pressed', String(motion.direction < 0));
+    if (playing) changeButton('play', running ? 'stop' : 'play', (running ? 'Stop ' : 'Start ') + name + ' (Space)');
+    else
+      changeButton(
+        'play',
+        running ? 'pause' : 'play',
+        (running ? 'Pause' : 'Resume') + (fleet.drivers.length > 1 ? ' all trains' : ' train') + ' (Space)',
+      );
+    $('play').classList.toggle('stops', playing && running);
+    slider.value = speed;
+    showSpeed();
+    showTabs();
+    $('reverse').setAttribute('aria-pressed', String(direction < 0));
+    $('auto').setAttribute('aria-pressed', String(fleet.auto));
   }
   $('play').onclick = () => {
-    motion.paused = !motion.paused;
+    driver().running = !driver().running;
     sync();
   };
   slider.addEventListener('valuechange', (e) => {
-    motion.speed = Number(e.detail.value);
+    sliding = performance.now() + 900;
+    driver().speed = Number(e.detail.value);
     sync();
   });
   $('reverse').onclick = () => {
-    motion.direction *= -1;
+    driver().direction *= -1;
     sync();
-    tell(motion.direction === -1 ? 'Reverse' : 'Forward');
+    tell((fleet.drivers.length > 1 ? driver().name + ': ' : '') + (driver().direction === -1 ? 'Reverse' : 'Forward'));
   };
   $('restart').onclick = () => {
-    if (service) {
-      const paused = service.paused;
-      service.approach();
-      service.paused = paused;
-      hooks.seek(service.distance);
-      sync();
-      hooks.change('follow');
-      tell('Station approach');
-      return;
-    }
-    hooks.seek(stationStart);
-    hooks.change('follow');
-    tell(projects[id].title);
+    hooks.restart();
+    sync();
   };
   function setLight() {
     hooks.light(dusk);
@@ -445,25 +505,6 @@ export function desk(
     ),
   );
   cams.forEach((c) => (c.onclick = () => hooks.change(c.dataset.cam as View)));
-  const svg = document.querySelector<SVGSVGElement>('#map')!;
-  svg.addEventListener('pointerdown', (e) => {
-    const matrix = svg.getScreenCTM();
-    if (!matrix) return;
-    const hit = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
-    let closest = Infinity,
-      s = 0;
-    const span = drive ? drive.route.length * unit : length;
-    for (let i = 0; i < span; i += 0.25) {
-      const p = service ? service.path(i) : track(i),
-        d = Math.hypot(p.x - hit.x, p.z - hit.y);
-      if (d < closest) {
-        closest = d;
-        s = i;
-      }
-    }
-    hooks.seek(s);
-  });
-  svg.parentElement!.title = 'Click the loop to move the train';
   window.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || root.hidden || keyboardTaken(e)) return;
     if (e.altKey || e.ctrlKey || e.metaKey || movesSlider(slider, e)) return;
@@ -484,7 +525,9 @@ export function desk(
     }
     if (['ArrowUp', 'ArrowDown'].includes(e.key)) {
       e.preventDefault();
-      motion.speed = Math.max(1, Math.min(top, motion.speed + (e.key === 'ArrowUp' ? 2 : -2) * (top > 100 ? 2 : 1)));
+      const { top, speed } = driver();
+      sliding = performance.now() + 900;
+      driver().speed = Math.max(1, Math.min(top, speed + (e.key === 'ArrowUp' ? 2 : -2) * (top > 100 ? 2 : 1)));
       sync();
       return;
     }
@@ -494,11 +537,22 @@ export function desk(
       hooks.change('follow', subject + (e.key === 'ArrowRight' ? 1 : -1));
       return;
     }
+    if (e.code === 'KeyN' && fleet.drivers.length > 1) {
+      e.preventDefault();
+      hooks.select((fleet.selected + 1) % fleet.drivers.length);
+      return;
+    }
+    if (e.code === 'KeyP') {
+      e.preventDefault();
+      hooks.play(!fleet.playing);
+      return;
+    }
     const command = (
       {
         Space: 'play',
         KeyB: 'enter-build',
         KeyR: 'reverse',
+        ...(fleet.playing && { KeyX: 'halt' }),
         KeyM: 'sound',
         KeyT: 'signal',
         KeyH: 'hide',
@@ -515,17 +569,29 @@ export function desk(
     if (e.key === 'Escape' && root.classList.contains('hidden')) toggle();
   });
   window.addEventListener('keyup', (e) => hooks.key(e.code, false));
-  sync();
+  setTrains();
   return {
-    setStock,
+    setTrains,
     sync,
+    tell,
+    shake: plan.shake,
+    crashed(on: boolean) {
+      if (root.classList.contains('crashed') !== on) root.classList.toggle('crashed', on);
+    },
+    card(report?: CrashReport) {
+      $('crash').hidden = !report;
+      if (!report) return;
+      $('crash-title').textContent = report.title;
+      $('crash-detail').textContent = report.detail;
+    },
     view(v: View, car: number) {
       subject = car;
       current = v;
       const place = shot(v)?.train;
-      $('bring').hidden = !place;
+      $('bring').hidden = !place || fleet.playing || fleet.selected > 0;
       $('bring').textContent = place?.label ?? '';
       $('subject').hidden = v !== 'follow';
+      const { stock } = driver().train;
       $('carname').textContent = stock[car].name === 'Tank engine' ? 'Locomotive' : stock[car].name;
       for (const c of cams) {
         c.setAttribute('aria-pressed', String(c.dataset.cam === v));
@@ -533,11 +599,13 @@ export function desk(
           bar.scrollTo({ left: c.offsetLeft - (bar.clientWidth - c.offsetWidth) / 2, behavior: 'smooth' });
       }
     },
-    update(frames: Frame[]) {
-      if (service) updateRoute();
-      frames.forEach((f, i) =>
-        dots[i].setAttribute('transform', 'translate(' + f.x.toFixed(2) + ' ' + f.z.toFixed(2) + ')'),
-      );
+    update() {
+      updateRoute();
+      if (!fleet.playing) return;
+      // Trains also stop by themselves, for example after a crash.
+      if (wasRunning !== driver().running) sync();
+      showSpeed();
+      showTabs();
     },
     welcome() {
       tell(
