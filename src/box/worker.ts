@@ -5,7 +5,8 @@ import { engineSound } from '../project/sounds.ts';
 import { readTrack, type TrackView } from './track.ts';
 import { Kit, LandscapeKit, type Sizes } from './kit.ts';
 import { finishes } from './finishes.ts';
-import { night, time } from './dress.ts';
+import { night, time, trains, wind } from './dress.ts';
+import { poses, rows, type Motion } from '../motion/motions.ts';
 import { Modules, SceneryError } from './modules.ts';
 import { broken, tidy, weigh, wire, type Live, type ModelInfo, type Order, type Outcome, type Pack, type Wired } from './wire.ts';
 
@@ -112,6 +113,32 @@ function describe(raw: unknown, file: string, root: T.Object3D): ModelInfo {
   };
 }
 
+// Points on each moving part, close enough together that a train can't slip between them
+function corners(g: T.BufferGeometry) {
+  const at = g.getAttribute('position'),
+    mover = g.getAttribute('mover'),
+    index = g.index;
+  const parts = new Map<number, Map<string, T.Vector3>>();
+  const [a, b, c] = [new T.Vector3(), new T.Vector3(), new T.Vector3()];
+  for (let i = 0; i + 2 < (index?.count ?? at.count); i += 3) {
+    const [u, v, w] = [0, 1, 2].map((k) => (index ? index.getX(i + k) : i + k)),
+      part = Math.round(mover.getX(u));
+    let known = parts.get(part);
+    if (!known) parts.set(part, (known = new Map()));
+    if (known.size > 500) continue;
+    a.fromBufferAttribute(at, u);
+    b.fromBufferAttribute(at, v);
+    c.fromBufferAttribute(at, w);
+    const steps = Math.min(30, Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 0.8)));
+    for (let s = 0; s <= steps; s++)
+      for (let t = 0; t <= steps - s; t++) {
+        const q = new T.Vector3().addScaledVector(a, 1 - (s + t) / steps).addScaledVector(b, s / steps).addScaledVector(c, t / steps);
+        known.set([q.x, q.y, q.z].map((n) => Math.round(n * 4)).join(), q);
+      }
+  }
+  return new Map([...parts].map(([k, list]) => [k, [...list.values()]]));
+}
+
 // The space of a train, checked against everything that the author built
 function clearance(root: T.Object3D, view: TrackView) {
   const reach = 2.4,
@@ -164,6 +191,42 @@ function clearance(root: T.Object3D, view: TrackView) {
     if (['Sculpted terrain', 'Tunnel lining', 'Tunnel mouths', 'Road', 'Level crossing', 'Overhead line', 'Grass'].includes(name)) return;
     if (!g.boundingBox) g.computeBoundingBox();
     const many = o instanceof T.InstancedMesh ? o.count : 1;
+    if (g.userData.motions && g.getAttribute('mover')) {
+      // Try every place that the moving parts reach, with and without a train nearby.
+      const parts = corners(g),
+        copies = Array.from({ length: many }, (_, c) => {
+          const full = o.matrixWorld.clone();
+          if (o instanceof T.InstancedMesh) {
+            o.getMatrixAt(c, own);
+            full.multiply(own);
+          }
+          return full;
+        }).filter((full) => !(o instanceof T.InstancedMesh) || (view.near(full.elements[12], full.elements[14], 30)?.distance ?? 40) < 30);
+      const still = parts.get(-1) ?? [];
+      parts.delete(-1);
+      for (const full of copies)
+        for (const q of still) {
+          p[0].copy(q).applyMatrix4(full);
+          test(name, p[0].x, p[0].y, p[0].z);
+        }
+      if (copies.length)
+        poses(g.userData.motions as Motion[], (out) => {
+          for (const full of copies)
+            for (const [k, list] of parts) {
+              const q = k * rows;
+              if (!out[q] && !out[q + 1] && !out[q + 2]) continue;
+              for (const { x, y, z } of list) {
+                p[0].set(
+                  out[q] * x + out[q + 1] * y + out[q + 2] * z + out[q + 3],
+                  out[q + 4] * x + out[q + 5] * y + out[q + 6] * z + out[q + 7],
+                  out[q + 8] * x + out[q + 9] * y + out[q + 10] * z + out[q + 11],
+                ).applyMatrix4(full);
+                test(name, p[0].x, p[0].y, p[0].z);
+              }
+            }
+        });
+      return;
+    }
     for (let c = 0; c < many; c++) {
       m.copy(o.matrixWorld);
       if (o instanceof T.InstancedMesh) {
@@ -210,7 +273,7 @@ async function build({ plan, places, files, unchecked }: Order): Promise<{ pack:
   // The same scenery every time
   Math.random = random(20_061);
   const modules = new Modules(files);
-  const live: Live = { time, night, shared: new Map(Object.entries(finishes).map(([name, m]) => [m, name])) };
+  const live: Live = { time, night, wind, trains, shared: new Map(Object.entries(finishes).map(([name, m]) => [m, name])) };
   const transfers = new Set<ArrayBuffer>(),
     notes = new Set<string>();
   const run = async (file: string, kit: Kit) => {
@@ -236,9 +299,9 @@ async function build({ plan, places, files, unchecked }: Order): Promise<{ pack:
     sure(kit.root, file);
     const info = describe(module.info, file, kit.root);
     if (kit.moves && info.kind !== 'locomotive' && info.kind !== 'wagon')
-      notes.add(name + ': kit.moving works in vehicles only. Let a mill or a flag move with kTime in the "vertex" hook of a dress.');
+      notes.add(name + ': kit.moving works in vehicles only. Let a mill or a flag move with b.move.');
     for (const note of kit.notes) notes.add(name + ': ' + note);
-    const body = wire(tidy(kit.root), live, transfers, notes);
+    const body = wire(tidy(kit.root), live, transfers, notes, kit.drifts);
     if (!body.meshes.length) throw new SceneryError('This model is empty. Draw into kit.batch() or use kit.add().', file);
     models[name] = { info, body };
     sizes.set(name, info);
@@ -247,7 +310,7 @@ async function build({ plan, places, files, unchecked }: Order): Promise<{ pack:
   const view = readTrack(plan, places),
     kit = new LandscapeKit(view, sizes);
   const problems: string[] = [];
-  let scene: Wired = { geometries: [], textures: [], materials: [], meshes: [] };
+  let scene: Wired = { geometries: [], textures: [], materials: [], meshes: [], rigs: [], drifts: [] };
   if (files['landscape.js']) {
     await run('landscape.js', kit);
     try {
@@ -258,7 +321,7 @@ async function build({ plan, places, files, unchecked }: Order): Promise<{ pack:
     sure(kit.root, 'landscape.js');
     if (!unchecked) problems.push(...kit.inspect(), ...clearance(kit.root, view));
     for (const note of kit.notes) notes.add(note);
-    scene = wire(tidy(kit.root), live, transfers, notes);
+    scene = wire(tidy(kit.root), live, transfers, notes, kit.drifts);
   }
   const land = kit.surveyed;
   const used = Object.entries(models);

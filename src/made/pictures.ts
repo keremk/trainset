@@ -82,7 +82,7 @@ export async function portray(id: string, page: Page, project: OpenProject, revi
         nav.move(0, page.frames(), page.distance());
       },
       false,
-    ),
+    )[0],
   );
   page.settle();
   await pause();

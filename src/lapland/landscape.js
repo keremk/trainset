@@ -1,7 +1,8 @@
 import { winter, candyCane, garland, present } from './shared/winter.js';
 import { folk } from './shared/folk.js';
 import { steam, northernLights } from './shared/air.js';
-import { glider, POSES } from './shared/motion.js';
+import { skater, stroller, sledging } from './shared/motion.js';
+import { joined } from './shared/joined.js';
 import { lampPost, bench, snowman, lavvu, campfire, northPole, gate, gifts, litTree, sledge, goal, lightLine } from './shared/street.js';
 
 export default function (kit) {
@@ -29,6 +30,7 @@ export default function (kit) {
   const poolR = (p, x, z) => Math.hypot((x - p.x) / p.rx, (z - p.z) / p.rz) + 0.34 * (noise(x * 0.2 + p.x, z * 0.2) - 0.5);
   const nearPool = (x, z) => Math.min(...POOLS.map((p) => poolR(p, x, z)));
 
+  const HILL = { x: -3, z: 62 };
   const height = (x, z) => {
     let y = 2.35 + 0.7 * (noise(x * 0.035, z * 0.035) - 0.5) + 0.3 * (noise(x * 0.12, z * 0.12) - 0.5);
     // The market hill and the terrace of the workshop
@@ -54,6 +56,8 @@ export default function (kit) {
     // A wooded rise in the back left corner, small ones in front
     y += 13 * smooth(62, 6, Math.hypot((x + 190) * 0.8, z + 84)) * (0.7 + 0.5 * noise(x * 0.07, z * 0.07));
     y += 4 * smooth(40, 6, Math.hypot(x - 190, z - 86)) + 3 * smooth(40, 6, Math.hypot(x + 190, z - 86));
+    // The sledging hill below the chalets
+    y += 2.7 * Math.exp(-(((x - HILL.x) / 6.4) ** 2) - ((z - HILL.z) / 5.6) ** 2);
     // The lake
     return mix(0.8, y, smooth(0.98, 1.14, lakeR(x, z)));
   };
@@ -101,6 +105,8 @@ export default function (kit) {
   const Y = (x, z) => kit.y(x, z);
   const lamps = [];
   const light = (x, y, z, o) => lamps.push([[x, y, z], o]);
+  // Skaters, strollers and children on the hill, all in one batch
+  const folks = joined(kit, 'People on the move');
 
   // ---- The frozen lake ------------------------------------------------------------------------
   const RINK = { x: -119, z: -5, rx: 24, rz: 14 };
@@ -170,7 +176,7 @@ export default function (kit) {
   const skate = (model, a, k, dir = 1, color) => { const [x, z] = onIce(a, k), dx = -Math.sin(a) * RINK.rx * dir, dz = Math.cos(a) * RINK.rz * dir; kit.put(model, { x, z, turn: Math.atan2(dx, dz), color }); };
   [['skater-pair', 0.02, 0.36], ['skater-child', 1.0, 0.2], ['skater-child', 5.3, 0.24, 1, 0x7a4a9a], ['skater-pair', 5.6, 0.55, 1, 0x3c4f8a], ['skater-glide', 4.62, 0.95, 1, 0xc2553d]].forEach((q) => skate(...q));
   [[13.2, 11.2, 0.0, 'push', 0x2f7a5a, 0xf1ece0, 0.21], [13.2, 11.2, 1.5, 'glide', 0x7a2f58, 0xf1ece0, 0.21], [12.8, 11.4, 2.9, 'easy', 0xd9a13a, 0x2f5f8a, 0.205], [13.4, 11, 4.4, 'push', 0x2f5f8a, 0xb3261f, 0.215], [9.8, 8.2, 0.7, 'glide', 0x2f6a72, 0xe7c35c, 0.25], [9.6, 8, 2.8, 'easy', 0xa8332b, 0xf1ece0, 0.24], [9.8, 8.3, 4.9, 'push', 0xb0562a, 0x24262b, 0.25], [13, 11.2, 5.4, 'easy', 0x50545e, 0xb3261f, 0.21]].forEach(([rx, rz, start, pose, coat, hat, speed], i) =>
-    glider(kit, { x: RINK.x + 8.6, z: RINK.z, y: LAKE.y, rx, rz, start, speed, pose: { ...POSES[pose], size: 0.94 + (i % 3) * 0.05, coat, hat, trousers: 0x23252c, boots: i % 2 ? 0xf1ece0 : 0x24262b, scarf: [0xf1ece0, 0xe7c35c, 0xb3261f][i % 3], hair: [0x6a4527, 0x2b2019, 0xb4622c][i % 3], longHair: i % 2 === 1, mitts: 0xf1ece0 } }));
+    skater(kit, folks, { x: RINK.x + 8.6, z: RINK.z, y: LAKE.y, rx, rz, start: start / TAU, speed: speed * rx, pose, look: { size: 0.94 + (i % 3) * 0.05, coat, hat, trousers: 0x23252c, boots: i % 2 ? 0xf1ece0 : 0x24262b, scarf: [0xf1ece0, 0xe7c35c, 0xb3261f][i % 3], hair: [0x6a4527, 0x2b2019, 0xb4622c][i % 3], longHair: i % 2 === 1, mitts: 0xf1ece0 } }));
   [[-137, -3.6, 1.4, 0xb3261f], [-134.5, -6.6, -1.2, 0x2f5f8a], [-130, -2.6, -1.7, 0xb3261f], [-128.6, -7.2, 1.9, 0x2f5f8a]].forEach(([x, z, turn, color]) => kit.put('skater-push', { x, z, turn, color }));
 
   // ---- The market -----------------------------------------------------------------------------
@@ -193,7 +199,10 @@ export default function (kit) {
   for (let c = 0; c < 4; c++) for (let i = 0; i <= 12; i++) { const a = (c + i / 12) * (PI / 2), sx = c === 0 || c === 3 ? 1 : -1, sz = c < 2 ? 1 : -1; plaza.push([PL.x + sx * (PL.w - 9) + Math.cos(a) * 9, PL.z + sz * (PL.d - 9) + Math.sin(a) * 9]); }
   flat(plaza, 5.79, pavers, 'Market square');
   kit.deck({ x: PL.x, z: PL.z, y: 5.79, width: PL.w * 2 - 6, depth: PL.d * 2 - 6, turn: 0 });
-  const busy = [[30, -6, 8.2]];
+  // People stroll round the tree and past the stalls, some this way and some that way.
+  const lane = kit.path([[10.4, -13.5], [13.5, -17.6], [30, -18], [46.6, -17.6], [50, -13], [50.2, -1], [49, 7.6], [45.4, 11.8], [30, 12], [14, 11.8], [10.6, 8], [10.4, -3]], 2, true);
+  const round = Array.from({ length: 60 }, (_, i) => [30 + 10.6 * Math.cos((i / 60) * TAU), -6 + 9.8 * Math.sin((i / 60) * TAU)]);
+  const busy = [[30, -6, 12.6], ...lane.points.filter((_, i) => i % 2 === 0).map((p) => [p.x, p.z, 1.5])];
   const put = (model, x, z, turn = 0, r = 3.4, color) => { kit.put(model, { x, z, turn, color }); busy.push([x, z, r]); };
   kit.put('christmas-tree', { x: 30, z: -6, turn: 0 });
   [['stall-glogi', 6.5, -21], ['stall-toys', 13, -21.6], ['stall-gingerbread', 19.5, -21.2], ['stall-candles', 40.5, -21.2], ['stall-knits', 47, -21.6], ['stall-glogi', 53.5, -21]].forEach(([m, x, z], i) => put(m, x, z, (i % 3 - 1) * -0.06, 3.4, i === 5 ? 0x2f5f4a : undefined));
@@ -222,8 +231,8 @@ export default function (kit) {
     for (let i = 0; i < 3; i++) b.cyl(0xb3231d, [Math.cos(i * 2.1) * 0.36, 1.14, Math.sin(i * 2.1) * 0.36], 0.045, 0.11, 'y', satin, 8);
     b.cyl(0xffffff, [0, 1.17, 0], 0.07, 0.18, 'y', F.lantern, 8);
   });
-  tables.forEach((t, i) => { busy.push([t.x, t.z, 1.7]); for (const a of [0.4, 2.6, 4.5].slice(0, 2 + (i % 2))) kit.put(['visitor-mug', 'visitor-fur', 'visitor-mug'][Math.floor(a + i) % 3], { x: t.x + Math.sin(a + i) * 1.15, z: t.z + Math.cos(a + i) * 1.15, turn: a + i + PI, color: pick(COATS) }); });
-  busy.push([25.4, 2.6, 1.6]);
+  tables.forEach((t, i) => { busy.push([t.x, t.z, 2.3]); for (const a of [0.4, 2.6, 4.5].slice(0, 2 + (i % 2))) kit.put(['visitor-mug', 'visitor-fur', 'visitor-mug'][Math.floor(a + i) % 3], { x: t.x + Math.sin(a + i) * 1.15, z: t.z + Math.cos(a + i) * 1.15, turn: a + i + PI, color: pick(COATS) }); });
+  busy.push([23.2, 8.4, 1.6], [5, -17.6, 2.2], [9.4, -16.4, 2.2], [53, -17.4, 2.2]);
   const crowd = [];
   for (let i = 0; i < 900 && crowd.length < 46; i++) {
     const x = PL.x + (rnd() - 0.5) * 2 * (PL.w - 3), z = PL.z + (rnd() - 0.5) * 2 * (PL.d - 3);
@@ -234,7 +243,16 @@ export default function (kit) {
   }
   // Groups with a mug in front of the stalls, children at the carousel, wheel and castle
   [[5, -17.6, 3.3], [9.4, -16.4, -2.5], [53, -17.4, 2.9], [54.4, -17.3, -2.7], [-4.2, -4, -2.0], [-9, -1.6, 3.0], [-15, -2.2, 2.6], [83, -13.5, 3.1], [80, -13, 2.8], [101, -4.5, 3.0], [96, -5.5, 2.0], [108, -2.5, -2.8], [-36, -13.5, 2.9], [-42, -13, -2.9]].forEach(([x, z, turn], i) => kit.put(['visitor-mug', 'visitor-bags', 'child', 'family'][i % 4], { x, z, turn, color: pick(COATS) }));
-  kit.put('elf', { x: 25.4, z: 2.6, turn: 0.2 }); kit.put('elf', { x: 66, z: 4, turn: -0.6 });
+  kit.put('elf', { x: 23.2, z: 8.6, turn: 0.2 }); kit.put('elf', { x: 66, z: 4, turn: -0.6 });
+
+  const walkers = kit.random(77);
+  for (let i = 0; i < 28; i++) {
+    const tree = i < 16, way = i % 2 ? 1 : -1, child = i % 5 === 3;
+    stroller(kit, folks, {
+      path: tree ? kit.path(round, 2, true) : lane, start: (tree ? i / 16 : (i - 16) / 12) + walkers() * 0.03, right: 0.55 + walkers() * 0.4, speed: way * (child ? 1.15 : 0.95 + walkers() * 0.35),
+      look: { size: child ? 0.7 : 0.96 + walkers() * 0.08, coat: COATS[i % COATS.length], hat: [0xb3261f, 0xf1ece0, 0x2f5f8a, 0xd9a13a][i % 4], hatKind: i % 7 === 2 ? 'fur' : 'beanie', trousers: [0x23252c, 0x3a3f4a, 0x4a3c32][i % 3], scarf: [0xf1ece0, 0xb3261f, 0xe7c35c][i % 3], hair: [0x6a4527, 0x2b2019, 0xb4622c][i % 3], longHair: i % 3 === 1 },
+    });
+  }
 
   const town = kit.batch('Market lights');
   const strings = [[-1, 13.5], [12, 16.2], [24.5, 16.6], [35.5, 16.6], [49, 15.8], [60.5, 11]].map(([x, z]) => [x, 5.79, z]);
@@ -249,14 +267,16 @@ export default function (kit) {
   // Tents and fires
   const tents = [[66.5, -31, 0.2], [70, 7, -0.5], [-148.5, -40, 0.5], [163, 25.5, -0.9]].map(([x, z, turn]) => ({ x, z, turn, y: Y(x, z) - 0.05 }));
   kit.repeat('Sami tents', tents, (b) => lavvu(kit, b, F));
-  const fires = [[63, 9.5], [-143.5, -36, 0], [158.5, 27.5], [-6, 64], [-104, 34.5]].map(([x, z]) => ({ x, z, y: Y(x, z) }));
+  const fires = [[63, 9.5], [-143.5, -36, 0], [158.5, 27.5], [-15.5, 62], [-104, 34.5]].map(([x, z]) => ({ x, z, y: Y(x, z) }));
   kit.repeat('Fires', fires, (b) => campfire(kit, b, F));
-  fires.forEach((f, i) => { light(f.x, f.y + 0.9, f.z, { color: 0xff9a4a }); kit.block(f.x, f.z, 3.4); for (const a of [0.6, 2.4, 4.1]) kit.put(['visitor-mug', 'child', 'visitor-mug'][Math.floor(a) % 3], { x: f.x + Math.sin(a + i) * 2.6, z: f.z + Math.cos(a + i) * 2.6, turn: a + i + PI, color: pick(COATS) }); });
+  fires.forEach((f, i) => { kit.sparks([f.x, f.y + 0.6, f.z]); kit.smoke([f.x, f.y + 1.1, f.z], { size: 0.5, height: 4.4, drift: 2, puffs: 20 }); light(f.x, f.y + 0.9, f.z, { color: 0xff9a4a }); kit.block(f.x, f.z, 3.4); for (const a of [0.6, 2.4, 4.1]) kit.put(['visitor-mug', 'child', 'visitor-mug'][Math.floor(a) % 3], { x: f.x + Math.sin(a + i) * 2.6, z: f.z + Math.cos(a + i) * 2.6, turn: a + i + PI, color: pick(COATS) }); });
   tents.forEach((t) => kit.block(t.x, t.z, 4.5));
 
   // ---- The village ----------------------------------------------------------------------------
   for (const p of [road, santaRoad]) kit.road(p, { color: 0x85807d, edge: 0xd9dee6 });
   for (const p of [lakePath, workPath, iglooPath]) kit.road(p, { color: 0x9a9592, edge: 0xdfe4eb });
+  // Barriers close at the three level crossings when a train comes.
+  for (const p of [road, lakePath, workPath]) kit.barriers(p);
   // A groomed ski trail round the lake, and one from the igloos into the forest
   const tracks = (color) => kit.material({ roughness: 0.95, side: T.DoubleSide, dress: { color: `diffuseColor.rgb = vec3(${color}) * (.94 + .1 * kNoise(kPos.xz * 1.7));` } });
   const groomed = tracks('.72, .77, .85'), grooves = tracks('.46, .55, .70');
@@ -287,12 +307,16 @@ export default function (kit) {
   // Santa, his sleigh and the helpers
   kit.put('santa', { x: 47.5, z: 60.6, turn: -0.1 });
   [['child', 44.8, 63.2, 2.3, 0xd99a2c], ['child', 46.4, 64, 2.9, 0x7a4a9a], ['family', 41, 62.6, 1.4, 0x2f6a72], ['visitor-bags', 50.4, 64.3, -2.6, 0x3f6b52], ['elf', 52.6, 60.3, 0.3], ['elf', 64.8, 63.4, -0.6], ['elf-gift', 66.8, 65, -1.3], ['elf-gift', 68.6, 61.2, -1.9], ['reindeer', 39.6, 65.4, 1.9], ['family', 24, 53.4, 1.0, 0xa8485a], ['family', 8, 50.6, -1.3, 0x34506b], ['visitor-bags', -8, 53, -1.6, 0x8f3a2e], ['visitor-mug', 18.8, 38, 0.1, 0xb98a3a], ['family', -21, 54.2, 1.6, 0x6b4a7a]].forEach(([m, x, z, turn, color]) => kit.put(m, { x, z, turn, color }));
-  // Sledging down the slope between the chalets
-  const slide = kit.batch('Sledges');
-  [[-2, 57.5, 0.2], [-10, 61, -0.1], [2, 62.5, 0.15], [-12, 68, 0.3]].forEach(([x, z, t], i) => {
-    slide.stamp([x, Y(x, z), z], [0.09, t, 0], 1, () => { sledge(kit, slide); folk(kit, slide, { at: [0, -0.2, -0.1], size: 0.62, coat: [0xd0502c, 0x2f7a8a, 0xb8408a, 0xe0a030][i], trousers: 0x2f4f7d, hat: [0x2f4f7d, 0xb3261f, 0xf1ece0, 0x2f7a5a][i], scarf: 0xf1ece0, hem: 0.72, footL: [0.13, 0.62, 0.62], footR: [-0.13, 0.62, 0.62], handL: [0.4, 1.6, 0.1], handR: [-0.36, 1.5, 0.2] }); });
-    kit.block(x, z, 2);
+  // Children sledge down the hill below the chalets, and pull their sledges up beside it.
+  const line = (points) => points.map(([x, z]) => [x, Y(x, z) + 0.04, z]);
+  const track = (x0, z0, x1, z1, bow) => line(Array.from({ length: 30 }, (_, i) => { const t = i / 29; return [mix(x0, x1, t) + bow * Math.sin(t * PI), mix(z0, z1, t)]; }));
+  sledging(kit, folks, {
+    down: [track(-3.4, HILL.z - 0.4, -6.4, 77, 0.8), track(-2.4, HILL.z - 0.2, -0.6, 77.4, -0.5)],
+    up: [track(-10.4, 75, -5, HILL.z - 1.4, -2.2), track(3.8, 75.2, -1.2, HILL.z - 1.6, 1.8)],
+    looks: [0xd0502c, 0x2f7a8a, 0xb8408a, 0xe0a030].map((coat, i) => ({ coat, trousers: 0x2f4f7d, hat: [0x2f4f7d, 0xb3261f, 0xf1ece0, 0x2f7a5a][i], scarf: 0xf1ece0 })),
   });
+  for (const [x, z, r] of [[HILL.x, HILL.z, 5], [-6, 70, 3.4], [-0.5, 70, 3.4], [-10, 72, 2], [3.4, 72, 2]]) kit.block(x, z, r);
+  kit.put('child', { x: -4.4, z: HILL.z - 2.2, turn: 0.2, color: 0x7a4a9a }); kit.put('visitor-fur', { x: -0.4, z: HILL.z - 2.6, turn: -0.4, color: 0x3f6b52 });
 
   // ---- The workshop yard ----------------------------------------------------------------------
   [[91, 45.4, 0.5], [96.4, 45.6, 0.2], [107.5, 45.4, -0.2], [118.4, 46, -1.6]].forEach(([x, z, turn], i) => kit.put(i === 1 ? 'elf' : 'elf-gift', { x, z, turn }));
@@ -391,7 +415,7 @@ export default function (kit) {
 
   const seats = [[24, 7.5, PI], [34.5, 7.8, PI], [15, 3, PI / 2], [46, 3.5, -PI / 2], [-19, -3.5, 2.4], [76, -11, 0.2], [-106, 13.5, PI], [-118, 14.3, PI], [-130, 13.6, PI], [-101, -22, 0.7], [-24, 58.6, 0], [29, 57, 0.6], [141.5, 6.5, 0.9]].map(([x, z, turn]) => ({ x, z, turn, y: lakeR(x, z) < 1.1 ? LAKE.y : x > 0 && x < 60 && z < 16 ? 5.79 : Y(x, z) }));
   kit.repeat('Benches', seats, (b) => bench(kit, b, F));
-  const men = [[-84, 6, -1.4], [-88, 14, -2.2], [-3.5, 58.8, 0.3], [27.5, 60, 0.2], [66, 57, 0.3], [-30, 6, 0.2], [70, 12.5, 0.2], [98, 2, 0.4], [134, 8, 1.0], [-140, 30, 0.5], [-32, 74, 0.1], [22, 73.6, -0.1], [118, 34.5, 0.4], [159, 20, -0.4], [-128, -40, 0.2]].map(([x, z, turn], i) => ({ x, z, turn, y: Y(x, z) - 0.03, size: 0.85 + (i % 4) * 0.12 }));
+  const men = [[-84, 6, -1.4], [-88, 14, -2.2], [-11.5, 58.6, 0.3], [27.5, 60, 0.2], [66, 57, 0.3], [-30, 6, 0.2], [70, 12.5, 0.2], [98, 2, 0.4], [134, 8, 1.0], [-140, 30, 0.5], [-32, 74, 0.1], [22, 73.6, -0.1], [118, 34.5, 0.4], [159, 20, -0.4], [-128, -40, 0.2]].map(([x, z, turn], i) => ({ x, z, turn, y: Y(x, z) - 0.03, size: 0.85 + (i % 4) * 0.12 }));
   kit.repeat('Snowmen', men.filter((m) => kit.track.near(m.x, m.z).distance > 2.6), (b) => snowman(kit, b, F));
   const firs = [[12, 14.5], [24.6, 13.4], [11.6, 30.2], [24.4, 30.2], [43.6, 57], [56.4, 57], [-6.8, -26], [13, -26.5], [88, 45.6], [116.4, 45.4], [-3, 17.5], [62, -1], [-32, -15], [-48, -15], [-113, -40.5], [-123, -40.8], [139, 24], [-37, 60.5], [77, -13.6], [91, -13.6]].map(([x, z], i) => ({ x, z, y: Y(x, z), turn: i, size: 0.9 + (i % 3) * 0.2 }));
   kit.repeat('Small lit trees', firs.filter((m) => kit.track.near(m.x, m.z).distance > 2.6), (b) => litTree(kit, b, F));
@@ -418,6 +442,7 @@ export default function (kit) {
   // There are three shapes of rock. Up to 59 copies of a shape are drawn in one go, wherever they lie.
   for (let i = 0; i < stones.length; i += 3 * 59) kit.rocks(stones.slice(i, i + 3 * 59), 0x70757d);
 
+  kit.snowfall();
   northernLights(kit, [{ z: -84, bend: 7, from: -190, to: 190 }, { z: -96, bend: 9, from: -170, to: 180 }]);
   lamps.slice(0, 64).forEach(([p, o]) => kit.lamp(p, o));
   console.log('heights', [[50, 50.5], [50, 58], [47.5, 60.6], [50, 63], [33.5, 41], [40, 72], [66, 70], [-88, 8], [110, 65]].map(([x, z]) => Y(x, z).toFixed(1)).join(' '), 'lamps', lamps.length, 'crowd', crowd.length, 'posts', free.length, 'station', JSON.stringify(house));

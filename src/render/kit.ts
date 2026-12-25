@@ -2,6 +2,7 @@ import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 import { PI } from '../math.ts';
+import { motion, type Motion, type MotionWish } from '../motion/motions.ts';
 export { PI, TAU, clamp, random, smooth } from '../math.ts';
 
 export function texture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
@@ -62,6 +63,15 @@ export class Surface {
   tints: number[] = [];
   uv: number[] = [];
   indexes: number[] = [];
+  // The motion that a corner belongs to, and for cloth the way to it from the pole
+  movers: number[] = [];
+  // Take in parts that rest. They belong to no motion.
+  append(still: Surface) {
+    const base = this.points.length / 3;
+    for (const key of ['points', 'normals', 'tints', 'uv'] as const) for (const v of still[key]) this[key].push(v);
+    for (const i of still.indexes) this.indexes.push(base + i);
+    for (let i = 0; i < still.points.length; i += 3) this.movers.push(-1, 0, 0, 0);
+  }
   data() {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(this.points, 3));
@@ -70,15 +80,25 @@ export class Surface {
     if (this.normals.length) g.setAttribute('normal', new T.Float32BufferAttribute(this.normals, 3));
     else g.computeVertexNormals();
     if (this.tints.length) g.setAttribute('color', new T.Float32BufferAttribute(this.tints, 3));
+    if (this.movers.length) g.setAttribute('mover', new T.Float32BufferAttribute(this.movers, 4));
     return g;
   }
 }
 
 // Flatten static pieces into one indexed geometry per finish, keeping the moving parts separate.
 export class Batch {
-  private bins = new Map<T.Material, Surface>();
+  private bins = new Map<string, { skin: T.Material; moves: 'no' | 'near' | 'far'; surface: Surface }>();
   private rounded = new Map<string, RoundedBoxGeometry>();
-  private frame?: T.Matrix4;
+  protected frame?: T.Matrix4;
+  // How the parts of this batch move. Batches of one scene can share the list.
+  motions: Motion[] = [];
+  // In a model, parts that rest are drawn in one go with those that move.
+  joins = false;
+  // The height of the ground, for paths that don't give one
+  ground?: (x: number, z: number) => number;
+  private mover = -1;
+  private along = new T.Vector3();
+  private pinned = false;
 
   // Author a detail front-on, then place it with a yaw or full rotation.
   // It stays in the same static mesh as the rest of the model.
@@ -98,6 +118,64 @@ export class Batch {
       this.frame = saved;
     }
   }
+  // Everything drawn inside moves as one part. Moves can be inside each other: a hand on an
+  // arm on a figure that walks. What travels is drawn around 0, 0, 0 and faces +z.
+  move(wish: MotionWish, draw: () => void) {
+    const { frame, mover, along, pinned } = this;
+    const own: MotionWish = { ...wish };
+    const travels = wish.does === 'travel';
+    if (frame) {
+      // The author gives points and directions in the frame of the stamp.
+      const turn = new T.Matrix3().setFromMatrix4(frame);
+      const point = (v?: readonly number[]) => (v?.length === 3 ? new T.Vector3(...(v as V)).applyMatrix4(frame).toArray() : v);
+      const way = (v?: readonly number[]) => (v?.length === 3 ? new T.Vector3(...(v as V)).applyMatrix3(turn).toArray() : v);
+      own.at = point(wish.at ?? [0, 0, 0]);
+      if (wish.by || wish.does === 'bob') own.by = way(wish.by ?? [0, 0.06, 0]);
+      if (wish.does === 'wave') own.along = way(wish.along ?? [1, 0, 0]);
+      const about = wish.axis ?? (wish.does === 'turn' || wish.does === 'sway' || wish.does === 'wave' ? 'z' : 'x');
+      own.axis = way(typeof about === 'string' ? { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[about] : about);
+      if (wish.spot?.length === 2) {
+        const [x, , z] = point([wish.spot[0], 0, wish.spot[1]])!;
+        own.spot = [x, z];
+      }
+      if (Array.isArray(wish.path) && wish.path[0]?.length === 3) own.path = wish.path.map((v) => point(v)!);
+    }
+    const next = motion(own, mover, this.ground);
+    this.mover = this.motions.push(next) - 1;
+    if (wish.does === 'wave') {
+      const [x, y, z] = own.along ?? [1, 0, 0];
+      this.along = new T.Vector3(x, y, z).normalize();
+    }
+    if (travels) this.frame = undefined;
+    // The shadow of the scenery is drawn once, so things that leave their place have none in it.
+    const big = travels || wish.does === 'blink' || (wish.does === 'pose' && (Math.abs(next.angle) > 0.5 || Math.hypot(...next.by) > 0.5));
+    this.pinned = pinned || !(wish.shadow ?? !big);
+    const from = this.count();
+    try {
+      draw();
+      if (travels && wish.shadow !== false) this.contact(from);
+    } finally {
+      Object.assign(this, { frame, mover, along, pinned });
+    }
+  }
+  private count() {
+    return new Map([...this.bins].map(([key, { surface }]) => [key, surface.points.length]));
+  }
+  // A soft shadow under something that goes over the ground
+  private contact(from: Map<string, number>) {
+    let [w, e, n, s, low] = [Infinity, -Infinity, Infinity, -Infinity, Infinity];
+    const each = (visit: (x: number, y: number, z: number) => void) => {
+      for (const [key, { surface }] of this.bins)
+        for (let i = from.get(key) ?? 0; i < surface.points.length; i += 3) visit(surface.points[i], surface.points[i + 1], surface.points[i + 2]);
+    };
+    each((_, y) => (low = Math.min(low, y)));
+    if (Math.abs(low) > 0.3) return;
+    each((x, y, z) => {
+      if (y > low + 0.9) return;
+      [w, e, n, s] = [Math.min(w, x), Math.max(e, x), Math.min(n, z), Math.max(s, z)];
+    });
+    this.plane(0x000000, [(w + e) / 2, low + 0.03, (n + s) / 2], (e - w) * 1.25 + 0.35, (s - n) * 1.25 + 0.35, shadow, [-PI / 2, 0, 0]);
+  }
   add(
     g: T.BufferGeometry,
     color: Color,
@@ -106,11 +184,12 @@ export class Batch {
     skin: T.Material = matte,
     turn?: Rot,
   ) {
-    let b = this.bins.get(skin);
-    if (!b) {
-      b = new Surface();
-      this.bins.set(skin, b);
-    }
+    const moves = this.mover < 0 ? 'no' : this.pinned ? 'far' : 'near',
+      key = skin.uuid + moves;
+    let bin = this.bins.get(key);
+    if (!bin) this.bins.set(key, (bin = { skin, moves, surface: new Surface() }));
+    const b = bin.surface,
+      cloth = this.mover >= 0 && this.motions[this.mover].does === 'wave' ? this.motions[this.mover] : undefined;
     const base = b.points.length / 3,
       a = g.attributes;
     if (!turn) rot.identity();
@@ -130,6 +209,12 @@ export class Batch {
       else b.tints.push(tint.r, tint.g, tint.b);
       if (a.uv) b.uv.push(a.uv.getX(i), a.uv.getY(i));
       else b.uv.push(0, 0);
+      if (cloth) {
+        const { at, ripple } = cloth,
+          { x, y, z } = this.along;
+        const off = ripple * Math.max(0, (pos.x - at[0]) * x + (pos.y - at[1]) * y + (pos.z - at[2]) * z);
+        b.movers.push(this.mover, x * off, y * off, z * off);
+      } else if (this.mover >= 0) b.movers.push(this.mover, 0, 0, 0);
     }
     if (g.index) {
       for (let i = 0; i < g.index.count; i++) b.indexes.push(base + g.index.getX(i));
@@ -213,10 +298,18 @@ export class Batch {
   build(parent: T.Object3D, name: string, cast = true, receive = true) {
     const group = new T.Group();
     group.name = name;
-    for (const [mat, s] of this.bins) {
-      const o = new T.Mesh(s.data(), mat);
-      o.castShadow = cast && !mat.transparent;
+    if (this.joins)
+      for (const [key, { skin, surface }] of this.bins) {
+        const near = this.bins.get(skin.uuid + 'near');
+        if (!key.endsWith('no') || !near) continue;
+        near.surface.append(surface);
+        this.bins.delete(key);
+      }
+    for (const { skin, moves, surface } of this.bins.values()) {
+      const o = new T.Mesh(surface.data(), skin);
+      o.castShadow = cast && !skin.transparent && moves !== 'far';
       o.receiveShadow = receive;
+      if (moves !== 'no') o.geometry.userData.motions = this.motions;
       group.add(o);
     }
     this.bins.clear();

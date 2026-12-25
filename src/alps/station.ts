@@ -5,34 +5,31 @@ import { type Snowfield, stationDeck, platformY } from './terrain.ts';
 function flag(b: Batch, x: number, y: number, z: number) {
   b.cyl(0xa6a7a5, [x, y + 3.066, z], 0.05, 6.132, 'y', metal, 10, 0.033);
   b.ball(0xcfb168, [x, y + 6.151, z], [0.074, 0.074, 0.074], metal);
-  const g = new Surface();
-  const white = 0xfaffff,
-    red = 0xd41627;
-  const skin = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide });
+  const cloth = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide });
+  const fields = [new Surface(), new Surface()];
   // A square flag with a folded fly and a cross on both faces.
   for (let i = 0; i < 32; i++)
     for (let j = 0; j < 16; j++) {
       const u = i * 0.5;
       const cross = (u >= 6.5 && u < 9.5 && j >= 3 && j < 13) || (u >= 3 && u < 13 && j >= 6 && j < 10);
-      const col = new T.Color(cross ? white : red);
-      const k = g.points.length / 3;
+      const g = fields[+cross],
+        k = g.points.length / 3;
       for (const dx of [0, 0.5])
         for (const dy of [0, 1]) {
           const f = (u + dx) / 16,
             v = (j + dy) / 16;
-          g.points.push(
-            x + 0.025 + f * 1.516,
-            y + 5.998 - v * 1.659 - 0.333 * f + 0.058 * f * Math.sin(10 * f + v),
-            z + 0.147 * Math.sin(f * 9 + v) * f,
-          );
-          g.tints.push(col.r, col.g, col.b);
+          g.points.push(0.025 + f * 1.516, 5.998 - v * 1.659 - 0.333 * f + 0.058 * f * Math.sin(10 * f + v), 0.147 * Math.sin(f * 9 + v) * f);
+          g.tints.push(1, 1, 1);
         }
       g.indexes.push(k, k + 1, k + 3, k, k + 3, k + 2);
     }
-  const geo = g.data();
-  // Batch keeps a single tint per add, so preserve the two coloured regions
-  // by drawing this little doubled-sided cloth as its own mesh.
-  return new T.Mesh(geo, skin);
+  b.stamp([x, y, z], 0, [1, 1, 1], () =>
+    b.move({ does: 'sway', at: [0, 0, 0], axis: 'y', angle: 0.22, seconds: 6 }, () =>
+      b.move({ does: 'wave', at: [0.025, 5.2, 0], along: [1, 0, 0], axis: 'z', angle: 0.3, wave: 1.15, seconds: 0.95 }, () =>
+        fields.forEach((g, cross) => b.add(g.data(), cross ? 0xfaffff : 0xd41627, [0, 0, 0], [1, 1, 1], cloth)),
+      ),
+    ),
+  );
 }
 function details(b: Batch, field: Snowfield) {
   const h = platformY;
@@ -128,8 +125,6 @@ export function station(scene: T.Scene, ground: Snowfield) {
   }
   details(b, ground);
   ground.fixtures.push({ x: 4.867, z: 9.91, r: 0.208 });
-  const swiss = flag(b, 4.867, h, 9.91);
-  swiss.castShadow = swiss.receiveShadow = true;
-  scene.add(swiss);
-  b.build(scene, 'Alp Grüm platform');
+  flag(b, 4.867, h, 9.91);
+  return b.build(scene, 'Alp Grüm platform');
 }

@@ -60,9 +60,13 @@ const broadcloth = new T.MeshStandardMaterial({
     for (let i = 0; i < 256; i++) c.fillRect(i * 2, 316, 1, 0.96);
   }),
 });
-export function legs(b: Batch, figure: Figure) {
+// Legs and arms that swing when the figure walks
+type Limb = (joint: 'hip' | 'arm', side: number, at: V, draw: () => void) => void;
+const standing: Limb = (_joint, _side, _at, draw) => draw();
+export function legs(b: Batch, figure: Figure, limb = standing) {
   const { trousers, skin, skirt } = figure;
-  for (const s of [-1, 1]) {
+  for (const s of [-1, 1]) limb('hip', s, [0.06 * s, 0.9, 0], () => leg(s));
+  function leg(s: number) {
     const { x, z, knee, bend, toe } = legPose(figure, s);
     const foot: Section[] = [
       [0.004, 0.01, 0.03, x, z + 0.032],
@@ -102,7 +106,7 @@ export function legs(b: Batch, figure: Figure) {
         ],
         12,
       );
-      continue;
+      return;
     }
     loft(
       b,
@@ -457,16 +461,38 @@ function watch(b: Batch, skin: number) {
   );
 }
 
+// The disc on a stick that a guard raises: white, with a green rim
+function baton(b: Batch, [x, y, z]: V) {
+  const tip: V = [x, y - 0.4, z + 0.13];
+  b.rod(0xf3efe4, [x, y - 0.02, z], tip, 0.0105, satin);
+  // Halfway between the driver and the platform
+  b.stamp([x, y - 0.47, z + 0.153], [0.32, 0.85, 0], [1, 1, 1], () => {
+    b.cyl(0x1f7a3f, [0, 0, 0], 0.095, 0.014, 'x', satin, 28);
+    b.cyl(0xfbfaf4, [0, 0, 0], 0.068, 0.019, 'x', satin, 28);
+  });
+}
+
 // Each pose uses a continuous sleeve with the fabric spanning the elbow.
 // Keep props in the same static batches so a suitcase adds no draw calls.
-function arms(b: Batch, figure: Figure) {
+function arms(b: Batch, figure: Figure, limb = standing) {
   const { skin, model, skirt: woman, prop } = figure;
   const porter = model === 'porter';
   for (const s of [-1, 1]) {
     const pose = armPose(figure, s);
+    // The Stationmaster gives every train the signal to leave.
+    if (model === 'master' && s < 0)
+      b.move({ does: 'pose', when: 'train', reach: 24, at: pose.shoulder, axis: 'x', angle: -2.62, seconds: 0.8, shadow: true }, () => {
+        arm(s, pose);
+        baton(b, pose.wrist);
+      });
+    // An arm that holds something stays where it is.
+    else if (pose.action === 'relaxed') limb('arm', s, pose.shoulder, () => arm(s, pose));
+    else arm(s, pose);
+  }
+  function arm(s: number, pose: Arm) {
     const { wrist, action } = pose;
     sleeve(b, figure, pose);
-    if (action === 'newspaper') continue;
+    if (action === 'newspaper') return;
     if (action === 'watch') {
       watch(b, skin);
     } else if (action === 'strap' || action === 'handbag') {
@@ -522,17 +548,108 @@ function arms(b: Batch, figure: Figure) {
   }
 }
 
-export function person(scene: T.Scene, x: number, z: number, yaw: number, y: number, figure: Figure) {
-  const b = new Batch();
+export function person(scene: T.Scene, x: number, z: number, yaw: number, y: number, figure: Figure, walks?: Batch) {
+  const b = walks ?? new Batch();
+  const limb: Limb | undefined = walks && ((joint, side, at, draw) => b.move({ does: 'step', joint, side, at, angle: joint === 'hip' ? 0.4 : 0.3 }, draw));
   b.plane(0x000000, [0, 0.007, 0], 0.801, 0.609, shadow, [-PI / 2, 0, 0]);
-  legs(b, figure);
+  legs(b, figure, limb);
   // Bring the collar down from the jaw and taper from the hips to the shoulders.
   b.stamp([0, 0.086, 0], 0, [0.882, 0.914, 0.925], () => jacket(b, figure));
-  arms(b, figure);
+  arms(b, figure, limb);
   const g = b.build(scene, 'Painted figure');
   head(g, figure);
   g.position.set(x, y, z);
   g.rotation.y = yaw;
   g.scale.setScalar(figure.height);
+  return g;
+}
+
+// Someone on a bicycle, drawn on the move. The feet go round with the cranks.
+export function cyclist(parent: T.Object3D, figure: Figure) {
+  const b = new Batch(),
+    frame = 0x2f5d4a,
+    chrome = 0xb9bcbc,
+    hip: V = [0, 1.02, -0.2],
+    crank: V = [0, 0.29, 0.06],
+    // Metres for one turn of the pedals
+    gear = 4.6;
+  b.joins = true;
+  b.plane(0x000000, [0, 0.01, 0], 0.7, 1.9, shadow, [-PI / 2, 0, 0]);
+  for (const z of [-0.53, 0.53])
+    b.move({ does: 'step', joint: 'wheel', at: [0, 0.34, z] }, () => {
+      b.ring(0x24211f, [0, 0.34, z], 0.325, 0.017, 'x', matte);
+      b.ring(chrome, [0, 0.34, z], 0.302, 0.009, 'x', metal);
+      b.cyl(chrome, [0, 0.34, z], 0.022, 0.075, 'x', metal, 8);
+      for (let i = 0; i < 14; i++) {
+        const a = (i * PI) / 7;
+        b.rod(chrome, [0, 0.34, z], [0, 0.34 + Math.cos(a) * 0.3, z + Math.sin(a) * 0.3], 0.0028, metal, 4);
+      }
+    });
+  const tube = (a: V, c: V, r = 0.016) => b.rod(frame, a, c, r, satin, 8);
+  tube(crank, [0, 0.92, -0.17]);
+  tube([0, 0.82, -0.135], [0, 0.85, 0.37]);
+  tube([0, 0.78, 0.385], crank);
+  tube([0, 0.94, 0.355], [0, 0.66, 0.415], 0.018);
+  for (const s of [-0.05, 0.05]) {
+    tube([s * 0.7, crank[1], crank[2]], [s, 0.34, -0.53], 0.01);
+    tube([s * 0.5, 0.82, -0.135], [s, 0.34, -0.53], 0.009);
+    tube([s * 0.7, 0.67, 0.414], [s, 0.34, 0.53], 0.011);
+  }
+  // Mudguards, saddle, carrier, lamp and the basket in front
+  for (const [z, from, to] of [[-0.53, -0.5, 1.9], [0.53, -1.0, 0.75]])
+    b.pipe(frame, Array.from({ length: 9 }, (_, i): V => {
+      const a = from + ((to - from) * i) / 8;
+      return [0, 0.34 + Math.cos(a) * 0.365, z - Math.sin(a) * 0.365];
+    }), 0.018, satin);
+  b.round(0x4a2c1a, [0, 0.945, -0.19], [0.16, 0.055, 0.25], 0.025, satin);
+  b.round(0x3b3b39, [0, 0.76, -0.53], [0.15, 0.02, 0.34], 0.008, metal);
+  b.round(0x7a4526, [0, 0.86, -0.54], [0.22, 0.17, 0.29], 0.03, satin);
+  b.pipe(chrome, [[-0.25, 1.03, 0.24], [-0.21, 1.05, 0.33], [0, 1.0, 0.35], [0.21, 1.05, 0.33], [0.25, 1.03, 0.24]], 0.012, metal);
+  b.cyl(chrome, [0, 0.86, 0.45], 0.045, 0.08, 'z', metal, 14);
+  b.cyl(0xfff0c4, [0, 0.86, 0.492], 0.038, 0.006, 'z', matte, 14);
+  loft(b, 0xb98d52, [[0.9, 0.12, 0.09, 0, 0.56], [1.08, 0.17, 0.13, 0, 0.57], [1.1, 0.175, 0.135, 0, 0.57], [1.08, 0.14, 0.1, 0, 0.57], [1.0, 0.01, 0.01, 0, 0.57]], 14, matte);
+  for (const [x, z, a] of [[-0.05, 0.56, 0.25], [0.05, 0.58, -0.2]]) b.rod(0xc88a45, [x, 0.97, z], [x + a * 0.5, 1.28, z - 0.02], 0.03, matte, 8);
+  // The cranks and what stands on the pedals
+  b.move({ does: 'step', joint: 'wheel', at: crank, stride: gear }, () => {
+    b.cyl(chrome, [0.045, crank[1], crank[2]], 0.09, 0.008, 'x', metal, 24);
+    for (const s of [-1, 1]) {
+      const y = crank[1] - s * -0.165;
+      b.rod(chrome, [s * 0.065, crank[1], crank[2]], [s * 0.085, y, crank[2]], 0.011, metal, 6);
+    }
+  });
+  const [thigh, shin] = [0.45, 0.47],
+    up = 0.928,
+    down = up - 1.115;
+  for (const s of [1, -1]) {
+    const from: V = [s * 0.085, hip[1], hip[2]],
+      knee: V = [s * 0.11, hip[1] - thigh * Math.cos(up), hip[2] + thigh * Math.sin(up)],
+      foot: V = [s * 0.12, knee[1] - shin * Math.cos(down), knee[2] + shin * Math.sin(down)];
+    b.move({ does: 'step', joint: 'hip', side: s, at: from, angle: 0.427, start: 0.22, stride: gear }, () => {
+      b.pipe(figure.trousers, [from, [s * 0.1, (from[1] + knee[1]) / 2, (from[2] + knee[2]) / 2], knee], 0.082, matte);
+      b.ball(figure.trousers, from, [0.092, 0.092, 0.092], matte);
+      b.ball(figure.trousers, knee, [0.081, 0.081, 0.081], matte);
+      b.move({ does: 'step', joint: 'hip', side: s, at: knee, angle: 0.708, start: 0.807, stride: gear }, () => {
+        b.pipe(figure.trousers, [knee, [s * 0.116, (knee[1] + foot[1]) / 2 + 0.02, (knee[2] + foot[2]) / 2], [foot[0], foot[1] + 0.09, foot[2]]], 0.062, matte);
+        b.rod(0xe8e0cf, [foot[0], foot[1] + 0.1, foot[2]], [foot[0], foot[1] + 0.04, foot[2]], 0.045, matte);
+        b.round(leather, [foot[0], foot[1] + 0.015, foot[2] + 0.06], [0.085, 0.075, 0.25], 0.03, satin);
+      });
+    });
+  }
+  // Leaning to the handlebar
+  const lean = 0.35;
+  b.stamp(hip, [lean, 0, 0], [1, 1, 1], () => b.stamp([0, -0.9 + 0.086, 0], 0, [0.882, 0.914, 0.925], () => jacket(b, figure)));
+  for (const s of [-1, 1]) {
+    const shoulder: V = [s * 0.165, 1.44, -0.05],
+      elbow: V = [s * 0.262, 1.2, 0.05],
+      hand: V = [s * 0.245, 1.06, 0.245];
+    b.pipe(figure.coat, [shoulder, [s * 0.225, 1.33, -0.015], elbow, [s * 0.255, 1.12, 0.16], hand], 0.05, matte);
+    b.ball(figure.coat, shoulder, [0.066, 0.066, 0.066], matte);
+    b.ball(figure.skin, [s * 0.245, 1.052, 0.265], [0.036, 0.034, 0.048], matte);
+  }
+  const g = b.build(parent, 'Cyclist'),
+    top = new T.Group();
+  head(top, figure);
+  top.position.set(0, 0.086, 0.01);
+  g.add(top);
   return g;
 }

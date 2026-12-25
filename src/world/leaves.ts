@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { Surface, random, TAU, texture, type V } from '../render/kit.ts';
+import { time, wind } from '../motion/air.ts';
 import vertex from '../shaders/foliage.vert.glsl?raw';
 import fragment from '../shaders/foliage.frag.glsl?raw';
 
@@ -23,6 +24,8 @@ export function leafSurface(map: T.Texture) {
     blendDstAlpha: T.OneFactor,
   });
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.kTime = time;
+    shader.uniforms.kWind = wind;
     shader.vertexShader = vertex;
     shader.fragmentShader = fragment;
   };

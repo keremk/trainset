@@ -2,7 +2,9 @@
 // data is trusted: unknown kinds are refused, and sizes and numbers are checked.
 import * as T from 'three';
 import { finishes } from '../box/finishes.ts';
-import { maps, moves, settings, type Moving, type Numbers, type Wired, type WireAttribute, type WireMaterial, type WireValue } from '../box/wire.ts';
+import { conditions, endings, joints, kinds as motions, type Motion, type Travel } from '../motion/motions.ts';
+import { drifts, pieces, type Drift } from '../motion/drift.ts';
+import { lives, maps, moves, settings, type Live, type Moving, type Numbers, type Wired, type WireAttribute, type WireMaterial, type WireValue } from '../box/wire.ts';
 
 export interface Lit {
   material: T.MeshStandardMaterial;
@@ -15,12 +17,14 @@ export interface Unpacked {
   plants: T.InstancedMesh[];
   // Drawn more thinly from a distance
   fading: { mesh: T.InstancedMesh; from: number }[];
+  drifts: Drift[];
 }
 export class Budget {
   bytes = 900e6;
   meshes = 6000;
   copies = 1_200_000;
-  spend(kind: 'bytes' | 'meshes' | 'copies', amount: number) {
+  parts = 6000;
+  spend(kind: 'bytes' | 'meshes' | 'copies' | 'parts', amount: number) {
     if (!(amount >= 0) || (this[kind] -= amount) < 0) throw Error('The scenery is too large for a browser.');
   }
 }
@@ -47,10 +51,76 @@ const formats = new Set<number>([T.RGBAFormat, T.RGFormat, T.RedFormat]);
 const types = new Set<number>([T.UnsignedByteType, T.HalfFloatType, T.FloatType]);
 const channels: Record<number, number> = { [T.RGBAFormat]: 4, [T.RGFormat]: 2, [T.RedFormat]: 1 };
 
+// Somewhere to go, with every number checked
+export function readTravel(o: Travel): Travel {
+  const { path, length, speed, ends, wait, ease, face, tilt, lean, start, pace } = o ?? {};
+  if (!(path instanceof Float32Array) || path.length < 6 || path.length % 3 || path.length > 13_000 || !path.every(Number.isFinite))
+    return refuse('path');
+  if (!endings.includes(ends)) refuse('path');
+  reals([length, speed, wait, lean, start], 5, 'path');
+  if (length < 0.01 || length > 1e5 || !speed || Math.abs(speed) > 60 || wait < 0) refuse('path');
+  return { path, length, speed, ends, wait, ease: !!ease, face: !!face, tilt: !!tilt, lean, start, pace: !!pace };
+}
+function readMotions(items: Motion[]): Motion[] {
+  return list(items, 2000, 'motion').map((o, i): Motion => {
+    if (!motions.includes(o.does)) refuse('motion');
+    if (!Number.isInteger(o.inside) || o.inside < -1 || o.inside >= i) refuse('motion');
+    if (o.when !== undefined && !conditions.includes(o.when)) refuse('motion');
+    if (o.does === 'step' && !joints.includes(o.joint!)) refuse('motion');
+    reals([o.angle, o.seconds, o.start, o.reach, o.side, o.stride, o.ripple], 7, 'motion');
+    if (Math.abs(o.seconds) < 0.04 || (o.does === 'step' && o.stride < 0.1) || o.ripple < 0.01 || o.ripple > 200) refuse('motion');
+    return {
+      does: o.does,
+      inside: o.inside,
+      at: reals(o.at, 3, 'motion') as Motion['at'],
+      axis: reals(o.axis, 3, 'motion') as Motion['axis'],
+      by: reals(o.by, 3, 'motion') as Motion['by'],
+      angle: o.angle,
+      seconds: o.seconds,
+      start: o.start,
+      reach: o.reach,
+      side: o.side < 0 ? -1 : 1,
+      stride: o.stride,
+      ripple: o.ripple,
+      ...(o.when ? { when: o.when } : {}),
+      ...(o.spot ? { spot: reals(o.spot, 2, 'motion') as [number, number] } : {}),
+      ...(o.does === 'step' ? { joint: o.joint } : {}),
+      ...(o.does === 'travel' ? { travel: readTravel(o.travel!) } : {}),
+    };
+  });
+}
+function readDrifts(items: Drift[]): Drift[] {
+  let all = 0;
+  return list(items, 40, 'weather').map((o): Drift => {
+    if (!drifts.includes(o.does) || !(o.points instanceof Float32Array) || o.points.length % 4 || !o.points.every(Number.isFinite))
+      return refuse('weather');
+    all += o.points.length / 4;
+    if (all > pieces.all + pieces.snow) refuse('weather');
+    const [size, seconds, drift, height, reach, gusts] = reals([o.size, o.seconds, o.drift, o.height, o.reach, o.gusts], 6, 'weather');
+    return {
+      does: o.does,
+      name: String(o.name).slice(0, 80),
+      color: Math.min(0xffffff, count(o.color, 0xffffff, 'weather')),
+      points: o.points,
+      size: Math.min(20, Math.max(0, size)),
+      seconds: Math.max(0.1, Math.abs(seconds)),
+      drift: Math.min(60, Math.max(-60, drift)),
+      height: Math.min(60, Math.max(0, height)),
+      reach: Math.min(60, Math.max(0, reach)),
+      gusts: Math.min(1, Math.max(0, gusts)),
+    };
+  });
+}
+
 let serial = 0;
 const programs = new Map<string, number>();
-export function unpack(wired: Wired, live: { time: T.IUniform; night: T.IUniform }, budget: Budget): Unpacked {
-  const out: Unpacked = { root: new T.Group(), lit: [], plants: [], fading: [] };
+export function unpack(wired: Wired, live: Omit<Live, 'shared'>, budget: Budget): Unpacked {
+  const out: Unpacked = { root: new T.Group(), lit: [], plants: [], fading: [], drifts: readDrifts(wired.drifts) };
+  const rigs = list(wired.rigs, 4000, 'motion').map((o) => {
+    budget.spend('parts', o.length);
+    return readMotions(o);
+  });
+  const herds = new Map<number, object>();
 
   const attribute = (a: WireAttribute, what: string): T.BufferAttribute => {
     const { array } = a;
@@ -162,7 +232,8 @@ export function unpack(wired: Wired, live: { time: T.IUniform; night: T.IUniform
       const inputs: Record<string, T.IUniform> = {};
       for (const [name, v] of Object.entries(uniforms)) {
         if (!word.test(name)) return refuse('shader');
-        inputs[name] = 'live' in v ? live[v.live === 'night' ? 'night' : 'time'] : { value: uniform(v) };
+        if ('live' in v && !lives.includes(v.live)) return refuse('shader');
+        inputs[name] = 'live' in v ? live[v.live] : { value: uniform(v) };
       }
       const text = vertex + '\u0000' + fragment;
       if (!programs.has(text)) programs.set(text, ++serial);
@@ -208,6 +279,19 @@ export function unpack(wired: Wired, live: { time: T.IUniform; night: T.IUniform
       const { x, y, radius, crank, phase, length, rise } = sizes;
       reals([x, y, radius, crank, phase, length, rise], 7, 'mesh');
       mesh.userData.moving = { does, x, y, radius: Math.max(0.05, Math.abs(radius)), crank, phase, length, rise } satisfies Moving;
+    }
+    if (o.rig !== undefined) {
+      const parts = rigs[count(o.rig, rigs.length - 1, 'motion')],
+        mover = geometry.getAttribute('mover') as T.BufferAttribute | undefined;
+      if (!mover || mover.itemSize !== 4) return refuse('motion');
+      finite(mover.array, 'motion');
+      for (let i = 0; i < mover.count; i++) if (!(mover.getX(i) >= -1 && mover.getX(i) < parts.length)) refuse('motion');
+      geometry.userData.motions = parts;
+      if (o.herd !== undefined) {
+        const herd = count(o.herd, 6000, 'motion');
+        if (!herds.has(herd)) herds.set(herd, {});
+        mesh.userData.herd = herds.get(herd);
+      }
     }
     // Thousands of leaves would make a double-click slow.
     if (o.plants) mesh.raycast = () => {};

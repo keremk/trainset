@@ -75,6 +75,8 @@ Each visit starts muted. The **?** panel remembers separate volumes for trains a
 
 In **? → Controls → Graphics**, **Auto** adjusts resolution and distant detail as the train runs. **Smoother** favors motion and **More detail** favors sharpness. The choice applies immediately and stays in this browser across layouts. Try [tracking the tanker](http://127.0.0.1:5187/?car=1&s=36) to compare the lettering in motion.
 
+**Animation**, below Graphics, decides how much of the scenery moves. **Full** shows everything, **Less** thins out snow, petals and smoke, and **Off** leaves a still landscape around the running trains. **Auto** starts with everything, thins it out when the picture can't keep up, and stands still for people who asked their system for reduced motion. Some scenes notice the train: barriers close, cattle and sheep look up, a rider races along, petals and leaves whirl up behind it, and Falkenried's stationmaster gives the signal to leave.
+
 | Action | Control |
 | --- | --- |
 | Orbit, zoom, pan | Drag, scroll or pinch, right-drag or Shift-drag |

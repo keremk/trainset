@@ -399,7 +399,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
     {
       title: 'Read the design guide',
       description:
-        'How to design layouts for Layout Yard. Read "track" before try_track, and "scenery" and "kit" before write_scenery. Topics: ' +
+        'How to design layouts for Layout Yard. Read "track" before try_track, and "scenery", "kit" and "motion" before write_scenery. Topics: ' +
         Object.entries(topics)
           .map(([id, text]) => `${id} (${text})`)
           .join(', ') +
@@ -514,7 +514,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
         (state) =>
           say({
             ...summary(state),
-            next: 'Read the guide topics "scenery" and "kit", then build the whole landscape: write_scenery, check_scenery, look, improve. The owner may be away, so keep going until it is finished and don\'t stop to ask in between.',
+            next: 'Read the guide topics "scenery", "kit" and "motion", then build the whole landscape: write_scenery, check_scenery, look, improve. The owner may be away, so keep going until it is finished and don\'t stop to ask in between.',
           }),
       ),
   );
@@ -607,7 +607,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
     {
       title: 'Build scenery',
       description:
-        'Write one JavaScript file of the scenery, once the owner has agreed to the track. landscape.js shapes the land and places models. models/<name>.js builds one building, person or vehicle. shared/<name>.js holds helpers. Read the guide topics "scenery" and "kit" first. Send code for a whole file, replace for small changes, restore for an earlier version, or remove. Recent revisions are available for restore, including for a removed file.',
+        'Write one JavaScript file of the scenery, once the owner has agreed to the track. landscape.js shapes the land and places models. models/<name>.js builds one building, person or vehicle. shared/<name>.js holds helpers. Read the guide topics "scenery", "kit" and "motion" first. Send code for a whole file, replace for small changes, restore for an earlier version, or remove. Recent revisions are available for restore, including for a removed file.',
       inputSchema: earlier(z.strictObject({
         about: z.string().min(1).max(140).describe('What this adds or changes, in plain words for the owner, such as: Adds the stone bridge and the path along the river'),
         project,
@@ -722,7 +722,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
     {
       title: 'Look at the layout',
       description:
-        "Get a picture of the layout from the owner's open Layout Yard page. Choose a view: table (whole layout), above, follow (behind the train), or the id of a view or place. Or place your own camera with from and look, in scene metres. Or name a model to see it alone, from the front and the back, or from your own camera with from and look in the model's metres.",
+        "Get a picture of the layout from the owner's open Layout Yard page. Choose a view: table (whole layout), above, follow (behind the train), or the id of a view or place. Or place your own camera with from and look, in scene metres. Or name a model to see it alone, from the front and the back, or from your own camera with from and look in the model's metres. Add moments to get several pictures a few seconds apart on one sheet, and see whether what should move does.",
       inputSchema: z.strictObject({
         project,
         view: z.string().max(40).optional(),
@@ -731,7 +731,13 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
         angle: z.number().min(10).max(90).optional(),
         model: z.string().max(48).optional().describe('A model file name, such as pagoda'),
         evening: z.boolean().optional(),
-        train: z.string().max(40).optional().describe('Id of a place where the train stands in this picture. In the view of a station it stands there anyway.'),
+        train: z
+          .string()
+          .max(40)
+          .optional()
+          .describe('Id of a place where the train stands in this picture, or "here" for the track nearest to what the camera looks at. In the view of a station it stands there anyway. With moments the train runs, and passes there halfway.'),
+        moments: z.number().int().min(2).max(6).optional().describe('How many pictures, to see what moves'),
+        seconds: z.number().min(0.1).max(10).optional().describe('Seconds between the moments, 1 by default'),
       }),
       annotations: read,
     },

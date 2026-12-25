@@ -4,7 +4,7 @@ import { wood, thing } from './shared/western.js';
 import { steer, pronghorn } from './shared/animals.js';
 import { cowboy } from './shared/people.js';
 import { bents, bridgeSides, wagonBridge, boards, chute, engineHouse } from './shared/works.js';
-import { streetLife, depotLife, rangeLife } from './shared/life.js';
+import { streetLife, depotLife, rangeLife, race, tumbleweeds, hawks } from './shared/life.js';
 import * as prop from './shared/props.js';
 
 export default function (kit) {
@@ -145,6 +145,21 @@ export default function (kit) {
   for (const [x, z, turn, color] of [[53.6, 28, 0.5, 0x4a6b5a], [21, 37.4, 0.3, 0xb0693f], [-18, 37.2, 0.2, 0x6b4a78]]) kit.put('lady', { x, z, turn, color });
 
   lap('people');
+  // ---------------------------------------------------------------- everything on the move
+  const free = kit.batch('On the move'), run = Array.from({ length: 80 }, (_, i) => [112 - i * 2, 98]);
+  race(kit, free, run.map(([x, z]) => [x, kit.y(x, z) + 0.02, z]));
+  run.forEach(([x, z]) => kit.block(x, z, 1.7));
+  const bend = (points) => kit.path(points, 1).points.map((p) => [p.x, p.z]);
+  tumbleweeds(kit, free, [
+    [[-46, 39.4], [-26, 38.8], [-12, 40.8], [2, 39.2], [18, 41], [36, 40.2], [58, 41.2], [70, 39]],
+    [[6, 41.6], [16, 35.2], [24, 31.4], [38, 33.6], [56, 32.6], [66, 31.2], [71, 31.6], [76, 33.4], [86, 33], [95, 31]],
+    [[-44, 33.4], [-32, 32.6], [-20, 31], [-12, 32.8], [2, 29.8], [10, 34.4], [20, 34.8], [33, 34.8]],
+    [[64, 38.6], [76, 40.6], [88, 40], [98, 37.4], [108, 38]],
+  ].map(bend));
+  // Gusts lift the dust of the street.
+  for (const [x, z] of [[-40, 32], [-24, 31.6], [-8, 30.4], [6, 34], [20, 31.6], [34, 32.6], [50, 32.2], [70, 32], [86, 32], [-104, 31]]) kit.smoke([x, kit.y(x, z) + 0.1, z], { size: 1.5, height: 1.1, drift: 9, seconds: 6, puffs: 34, gusts: 1, color: 0xead8b4 });
+  hawks(kit, free, [[30, 34, 10, 44, 34], [20, 40, 4, 38, 30], [-60, 33, 20, 38, 36]]);
+  { const f = [-97.5, kit.y(-97.5, 51.5), 51.5]; kit.sparks([f[0], f[1] + 0.5, f[2]], { amount: 10 }); kit.smoke([f[0], f[1] + 1.1, f[2]], { size: 0.5, height: 4.6, drift: 2.4, puffs: 20 }); }
   // Herefords in the pens, on the trail and out on the grass
   const r = kit.random(31), herd = [[], [], [], []];
   const cattle = (x, z, turn) => { herd[Math.floor(r() * 4)].push({ x, z, turn, size: 0.9 + r() * 0.16 }); kit.block(x, z, 1.4); };

@@ -36,7 +36,8 @@ export function cabin(kit, { w = 8.4, d = 7, h = 2.9, log = 0x8a5c39, trim = 0x9
   // Chimney of field stones
   kit.wall(b, 0x86817a, [-w * 0.24, top + rise * 0.72, -d * 0.18], [0.95, rise * 1.1, 0.95], seed % 2 ? brick : stone);
   b.box(0x9a9da1, [-w * 0.24, top + rise * 1.28, -d * 0.18], [1.15, 0.12, 1.15], stone);
-  b.ball(0xf4f7fb, [-w * 0.24, top + rise * 1.28 + 0.1, -d * 0.18], [0.5, 0.13, 0.5], F.snow);
+  b.box(0x17181a, [-w * 0.24, top + rise * 1.28 + 0.07, -d * 0.18], [0.62, 0.05, 0.62], matte);
+  kit.smoke([-w * 0.24, top + rise * 1.28 + 0.15, -d * 0.18]);
   // Woodpile, skis, sledge, lantern
   const r = kit.random(seed + 20);
   for (let i = 0; i < 34; i++) b.cyl(kit.blend(0xb58a5a, 0x7a5636, r()), [-w / 2 - 0.62, 0.14 + Math.floor(i / 9) * 0.23, -1.9 + (i % 9) * 0.25 + (Math.floor(i / 9) % 2) * 0.12], 0.12, 0.72, 'x', matte, 8);

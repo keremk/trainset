@@ -10,8 +10,12 @@ export type Look = {
   angle?: number;
   model?: string;
   evening?: boolean;
-  // Id of a place where the train stands in this picture
+  // Id of a place where the train stands in this picture, or "here" for the track nearest to
+  // what the camera looks at
   train?: string;
+  // This many pictures, a few seconds apart, to see what moves
+  moments?: number;
+  seconds?: number;
   width?: number;
   height?: number;
 };

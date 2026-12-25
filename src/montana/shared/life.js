@@ -187,3 +187,47 @@ export function rangeLife(kit, b, put) {
   cow(47.2, -42.4, -1.8, { ...crew, shirt: 0x9a4a38, vest: 0, left: 'hip', right: 'up', cap: 0, hat: 0x5a4a38, beard: 0x3a281b });
   put(9.4, -36.4, 0.9, () => dog(kit, b, { coat: 0x2b2622 }));
 }
+
+// A cowboy races every train along the front of the table, and rides home at a walk.
+export function race(kit, b, path) {
+  b.move({ does: 'travel', path, ends: 'back', wait: 0.5, speed: 13, pace: 'train', when: 'train', reach: 20, lean: 0.4 }, () =>
+    b.move({ does: 'step', joint: 'body', at: [0, 1.1, 0], start: 0.1, angle: 0.075, by: [0, 0.16, 0] }, () => {
+      horse(kit, b, { gait: 'gallop', coat: 0x7a4a26, mane: 0x20160f, blaze: 0xeee6d6, socks: 0xd8cfbd, blanket: 0x35506b });
+      b.stamp([0, 1.5, -0.06], [0.16, 0, 0], 1, () => cowboy(kit, b, { legs: 'ride', left: 'hold', right: 'rest', shirt: 0xa8483a, vest: 0x2f2822, hat: 0xc2a468, bandana: 0xe6dcc4, chaps: 0x7a5230 }));
+    }),
+  );
+}
+// Tumbleweeds hop along with the wind.
+export function tumbleweeds(kit, b, paths) {
+  const r = kit.random(41), { matte } = kit.finish;
+  paths.forEach((path, i) => {
+    const size = 0.34 + r() * 0.16, speed = 2.6 + r() * 1.2, y = (p) => kit.y(p[0], p[1]) + size + 0.16;
+    b.move({ does: 'travel', path: path.map((p) => [p[0], y(p), p[1]]), ends: 'again', speed, wait: 5 + r() * 9, start: r() }, () =>
+      b.move({ does: 'bob', by: [0.05, 0.15, 0], seconds: 1.3 + r() * 0.5 }, () =>
+        b.move({ does: 'turn', at: [0, 0, 0], axis: 'x', seconds: (kit.TAU * size) / speed }, () => {
+          for (let k = 0; k < 15; k++) {
+            const a = r() * kit.TAU, c = r() * 2 - 1, q = Math.sqrt(1 - c * c), at = (t, d) => [Math.cos(a + t) * q * d, c * d, Math.sin(a + t) * q * d];
+            b.pipe([0xa8894f, 0x8f7240, 0xb99b60][k % 3], [at(0, size * 0.25), at(0.5, size * 0.85), at(1.1, size), at(1.9, size * 0.8)], 0.014, matte);
+          }
+        })));
+  });
+}
+// Hawks circle high above the bluff, and beat their wings now and then.
+export function hawks(kit, b, list) {
+  const { matte } = kit.finish, { T } = kit;
+  const wing = new T.BufferGeometry();
+  // Two sides of one wing, from the shoulder to the tip
+  const v = [[0, 0.02, 0.16], [0, 0.02, -0.2], [0.95, 0, 0.1], [0.85, 0, -0.26], [1.75, 0.02, -0.04], [1.6, 0.02, -0.3]], q = [[0, 2, 1], [2, 3, 1], [2, 4, 3], [4, 5, 3]];
+  wing.setAttribute('position', new T.Float32BufferAttribute([...q.flat(), ...q.flatMap(([a, c, d]) => [a, d, c])].flatMap((i) => v[i]), 3));
+  wing.computeVertexNormals();
+  wing.setAttribute('uv', new T.Float32BufferAttribute(new Array(48).fill(0), 2));
+  list.forEach(([x, y, z, rx, rz], i) => {
+    const path = Array.from({ length: 90 }, (_, k) => { const a = (k / 90) * kit.TAU; return [x + rx * Math.cos(a), y + 2.4 * Math.sin(a * 2 + i), z + rz * Math.sin(a)]; });
+    b.move({ does: 'travel', path, closed: true, speed: (i % 2 ? -1 : 1) * (6.4 + i * 0.5), start: i * 0.37, lean: 2.2, shadow: false }, () => {
+      b.ball(0x5a3d26, [0, 0, 0.02], [0.13, 0.12, 0.42], matte);
+      b.ball(0xd8c9ae, [0, 0.03, 0.42], [0.09, 0.09, 0.13], matte);
+      b.box(0xa65a33, [0, 0, -0.55], [0.34, 0.02, 0.36], matte);
+      for (const s of [1, -1]) b.move({ does: 'sway', at: [s * 0.08, 0.02, 0], axis: 'z', angle: s * 0.24, seconds: 1.9 + i * 0.3 }, () => b.add(wing, 0x5a3d26, [s * 0.08, 0.02, 0.06], [1, 1, 1], matte, [0, s > 0 ? 0 : kit.PI, 0.14 * s]));
+    });
+  });
+}

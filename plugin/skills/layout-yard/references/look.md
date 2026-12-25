@@ -12,6 +12,7 @@ build on, and again after each change. Ten to twenty pictures for a layout are n
 4. A close look at every model you wrote, with `model`. It shows the front and the back by day. Add `from` and `look`, in the model's
    own metres, for a detail such as a door or a roof edge.
 5. The best view with `evening: true`.
+6. What moves: a sheet with `moments: 4` or more for each thing that moves, with `train: 'here'` where it notices the train. The topic `motion` says how.
 
 Say what is wrong before you say what is good. Fix the worst thing first, then look again.
 
@@ -31,6 +32,8 @@ Say what is wrong before you say what is good. Fix the worst thing first, then l
 | Everything is equally bright and saturated | Lower the saturation of the land, keep strong color for the train and one or two accents. |
 | It could be anywhere | Add what only this place has: its roofs, trees, signs, fields, fences, vehicles and light. |
 | A colored evening light turns the colors muddy | Keep `sun` and `sky` of the evening pale. Pink blossom under a strong blue light looks purple. |
+| Nothing differs between two moments | Only the train lives. Add motion from the topic `motion`, near the train first. |
+| A motion looks like a machine | Make it slower and smaller, use `sway` and not `swing`, and give neighbors another `start`. |
 | Evening is dark | Lamps along platform and streets, `glass` or `curtains` windows, `kit.glow` lanterns. |
 
 ## Numbers

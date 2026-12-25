@@ -24,12 +24,12 @@ export default function (kit) {
   b.box(0xffffff, [0, F + 1.25, fz + 0.045], [1.5, 2.4, 0.02], room);
   for (const s of [-1, 1]) {
     b.box(trim, [s * 0.86, F + 1.28, fz + 0.08], [0.16, 2.56, 0.2], satin);
-    b.stamp([s * 0.76, F + 0.5, fz + 0.14], [0, s * -0.42, 0], 1, () => {
+    b.stamp([s * 0.76, F + 0.5, fz + 0.14], [0, s * -0.42, 0], 1, () => b.move({ does: 'sway', at: [0, 0, 0], axis: 'y', angle: 0.34, seconds: 2.3, start: s * 0.2 }, () => {
       const q = -s * 0.36;
       for (const u of [0.02, 0.7]) b.box(0x7a4a26, [-s * u, 0.62, 0], [0.09, 1.3 - u * 0.12, 0.05], satin);
       for (const y of [0.05, 0.62, 1.16]) b.box(0x7a4a26, [q, y, 0], [0.7, 0.1, 0.05], satin);
       for (let i = 0; i < 10; i++) b.box(0x8f5a30, [q, 0.14 + i * 0.1 + (i > 4 ? 0.04 : 0), 0], [0.62, 0.075, 0.025], satin, [0.5, 0, 0]);
-    });
+    }));
   }
   // Longhorn skull over the door
   b.ball(0xe6dcc6, [0, F + 2.92, fz + 0.16], [0.13, 0.2, 0.1], matte);

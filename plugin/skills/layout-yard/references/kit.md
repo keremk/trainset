@@ -33,6 +33,7 @@ b.stone(color, at, radii, finish, turn)
 b.plane(color, at, width, height, finish, turn) // faces +z
 b.add(geometry, color, at, scale, finish, turn) // any three.js geometry
 b.stamp(at, turn, scale, () => { … })           // draw a group elsewhere, turned and scaled. turn and scale can be left out
+b.move({ does: 'turn', at, axis, seconds }, () => { … }) // a part that moves. See the topic motion
 ```
 
 ## Finishes
@@ -59,7 +60,8 @@ const thatch = kit.material({
   `totalEmissiveRadiance`, `light` changes `reflectedLight.directDiffuse` and `.indirectDiffuse` (the sky), `vertex` changes `transformed`. `common` holds functions. `uniforms` takes numbers, colors,
   vectors and textures.
 - Available: `kPos` (position in metres: in the scene for `landscape.js`, in the model for a model), `kUp` (a vec3, the direction that the
-  surface faces, so `kUp.y` is 1 on flat ground), `kTime`, `kNight` (0 day, 1 evening), `kHash(vec2)`,
+  surface faces, so `kUp.y` is 1 on flat ground), `kTime`, `kWind` (0 when the owner wants no motion, else 1), `kNear(vec2)` (metres to the
+  nearest train), `kNight` (0 day, 1 evening), `kHash(vec2)`,
   `kNoise(vec2)`, `kFbm(vec2)`, `kSeen(size)` (1 while a pattern of that size in metres is large enough to show, so multiply
   fine detail by it), `kBump(normal, height, strength)`.
 - Write numbers in GLSL with a point: `2.` and not `2`.
@@ -67,7 +69,7 @@ const thatch = kit.material({
   counts as several). Put detail for close up inside `if(kSeen(.05)>0.){ … }`, and rock, sand or fields inside an `if` for their own area.
   `check_scenery` times large surfaces and tells you when one is slow.
 
-`kit.glow(color, evening, day)` shines, `kit.texture(w, h, (c) => { … })` paints on a canvas for `map`, `kit.lettering(text, ink, back)`
+`kit.glow(color, evening, day, { flicker, twinkle })` shines, `kit.texture(w, h, (c) => { … })` paints on a canvas for `map`, `kit.lettering(text, ink, back)`
 is a printed sign. Also `kit.granules(seed)`, `kit.masonry()`, `kit.pebbles()` and `kit.timber()` textures.
 
 ## Building parts
@@ -88,6 +90,11 @@ All take a batch first.
 - `kit.figure({ pose: 'passenger' | 'master' | 'porter', coat, trousers, hat, skin, hair, height, skirt, prop })`: a person in the file `models/<name>.js`.
 - `kit.pantograph(b, x, y, 1 | -1, raised)`.
 - `kit.add(object, name)` and `kit.mesh(geometry, material, name)` for your own three.js objects. No lights, cameras or sprites.
+
+## Motion
+
+The topic `motion` explains everything that moves: `b.move`, `kit.smoke`, `kit.sparks` and `kit.falling` for models too, and
+`kit.whirl`, `kit.snowfall`, `kit.barriers` and walks for the landscape.
 
 ## Models
 
@@ -164,7 +171,7 @@ under it. `snow` in `kit.ground` sets how much, from 0 to 1. Give your own roofs
 ### What stands on it
 
 - `kit.put(plot)` or `kit.put('model', { x, z, turn, color })`: your model's file name, or an id from the topic `models`. The owner can move,
-  repaint and remove it. Buildings need 2.55 m from the middle of a track, people 1.83 m.
+  repaint and remove it. Buildings need 2.55 m from the middle of a track, people 1.83 m. A person with `walk: path` and `speed` goes there and back.
 - `kit.platform(place, { side: 'left' | 'right', length, width, height, color, edge, line })` returns `{ at(along, inward), turn, toTrack }`.
   Between two tracks add `island: true`: it fills the space and has an edge on both sides. `side` is where the other track lies.
   `inward` is the distance from the edge at `place`, and `depth` its width.
@@ -174,6 +181,7 @@ under it. `snow` in `kit.ground` sets how much, from 0 to 1. Give your own roofs
   carts at `kit.y(x, z) + 0.06`. `line` is the color of the line in the middle, none by default.
 - `kit.water(path or outline, { y, color, shallow, ripples, flow })`. `shallow` is the color near the bank, `ripples` is 1 by default
   and `flow` is `[x, z]` in metres per second. Dig the bed with `height`: the bank is where the land rises through `y`.
+- `kit.barriers(path, { reach, seconds, lights, colors })`, after `kit.road`: barriers and lamps that close each level crossing of that road for a train.
 - `kit.fence(path or points, { style: 'post' | 'picket' | 'wall' | 'hedge' | 'railing', height, color })`.
 - `kit.wires({ height, spacing, style: 'pole' | 'lattice', lines, color })`: overhead line on every track.
 - `kit.lamp([x, y, z], { color, halo, pool })`: lights up in the evening, 64 at most. Draw the lamp itself too.

@@ -1,14 +1,14 @@
-import { garland } from '../shared/winter.js';
+import { winter, garland } from '../shared/winter.js';
 import { folk } from '../shared/folk.js';
-import { moved } from '../shared/motion.js';
+import { joined } from '../shared/joined.js';
 export const info = { kind: 'building', name: 'Reindeer carousel', about: 'Wooden reindeer and horses under a striped roof', color: 0xb3261f, paints: [{ name: 'Gold', color: 0xd9a63a }] };
-export default function (still) {
-  const { kit, F } = moved(
-    still,
-    'float ct = kTime * .22; transformed.xz = vec2(transformed.x * cos(ct) - transformed.z * sin(ct), transformed.x * sin(ct) + transformed.z * cos(ct));',
-    'float cn = kTime * .22; vec3 cw = normal * mat3(viewMatrix); cw.xz = vec2(cw.x * cos(cn) - cw.z * sin(cn), cw.x * sin(cn) + cw.z * cos(cn)); normal = normalize(mat3(viewMatrix) * cw);',
-  );
-  const b = still.batch('Carousel'), { boards, enamel, metal, satin, chrome } = kit.finish, { PI, TAU, T } = kit;
+export default function (kit) {
+  const b = joined(kit, 'Carousel'), F = winter(kit);
+  // The whole platform turns, and every other animal goes up and down on its pole.
+  b.move({ does: 'turn', axis: 'y', seconds: -28 }, () => carousel(kit, b, F));
+}
+function carousel(kit, b, F) {
+  const { boards, enamel, metal, satin, chrome } = kit.finish, { PI, TAU, T } = kit;
   const red = 0xb3261f, cream = 0xf3ead6, gold = 0xd9a63a;
   b.cyl(0x6b4630, [0, 0.14, 0], 4.7, 0.28, 'y', boards, 40);
   b.cyl(0x9c6b43, [0, 0.42, 0], 4.4, 0.28, 'y', boards, 40);
@@ -40,10 +40,15 @@ export default function (still) {
   b.box(red, [0.35, 7.2, 0], [0.66, 0.32, 0.03], satin);
   b.cyl(0x3a2c22, [0, 4.1, 0], 4.75, 0.06, 'y', satin, 32);
   // Reindeer and horses
-  const ride = (a, q, y, deer, child) => {
-    const c = Math.cos(a), s = Math.sin(a), hide = deer ? 0x9b6b43 : 0xf2ebdf;
+  const ride = (n, a, q, y, deer, child) => {
+    const c = Math.cos(a), s = Math.sin(a);
     const P = (x, h, z = 0) => [c * q - s * x + c * z, y + h, s * q + c * x + s * z];
     b.rod(gold, [c * q, 0.56, s * q], [c * q, 4.1, s * q], 0.035, metal, 8);
+    if (n % 2) b.move({ does: 'bob', by: [0, 0.2, 0], seconds: 3.4, start: n * 0.27 }, () => animal(a, q, y, deer, child, P));
+    else animal(a, q, y, deer, child, P);
+  };
+  const animal = (a, q, y, deer, child, P) => {
+    const c = Math.cos(a), s = Math.sin(a), hide = deer ? 0x9b6b43 : 0xf2ebdf;
     b.rod(hide, P(-0.42, 0.95), P(0.36, 1.0), 0.23, enamel, 12);
     b.ball(hide, P(-0.42, 0.95), [0.24, 0.24, 0.24], enamel);
     b.ball(hide, P(0.38, 1.0), [0.24, 0.25, 0.24], enamel);
@@ -66,7 +71,7 @@ export default function (still) {
     if (child) folk(kit, b, { at: [c * q, y + 0.72, s * q], turn: Math.atan2(-s, c), size: 0.66, coat: child, hat: child, scarf: cream, footL: [0.32, 0.42, 0.1], footR: [-0.32, 0.42, 0.1], handL: [0.1, 1.15, 0.3], handR: [-0.1, 1.15, 0.3], hem: 0.74 });
   };
   const kids = [0xd98a2b, 0x2f6fa8, null, 0x7a3b7a, 0x3c8a5a, 0xc43a32];
-  for (let i = 0; i < 12; i++) ride((i / 12) * TAU, 3.65, 0.62 + 0.28 * Math.abs(Math.sin(i * 1.9)), i % 2 === 0, kids[i % 6]);
-  for (let i = 0; i < 8; i++) ride(((i + 0.5) / 8) * TAU, 2.25, 0.62 + 0.28 * Math.abs(Math.cos(i * 1.7)), i % 2 === 1, i % 3 === 0 ? kids[(i + 1) % 6] : null);
+  for (let i = 0; i < 12; i++) ride(i, (i / 12) * TAU, 3.65, 0.72 + 0.14 * Math.abs(Math.sin(i * 1.9)), i % 2 === 0, kids[i % 6]);
+  for (let i = 0; i < 8; i++) ride(i, ((i + 0.5) / 8) * TAU, 2.25, 0.72 + 0.14 * Math.abs(Math.cos(i * 1.7)), i % 2 === 1, i % 3 === 0 ? kids[(i + 1) % 6] : null);
   for (let i = 0; i < 8; i++) { const p = (k) => { const a = (k / 8) * TAU; return [Math.sin(a) * 4.7, 3.72, Math.cos(a) * 4.7]; }; garland(kit, b, F, p(i), p(i + 1), { sag: 0.12, thick: 0.07 }); }
 }

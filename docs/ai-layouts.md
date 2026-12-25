@@ -1,6 +1,6 @@
 # Designing a layout with an AI app
 
-Someone draws a track on paper, tells Claude, ChatGPT or Codex where and when it should be, and gets a finished layout in Layout Yard. This page explains how the pieces work together and where to change them. The [track guide](../plugin/skills/layout-yard/references/track.md), [scenery guide](../plugin/skills/layout-yard/references/scenery.md) and [kit reference](../plugin/skills/layout-yard/references/kit.md) are written for the AI model.
+Someone draws a track on paper, tells Claude, ChatGPT or Codex where and when it should be, and gets a finished layout in Layout Yard. This page explains how the pieces work together and where to change them. The [track guide](../plugin/skills/layout-yard/references/track.md), [scenery guide](../plugin/skills/layout-yard/references/scenery.md) and [kit reference](../plugin/skills/layout-yard/references/kit.md) are written for the AI model. So is the [motion guide](../plugin/skills/layout-yard/references/motion.md), about everything that moves.
 
 ## From a drawing to a landscape
 
@@ -66,6 +66,7 @@ Scenery is real code, since that is what gives the built-in layouts their detail
 - Only [plain data](../src/box/wire.ts) comes back. The page [validates the scene](../src/made/unpack.ts) before drawing. The sandbox timeout is two minutes, up to four when the browser runs slowly. Geometry, memory and message safety checks remain in place. The report lists build time, draw calls, triangles and estimated memory for performance tuning.
 - Finished meshes go through the normal renderer, shadow cache and lens, at the same speed as built-in scenery.
 
+- What moves in the scenery is described as data in the [motion kit](../src/motion/motions.ts), never as code that runs in the page. The page checks every number and [plays it](architecture.md#motion-in-the-scenery), so an AI app's own animations get the owner's Animation setting, pause, clearance check and speed of the starters. The `look` tool returns several moments on one sheet, because a single picture doesn't show whether a motion is right.
 - Wheels and rods that a vehicle brings along are marked in that data and [turned by the app](../src/vehicles/library.ts) with the distance driven.
 
 A model could still write a shader that is slow. When the AI app asks for a check, the page [times large surfaces](../src/made/cost.ts) on the owner's graphics card, compares them with the app's own ground and names the slow ones. The box adds which parts need the most draw calls and triangles. Neither says how a weaker device will do.
@@ -109,7 +110,7 @@ pnpm exec vite --config connector/vite.config.ts
 
 The app runs at port 5187 and the connector at 5188. Links from the local connector open `http://localhost:5187`. Browser storage belongs to one address, so a draft at `localhost` isn't visible at `127.0.0.1`.
 
-`pnpm check:made` runs landscapes, common mistakes and forged data through the box.
+`pnpm check:made` runs landscapes, the example of the motion guide, common mistakes and forged data through the box.
 
 `pnpm check:connector` exercises the Claude client-name path locally. `pnpm check:connector --codex` exercises the Codex path. Both use a test client and a [simulated conversation](../tools/chat.mjs). Each run builds the example from the guides with one approval, requests checks and pictures, then breaks and restores the scenery. It verifies the repaint survives, the broken source stays available for repair and no browser dialog interrupts the work. It also checks the sandbox, sound revisions, wrong keys, expiry, deletion across tabs and independent file imports. Pictures go to `.local/connector/`.
 

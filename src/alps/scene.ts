@@ -15,7 +15,9 @@ import { valley } from './snow.ts';
 import { forest } from './forest.ts';
 import { followShot } from './follow.ts';
 import { Sightline } from './sightline.ts';
-import { skiRun } from './ski-run.ts';
+import { skiRun, slalom } from './ski-run.ts';
+import { Life } from '../motion/life.ts';
+import type { Travel } from '../motion/motions.ts';
 
 import { lamps, station } from './station.ts';
 
@@ -28,8 +30,9 @@ export function alps(scene: T.Scene) {
   scene.add(railway);
   buildTable(railway, network, true);
   valley(scene, field);
-  station(scene, field);
-  skiRun(scene, field);
+  const life = new Life();
+  life.adopt(station(scene, field));
+  life.adopt(skiRun(scene, field));
   const clear = forest(scene, field);
   const sightline = new Sightline(field);
   const sites: Site[] = [];
@@ -80,6 +83,7 @@ export function alps(scene: T.Scene) {
     const models = new T.Scene();
     return new Settlement([...buildings(models), ...platformProps(models)]);
   });
+  const runs = new WeakMap<T.Group, { key: string; way?: Travel }>();
   function grade(items: import('../railway/layout.ts').Copy[], invalid?: string) {
     clear(items, invalid);
     sightline.update(items);
@@ -89,8 +93,15 @@ export function alps(scene: T.Scene) {
       const x = Math.sin(p.yaw) * 0.616,
         z = Math.cos(p.yaw) * 0.616;
       const diff = plots.level(p.x + x, p.z + z) - plots.level(p.x - x, p.z - z);
-      s.group.rotation.set(-Math.atan2(diff, 1.232), p.yaw, 0, 'YXZ');
+      const pitch = -Math.atan2(diff, 1.232);
+      s.group.rotation.set(pitch, p.yaw, 0, 'YXZ');
+      // Whoever stands on the piste skis down it.
+      const key = p.x + ' ' + p.z;
+      let run = runs.get(s.group);
+      if (run?.key !== key) runs.set(s.group, (run = { key, way: slalom(field, p) }));
+      life.settle(s.group, { ...p, pitch }, run.way);
     }
+    life.breathe(scene, library.sites);
   }
   const region = {
     bounds: extent,
@@ -106,7 +117,7 @@ export function alps(scene: T.Scene) {
     scenery,
     lamps,
     grade,
-    time: { value: 0 },
+    life,
     update: (_: T.Camera) => {},
   };
 }

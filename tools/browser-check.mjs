@@ -158,6 +158,15 @@ try {
   assert.ok((await pixels()) < normal);
   await choose('detail');
   assert.ok((await pixels()) > normal);
+  // Off stops the scenery at once, and the choice stays in this browser.
+  const animated = (mode) => p.getAttribute('#animation-' + mode, 'aria-pressed');
+  assert.equal(await animated('auto'), 'true');
+  const hint = await p.textContent('#animation-hint');
+  await p.click('#animation-off');
+  assert.equal(await animated('off'), 'true');
+  assert.equal(await animated('auto'), 'false');
+  assert.notEqual(await p.textContent('#animation-hint'), hint);
+  assert.equal(await p.getAttribute('#graphics-detail', 'aria-pressed'), 'true', 'Graphics stay as they are');
   await p.keyboard.press('Escape');
   await p.click('#hide');
   assert.ok(await p.isVisible('#restore'));
@@ -170,6 +179,8 @@ try {
   await load('still');
   await p.click('#help');
   assert.equal(await p.getAttribute('#graphics-detail', 'aria-pressed'), 'true', 'Remember the graphics setting');
+  assert.equal(await animated('off'), 'true', 'Remember the animation setting');
+  await p.click('#animation-auto');
   await choose('auto');
   await p.keyboard.press('Escape');
   assert.equal(await pixels(), normal);

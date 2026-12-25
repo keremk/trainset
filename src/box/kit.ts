@@ -33,6 +33,9 @@ import {
 } from './parts.ts';
 import { drawGrass, drawTrees, regions, type Grown, type Tree, type Tuft } from './plants.ts';
 import type { Place, TrackView } from './track.ts';
+import { falling, flakes, pieces, smoke, type Drift } from '../motion/drift.ts';
+import type * as Air from '../motion/drift.ts';
+import { along, stride, travel, type Motion, type MotionWish, type Step, type TravelWish } from '../motion/motions.ts';
 import { finite, moves, type Moving, type Deck, type Lamp, type ModelInfo, type PlacedModel, type TrackStyle, type Trunk } from './wire.ts';
 
 export interface Spot {
@@ -50,8 +53,12 @@ export interface Plot extends Leveled {
   color?: number;
 }
 export interface PutWish {
-  x: number;
-  z: number;
+  x?: number;
+  z?: number;
+  // Where it goes: a path, or a path with "ends", "wait" and the other words of a motion that travels
+  walk?: TravelWish['path'] | TravelWish;
+  speed?: number;
+  start?: number;
   y?: number;
   turn?: number;
   color?: Paint;
@@ -104,6 +111,12 @@ class CheckedBatch extends Batch {
       sound.add(g);
     }
     super.add(...shape);
+  }
+  override move(wish: MotionWish, draw: () => void) {
+    if (!wish || typeof wish !== 'object' || typeof draw !== 'function')
+      throw Error("b.move needs a motion and a function that draws: b.move({ does: 'turn', at: [0, 6, 0], axis: 'z', seconds: 5 }, () => { … }).");
+    if (this.motions.length >= 2000) throw Error('This scenery has more than 2000 moving parts. Draw things that move alike with kit.repeat.');
+    super.move(wish, draw);
   }
   // Turn and scale can be left out, and a scale can be one number.
   override stamp(at: V, turn?: number | V | (() => void), size?: number | V | (() => void), draw?: () => void) {
@@ -161,6 +174,8 @@ export class Kit {
   readonly root = new T.Scene();
   protected batches: [Batch, string, Moving?][] = [];
   readonly notes = new Set<string>();
+  readonly motions: Motion[] = [];
+  readonly drifts: Drift[] = [];
   moves = false;
 
   constructor() {
@@ -169,8 +184,15 @@ export class Kit {
 
   // Join many small pieces into a few meshes. Start one per thing that you build.
   batch(name = 'Scenery') {
-    const b = new CheckedBatch();
+    const b = this.sheet();
     this.batches.push([b, name]);
+    return b;
+  }
+  protected sheet(motions = this.motions, ground?: (x: number, z: number) => number) {
+    const b = new CheckedBatch();
+    b.motions = motions;
+    b.ground = ground;
+    b.joins = true;
     return b;
   }
   // Parts of a vehicle that move as it drives. Draw them around 0, 0, 0, which is the middle of
@@ -208,7 +230,14 @@ export class Kit {
     return parts ? dress(m, parts) : m;
   }
   // Something that shines: by day and in the evening, from 0 to about 4
-  glow(color: T.ColorRepresentation, evening = 2.4, day = 0.15, rest: T.MeshStandardMaterialParameters = {}) {
+  // "flicker" is for fires, "twinkle" for strings of small lamps. Both go from 0 to 1.
+  glow(
+    color: T.ColorRepresentation,
+    evening = 2.4,
+    day = 0.15,
+    look: T.MeshStandardMaterialParameters & { flicker?: number; twinkle?: number; dress?: Dress } = {},
+  ) {
+    const { flicker = 0, twinkle = 0, dress: parts, ...rest } = look;
     const m = new T.MeshStandardMaterial({
       color,
       emissive: color,
@@ -217,10 +246,21 @@ export class Kit {
       ...rest,
     });
     m.userData.night = [day, evening];
+    if (flicker)
+      dress(m, {
+        glow: `float fire=kNoise(vec2(kTime*6.3,dot(floor(kPos.xz*.2),vec2(7.1,3.7))))*.65+kNoise(vec2(kTime*15.,kPos.y*2.))*.35;
+          totalEmissiveRadiance*=mix(1.,.35+1.3*fire,kWind*${clamp(flicker, 0, 1).toFixed(3)});`,
+      });
+    if (twinkle)
+      dress(m, {
+        glow: `totalEmissiveRadiance*=1.-kWind*${clamp(twinkle, 0, 1).toFixed(3)}*(.5+.5*sin(kTime*2.4+15.*kNoise(kPos.xz*1.1+kPos.y*.7)));`,
+      });
+    if (parts) dress(m, parts);
     return m;
   }
   figure(look: Partial<Figure> & { pose?: Figure['model'] } = {}) {
     const { pose = 'passenger', ...rest } = look;
+    const b = this.sheet();
     return person(this.root, 0, 0, 0, 0, {
       model: pose,
       coat: 0x4a5a6c,
@@ -234,12 +274,42 @@ export class Kit {
       jaw: 0,
       nose: 1,
       ...rest,
-    });
+    }, b);
+  }
+  private pieces(o: Drift) {
+    if (![o.size, o.seconds, o.drift, o.height, o.reach, o.gusts].every(Number.isFinite) || !o.points.every(Number.isFinite))
+      throw Error('"' + o.name + '" has a place or a size that is not a number.');
+    const used = this.drifts.reduce((all, d) => all + d.points.length / 4, 0) + o.points.length / 4;
+    if (used > pieces.all) throw Error('The air holds ' + pieces.all + ' small pieces at most: snow, petals, smoke and sparks together. This scenery has ' + Math.round(used) + '.');
+    // Pieces that look alike share one draw call.
+    const like = this.drifts.find((d) => (Object.keys(o) as (keyof Drift)[]).every((key) => key === 'points' || d[key] === o[key]));
+    if (!like) return void this.drifts.push(o);
+    const points = new Float32Array(like.points.length + o.points.length);
+    points.set(like.points);
+    points.set(o.points, like.points.length);
+    like.points = points;
+  }
+  // Smoke or steam from a chimney, a kettle or a hot spring. One puff follows the other.
+  smoke(at: V, { color = 0xd9d6d0, ...wish }: SmokeWish = {}) {
+    this.pieces(smoke(at, { ...wish, color: hex(color) }));
+  }
+  // Sparks over an open fire
+  sparks(at: V, wish: { size?: number; height?: number; seconds?: number; amount?: number; drift?: number; color?: Paint } = {}) {
+    const { size = 0.07, height = 2.6, seconds = 1.7, amount = 16, drift = 0.6, color = 0xff8a2a } = wish,
+      r = random(17 + this.drifts.length);
+    const points: number[] = [];
+    for (let i = 0; i < clamp(Math.round(amount), 1, 200); i++) points.push(at[0] + (r() - 0.5) * 0.4, at[1], at[2] + (r() - 0.5) * 0.4, 1);
+    this.pieces({ does: 'sparks', name: 'Sparks', color: hex(color), size, seconds, drift, height, reach: 0, gusts: 0, points: new Float32Array(points) });
+  }
+  // Petals, leaves or loose snow that come down from these points: [x, y, z, how far down]
+  falling(from: readonly (readonly number[])[], { color = 0xf9c3d3, ...wish }: FallWish = {}) {
+    this.pieces(falling(from, { ...wish, color: hex(color) }));
   }
   pantograph(b: Batch, x: number, y: number, direction: 1 | -1 = 1, raised = true) {
     collector(b, x, y, direction, raised);
   }
   settle() {
+    stride(this.motions);
     for (const [batch, name, moving] of this.batches) {
       const group = batch.build(this.root, name);
       if (!moving) continue;
@@ -250,6 +320,8 @@ export class Kit {
   }
 }
 
+type SmokeWish = Air.SmokeWish & { color?: Paint };
+type FallWish = Air.FallWish & { color?: Paint };
 export interface Taken {
   name: string;
   x: number;
@@ -258,7 +330,9 @@ export interface Taken {
   d: number;
   turn: number;
   y: number;
+  way?: ReturnType<typeof travel>;
 }
+const nowhere: Step = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, size: 1, walked: 0, pace: 0 };
 export class LandscapeKit extends Kit {
   readonly table;
   readonly track;
@@ -315,6 +389,12 @@ export class LandscapeKit extends Kit {
   private under(x: number, z: number, pad = 0) {
     return this.decks.find((d) => within(d, d.width, d.depth, x, z, pad));
   }
+  protected override sheet(motions?: Motion[], ground: ((x: number, z: number) => number) | undefined = this.y) {
+    const b = super.sheet(motions, ground);
+    // Whatever rests in a landscape is joined with its neighbours instead.
+    b.joins = !!motions;
+    return b;
+  }
   path(points: [number, number][], width = 4, closed = false) {
     return pathOf(points, width, closed);
   }
@@ -343,7 +423,15 @@ export class LandscapeKit extends Kit {
   }
   // Stand a model on the land or a platform. The owner can move it later.
   put(model: string | Plot, wish?: PutWish) {
-    const o = typeof model === 'string' ? { model, ...(wish ?? { x: 0, z: 0 }) } : { ...model, ...wish };
+    const o = typeof model === 'string' ? { model, x: 0, z: 0, ...wish } : { ...model, ...wish };
+    let way: ReturnType<typeof travel> | undefined;
+    if (o.walk) {
+      // It sets off somewhere along its path.
+      const more = 'path' in o.walk ? o.walk : { path: o.walk };
+      way = travel({ speed: o.speed, start: o.start, ...more }, this.y, 'walk');
+      const first = along(way, way.start * way.length, { ...nowhere });
+      Object.assign(o, { x: first.x, z: first.z, turn: first.yaw });
+    }
     const size = this.size(o.model),
       own = this.infos.get(o.model),
       kind = own?.kind ?? (catalog[o.model as ModelId].kind === 'People' ? 'person' : 'building');
@@ -361,8 +449,9 @@ export class LandscapeKit extends Kit {
       z: o.z,
       turn,
       ...(o.color === undefined ? {} : { color: hex(o.color) }),
+      ...(way ? { walk: way } : {}),
     });
-    this.taken.push({ name: own?.name ?? o.model, x: o.x, z: o.z, w: size[0], d: size[1], turn, y });
+    this.taken.push({ name: own?.name ?? o.model, x: o.x, z: o.z, w: size[0], d: size[1], turn, y, ...(way ? { way } : {}) });
     return { x: o.x, y, z: o.z, turn };
   }
 
@@ -489,7 +578,7 @@ export class LandscapeKit extends Kit {
       land = this.surveyed;
     const tufts = spots.map((s): Tuft => {
       // Grass takes the color of the land under it unless you give one.
-      const base = wish.color ?? (paint ? blend(paint(s.x, s.z, s), r() < 0.3 ? 0xb29c59 : 0x7c9042, 0.35) : 0x7e8d45);
+      const base = wish.color ?? (paint ? blend(typeof paint === 'function' ? paint(s.x, s.z, s) : paint, r() < 0.3 ? 0xb29c59 : 0x7c9042, 0.35) : 0x7e8d45);
       const [cr, cg, cb] = rgb(typeof base === 'function' ? base(s.x, s.z) : base),
         light = 0.8 + r() * 0.7,
         dry = r() * 0.16;
@@ -512,12 +601,15 @@ export class LandscapeKit extends Kit {
   // Copies of one small thing, such as a lantern, a rock or a parked car
   repeat(name: string, spots: Spot[], draw: (b: Batch) => void) {
     if (!spots.length) return;
-    const b = new CheckedBatch();
+    const motions: Motion[] = [],
+      b = this.sheet(motions, () => 0);
     draw(b);
+    stride(motions);
     const parts = b.build(new T.Group(), name).children as T.Mesh[];
     const place = new T.Object3D();
     // A few copies are cheaper to draw in one go, wherever they stand.
-    for (const group of spots.length < 60 ? [spots] : regions(spots, 60))
+    for (const group of spots.length < 60 ? [spots] : regions(spots, 60)) {
+      const herd = {};
       for (const part of parts) {
         const copies = new T.InstancedMesh(part.geometry, part.material, group.length);
         group.forEach((s, i) => {
@@ -531,8 +623,10 @@ export class LandscapeKit extends Kit {
         });
         copies.castShadow = part.castShadow;
         copies.receiveShadow = part.receiveShadow;
+        if (part.geometry.userData.motions) copies.userData.herd = herd;
         this.add(copies, name);
       }
+    }
   }
   rocks(spots: Spot[], color: Paint = 0x8b857a) {
     const skin = dress(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, flatShading: true }), {
@@ -569,6 +663,101 @@ export class LandscapeKit extends Kit {
     const { mesh, outline } = water(shape, wish, this.view, this.surveyed);
     this.pools.push({ outline, y: wish.y });
     return this.add(mesh);
+  }
+  // Snow in the air over the whole table. 1 is a steady fall.
+  snowfall({ amount = 1, size = 0.055, color = 0xf3f7ff }: { amount?: number; size?: number; color?: Paint } = {}) {
+    if (this.drifts.some((d) => d.does === 'snow')) throw Error('Call kit.snowfall only once.');
+    this.drifts.push({ does: 'snow', name: 'Snowfall', color: hex(color), size, seconds: 1, drift: 0, height: 0, reach: 0, gusts: 0, points: flakes(amount) });
+  }
+  // Petals, leaves or dry snow beside the track that every train whirls up
+  whirl({ amount = 22, color = 0xffb9cd, size = 0.25, height = 3.2, reach = 13, wide = 3.4, where, seed = 3 }: WhirlWish = {}) {
+    const r = random(seed * 911 + 5),
+      points: number[] = [];
+    for (const line of this.track.lines)
+      for (let s = r() / amount; s < line.length; s += 1 / Math.max(0.5, amount)) {
+        const p = line.beside(s, (r() < 0.5 ? -1 : 1) * (1.5 + r() ** 1.6 * wide));
+        if (this.view.edge(p.x, p.z) < 0.2) continue;
+        const y = this.y(p.x, p.z);
+        // Not under a hill, and not below a bridge
+        if (y > p.y + 1.6 || y < p.y - 2.5) continue;
+        if (where && r() >= Number(where(p.x, p.z))) continue;
+        points.push(p.x, y + 0.05, p.z, 1);
+      }
+    if (points.length) this.whirled({ does: 'whirl', name: 'Pieces beside the track', color: hex(color), size, seconds: 1, drift: 2, height, reach, gusts: 0, points: new Float32Array(points) });
+  }
+  private whirled(o: Drift) {
+    // Long lines take fewer pieces for each metre, so that the budget lasts.
+    const most = 9000,
+      n = o.points.length / 4;
+    if (n > most) o.points = Float32Array.from({ length: most * 4 }, (_, i) => o.points[Math.floor((Math.floor(i / 4) * n) / most) * 4 + (i % 4)]);
+    this.drifts.push(o);
+  }
+  // Barriers and red lights wherever a road or a path crosses a track. They close for a train.
+  barriers(path: Path, wish: BarrierWish = {}) {
+    const { reach = 62, seconds = 3.4, colors = [0xc4261d, 0xf4f0e8], lights = true, width = path.width } = wish;
+    const steel = finishes.steel,
+      { matte, satin } = finishes;
+    // Tracks side by side share one crossing, with barriers outside the first and the last.
+    const seen: { first: Path['points'][number]; last: Path['points'][number] }[] = [];
+    let lamp: T.Material | undefined;
+    for (const p of path.points) {
+      const hit = this.view.near(p.x, p.z, 1);
+      if (!hit || hit.distance > 0.5 || Math.abs(hit.y - this.surveyed.at(p.x, p.z)) > 1.6) continue;
+      const same = seen.find(({ last: q }) => Math.hypot(q.x - p.x, q.z - p.z) < 14);
+      if (same) same.last = p;
+      else seen.push({ first: p, last: p });
+    }
+    for (const { first, last } of seen) {
+      for (const s of [-1, 1]) {
+        const p = s < 0 ? first : last,
+          l = Math.hypot(p.dx, p.dz),
+          [dx, dz] = [p.dx / l, p.dz / l];
+        // On the right of the road, far enough away for the longest car
+        const side = width / 2 + 0.55,
+          back = this.free(p, dx * s, dz * s),
+          x = p.x + dx * s * back - dz * s * side,
+          z = p.z + dz * s * back + dx * s * side,
+          y = this.surveyed.at(x, z);
+        const long = width + 0.7,
+          b = this.batch('Barriers');
+        this.fixtures.push({ x, z, r: 0.5 });
+        // Local +x points across the road, +z away from the track.
+        b.stamp([x, y, z], Math.atan2(dx * s, dz * s), 1, () => {
+          b.box(0x8d8a84, [0, 0.06, 0], [0.8, 0.16, 0.8], matte);
+          b.box(0x4a4e52, [0, 0.5, 0], [0.42, 0.9, 0.5], satin);
+          b.box(0x5e6367, [0, 0.98, 0], [0.5, 0.06, 0.58], satin);
+          // Drawn open, and laid across the road when a train comes
+          b.move({ does: 'pose', at: [0, 0.82, 0.32], axis: 'z', angle: -1.5, when: 'train', seconds, reach }, () => {
+            const n = Math.max(5, Math.round(long / 0.7));
+            for (let k = 0; k < n; k++)
+              b.rod(colors[k % 2], [0, 0.82 + (long * k) / n, 0.32], [0, 0.82 + (long * (k + 1)) / n, 0.32], 0.07 - 0.025 * (k / n), matte, 8);
+            b.box(0x33373b, [0, 0.4, 0.32], [0.3, 0.46, 0.16], satin);
+            b.cyl(0x33373b, [0, 0.82, 0.32], 0.13, 0.18, 'z', steel, 12);
+          });
+          if (!lights) return;
+          const px = -0.75;
+          b.cyl(0x5a5e62, [px, 1.25, 0], 0.055, 2.5, 'y', steel, 8);
+          for (const t of [-1, 1]) b.box(0xf1ede4, [px, 2.62, 0.05], [1.05, 0.15, 0.03], matte, [0, 0, t * 0.6]);
+          b.box(0x17191b, [px, 2.05, 0.04], [0.78, 0.36, 0.08], matte);
+          lamp ??= this.glow(0xff2412, 3.4, 2.4);
+          for (const t of [0, 1]) {
+            const at: V = [px + (t - 0.5) * 0.4, 2.05, 0.09];
+            b.cyl(0x40100c, at, 0.13, 0.03, 'z', satin, 14);
+            b.move({ does: 'blink', at, seconds: 1.1, start: t / 2, when: 'train', reach: reach * 1.15 }, () =>
+              b.cyl(0xffffff, [at[0], at[1], at[2] + 0.03], 0.125, 0.03, 'z', lamp, 14),
+            );
+          }
+        });
+      }
+    }
+    if (!seen.length) this.notes.add('kit.barriers found no level crossing on this path.');
+    return seen.length;
+  }
+  // How far from a crossing a barrier stands clear of every track
+  private free(p: { x: number; z: number }, dx: number, dz: number) {
+    let far = 3.4;
+    for (; far < 14; far += 0.3) if ((this.view.near(p.x + dx * far, p.z + dz * far, 6)?.distance ?? 6) > 3.2) break;
+    return far;
   }
   fence(path: Path | [number, number][], wish: FenceWish = {}) {
     fence(this.batch('Fence'), this.surveyed, Array.isArray(path) ? pathOf(path, 0.4) : path, wish);
@@ -639,6 +828,7 @@ export class LandscapeKit extends Kit {
     if (this.made) this.hidden();
     const problems: string[] = [];
     const at = (x: number, z: number) => 'x ' + round(x) + ', z ' + round(z);
+    for (const o of this.taken) if (o.way) problems.push(...this.walked(o, o.way.path));
     for (const o of this.taken) {
       const person = Math.max(o.w, o.d) < 2.2,
         need = person ? 1.83 : 2.55;
@@ -689,6 +879,42 @@ export class LandscapeKit extends Kit {
       }
     return problems;
   }
+  // A walk must keep away from trains, water and the edge for its whole length.
+  private walked({ name, w }: Taken, path: Float32Array) {
+    const half = Math.min(1.2, w / 2),
+      at = (i: number) => 'x ' + round(path[i]) + ', z ' + round(path[i + 2]);
+    for (let i = 0; i < path.length; i += 3) {
+      const [x, y, z] = [path[i], path[i + 1], path[i + 2]],
+        hit = this.view.near(x, z, 6);
+      if (hit && hit.y < y + 4 && hit.y > y - 6 && hit.distance < 1.6 + half)
+        return [name + ' walks into the way of trains at ' + at(i) + '. Keep the walk ' + round(1.6 + half) + ' m from the middle of the track.'];
+      if (this.view.edge(x, z) < 0.3) return [name + ' walks off the table at ' + at(i) + '.'];
+      if (this.pools.some((p) => y < p.y - 0.05 && inside(p.outline, x, z))) return [name + ' walks through the water at ' + at(i) + '.'];
+      const o = this.taken.find((t) => !t.way && Math.max(t.w, t.d) > 2.2 && Math.abs(t.y - y) < 2 && within(t, t.w, t.d, x, z, -0.2));
+      if (o) return [name + ' walks through ' + o.name + ' at ' + at(i) + '.'];
+    }
+    return [];
+  }
+}
+export interface WhirlWish {
+  // Pieces on each metre of track
+  amount?: number;
+  color?: Paint;
+  size?: number;
+  // How high they fly, how far away a train stirs them, and how far from the track they lie
+  height?: number;
+  reach?: number;
+  wide?: number;
+  where?: (x: number, z: number) => number | boolean;
+  seed?: number;
+}
+export interface BarrierWish {
+  // Metres at which they notice a train, and seconds to close
+  reach?: number;
+  seconds?: number;
+  colors?: [number, number];
+  lights?: boolean;
+  width?: number;
 }
 function within(o: { x: number; z: number; turn: number }, w: number, d: number, x: number, z: number, pad: number) {
   const u = x - o.x,

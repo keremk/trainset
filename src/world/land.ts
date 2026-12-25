@@ -1,3 +1,4 @@
+import { time } from '../motion/air.ts';
 import * as T from 'three';
 import { Batch, Surface, PI, clamp, smooth, blackIron } from '../render/kit.ts';
 import { height, bank, noise, riverY, channel } from './fields.ts';
@@ -87,7 +88,6 @@ function viaduct(scene: T.Scene, z: number, stone: T.Material) {
 }
 
 function stream(scene: T.Scene, grain: T.Texture) {
-  const time = { value: 0 };
   const mat = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.23,

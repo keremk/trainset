@@ -35,6 +35,7 @@ export interface Path {
   points: { x: number; z: number; y: number; dx: number; dz: number; s: number }[];
   width: number;
   length: number;
+  closed?: boolean;
   // How far a point is from the middle of the path, where along it, and on which side
   near: (x: number, z: number) => { distance: number; s: number; side: number; x: number; z: number };
 }
@@ -58,7 +59,8 @@ export interface Leveled {
 }
 export interface GroundWish {
   height?: (x: number, z: number) => number;
-  color?: (x: number, z: number, land: { y: number; slope: number; rail: number }) => Paint;
+  // One color, or one for each point
+  color?: Paint | ((x: number, z: number, land: { y: number; slope: number; rail: number }) => Paint);
   // Color of the stone on steep slopes, or false for none
   rock?: Paint | false;
   // Strength of the surface pattern and of its relief, 1 by default
@@ -378,7 +380,8 @@ export class Land {
     const { columns, rows, heights: h } = this,
       stride = columns + 1;
     const g = new Surface();
-    const paint = wish.color ?? (() => 0x6f7d45);
+    const { color = 0x6f7d45 } = wish,
+      paint = typeof color === 'function' ? color : () => color;
     // Where the land would cut through the space of a train there is a tunnel mouth.
     const open = (corners: number[]) => {
       if (!this.portals.length) return false;
@@ -563,6 +566,6 @@ export function pathOf(points: [number, number][], width: number, closed = false
       pz = at.z + along * at.dz;
     return { distance: Math.sqrt((x - px) ** 2 + (z - pz) ** 2), s: at.s + along, side: across > 0 ? -1 : 1, x: px, z: pz };
   };
-  return { width, length, points: line, near };
+  return { width, length, closed, points: line, near };
 }
 export { noise };

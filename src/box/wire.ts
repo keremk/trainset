@@ -5,6 +5,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Spot } from '../track/design.ts';
 import type { PiecePlan } from '../project/format.ts';
 import type { EngineSound } from '../project/sounds.ts';
+import type { Drift } from '../motion/drift.ts';
+import type { Motion, Travel } from '../motion/motions.ts';
 
 export type Numbers = Float32Array | Uint32Array | Uint16Array | Uint8Array | Int8Array | Int16Array | Int32Array;
 export interface WireAttribute {
@@ -36,7 +38,8 @@ export type WireValue =
   | { matrix: number[] }
   | { number: number | boolean }
   // A value that the page keeps up to date
-  | { live: 'time' | 'night' };
+  | { live: (typeof lives)[number] };
+export const lives = ['time', 'night', 'wind', 'trains'] as const;
 export interface WireMaterial {
   type: string;
   // A finish that the app already has
@@ -82,12 +85,18 @@ export interface WireMesh {
   // Drawn more thinly from this many metres away
   fade?: number;
   moving?: Moving;
+  // The list of motions that its corners belong to. Meshes of the same copies share a herd.
+  rig?: number;
+  herd?: number;
 }
 export interface Wired {
   geometries: WireGeometry[];
   textures: WireTexture[];
   materials: WireMaterial[];
   meshes: WireMesh[];
+  rigs: Motion[][];
+  // Snow, petals and smoke
+  drifts: Drift[];
 }
 
 export interface ModelInfo {
@@ -121,6 +130,7 @@ export interface PlacedModel {
   z: number;
   turn: number;
   color?: number;
+  walk?: Travel;
 }
 export interface TrackStyle {
   ballast?: number;
@@ -252,9 +262,7 @@ const shaders: Record<string, { vertexShader: string; fragmentShader: string }> 
   MeshDepthMaterial: T.ShaderLib.depth,
 };
 
-export interface Live {
-  time: T.IUniform;
-  night: T.IUniform;
+export interface Live extends Record<(typeof lives)[number], T.IUniform> {
   shared: Map<T.Material, string>;
 }
 
@@ -310,8 +318,8 @@ export function tidy(root: T.Object3D, region = 60) {
       o.receiveShadow,
       o.renderOrder,
       !!g.index,
-      Math.floor(center.x / region),
-      Math.floor(center.z / region),
+      // What moves can be anywhere, so it stays together.
+      ...(g.userData.motions ? [id(g.userData.motions)] : [Math.floor(center.x / region), Math.floor(center.z / region)]),
       ...kind,
     ].join('|');
     const bin = bins.get(key);
@@ -350,14 +358,18 @@ export function tidy(root: T.Object3D, region = 60) {
       receiveShadow: first.receiveShadow,
       renderOrder: first.renderOrder,
     });
+    if (first.geometry.userData.motions) merged.userData.motions = first.geometry.userData.motions;
     out.add(mesh);
   }
   out.updateMatrixWorld(true);
   return out;
 }
 
-export function wire(root: T.Object3D, live: Live, transfers: Set<ArrayBuffer>, notes: Set<string>): Wired {
-  const out: Wired = { geometries: [], textures: [], materials: [], meshes: [] };
+export function wire(root: T.Object3D, live: Live, transfers: Set<ArrayBuffer>, notes: Set<string>, drifts: Drift[] = []): Wired {
+  const out: Wired = { geometries: [], textures: [], materials: [], meshes: [], rigs: [], drifts };
+  const rigs = new Map<unknown, number>(),
+    herds = new Map<unknown, number>();
+  const numbered = (known: Map<unknown, number>, o: unknown) => known.get(o) ?? (known.set(o, known.size), known.size - 1);
   const geometries = new Map<T.BufferGeometry, number>(),
     materials = new Map<T.Material, number>(),
     textures = new Map<T.Texture, number>();
@@ -446,11 +458,9 @@ export function wire(root: T.Object3D, live: Live, transfers: Set<ArrayBuffer>, 
           uniforms: Object.fromEntries(
             Object.entries(shader.uniforms).map(([name, uniform]) => [
               name,
-              uniform === live.time
-                ? { live: 'time' }
-                : uniform === live.night
-                  ? { live: 'night' }
-                  : value(uniform.value, name),
+              lives.some((key) => live[key] === uniform)
+                ? { live: lives.find((key) => live[key] === uniform)! }
+                : value(uniform.value, name),
             ]),
           ),
         };
@@ -506,8 +516,15 @@ export function wire(root: T.Object3D, live: Live, transfers: Set<ArrayBuffer>, 
       ...(o.userData.plants ? { plants: true } : {}),
       ...(o.userData.fade ? { fade: o.userData.fade as number } : {}),
       ...(o.userData.moving ? { moving: o.userData.moving as Moving } : {}),
+      ...(g.userData.motions && g.getAttribute('mover')
+        ? {
+            rig: numbered(rigs, g.userData.motions),
+            ...(o.userData.herd ? { herd: numbered(herds, o.userData.herd) } : {}),
+          }
+        : {}),
     });
   });
+  out.rigs = [...rigs.keys()] as Motion[][];
   return out;
 }
 

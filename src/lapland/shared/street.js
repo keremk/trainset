@@ -40,10 +40,16 @@ export function lavvu(kit, b, F, cloth = 0xb7a88c) {
   for (let i = 0; i < 9; i++) { const a = 2.4 + i * 0.52; b.ball(0xf4f7fb, [Math.cos(a) * (R + 0.15), 0.05, Math.sin(a) * (R + 0.15)], [0.65, 0.28, 0.5], F.snow, [0, -a, 0]); }
 }
 export function campfire(kit, b, F) {
-  const { stone, boards } = kit.finish, fire = kit.glow(0xff8a2e, 4.5, 2.2);
+  const { stone, boards } = kit.finish, fire = kit.glow(0xff8a2e, 4.5, 2.2, { flicker: 0.7 });
   for (let i = 0; i < 11; i++) { const a = (i / 11) * kit.TAU; b.stone(0x55575b, [Math.cos(a) * 0.62, 0.12, Math.sin(a) * 0.62], [0.2, 0.17, 0.17], stone, [i, i, 0]); }
   for (let i = 0; i < 5; i++) { const a = i * 1.26; b.rod(0x4a3424, [Math.cos(a) * 0.45, 0.1, Math.sin(a) * 0.45], [Math.cos(a) * -0.08, 0.6, Math.sin(a) * -0.08], 0.06, boards, 6); }
-  for (let i = 0; i < 9; i++) { const a = i * 2.4, q = 0.24 * (1 - i / 11); b.cyl(0xffffff, [Math.cos(a) * q, 0.42 + i * 0.055, Math.sin(a) * q], 0.12 - i * 0.006, 0.5, 'y', fire, 5, 0.01); }
+  // Three tongues of flame that lick up in turn
+  for (let n = 0; n < 3; n++)
+    b.move({ does: 'sway', at: [0, 0.2, 0], axis: n % 2 ? 'x' : 'z', angle: 0.22, seconds: 0.7 + n * 0.23, start: n / 3 }, () =>
+      b.move({ does: 'bob', by: [0, 0.09, 0], seconds: 0.45 + n * 0.17, start: n / 3 }, () => {
+        for (let i = n; i < 9; i += 3) { const a = i * 2.4, q = 0.24 * (1 - i / 11); b.cyl(0xffffff, [Math.cos(a) * q, 0.42 + i * 0.055, Math.sin(a) * q], 0.12 - i * 0.006, 0.5, 'y', fire, 5, 0.01); }
+      }),
+    );
   for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.5; b.rod(0x8a6444, [Math.cos(a) * 1.75 - Math.sin(a) * 0.65, 0.22, Math.sin(a) * 1.75 + Math.cos(a) * 0.65], [Math.cos(a) * 1.75 + Math.sin(a) * 0.65, 0.22, Math.sin(a) * 1.75 - Math.cos(a) * 0.65], 0.2, boards, 9); }
 }
 export function northPole(kit, b, F) {

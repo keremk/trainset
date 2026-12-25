@@ -19,6 +19,7 @@ import { viewsFor, type View } from '../render/navigation.ts';
 import { icon, viewIcon, type Icon } from './icons.ts';
 import type { RailwaySound } from '../sound/player.ts';
 import type { Graphics } from '../render/resolution.ts';
+import { animations, type Animation } from '../motion/level.ts';
 import { signalFor } from '../sound/mix.ts';
 import { privacyLinks, track as count } from '../analytics/analytics.ts';
 
@@ -85,6 +86,10 @@ export function desk(
     sound: RailwaySound;
     graphics: Graphics;
     quality: (mode: Graphics) => void;
+    animation: Animation;
+    // Whether the system asks for less motion
+    calm: boolean;
+    animate: (mode: Animation) => void;
     light: (dusk: boolean) => void;
     lens: (on: boolean) => void;
     key: (code: string, down: boolean) => void;
@@ -178,7 +183,17 @@ export function desk(
        <button id="graphics-smoother">Smoother</button>
        <button id="graphics-detail">More detail</button>
      </div>
-     <div id="graphics-hint" aria-live="polite"></div>
+     <div id="graphics-hint" class="hint" aria-live="polite"></div>
+   </div>
+   <div class="graphics">
+     <strong id="animation-label">Animation</strong>
+     <div class="segments" role="group" aria-labelledby="animation-label" aria-describedby="animation-hint">
+       <button id="animation-auto">Auto</button>
+       <button id="animation-off">Off</button>
+       <button id="animation-less">Less</button>
+       <button id="animation-full">Full</button>
+     </div>
+     <div id="animation-hint" class="hint" aria-live="polite"></div>
    </div>
    <p id="route-help">${
      fleet.drivers.length > 1 ? 'Choose a train above the speed, or tap one in the scene. ' : ''
@@ -480,6 +495,24 @@ export function desk(
     $('graphics-' + mode).onclick = () => {
       hooks.quality(mode);
       showGraphics(mode);
+    };
+  const moves: Record<Animation, string> = {
+    auto: hooks.calm
+      ? 'Your device asks for less motion, so the scenery stands still.'
+      : 'Moves everything, and eases off if the picture gets slow.',
+    off: 'The scenery stands still. Trains still run.',
+    less: 'Less snow, smoke and petals. Things far away stand still.',
+    full: 'Everything moves, also far away.',
+  };
+  function showAnimation(mode: Animation) {
+    for (const choice of animations) $('animation-' + choice).setAttribute('aria-pressed', String(mode === choice));
+    $('animation-hint').textContent = moves[mode];
+  }
+  showAnimation(hooks.animation);
+  for (const mode of animations)
+    $('animation-' + mode).onclick = () => {
+      hooks.animate(mode);
+      showAnimation(mode);
     };
   $('help').onclick = () => (guide.open = true);
   function toggle() {

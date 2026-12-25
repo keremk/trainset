@@ -7,7 +7,10 @@ import * as T from './shared/street.js';
 import { platformLife, overbridge } from './shared/station.js';
 import { terrace } from './shared/riverside.js';
 import { terraceOf } from './shared/homes.js';
-import { crowd, pair } from './shared/crowd.js';
+import { crowd, pair, dressed } from './shared/crowd.js';
+import { person } from './shared/people.js';
+import { joined } from './shared/joined.js';
+import { there, promenade, koi } from './shared/life.js';
 import { leafSkin, puff, cushion } from './shared/leaf.js';
 
 export default function (kit) {
@@ -178,15 +181,26 @@ export default function (kit) {
     F('dress', 76, 75.6, 2.8), F('office', 81.4, 75.8, 1.4), F('walker', 99, 75.6, -1.5), ...two('walker', 'child', -98.6, 75.8, 1.5), F('dress', -80.4, 75.6, 1.4), F('office', -70, 75.8, -1.6),
   ]);
   const cross2 = (u, o) => onBridge(u, o), onB = (kind, u, o, turn) => { const p = cross2(u, o); return [kind, p.x, p.y + 0.02, p.z, p.turn + turn]; };
-  crowd(kit, kit.batch('Visitors'), [
-    F('puller', -5.7, 11.7, 1.1), ...two('lady', 'lady', -9.8, 11.8, 1.1), ...two('maiko', 'maiko', 4.6, 16, 1.5, 0.95), F('visitor', 8.4, 17.6, -1.4), F('visitor', 9, 16.2, -1.6), F('walker', 0.4, 15.9, -1.9), F('dress', 12.8, 16.4, 0.3), ...two('robe', 'lady', 15.4, 18.3, -1.5), ...two('walker', 'child', 20.8, 16.4, 1.9), F('lady', 24.2, 17.4, 0.2), F('student', 26, 14.6, 3), F('student', 26.8, 14.8, 2.7), F('maiko', 30.4, 14.9, 1.9), F('guide', 34.6, 13.6, -1.3), F('visitor', 36.6, 12.4, -1.3), F('visitor', 37.2, 13.5, -1.4), F('walker', 38, 12.2, -1.2), F('lady', 38.4, 13.2, -1.3), F('puller', 42.4, 12.9, 1.9), F('visitor', -1.4, 17.2, 2.6), F('walker', -12.8, 11.4, 1.1),
+  // Walks: down the old street, over the bridge to the shrine and back, along the river and through the bamboo
+  const folks = joined(kit, 'People on a walk'), flat = (way) => way.points.filter((_, i) => i % 2 === 0).map((p) => [p.x, p.z]);
+  const town = there(kit, [...flat(L.street).slice(4, -2), ...Array.from({ length: 41 }, (_, i) => { const p = onBridge(i / 40, 0); return [p.x, p.y + 0.02, p.z]; }), ...flat(L.east).slice(2, -6)], 1.15);
+  const river = [[L.westWalk, 6], [L.westWalk2, 5], [L.eastWalk, 11]].map(([way, n]) => [there(kit, flat(way).slice(1, -1), 0.5), n]), bamboo = there(kit, flat(L.hanami).slice(2, -2), 0.8);
+  promenade(kit, folks, town, [['maiko', 'maiko'], 'visitor', ['robe', 'lady'], 'walker', 'student', ['lady', 'lady'], 'dress', ['walker', 'child'], 'office', 'lady', ['visitor', 'dress'], 'robe', 'maiko', 'walker', ['lady', 'robe'], 'visitor', 'student']);
+  river.forEach(([path, n], k) => promenade(kit, folks, path, [['lady', 'robe'], 'walker', 'visitor', ['walker', 'child'], 'dress', 'office', 'lady', ['robe', 'lady'], 'student', 'visitor', 'walker'].slice(0, n), { speed: 0.78, start: k * 0.3, first: 5 + k * 3 }));
+  promenade(kit, folks, bamboo, ['walker', ['visitor', 'dress'], 'lady', 'office', ['lady', 'lady'], 'robe', 'visitor', ['walker', 'child'], 'student'], { first: 9 });
+  // Monks sweep petals from the temple yard.
+  for (const [x, z, turn] of [[3.4, -18.6, 0.7], [20.6, -34.4, 1], [87.4, 16.6, -1]]) folks.stamp([x, road(x, z), z], turn, () => person(kit, folks, { ...dressed('monk', 0), sweep: true }));
+  const pondWay = (a, share) => { const k = share / L.pondAt(L.pond[0] + Math.cos(a) * 11.5, L.pond[1] + Math.sin(a) * 8); return [L.pond[0] + Math.cos(a) * 11.5 * k, 1.715, L.pond[1] + Math.sin(a) * 8 * k]; };
+  koi(kit, folks, { count: 14, at: pondWay });
+  // Whoever stands in the way of the walk through the town steps out of the picture.
+  const clear = (list) => list.filter(([, x, , z]) => town.every((p) => Math.hypot(p[0] - x, p[2] - z) > 1.05));
+  crowd(kit, kit.batch('Visitors'), clear([
+    F('puller', -5.7, 11.7, 1.1), ...two('lady', 'lady', -9.8, 11.8, 1.1), ...two('maiko', 'maiko', 4.6, 16, 1.5, 0.95), F('visitor', 8.4, 17.6, -1.4), F('visitor', 9, 16.2, -1.6), F('walker', 0.4, 15.9, -1.9), F('dress', 12.8, 16.4, 0.3), ...two('robe', 'lady', 15.4, 18.3, -1.5), ...two('walker', 'child', 20.8, 16.4, 1.9), F('lady', 24.2, 17.4, 0.2), F('student', 26, 14.6, 3), F('student', 26.8, 14.8, 2.7), F('maiko', 30.4, 14.9, 1.9), F('guide', 7.6, -19.6, 0), F('visitor', 6.5, -17.4, 2.7), F('visitor', 7.4, -16.9, 3.1), F('walker', 8.4, -17.3, 3.4), F('lady', 9.2, -17.9, 3.8), F('puller', 42.4, 12.9, 1.9), F('visitor', -1.4, 17.2, 2.6), F('walker', -12.8, 11.4, 1.1),
     onB('lady', 0.2, 1.2, 1.57), onB('visitor', 0.33, -1.4, -1.6), ...(() => { const p = onBridge(0.47, 0.3); return pair('robe', 'lady', p.x, p.y + 0.02, p.z, p.turn); })(), onB('maiko', 0.62, -0.8, 3.1), onB('visitor', 0.74, 1.4, 1.5), onB('walker', 0.88, 0, 3.2),
-    F('monk', 3.4, -18.6, 0.7), F('visitor', 8.6, -13.2, 3.1), ...two('lady', 'robe', 11.4, -12.3, 2.9), F('walker', -7.4, -12.4, 2.2), F('monk', 20.6, -34.4, 1), ...two('visitor', 'dress', 31.6, -15.4, 0.9), F('lady', -3.6, -8.8, 0.9), F('visitor', 17, -10.7, -1.6), F('walker', 34.6, -8, 1.3),
+    F('visitor', 8.6, -13.2, 3.1), ...two('lady', 'robe', 11.4, -12.3, 2.9), F('walker', -7.4, -12.4, 2.2), ...two('visitor', 'dress', 31.6, -15.4, 0.9), F('lady', -3.6, -8.8, 0.9), F('visitor', 17, -10.7, -1.6), F('walker', 34.6, -8, 1.3),
     F('walker', -24.8, 5.6, -2.2), ...two('visitor', 'dress', -30.2, 1.2, -2.3), F('lady', -34.6, -3.2, 0.9), F('visitor', -38.6, -8, -2.4), F('visitor', -42.8, -4.2, -1), ...two('robe', 'lady', -51.6, -1.8, 0.4), F('dress', -57.6, -4.6, 1.4),
-    F('visitor', 71.6, 19, 1.5), F('lady', 79.4, 19.6, 1.7), ...two('walker', 'child', 84.4, 14.6, 2.3), F('monk', 87.4, 16.6, -1), F('dress', 81.2, 6.6, 3), F('visitor', 85.2, -7, 2.3), F('walker', 95.4, -13.2, 2.4), F('farmer', 84.6, 27.5, 1.5), F('farmer', 90.4, 31.3, -1.2), F('farmer', -58.4, -41.6, 1.2), F('farmer', -46, -42.6, -1.4),
-    ...along(L.westWalk, 9.5, 5).map((p, i) => F(['walker', 'lady', 'visitor', 'dress'][i % 4], p.x, p.z, p.turn + (i % 2 ? kit.PI : 0))), ...along(L.westWalk2, 8.5, 3).map((p, i) => F(['visitor', 'walker', 'robe'][i % 3], p.x + 0.4, p.z, p.turn + (i % 2 ? 0 : kit.PI))), ...along(L.eastWalk, 11.5, 6).flatMap((p, i) => (i % 2 ? two('lady', 'robe', p.x, p.z, p.turn) : [F('walker', p.x, p.z, p.turn + kit.PI)])),
-    ...along(L.hanami, 13.5, 9).map((p, i) => F(['walker', 'visitor', 'lady', 'office'][i % 4], p.x + p.dz * 0.7, p.z - p.dx * 0.7, p.turn + (i % 2 ? 0 : kit.PI))),
-  ]);
+    F('visitor', 71.6, 19, 1.5), F('lady', 79.4, 19.6, 1.7), ...two('walker', 'child', 84.4, 14.6, 2.3), F('dress', 81.2, 6.6, 3), F('visitor', 85.2, -7, 2.3), F('walker', 95.4, -13.2, 2.4), F('farmer', 84.6, 27.5, 1.5), F('farmer', 90.4, 31.3, -1.2), F('farmer', -58.4, -41.6, 1.2), F('farmer', -46, -42.6, -1.4),
+  ]));
 
   // ---- Plants -----------------------------------------------------------------------------------------------
   const pinks = [0xe9b9c5, 0xf0ced7, 0xe4a9b9, 0xf4e0e5], r = kit.random(17), far = (p, q, d) => Math.hypot(p.x - q[0], p.z - q[1]) > d;
@@ -235,6 +249,10 @@ export default function (kit) {
   const drift = kit.scatter(1, { where: () => false });
   for (let i = 0; i < 420; i++) { const p = L.river.points[Math.floor(r() * L.river.points.length)], o = (r() < 0.5 ? -1 : 1) * (6.6 - 4.5 * r() ** 2.2); const x = p.x - p.dz * o, z = p.z + p.dx * o; if (Math.abs(z) < L.D - 1) drift.push({ x, z, y: -0.53, turn: r() * 6, size: 0.6 + r() * 1.1 }); }
   kit.repeat('Petals on the river', drift, (b) => { const T3 = kit.T, leaf = new T3.CircleGeometry(1, 5).rotateX(-kit.PI / 2), q = kit.random(9); for (let i = 0; i < 18; i++) b.add(leaf, [0xf3cdd6, 0xf8e2e7, 0xeab4c2][i % 3], [(q() - 0.5) * 1.3, 0.001 * i, (q() - 0.5) * 1.9], [0.04 + q() * 0.05, 1, 0.035 + q() * 0.05], kit.finish.matte, [0, q() * 6, 0]); });
+  // Petals come down from the cherry trees all the time, and every train whirls up those beside the track.
+  const bloom = plants.filter((p) => p.kind === 'blossom' && Math.abs(p.x) < 110 && p.z > -66), q2 = kit.random(808);
+  kit.falling(Array.from({ length: 5200 }, () => { const p = bloom[Math.floor(q2() * bloom.length)], a = q2() * kit.TAU, d = Math.sqrt(q2()) * 3.2; return [p.x + Math.cos(a) * d, g(p.x, p.z) + p.h * (0.55 + 0.4 * q2()), p.z + Math.sin(a) * d, 7]; }), { name: 'Falling petals', color: 0xf9c3d3, size: 0.24 });
+  kit.whirl({ color: 0xffb9cd, size: 0.27 });
   // The character "great" on the mountain, as on the slope above the city
   const beds = [], stroke = (pts) => { for (let i = 0; i < pts.length - 1; i++) { const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]), n = Math.ceil(l / 0.55); for (let k = 0; k <= n; k++) { const x = -28 + mix(pts[i][0], pts[i + 1][0], k / n), y = 11.6 + mix(pts[i][1], pts[i + 1][1], k / n); for (let z = -66; z > -79; z -= 0.1) if (g(x, z) >= y) { beds.push({ x, z, y: g(x, z), turn: k * 0.7 }); break; } } } };
   stroke([[-4, 1.5], [4, 1.5]]); stroke([[0.1, 4.6], [-0.2, 1.5], [-1.6, -1.5], [-4, -4]]); stroke([[0, 1.5], [1.7, -1.4], [4.3, -4]]);

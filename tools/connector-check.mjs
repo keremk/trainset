@@ -101,7 +101,7 @@ try {
   );
   // One tool with this label is enough to stop a build that runs while its owner is away.
   assert.deepEqual(tools.filter((t) => t.annotations?.destructiveHint !== false).map((t) => t.name), []);
-  for (const topic of ['track', 'colours', 'models', 'scenery', 'kit', 'look', 'sounds'])
+  for (const topic of ['track', 'colours', 'models', 'scenery', 'kit', 'motion', 'look', 'sounds'])
     assert.ok((await good('read_guide', { topic })).text.length > 800, topic);
   const opened = JSON.parse((await good('open_project', { title: 'Check' })).text);
   const { project } = opened,
@@ -228,7 +228,7 @@ try {
   const checked = JSON.parse((await good('check_scenery', { project })).text);
   assert.ok(checked.ok, JSON.stringify(checked));
   assert.ok(!checked.problems?.length, JSON.stringify(checked.problems));
-  for (const [name, wish] of Object.entries({ table: { view: 'table' }, evening: { view: 'station', evening: true }, parked: { view: 'layout', train: 'station' }, model: { model: 'boathouse' } })) {
+  for (const [name, wish] of Object.entries({ table: { view: 'table' }, evening: { view: 'station', evening: true }, parked: { view: 'layout', train: 'station' }, model: { model: 'boathouse' }, film: { view: 'station', moments: 4, seconds: 2 }, crossing: { from: [0, 14, 58], look: [0, 2, 26], train: 'here', moments: 6, seconds: 1.5 }, alone: { model: 'boathouse', moments: 4 } })) {
     const { image } = await good('look', { project, ...wish });
     const picture = Buffer.from(image.data, 'base64');
     assert.ok(picture.length > 15_000, name + ' is an empty picture');

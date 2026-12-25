@@ -6,8 +6,12 @@ import type { Outcome, Pack } from '../box/wire.ts';
 import { smooth } from '../math.ts';
 import { tableTop } from '../project/draft.ts';
 import type { PiecePlan } from '../project/format.ts';
+import { night, time, trains, wind } from '../motion/air.ts';
+import { vent, type Vent } from '../motion/drift.ts';
+import { Life } from '../motion/life.ts';
+import type { Travel } from '../motion/motions.ts';
 import { catalog, isScenery, type ModelId } from '../railway/catalog.ts';
-import { original, type Copy } from '../railway/layout.ts';
+import { original, type Copy, type Pose } from '../railway/layout.ts';
 import type { OpenProject } from '../railway/projects.ts';
 import { baseY, unit } from '../track/running.ts';
 import { buildTable, type TableStyle } from '../track/table.ts';
@@ -24,7 +28,7 @@ import { Skyline, follower } from './follow.ts';
 import { lampLight } from './lamps.ts';
 import { MadePlots, landOf } from './plots.ts';
 import { register } from './register.ts';
-import { Budget, unpack, type Lit, type Unpacked } from './unpack.ts';
+import { Budget, readTravel, unpack, type Lit, type Unpacked } from './unpack.ts';
 
 const real = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
 const color = (v: unknown) => (Number.isInteger(v) ? Math.min(0xffffff, Math.max(0, v as number)) : undefined);
@@ -95,8 +99,8 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false, 
   const line = project.line,
     plan = project.track as PiecePlan,
     half = line.extent;
-  const time = { value: 0 },
-    night = { value: 0 };
+  const live = { time, night, wind, trains },
+    life = new Life();
   const files =
       project.scene.kind === 'made' ? (project.scene.files ?? (await starterFiles[`../${project.id}/files.ts`]()).files) : {},
     places = project.scene.kind === 'made' ? project.scene.places : [];
@@ -109,8 +113,10 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false, 
       try {
         const budget = new Budget(),
           result = checked(built.pack);
-        const land = unpack(result.scene, { time, night }, budget);
-        for (const [name, { body }] of Object.entries(result.models)) bodies.set(name, unpack(body, { time, night }, budget));
+        const land = unpack(result.scene, live, budget);
+        for (const [name, { body }] of Object.entries(result.models)) bodies.set(name, unpack(body, live, budget));
+        const walks = result.placed.map(({ walk }) => (walk ? readTravel(walk) : undefined));
+        result.placed.forEach((o, i) => (o.walk = walks[i]));
         landOf(result, half);
         register(result.models, bodies, project);
         [pack, landscape] = [result, land];
@@ -157,6 +163,7 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false, 
   if (landscape) stage.add(...landscape.root.children.slice());
   scene.add(stage);
   stage.updateMatrixWorld(true);
+  life.adopt(stage);
   const lamps = lampLight(pack?.lamps ?? []);
   scene.add(lamps.root);
 
@@ -181,6 +188,7 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false, 
     }
     return group;
   };
+  const walks = new Map<string, Travel>();
   const sites: Site[] = [],
     scenery: Copy[] = [];
   for (const o of pack?.placed ?? []) {
@@ -193,11 +201,19 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false, 
     group.rotation.y = yaw;
     group.userData.site = o.id;
     scene.add(group);
+    if (o.walk) {
+      // The scenery measures from the top of the table.
+      const path = o.walk.path.slice();
+      for (let i = 1; i < path.length; i += 3) path[i] += tableTop;
+      walks.set(o.id, { ...o.walk, path });
+    }
+    life.figure(group, walks.get(o.id));
     const base: Copy = { ...original(model), id: o.id, pose };
     sites.push({ base, group });
     scenery.push(o.color === undefined ? base : { ...base, color: color(o.color)! });
   }
   const library = new ModelLibrary(sites, scene, originals);
+  library.village.enliven = (group) => life.figure(group);
   const clear = planting(landscape?.plants ?? []),
     skyline = new Skyline(half, at, pack?.trunks ?? []);
   skyline.update(scenery);
@@ -216,18 +232,51 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false, 
     lamps.dusk(evening);
   };
   dusk(false);
+  // Someone whom the owner puts elsewhere takes the walk along, if the way is free there.
+  function moved(walk: Travel, from: Pose, to: Pose, item: Copy): Travel | undefined {
+    if (Math.hypot(from.x - to.x, from.z - to.z) < 0.01 && Math.abs(from.yaw - to.yaw) < 0.001) return walk;
+    const path = walk.path.slice(),
+      a = to.yaw - from.yaw,
+      [c, s] = [Math.cos(a), Math.sin(a)];
+    for (let i = 0; i < path.length; i += 3) {
+      const [x, z] = [path[i] - from.x, path[i + 2] - from.z];
+      path[i] = to.x + c * x + s * z;
+      path[i + 2] = to.z - s * x + c * z;
+      path[i + 1] = plots.level(path[i], path[i + 2]);
+      if (i % 6 === 0 && plots.inspect(item, [], path[i], path[i + 2], 0).issue) return;
+    }
+    return { ...walk, path };
+  }
+  const drifts = (model: string) => bodies.get(model.replace('made/', ''))?.drifts;
+  function enliven() {
+    for (const { group, base, current } of library.sites) {
+      const walk = walks.get(base.id),
+        home = current.pose ?? base.pose;
+      if (home) life.settle(group, home, walk && moved(walk, base.pose!, home, current));
+    }
+    life.breathe(
+      scene,
+      library.sites,
+      (landscape?.drifts ?? []).map((drift) => ({ drift, at: stage.matrixWorld })),
+      // The app's own houses know their chimneys.
+      ({ group, current }) => drifts(current.model) ?? (group.userData.vents as Vent[] | undefined)?.map(vent),
+    );
+  }
   return {
+    life,
     time,
     plots,
     library,
     scenery,
     outcome,
+    drifts,
     fallback,
     lamps: lamps.spots,
     dusk,
     grade(items: Copy[], invalid?: string) {
       clear(clearings(invalid ? items.filter((c) => c.id !== invalid) : items, scenery));
       skyline.update(items);
+      enliven();
     },
     region: {
       bounds: half,

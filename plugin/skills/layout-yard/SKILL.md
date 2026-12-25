@@ -26,7 +26,7 @@ to fill in.
    buildings, people and scenery. Tell the owner the table size and the price, repeat the link, ask whether they like the track, and end your turn.
 5. **Their answer.** Any yes counts, such as "looks good" or "go on". Call `start_scenery`, and never ask them to confirm it somewhere else.
    If they want a change, make it and propose again.
-6. **Scenery.** Read [scenery](references/scenery.md) and [kit](references/kit.md). Write `landscape.js` and the models file by file with `write_scenery`. Run
+6. **Scenery.** Read [scenery](references/scenery.md), [kit](references/kit.md) and [motion](references/motion.md). Write `landscape.js` and the models file by file with `write_scenery`. Run
    `check_scenery` after each few files. Choose [sounds](references/sounds.md) for the trains and landscape.
    If the owner requests new recordings, Codex with the Sound plugin can generate and attach them. When that tool is
    unavailable, as it may be in Claude, explain the limit and finish with the built-in sounds. No other service is required.

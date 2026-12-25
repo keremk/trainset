@@ -119,6 +119,21 @@ Build order matters. Trees mark the soil under their crowns and trunks. Stones a
 
 At a 3,072 × 3,072 shadow resolution the saved 2,264 × 2,189 RGBA texture costs about 18.9 MiB in addition to the live shadow map. Day and dusk share the same light direction. Moving a building updates the affected ground and marks the static shadows for the next frame. Editing a tree or changing the sun angle in a future editor must also refresh the cache. A larger vehicle or a second route will also require revisiting the 8 m safety margin and the bounds of the saved region. Before upgrading Three.js, recheck packed depth encoding, shadow pass ordering and the map-jump test.
 
+### Motion in the scenery
+
+An author, or an AI app, describes a motion as data: what it does, its hinge, its axis and its time. [Motions](../src/motion/motions.ts) turns that into a position for every part and moment, without three.js, so the sandbox, the page and the tests share it. The [batch](../src/render/kit.ts) marks each corner with the part it belongs to, and parts that move stay in the same draw call as everything else with that finish.
+
+The [rig](../src/motion/rig.ts) writes three matrix rows and a wave for each part into a small float texture once per frame. The vertex shader reads the row of its part, or of its part in this copy. A page has room for 4,096 parts. Snow, petals, smoke and sparks are [points in the air](../src/motion/drift.ts) that the vertex shader moves from the clock alone, except for the pieces that a train whirls up, which also read the positions of up to 24 cars.
+
+[Life](../src/motion/life.ts) holds it together. It has a clock of its own, apart from the trains, so that scenery can rest while trains run. It moves walkers, keeps smoke at the chimneys when a house is moved, and puts everything back to its resting pose in Build, where people pick things up.
+
+- A part that notices trains starts at its `reach` and lets go soon after the last car has passed. Someone who runs beside the train keeps its pace and strolls home afterwards, or turns round when the next one comes.
+- Bounds for culling and the clearance check cover every pose, with and without a train, and the whole way of whatever travels.
+- Shadows of the scenery are captured once. Parts that move a little cast the shadow of their resting pose. Parts that leave their place cast none and get a soft disc on the ground instead.
+- [The level](../src/motion/level.ts) comes from Controls. Auto follows the steps that [the resolution](../src/render/resolution.ts) gives up, and the system's wish for reduced motion.
+
+For comparisons, `?motion=full`, `less`, `off` or `auto` overrides the stored choice.
+
 ### Contact shadows
 
 The [contact shader](../src/shaders/contact.glsl) adds small shadows where surfaces meet, such as the base of a sleeper against the ballast. It compares distances at opposite points around each sample. On a smooth slope those differences should cancel.

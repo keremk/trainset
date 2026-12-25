@@ -37,6 +37,10 @@ export default function (kit) {
 }`,
 };
 const page = 'export default function (kit) {\n';
+const examples = Object.fromEntries(
+  [...readFileSync('plugin/skills/layout-yard/references/motion.md', 'utf8').matchAll(/```js\n\/\/ (\S+\.js)\n([\s\S]*?)```/g)].map(([, file, code]) => [file, code]),
+);
+const moving = (code) => ({ 'landscape.js': page + '  kit.ground({ height: () => 1 });\n  const b = kit.batch("Life");\n' + code + '\n}' });
 // The order, and what comes back: a function for the finished landscape, or the expected message
 const cases = {
   'a small landscape': [small, hut, ({ report, models, placed }) => {
@@ -69,6 +73,19 @@ const cases = {
       if (id.startsWith('made/')) assert.ok(models.includes(id.slice(5)), id);
     assert.ok(report.drawn.calls < 750, 'Draw calls: ' + report.drawn.calls);
   }]])),
+  'the example of the motion guide': [small, examples, ({ report, models, placed }) => {
+    assert.deepEqual(report.problems, []);
+    assert.deepEqual(models.sort(), ['mill', 'walker']);
+    assert.equal(placed, 2);
+  }],
+  'a motion that is not known': [small, moving("b.move({ does: 'spin' }, () => {});"), /"does" is spin\. Use one of: turn.*landscape\.js \| 4/s],
+  'a pose without a condition': [small, moving("b.move({ does: 'pose', angle: 1 }, () => {});"), /needs when: "train".*landscape\.js \| 4/s],
+  'a walk across the track': [small, moving("const n = kit.track.near(0, kit.table.z);\nkit.put('passenger', { walk: kit.path([[n.x, n.z + 6], [n.x, n.z - 6]], 2) });"), ({ report }) => {
+    assert.match(report.problems.join(), /walks into the way of trains/);
+  }],
+  'a gate that swings into the way of trains': [small, moving("const n = kit.track.near(0, kit.table.z), y = n.y + 1;\nb.move({ does: 'swing', at: [n.x, y, n.z + 4], axis: 'y', angle: 1.6 }, () => b.box(0x884422, [n.x + 1.9, y, n.z + 4], [3.8, 1, 0.1]));"), ({ report }) => {
+    assert.match(report.problems.join(), /way of trains/);
+  }],
   // The browser doesn't say where. The connector finds the line before a file gets this far.
   'a typing mistake': [small, { 'landscape.js': page + '  const a = ;\n}' }, /SyntaxError.*landscape\.js/],
   'a mistake while running': [small, { ...hut, 'landscape.js': page + '\n  kit.ground({ height: () => 1 });\n  kit.nothing.here();\n}' }, /landscape\.js \| 4/],
@@ -265,6 +282,34 @@ export default function (kit) {
       'too many copies': attempt((w) => (w.meshes[0].copies = { count: 1e9, matrices: w.geometries[0].attributes.position })),
     };
   }, { ...small, files: hut });
+  // The same for what moves
+  const strange = await p.evaluate(async (order) => {
+    const { build } = await import('/src/made/box.ts'),
+      { unpack, Budget } = await import('/src/made/unpack.ts');
+    const { pack } = await build(order);
+    const attempt = (change) => {
+      const wired = structuredClone(pack.scene);
+      change?.(wired, wired.geometries.find((g) => g.motions)?.motions ?? wired.rigs?.[0]);
+      try {
+        unpack(wired, { time: { value: 0 }, night: { value: 0 } }, new Budget());
+        return 'accepted';
+      } catch {
+        return 'refused';
+      }
+    };
+    return {
+      untouched: attempt(),
+      'a motion by another name': attempt((_, m) => (m[0].does = 'constructor')),
+      'a hinge that is no number': attempt((_, m) => (m[0].at = [0, NaN, 0])),
+      'a part inside itself': attempt((_, m) => (m[0].inside = 0)),
+      'a way without an end': attempt((_, m) => (m.find((o) => o.travel).travel.length = Infinity)),
+      'smoke that is nowhere': attempt((w) => (w.drifts[0].points[1] = NaN)),
+      'too much in the air': attempt((w) => (w.drifts[0].points = new Float32Array(4e6))),
+    };
+  }, { ...small, files: examples });
+  assert.equal(strange.untouched, 'accepted');
+  delete strange.untouched;
+  Object.assign(refused, strange);
   const { untouched, ...forged } = refused;
   assert.equal(untouched, 'accepted');
   for (const [name, result] of Object.entries(forged)) assert.equal(result, 'refused', name);

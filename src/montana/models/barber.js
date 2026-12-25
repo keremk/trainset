@@ -17,7 +17,9 @@ export default function (kit) {
     sign: 'BARBER · BATHS', signW: 5.4, signY: 5.2, ink: '#7a2a22', back: '#efe5c9', seed: 2, chimney: false, doorColor: 0x7a2a22,
   });
   b.cyl(0xf1ead8, [1.05, F + 1.65, fz + 0.28], 0.1, 1.2, 'y', satin, 12);
-  for (let i = 0; i < 8; i++) b.box(i % 2 ? 0xa8322c : 0x2f4c78, [1.05, F + 1.15 + i * 0.145, fz + 0.28], [0.155, 0.045, 0.155], satin, [0.35, i * 0.4, 0.3]);
+  b.move({ does: 'turn', at: [1.05, F, fz + 0.28], axis: 'y', seconds: 3.6 }, () => {
+    for (let i = 0; i < 8; i++) b.box(i % 2 ? 0xa8322c : 0x2f4c78, [1.05, F + 1.15 + i * 0.145, fz + 0.28], [0.155, 0.045, 0.155], satin, [0.35, i * 0.4, 0.3]);
+  });
   for (const y of [1.0, 2.3]) b.ball(0xc9a24e, [1.05, F + y, fz + 0.28], [0.12, 0.09, 0.12], satin);
   // Rain barrel and a tub at the back
   thing.barrel(b, kit, w / 2 + 0.45, 0, -2, 1.15);

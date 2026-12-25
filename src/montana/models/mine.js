@@ -29,8 +29,11 @@ export default function (kit) {
   }
   b.box(c, [0, H, 2.2], [2.9, 0.22, 2.9], f);
   for (const s of [-0.5, 0.5]) {
-    b.ring(0x3b3835, [s, H + 1.05, 2.1], 0.86, 0.09, 'x', steel);
-    for (let i = 0; i < 6; i++) b.rod(0x3b3835, [s, H + 1.05, 2.1], [s, H + 1.05 + Math.sin(i * 1.047) * 0.84, 2.1 + Math.cos(i * 1.047) * 0.84], 0.03, steel, 4);
+    // One cage goes up while the other goes down.
+    b.move({ does: 'turn', at: [s, H + 1.05, 2.1], axis: 'x', seconds: s * 8.4 }, () => {
+      b.ring(0x3b3835, [s, H + 1.05, 2.1], 0.86, 0.09, 'x', steel);
+      for (let i = 0; i < 6; i++) b.rod(0x3b3835, [s, H + 1.05, 2.1], [s, H + 1.05 + Math.sin(i * 1.047) * 0.84, 2.1 + Math.cos(i * 1.047) * 0.84], 0.03, steel, 4);
+    });
     b.rod(0x2a2622, [s, H + 1.8, 1.7], [s * 0.7, 3.3, -5.6], 0.025, blackIron, 4);
     b.rod(0x2a2622, [s, H + 1.05, 2.96], [s, 0.6, 2.9], 0.025, blackIron, 4);
   }
@@ -47,6 +50,7 @@ export default function (kit) {
   for (const s of [-1, 1]) kit.window(b, [s * (w / 2 + 0.01), 2, z], [1.3, 1.5], { turn: (s * Math.PI) / 2, panes: [3, 3], frame: 0xd8cba9, sill: true });
   b.cyl(0x34302c, [-2.6, 6.6, z - 1], 0.32, 6.4, 'y', blackIron, 14);
   b.cyl(0x34302c, [-2.6, 9.7, z - 1], 0.4, 0.2, 'y', blackIron, 14);
+  kit.smoke([-2.6, 9.9, z - 1], { size: 0.9, height: 5.5, color: 0x9a948c });
   kit.sign(b, 'SILVER LODE MINING CO.', [0, 3.35, z + d / 2 + 0.06], [5.6, 0.55], { ink: '#efe3c4', back: '#33302b' });
   // Ore cart track, dump and bin
   for (const s of [-0.3, 0.3]) b.rod(0x5d5a55, [1.2, 0.14, 2.2 + s], [6.4, 0.14, 2.2 + s], 0.035, steel, 4);

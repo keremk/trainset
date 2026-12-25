@@ -62,7 +62,7 @@ export default function (kit) {
   for (const [x, q] of [[-0.5, -0.3], [-0.38, 0.05], [0.32, 0.3], [0.4, 0.6]]) b.rod(gold, [x, ty + 8.5, 0], [x + q * 0.5, ty + 8.05, 0], 0.035, metal, 5);
   for (const s of [-0.1, 0.12]) { b.rod(gold, [0.68, ty + 9.05, s], [0.5, ty + 9.45, s * 1.6], 0.025, metal, 4); b.rod(gold, [0.6, ty + 9.22, s], [0.8, ty + 9.42, s * 1.5], 0.02, metal, 4); }
   // Chimneys, gift chute and pile, candy canes
-  for (const x of [-8.6, 8.6]) { kit.wall(b, 0x7a4a3c, [x, 10, -1.6], [1.1, 3.6, 1.1], brick); b.box(0x8d8f94, [x, 11.85, -1.6], [1.35, 0.16, 1.35], stone); b.ball(0xf4f7fb, [x, 11.98, -1.6], [0.62, 0.16, 0.62], F.snow); }
+  for (const x of [-8.6, 8.6]) { kit.wall(b, 0x7a4a3c, [x, 10, -1.6], [1.1, 3.6, 1.1], brick); b.box(0x8d8f94, [x, 11.85, -1.6], [1.35, 0.16, 1.35], stone); b.box(0x17181a, [x, 11.94, -1.6], [0.75, 0.05, 0.75], matte); kit.smoke([x, 12, -1.6]); }
   const chute = (t) => [w / 2 + 0.25 + t * 2.4, 5.0 - t * 3.6, 1.2 + t * 0.6];
   for (let i = 0; i < 12; i++) { const p = chute(i / 12), q = chute((i + 1) / 12); for (const s of [-0.55, 0.55]) { b.rod(green, [p[0], p[1] + 0.3, p[2] + s], [q[0], q[1] + 0.3, q[2] + s], 0.05, enamel, 5); } b.box(0xb9b4a8, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], [0.32, 0.06, 1.05], metal, [0, 0, -0.98]); }
   for (const t of [0.35, 0.8]) for (const s of [-0.5, 0.5]) { const p = chute(t); b.rod(0x5c3d29, [p[0], 0, p[2] + s], [p[0], p[1], p[2] + s], 0.07, boards, 6); }

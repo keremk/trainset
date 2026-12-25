@@ -1,6 +1,7 @@
 import type { Scene } from 'three';
 import { Batch, PI, matte, metal, satin, enamel, blackIron, lettering, type V } from '../render/kit.ts';
 import { piste, type Snowfield } from './terrain.ts';
+import { travel, type Travel } from '../motion/motions.ts';
 
 const red = 0xc50c26,
   white = 0xe6edf3,
@@ -74,7 +75,11 @@ function cableway(b: Batch, field: Snowfield) {
       }
     }
   }
+  // Where the cable is on one side, from the top station to the bottom one
+  const rope: V[][] = [];
   for (const s of [-1, 1]) {
+    const line: V[] = [];
+    rope.push(line);
     for (let i = 1; i < stations.length; i++) {
       const [a, u] = stations[i - 1],
         [c, v] = stations[i];
@@ -85,10 +90,19 @@ function cableway(b: Batch, field: Snowfield) {
       ];
       const n = 14;
       for (let j = 0; j < n; j++) b.rod(rubber, pt(j / n), pt((j + 1) / n), 0.029, matte, 6);
-      const [p, y, z] = pt(s === 1 ? 0.622 : 0.352);
-      b.stamp([p, y - 3.374, z], s < 0 ? PI : 0, [1, 1, 1], () => gondola(b));
+      for (let j = i > 1 ? 1 : 0; j <= n * 2; j++) line.push(pt(j / (n * 2)));
     }
   }
+  // Down on one side, round the wheel, and up on the other
+  const wheel = ([z, y]: number[], from: number): V[] =>
+    Array.from({ length: 11 }, (_, i) => [x + span * Math.cos(from + ((i + 1) * PI) / 12), y, z + span * Math.sin(from + ((i + 1) * PI) / 12)]);
+  const path = [...rope[1], ...wheel(stations[2], 0), ...rope[0].reverse(), ...wheel(stations[0], PI)].map(([u, y, z]): V => [u, y - 3.374, z]);
+  const cabins = 6;
+  for (let i = 0; i < cabins; i++)
+    b.move({ does: 'travel', path, closed: true, speed: 1.7, start: (i + 0.35) / cabins }, () =>
+      // They swing a little on the cable.
+      b.move({ does: 'sway', at: [0, 3.374, 0], axis: 'z', angle: 0.035, seconds: 3.4 + i * 0.23 }, () => gondola(b)),
+    );
 }
 
 export function skiRun(scene: Scene, field: Snowfield) {
@@ -133,5 +147,24 @@ export function skiRun(scene: Scene, field: Snowfield) {
       }
     last = [x, h, z];
   }
-  b.build(scene, 'Ski run and cableway');
+  return b.build(scene, 'Ski run and cableway');
+}
+// The way of a skier down the piste, in turns that lead through the place where the owner put them
+export function slalom(field: Snowfield, { x, z }: { x: number; z: number }): Travel | undefined {
+  const from = 15.4,
+    to = 53,
+    off = x - piste(z);
+  if (z < from || z > to || Math.abs(off) > 4.4) return;
+  const wide = 1.55 + 0.4 * Math.abs(Math.sin(z * 7.1)),
+    phase = Math.asin(Math.max(-0.95, Math.min(0.95, off / wide))) - z * 0.62;
+  const path: V[] = [];
+  for (let k = from; k <= to; k += 0.4) {
+    const u = piste(k) + wide * Math.sin(k * 0.62 + phase);
+    path.push([u, field.at(u, k).y, k]);
+  }
+  const way = travel({ path, ends: 'again', speed: 3.1, wait: 1.5, tilt: true, lean: 0.8 });
+  // Everyone needs the same time, so that nobody runs into somebody else.
+  way.speed = way.length / 14;
+  way.start = (z - from) / (to - from);
+  return way;
 }

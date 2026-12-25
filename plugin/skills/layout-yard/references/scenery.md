@@ -15,6 +15,7 @@ Write yourself a short plan before any code, from what you know of the real plac
    posts, vehicles. These matter more than the number of buildings.
 4. Five colors for the land and walls, all muted, and one or two strong accents.
 5. The scene where the train passes: what stands left and right of it in each quarter of its way.
+6. What moves: 8 to 15 things that belong here, two or more of them because a train comes. The topic `motion` has ideas and the way to do it.
 
 Use `get_status` with `detail: "path"` for the track's positions and places. For the free width beside a place, write
 `console.log(kit.place('station').room)` in `landscape.js` and read it in the notes of the check.
@@ -26,9 +27,10 @@ Use `get_status` with `detail: "path"` for the track's positions and places. For
 3. Place platforms, roads, buildings, then people.
 4. Trees, grass and rocks.
 5. Small things along the track, streets and water. This step turns a model into a place, so don't skip it.
-6. Lamps, windows and glow for the evening.
-7. Own vehicles, if the app has none that fit the place and time.
-8. `update_project` with colors, light, train and views. Look again, and fix.
+6. What moves. Look at it with `moments`.
+7. Lamps, windows and glow for the evening.
+8. Own vehicles, if the app has none that fit the place and time.
+9. `update_project` with colors, light, train and views. Look again, and fix.
 
 Files stay on the owner's page, so they see each step as you write it. `about` is the line they read there, so say what they will see.
 Send small changes with `replace`. If a change made things worse, `restore` brings back the file from an earlier revision.
@@ -102,8 +104,13 @@ export default function (kit) {
   for (const s of [-1, 1])
     b.rod(white, [s * (w / 2 + 0.45), 0.7 + h - 0.35, d / 2 + 0.55], [0, 0.7 + h + 2.95, d / 2 + 0.55], 0.09, satin, 4);
   kit.wall(b, 0x7c5a49, [1.4, h + 3, -2], [0.7, 2.2, 0.7], kit.finish.brick);
+  kit.smoke([1.4, h + 4.15, -2], { size: 0.6 });
   b.box(0x5a4a3a, [0, h + 2.2, d / 2 + 0.7], [0.2, 0.2, 1.7], matte);
-  b.rod(0x2c2a27, [0, h + 2.1, d / 2 + 1.4], [0, h - 0.4, d / 2 + 1.4], 0.02, blackIron, 5);
+  // The hook swings in the wind.
+  b.move({ does: 'sway', at: [0, h + 2.1, d / 2 + 1.4], axis: 'x', angle: 0.07 }, () => {
+    b.rod(0x2c2a27, [0, h + 2.1, d / 2 + 1.4], [0, h - 0.4, d / 2 + 1.4], 0.02, blackIron, 5);
+    b.ring(0x2c2a27, [0, h - 0.5, d / 2 + 1.4], 0.1, 0.025, 'z', blackIron);
+  });
   kit.door(b, [0, 0.7, d / 2 + 0.04], [2.4, 2.6], { double: true, color: 0x3f5148, frame: white });
   kit.window(b, [0, 0.7 + h + 0.9, d / 2 + 0.05], [0.9, 1], { panes: [2, 2], frame: white, curtains: true });
   for (const s of [-1, 1])
@@ -170,7 +177,10 @@ export default function (kit) {
   kit.repeat('Fish racks', [[-40, 21], [-16, 22.5], [10, 20]].map(([x, z]) => ({ x, z, turn: 0.2 })), (b) => {
     for (const x of [-2, 0, 2]) for (const s of [-1, 1]) b.rod(0x8d7a5f, [x, -0.3, s * 0.9], [x, 2.3, 0], 0.05);
     b.rod(0x8d7a5f, [-2.4, 2.25, 0], [2.4, 2.25, 0], 0.05);
-    for (let i = 0; i < 26; i++) b.box(0xc9b48c, [-2.2 + i * 0.176, 1.85, 0], [0.05, 0.66, 0.16], kit.finish.matte, [0.1, i, 0]);
+    for (let k = 0; k < 4; k++)
+      b.move({ does: 'sway', at: [0, 2.2, 0], axis: 'x', angle: 0.12, seconds: 2.6, start: k / 4 }, () => {
+        for (let i = k; i < 26; i += 4) b.box(0xc9b48c, [-2.2 + i * 0.176, 1.85, 0], [0.05, 0.66, 0.16], kit.finish.matte, [0.1, i, 0]);
+      });
   });
   kit.repeat(
     'Boats',
@@ -180,9 +190,14 @@ export default function (kit) {
         const a = (i / 20) * kit.TAU, c = Math.cos(a);
         return [c * long, y + 0.24 * Math.abs(c) ** 3, Math.sin(a) * half * (1 - 0.5 * Math.abs(c) ** 4)];
       });
-      b.add(kit.loft([ring(-0.2, 0.35, 1.7), ring(0.15, 0.75, 2.2), ring(0.5, 0.9, 2.5), ring(0.46, 0.78, 2.35), ring(0.02, 0.5, 1.9)], 0xffffff), 0xe8e4d8, [0, 0, 0], [1, 1, 1], kit.finish.satin);
-      for (const x of [-0.9, 0.5]) b.box(0x8a6b45, [x, 0.36, 0], [0.3, 0.05, 1.5], kit.finish.boards);
-      b.rod(0x9a7c54, [-1.6, 0.5, 0.5], [1.4, 0.56, 0.6], 0.035);
+      // Boats rise with the water and roll a little.
+      b.move({ does: 'bob', by: [0, 0.05, 0], seconds: 3.4 }, () =>
+        b.move({ does: 'sway', axis: 'x', angle: 0.05, seconds: 3 }, () => {
+          b.add(kit.loft([ring(-0.2, 0.35, 1.7), ring(0.15, 0.75, 2.2), ring(0.5, 0.9, 2.5), ring(0.46, 0.78, 2.35), ring(0.02, 0.5, 1.9)], 0xffffff), 0xe8e4d8, [0, 0, 0], [1, 1, 1], kit.finish.satin);
+          for (const x of [-0.9, 0.5]) b.box(0x8a6b45, [x, 0.36, 0], [0.3, 0.05, 1.5], kit.finish.boards);
+          b.rod(0x9a7c54, [-1.6, 0.5, 0.5], [1.4, 0.56, 0.6], 0.035);
+        }),
+      );
     },
   );
   const posts = quay.points.filter((_, i) => i % 14 === 6).map((p) => ({ x: p.x - p.dz * 3, z: p.z + p.dx * 3 }));
@@ -193,6 +208,17 @@ export default function (kit) {
     b.cyl(0xffffff, [0, 3.82, 0], 0.13, 0.3, 'y', glass, 8, 0.17);
   });
   for (const p of posts) kit.lamp([p.x, kit.y(p.x, p.z) + 3.8, p.z]);
+
+  // Someone walks along the quay, and gulls circle over the fjord.
+  kit.put('passenger', { walk: { path: quay, right: 0.9 }, speed: 1.1, start: 0.3, color: 0x6b4a3a });
+  const sky = kit.batch('Gulls'),
+    circle = Array.from({ length: 24 }, (_, i) => [-W * 0.3 + 24 * Math.cos((i * kit.TAU) / 24), 17 + 2 * Math.sin((i * kit.TAU) / 12), 15 * Math.sin((i * kit.TAU) / 24)]);
+  for (const start of [0, 0.06, 0.45, 0.62])
+    sky.move({ does: 'travel', path: circle, closed: true, speed: 7, lean: 0.8, start }, () => {
+      sky.ball(0xf4f4f0, [0, 0, 0], [0.12, 0.1, 0.36], kit.finish.satin);
+      for (const s of [-1, 1])
+        sky.move({ does: 'swing', at: [s * 0.08, 0.04, 0], axis: 'z', angle: 0.45 * s, seconds: 0.9, start }, () => sky.box(0xdfe2e4, [s * 0.6, 0.05, 0], [1.05, 0.03, 0.24], kit.finish.satin));
+    });
 
   // Birch and spruce up the slope, with clearings. Rocks on the shore. Grass everywhere.
   const wood = (x, z, { y, slope }) => slope < 0.85 && y > 0.6 && z < 18 && smooth(0.42, 0.62, noise(x * 0.06 + 3, z * 0.06));

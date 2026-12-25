@@ -4,6 +4,7 @@ import { Batch, PI, TAU, lettering, matte, metal, random, warm } from '../render
 import { brick, plaster, limestone } from '../world/buildings.ts';
 import { sillWood, upright, curtains, pane } from '../world/joinery.ts';
 import { patch } from '../world/sculpt.ts';
+import type { Vent } from '../motion/drift.ts';
 
 const both = [-1, 1],
   beam = 0x593320,
@@ -199,7 +200,15 @@ function lodge(station: boolean) {
   b.round(snow, [-1.923, stack + 0.131, -1.035], [1.005, 0.173, 1.211], 0.084);
   for (const s of both)
     b.cyl(0x53463f, [-1.923, stack + 0.23, -1.035 + s * 0.242], 0.142, 0.492, 'y', metal, 14);
-  return b.build(new T.Group(), station ? 'Alp Grüm station' : 'Engadin chalet');
+  const group = b.build(new T.Group(), station ? 'Alp Grüm station' : 'Engadin chalet');
+  // Smoke from one of the two pots, and loose snow that gusts take off the ridge
+  const ridge = Array.from({ length: 90 }, (_, i) => [(dice() - 0.35) * w * 0.9, peak + 0.45 - dice() * 0.25, ((i + dice()) / 90 - 0.5) * (d * 2 + 2.4), 2.5 + dice() * 4]);
+  for (const p of ridge) p[1] -= Math.abs(p[0]) * Math.tan(angle);
+  group.userData.vents = [
+    { smoke: [-1.923, stack + 0.5, -0.793], size: 0.62, height: 5.4, drift: 3.4, seconds: 8 },
+    { falling: ridge, name: 'Loose snow', size: 0.11, seconds: 5, drift: 8.5, gusts: 1, color: 0xffffff },
+  ] satisfies Vent[];
+  return group;
 }
 export const chalet = () => lodge(false);
 export const alpineStation = () => lodge(true);

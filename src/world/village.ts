@@ -16,7 +16,7 @@ import {
   signs, type V,
 } from '../render/kit.ts';
 import { upright, sillWood } from './joinery.ts';
-import { build, roof, brick, limestone, pane, facade } from './buildings.ts';
+import { build, pots, roof, brick, limestone, pane, facade } from './buildings.ts';
 
 // Oriented details use local +Z as the entrance. Only the complete model turns on the table.
 const oak = 0x845431,
@@ -80,7 +80,9 @@ function cottage() {
   b.cyl(0x554331, [0, 2.868, 3.636], 0.043, 0.226);
   b.cyl(0x4b4336, [0, 2.752, 3.636], 0.19, 0.117, 'y', blackIron, 12, 0.084);
   b.ball(0xffdb91, [0, 2.686, 3.636], [0.11, 0.138, 0.111], satin);
-  return b.build(new T.Group(), 'Garden cottage');
+  const g = b.build(new T.Group(), 'Garden cottage');
+  g.userData.vents = pots(w, d, 7.09);
+  return g;
 }
 function barrel(b: Batch, x: number, y: number, z: number) {
   b.cyl(0x905637, [x, y + 0.211, z], 0.287, 0.422, 'y', matte, 16, 0.35);
@@ -334,6 +336,7 @@ function villageInn() {
   );
   const g = b.build(new T.Group(), 'Village inn');
   for (const child of g.children) child.position.z = -1.52;
+  g.userData.vents = pots(11.18, 6.12, 7.09, -1.52);
   return g;
 }
 

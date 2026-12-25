@@ -47,5 +47,5 @@ export default function (kit) {
   for (const s of [-1, 1]) lightString(kit, b, F, [s * 9.7, 3.75, 4.45], [s * 9.7, 6.85, 0], { sag: 0.04, gap: 0.4 });
   for (const s of [-1, 1]) lightString(kit, b, F, [s * 9.7, 6.85, 0], [s * 9.7, 3.75, -4.45], { sag: 0.04, gap: 0.4 });
   for (const s of [-1, 1]) { lightString(kit, b, F, [s * 3.8, 6.4, 4.75], [0, 9.75, 4.75], { sag: 0.04, gap: 0.4 }); lightString(kit, b, F, [s * 3.8, 6.4, -4.75], [0, 9.75, -4.75], { sag: 0.04, gap: 0.4 }); }
-  for (const x of [-6, 6]) { kit.wall(b, 0x7c5a49, [x, 6.9, -0.9], [0.85, 2.4, 0.85], brick); b.box(0x8d8f94, [x, 8.15, -0.9], [1.05, 0.12, 1.05], stone); b.ball(0xf4f7fb, [x, 8.25, -0.9], [0.5, 0.12, 0.5], F.snow); }
+  for (const x of [-6, 6]) { kit.wall(b, 0x7c5a49, [x, 6.9, -0.9], [0.85, 2.4, 0.85], brick); b.box(0x8d8f94, [x, 8.15, -0.9], [1.05, 0.12, 1.05], stone); if (x > 0) b.ball(0xf4f7fb, [x, 8.25, -0.9], [0.5, 0.12, 0.5], F.snow); else kit.smoke([x, 8.25, -0.9]); }
 }

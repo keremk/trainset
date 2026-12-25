@@ -55,6 +55,11 @@ export class Resolution {
     this.intervals = this.slow = 0;
   }
 
+  // Steps of detail that Auto gave up so far to keep the motion smooth
+  get behind() {
+    return this.mode === 'auto' ? Math.max(0, -this.step) : 0;
+  }
+
   resize() {
     this.intervals = this.slow = this.fastWindows = this.step = 0;
     this.warmup = 16;

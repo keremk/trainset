@@ -20,6 +20,8 @@ const kinds = {
   child: (k) => ({ main: [0xe2b23a, 0x5f8fb0, 0xc9566a][k % 3], second: 0x3f5a7a, prop: 'point', hat: 'sun', hatColor: 0xe2b23a, bag: 0xb5342e, size: 0.62 }),
 };
 let count = 0;
+// What someone of this kind wears. "k" picks the colors.
+export const dressed = (kind, k) => kinds[kind](k);
 export function crowd(kit, b, list) { for (const [kind, x, y, z, turn] of list) { const k = count++; b.stamp([x, y, z], [0, turn, 0], [1, 1, 1], () => person(kit, b, kinds[kind](k))); } }
 // "Mother and child" and "couple" as two figures side by side
 export const pair = (one, two, x, y, z, turn, gap = 0.62) => [[one, x, y, z, turn], [two, x + Math.cos(turn) * gap, y, z - Math.sin(turn) * gap, turn + 0.12]];

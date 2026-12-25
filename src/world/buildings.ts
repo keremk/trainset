@@ -1,6 +1,7 @@
 import { courses, curtains, limewash, pane, roofTiles, sillWood, upright } from './joinery.ts';
 import { site } from './sites.ts';
 import * as T from 'three';
+import type { Vent } from '../motion/drift.ts';
 import {
   Batch,
   PI,
@@ -143,6 +144,10 @@ function door(b: Batch, x: number, z: number, s: number) {
   b.box(0x92755a, [x, 0.077, z + s * 0.407], [1.873, 0.154, 0.803]);
 }
 
+// Over the pots of the chimney that "roof" builds
+export const pots = (w: number, d: number, h: number, z = 0): Vent[] => [
+  { smoke: [w * 0.294, h + d * 0.5 * Math.tan(0.565) + 1.8, z - 0.807], size: 0.55, height: 4.8, drift: 3 },
+];
 export function roof(
   b: Batch,
   w: number,
@@ -474,6 +479,7 @@ export function buildings(scene: T.Scene) {
     'Falkenried station',
   );
   depot.position.set(6, 1.018, 20.78);
+  depot.userData.vents = pots(12.55, 7.04, 7.09);
   const sites = [site(depot, 'station-1', 'station')];
   const b = new Batch(),
     rn = random(336);
@@ -521,6 +527,7 @@ export function buildings(scene: T.Scene) {
     const house = cottage.build(scene, 'Hillside cottage');
     house.position.set(x, y + 0.31, z);
     house.rotation.y = yaw;
+    house.userData.vents = pots(w, d, h === 1 ? 3.82 : 7.09);
     sites.push(site(house, 'house-' + (i + 1), h === 1 ? 'cottage' : 'house', wall));
   }
   const store = new Batch();
@@ -595,6 +602,7 @@ export function buildings(scene: T.Scene) {
   mill.name = 'Timber mill';
   mill.position.set(15, 1.186, -19.94);
   top.build(mill, 'Mill roof').position.y = -1.186;
+  mill.userData.vents = pots(12, 6, 5.31 - 1.186);
   const timber = store.build(mill, 'Timber mill');
   timber.position.set(-15, -1.186, 19.94);
   scene.add(mill);

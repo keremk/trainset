@@ -8,11 +8,13 @@ import { cushion, bead } from './leaf.js';
 export function noren(kit, b, [x, y, z], [w, h], color, text, o = {}) {
   const S = skins(kit), n = o.parts ?? Math.max(2, Math.round(w / 0.5)), part = w / n;
   b.rod(0x6b4a2c, [x - w / 2 - 0.12, y, z], [x + w / 2 + 0.12, y, z], 0.022, S.wood, 6);
-  for (let i = 0; i < n; i++) {
-    const c = x - w / 2 + part * (i + 0.5), k = ((i * 7) % 3) - 1;
-    b.box(color, [c, y - h / 2, z + 0.02 * k], [part - 0.03, h, 0.014], S.cloth, [0.05 * k, 0.04 * k, 0]);
-  }
-  if (text) { const size = Math.min(part * 0.95, h * 0.62), chars = [...text]; chars.forEach((t, i) => kit.sign(b, t, [x + (i - (chars.length - 1) / 2) * (w / chars.length), y - h * 0.5, z + 0.05], [size, size], { ink: o.ink ?? '#f3ecdc', back: 'none' })); }
+  // Every panel hangs from the rod and stirs a little in the wind.
+  const chars = [...(text ?? '')], size = Math.min(part * 0.95, h * 0.62), alone = chars.length === 1 && n % 2 === 1;
+  const stir = (i, draw) => b.move({ does: 'sway', at: [x, y, z], axis: 'x', angle: 0.12, seconds: 3.1, start: i * 0.17 + x }, draw);
+  const panel = (i) => { const k = ((i * 7) % 3) - 1; b.box(color, [x - w / 2 + part * (i + 0.5), y - h / 2, z + 0.02 * k], [part - 0.03, h, 0.014], S.cloth, [0.05 * k, 0.04 * k, 0]); };
+  const letter = (t, i) => kit.sign(b, t, [x + (i - (chars.length - 1) / 2) * (w / chars.length), y - h * 0.5, z + 0.05], [size, size], { ink: o.ink ?? '#f3ecdc', back: 'none' });
+  if (alone) for (let i = 0; i < n; i++) stir(i, () => { panel(i); if (i === (n - 1) / 2) letter(chars[0], 0); });
+  else stir(0, () => { for (let i = 0; i < n; i++) panel(i); chars.forEach(letter); });
 }
 // Reed blind hanging in front of a window
 export function blind(kit, b, [x, y, z], [w, h], color = 0xb79a62) {
@@ -115,12 +117,13 @@ export function machiya(kit, b, o) {
   kit.door(b, [w * 0.26, 0.2, -f - 0.02], [0.9, 2.05], { turn: kit.PI, color: 0x7a6048, glazed: true });
   if (high > 2) kit.window(b, [0, low + high * 0.55, -f + 0.08], [2, 1], { turn: kit.PI, panes: [3, 1], frame: wood, curtains: true });
   // Lantern by the door, a hanging sign, plants and what the neighbours left
-  lantern(kit, b, dx - side * (dw / 2 + 0.32), low - 0.42, f + 0.52, 0.2, 0.62, { skin: style === 'tea' ? S.red : S.lantern, text: o.lamp ?? '茶' });
+  const lx = dx - side * (dw / 2 + 0.32);
+  b.move({ does: 'sway', at: [lx, low - 0.42, f + 0.52], axis: 'z', angle: 0.13, seconds: 2.7, start: seed * 0.31 }, () => lantern(kit, b, lx, low - 0.42, f + 0.52, 0.2, 0.62, { skin: style === 'tea' ? S.red : S.lantern, text: o.lamp ?? '茶' }));
   if (o.board) {
     b.box(0x5a3c22, [fx, low + 0.92, f + 0.12], [Math.min(fw, 2.6), 0.62, 0.08], S.wood);
     kit.sign(b, o.board, [fx, low + 0.92, f + 0.17], [Math.min(fw, 2.6) * 0.86, 0.5], { ink: '#e7cf8d', back: 'none' });
   }
-  if (o.flag) { b.rod(0x5b3a22, [side * (w / 2 - 0.1), 2.7, f + 0.2], [side * (w / 2 - 0.1), 2.8, f + 1.15], 0.02, S.wood, 5); b.box(o.flag, [side * (w / 2 - 0.1), 2.05, f + 0.85], [0.015, 1.4, 0.5], S.cloth); }
+  if (o.flag) { b.rod(0x5b3a22, [side * (w / 2 - 0.1), 2.7, f + 0.2], [side * (w / 2 - 0.1), 2.8, f + 1.15], 0.02, S.wood, 5); b.move({ does: 'sway', at: [side * (w / 2 - 0.1), 2.75, f + 0.85], axis: 'z', angle: 0.16, seconds: 2.4, start: seed * 0.2 }, () => b.box(o.flag, [side * (w / 2 - 0.1), 2.05, f + 0.85], [0.015, 1.4, 0.5], S.cloth)); }
   pots(kit, b, fx - fw / 2 + 0.2, f + (style === 'open' ? 1.05 : 0.82), 2 + (seed % 3), seed);
   if (o.bench) {
     b.box(0xb23a2c, [fx, 0.46, f + 1.15], [1.9, 0.07, 0.72], S.cloth);

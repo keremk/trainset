@@ -1,9 +1,9 @@
 // Add detail to a standard finish with a few lines of GLSL. The app's lights, shadows,
 // fog and evening keep working, because only these places in the shader change.
 import * as T from 'three';
+import { most, night, time, trains, wind } from '../motion/air.ts';
 
-export const time: T.IUniform<number> = { value: 0 },
-  night: T.IUniform<number> = { value: 0 };
+export { night, time, trains, wind };
 
 const shared = `
 uniform float kTime;
@@ -30,6 +30,13 @@ float kSeen(float size){
   float facing=max(.12,abs(dot(normalize(cameraPosition-kPos+vec3(0.,5.4,0.)),normalize(kUp))));
   return 1.-smoothstep(.22,.62,length(vViewPosition)*kLens*sqrt(1.+1./(facing*facing))/size);
 }
+`;
+// For the author's own motion. kWind is 0 when the scenery stands still. kNear is the distance
+// from a point of the table to the closest car of a train.
+const about = `
+uniform float kWind;
+uniform vec4 kTrain[${most}];
+float kNear(vec2 p){ float d=1e5; for(int i=0;i<${most};i++) d=min(d,distance(p,kTrain[i].xy)); return d; }
 `;
 // Your functions are declared in both shaders. Corners of a mesh show all detail.
 const near = 'float kSeen(float size){ return 1.; }\n';
@@ -87,16 +94,19 @@ export function dress<M extends T.Material>(material: M, parts: Dress): M {
       return 'uniform ' + type + ' ' + name + ';\n';
     })
     .join('');
+  const code = Object.entries(parts).map(([name, text]) => (name === 'uniforms' ? '' : text)).join('\n'),
+    aware = /\b(kNear|kTrain|kWind)\b/.test(code) && !material.userData.aware;
+  if (aware) material.userData.aware = true;
   const again = !!material.userData.dressed;
   material.userData.dressed = true;
   material.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer);
-    Object.assign(shader.uniforms, uniforms, { kTime: time, kNight: night });
+    Object.assign(shader.uniforms, uniforms, { kTime: time, kNight: night }, aware ? { kWind: wind, kTrain: trains } : {});
     // Everything the standard shader declares comes before this point.
     const declare = (source: string, code: string) => source.replace(/void main\(\)\s*\{/, (main) => code + '\n' + main);
     const insert = (source: string, after: string, code?: string) =>
       code ? source.replace('#include <' + after + '>', '#include <' + after + '>\n{\n' + code + '\n}\n') : source;
-    const own = declared + (parts.common ?? '');
+    const own = (aware ? about : '') + declared + (parts.common ?? '');
     let { vertexShader: v, fragmentShader: f } = shader;
     if (!again)
       v = v.replace(

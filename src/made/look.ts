@@ -8,6 +8,10 @@ import { catalog, isVehicle, type ModelId } from '../railway/catalog.ts';
 import { original } from '../railway/layout.ts';
 import type { OpenProject } from '../railway/projects.ts';
 import type { Frame } from '../railway/line.ts';
+import { time } from '../motion/air.ts';
+import type { Drift } from '../motion/drift.ts';
+import { Life } from '../motion/life.ts';
+import { travel, type Motion } from '../motion/motions.ts';
 import { modelBounds, studioLight } from '../render/portraits.ts';
 import type { Navigation } from '../render/navigation.ts';
 import { displayTrack } from '../render/studio.ts';
@@ -17,27 +21,40 @@ import type { Route } from '../track/network.ts';
 import { unit } from '../track/running.ts';
 
 export interface Stage {
+  // Smoke and sparks of a model
+  drifts?: (id: ModelId) => readonly Drift[] | undefined;
   renderer: T.WebGLRenderer;
   scene: T.Scene;
   nav: Navigation;
   library: ModelLibrary;
-  photograph: (w: number, h: number, evening: boolean, aim: () => void, sharp: boolean, at?: number) => HTMLCanvasElement;
+  // With "film", several moments while the trains run
+  photograph: (w: number, h: number, evening: boolean, aim: () => void, sharp: boolean, at?: number, film?: Film) => HTMLCanvasElement[];
   frames: () => Frame[];
   distance: () => number;
   // The main train's route, and how far its locomotive is ahead of its middle
   route: () => Route | undefined;
   lead: () => number;
 }
+export type Film = { moments: number; seconds: number };
 export type Shown = { canvas: HTMLCanvasElement; text: string };
 const one = (n: number) => Math.round(n * 10) / 10;
 const spot = (v: { x: number; y: number; z: number }) => `[${one(v.x)}, ${one(v.y - tableTop)}, ${one(v.z)}]`;
 const good = (v: unknown): v is Vec =>
   Array.isArray(v) && v.length === 3 && v.every((n) => Number.isFinite(n) && Math.abs(n) < 900);
 
+// Between 2 and 6 moments, two side by side
+const filmOf = ({ moments, seconds }: Look): Film | undefined => {
+  if (moments === undefined && seconds === undefined) return;
+  const n = Math.round(Number(moments ?? 4)),
+    s = Number(seconds ?? 1);
+  if (!(n >= 2 && n <= 6) || !(s >= 0.1 && s <= 10)) throw Error('A film has 2 to 6 moments, 0.1 to 10 seconds apart.');
+  return { moments: n, seconds: s };
+};
 export function look(stage: Stage, project: OpenProject, wish: Look): Shown {
-  const w = Math.round(Math.min(1600, Math.max(320, wish.width ?? 1280))),
-    h = Math.round(Math.min(1200, Math.max(240, wish.height ?? 800)));
-  if (wish.model !== undefined) return model(stage, wish, wish.model, w, h);
+  const film = filmOf(wish),
+    w = Math.round(Math.min(1600, Math.max(320, wish.width ?? (film ? 800 : 1280)))),
+    h = Math.round(Math.min(1200, Math.max(240, wish.height ?? (film ? 500 : 800))));
+  if (wish.model !== undefined) return model(stage, wish, wish.model, w, h, film);
   const { nav } = stage,
     { camera, controls } = nav;
   const places = project.scene.kind === 'made' ? project.scene.places : [];
@@ -103,36 +120,78 @@ export function look(stage: Stage, project: OpenProject, wish: Look): Shown {
         [...places.map((p) => p.id), ...shots].map((id) => ', ' + id).join('') + ', or give from and look.',
     );
   // Park the train at a place, for this picture only.
-  const stop = wish.train === undefined ? (place?.kind === 'station' ? place : undefined) : places.find((p) => p.id === wish.train);
-  if (wish.train !== undefined && !stop)
+  const here = wish.train === 'here' && !places.some((p) => p.id === 'here');
+  const stop = here ? undefined : wish.train === undefined ? (place?.kind === 'station' ? place : undefined) : places.find((p) => p.id === wish.train);
+  if (wish.train !== undefined && !stop && !here)
     throw Error('There is no place "' + String(wish.train).slice(0, 40) + '" for the train. ' + (places.length ? 'Places: ' + places.map((p) => p.id).join(', ') : 'This track has no places.'));
   let at: number | undefined;
   const route = stage.route();
-  if (stop && route) {
-    let best = 90;
+  if ((stop || here) && route) {
+    let goal = stop as { x: number; z: number } | undefined;
+    if (!goal) {
+      // Where the camera looks, on the plan
+      nav.borrow(w / h, () => {
+        aim();
+        const [x, z] = sceneOf(line as { center: { x: number; z: number } }, 0, 0);
+        goal = { x: (controls.target.x - x) / unit, z: (controls.target.z - z) / unit };
+      });
+    }
+    let best = stop ? 90 : 700;
     for (let s = 0; s < route.length; s += 10) {
       const p = route.at(s),
-        d = Math.hypot(p.x - stop.x, p.z - stop.z);
-      if (d < best) [best, at] = [d, s * unit + stage.lead()];
+        d = Math.hypot(p.x - goal!.x, p.z - goal!.z);
+      // A place is the middle of the train. Elsewhere the engine is what passes.
+      if (d < best) [best, at] = [d, s * unit + (stop ? stage.lead() : 0)];
     }
-    if (at !== undefined) text += ', with the train at ' + stop.name;
+    if (at !== undefined) text += (film ? ', the train passing ' : ', with the train ') + (stop ? 'at ' + stop.name : 'where you look');
+    else if (here) throw Error('The main train does not come near what this camera looks at.');
   }
   let where = '';
-  const canvas = stage.photograph(
+  const pictures = stage.photograph(
     w,
     h,
     evening,
     () => {
       aim();
       where = `Camera at ${spot(camera.position)}, looking at ${spot(controls.target)}, ${Math.round(camera.fov)}° high`;
-      if (view === 'above' || view === 'plan') pins.length = 0;
+      pins.length = 0;
       if (view === 'above' || view === 'plan') grid(camera, w, h, wide, deep);
     },
     sharp,
     at,
+    film,
   );
-  if (pins.length && (view === 'above' || view === 'plan')) label(canvas);
-  return { canvas, text: `${text}${evening ? ', in the evening' : ''}. ${where}.` };
+  if (pins.length) pictures.forEach(label);
+  return {
+    canvas: film ? strip(pictures, film) : pictures[0],
+    text: `${text}${evening ? ', in the evening' : ''}. ${where}.${film ? told(film) : ''}`,
+  };
+}
+const told = ({ moments, seconds }: Film) => ` ${moments} moments, ${seconds} s apart, from left to right and then down.`;
+// The moments of a film on one sheet, each with its time
+function strip(pictures: HTMLCanvasElement[], { seconds }: Film) {
+  const { width: w, height: h } = pictures[0],
+    sheet = document.createElement('canvas');
+  sheet.width = w * 2 + 6;
+  sheet.height = (h + 6) * Math.ceil(pictures.length / 2) - 6;
+  const c = sheet.getContext('2d')!;
+  c.fillStyle = '#111';
+  c.fillRect(0, 0, sheet.width, sheet.height);
+  c.font = '600 17px system-ui, sans-serif';
+  c.textBaseline = 'top';
+  c.lineJoin = 'round';
+  c.lineWidth = 4;
+  pictures.forEach((picture, i) => {
+    const x = (i % 2) * (w + 6),
+      y = Math.floor(i / 2) * (h + 6),
+      text = one(i * seconds) + ' s';
+    c.drawImage(picture, x, y);
+    c.strokeStyle = '#000b';
+    c.strokeText(text, x + 12, y + 11);
+    c.fillStyle = '#fff';
+    c.fillText(text, x + 12, y + 11);
+  });
+  return sheet;
 }
 
 // ---- A grid over the picture from above, to read positions from
@@ -176,7 +235,7 @@ function label(canvas: HTMLCanvasElement) {
 
 // ---- One model alone, from the front and from behind, beside a person for scale
 let table: { scene: T.Scene; floor: T.Mesh; key: T.DirectionalLight } | undefined;
-function model({ renderer, scene, library }: Stage, wish: Look, name: string, w: number, h: number): Shown {
+function model({ renderer, scene, library, drifts }: Stage, wish: Look, name: string, w: number, h: number, film?: Film): Shown {
   const own = good(wish.from) && good(wish.look) ? { from: wish.from, look: wish.look } : undefined;
   if (!own && (wish.from || wish.look)) throw Error('Give both from and look, each as [x, y, z] in the model’s own metres.');
   const id = (Object.hasOwn(catalog, 'made/' + name) ? 'made/' + name : name) as ModelId;
@@ -208,6 +267,7 @@ function model({ renderer, scene, library }: Stage, wish: Look, name: string, w:
     most = Math.max(size.x, size.y, size.z);
   const extras = new T.Group();
   const vehicle = isVehicle(id);
+  if (vehicle && film) throw Error('A vehicle alone stands still. To see its wheels turn, use the view follow with moments, or your own camera with train: "here".');
   if (vehicle) extras.add(displayTrack(catalog[id].length, sleeperWood()));
   if (catalog[id].kind !== 'People') {
     const person = library.display(original('passenger')).root;
@@ -235,12 +295,68 @@ function model({ renderer, scene, library }: Stage, wish: Look, name: string, w:
   camera.aspect = across / tall;
   // Two samples in each direction, because this canvas has no smoothing of its own
   renderer.setDrawingBufferSize(across * 2, tall * 2, 1);
+  // The model with its own motions. Legs walk on the spot, and a train comes halfway.
+  const action = ({ moments, seconds }: Film) => {
+    const life = new Life(),
+      far = travel({ path: [[0, 0], [0, 400]], ends: 'again' }),
+      walks = (root.children as T.Mesh[]).some((o) => (o.geometry?.userData.motions as Motion[] | undefined)?.some((m) => m.does === 'step'));
+    life.figure(root, walks ? far : undefined);
+    const site = { group: root, current: { model: id, pose: { x: 0, y: 0, z: 0, yaw: 0 } } };
+    life.breathe(studio, [site], [], () => drifts?.(id));
+    const train = [{ x: center.x, z: bounds.max.z + 3, speed: 12, fast: 0.4 }];
+    const run = (span: number, near: boolean) => {
+      for (let left = span; left > 1e-6; left -= 0.05) {
+        const dt = Math.min(0.05, left);
+        time.value += dt;
+        life.update(dt, near ? train : []);
+      }
+      root.position.set(0, 0, 0);
+      root.updateMatrixWorld(true);
+    };
+    run(2, false);
+    camera.aspect = w / h;
+    renderer.setDrawingBufferSize(w * 2, h * 2, 1);
+    const dir = [0.62, 0.42, 1];
+    aimed();
+    const pictures = Array.from({ length: moments }, (_, k) => {
+      if (k) run(seconds, k >= moments / 2);
+      if (!own) {
+        camera.position.fromArray(dir).normalize().multiplyScalar(range(dir)).add(center);
+        camera.lookAt(center);
+      }
+      camera.updateProjectionMatrix();
+      renderer.shadowMap.needsUpdate = true;
+      renderer.setRenderTarget(null);
+      renderer.render(studio, camera);
+      const picture = document.createElement('canvas');
+      picture.width = w;
+      picture.height = h;
+      const c = picture.getContext('2d')!;
+      c.imageSmoothingQuality = 'high';
+      c.drawImage(renderer.domElement, 0, 0, w, h);
+      return picture;
+    });
+    life.dispose();
+    return pictures;
+  };
   // Fill the frame: every corner of the model just fits.
   const slope = Math.tan((camera.fov * Math.PI) / 360) * 0.88,
     side = new T.Vector3(),
     top = new T.Vector3(),
     back = new T.Vector3(),
     corner = new T.Vector3();
+  const clear = () => {
+    studio.remove(root, extras);
+    finish.dispose();
+  };
+  const measured = () => `${catalog[id].name}: ${one(size.x)} m along x, ${one(size.z)} m along z and ${one(size.y)} m high. `;
+  const aimed = () => {
+    if (!own) return;
+    camera.fov = Math.min(90, Math.max(10, wish.angle ?? 38));
+    camera.near = 0.05;
+    camera.position.fromArray(own.from);
+    camera.lookAt(...(own.look as [number, number, number]));
+  };
   const range = (dir: number[]) => {
     back.fromArray(dir).normalize();
     side.set(0, 1, 0).cross(back).normalize();
@@ -253,12 +369,12 @@ function model({ renderer, scene, library }: Stage, wish: Look, name: string, w:
     }
     return far;
   };
-  if (own) {
-    camera.fov = Math.min(90, Math.max(10, wish.angle ?? 38));
-    camera.near = 0.05;
-    camera.position.fromArray(own.from);
-    camera.lookAt(...(own.look as [number, number, number]));
+  if (film) {
+    const pictures = action(film);
+    clear();
+    return { canvas: strip(pictures, film), text: `${measured()}${own ? 'Your own camera.' : 'Its front (+z).'}${told(film)} From the middle on, a train is near.` };
   }
+  aimed();
   for (const [i, dir] of (own ? [[0, 0, 1]] : vehicle ? [[0.55, 0.26, 1], [-0.75, 0.3, -1]] : [[0.62, 0.42, 1], [-0.7, 0.5, -1]]).entries()) {
     if (!own) {
       camera.position.fromArray(dir).normalize().multiplyScalar(range(dir)).add(center);
@@ -270,12 +386,10 @@ function model({ renderer, scene, library }: Stage, wish: Look, name: string, w:
     renderer.render(studio, camera);
     c.drawImage(renderer.domElement, vehicle ? 0 : i * across, vehicle ? i * tall : 0, across, tall);
   }
-  studio.remove(root, extras);
-  finish.dispose();
-  const { x, y, z } = size;
+  clear();
   return {
     canvas: out,
-    text: `${catalog[id].name}: ${one(x)} m along x, ${one(z)} m along z and ${one(y)} m high. ${
+    text: `${measured()}${
       own ? 'Your own camera.' : `The first picture shows its front (+z)${vehicle ? ' and +x is forward' : ''}, the second its back.`
     }${wish.evening ? ' A model alone is always shown by day.' : ''}`,
   };

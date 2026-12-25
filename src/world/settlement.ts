@@ -37,6 +37,8 @@ export class Settlement {
   readonly sites: Occupant[] = [];
   readonly starters: Copy[];
   private patterns = new Map<string, Pattern>();
+  // Gives a new copy its moving parts
+  enliven?: (group: T.Group) => void;
   private scene?: T.Scene;
   private originals?: () => Settlement;
   private references?: Settlement;
@@ -89,6 +91,7 @@ export class Settlement {
         const group = sample.clone();
         group.userData.site = item.id;
         this.scene!.add(group);
+        this.enliven?.(group);
         site = { group, base: item, finish: new Appearance(group, base), current: item };
       }
       if (changed && item.pose) {

@@ -27,10 +27,10 @@ export function winter(kit) {
       roughness: 0.95,
       dress: { color: 'diffuseColor.rgb *= .55 + .75 * kNoise(kPos.xy * 9. + kPos.zz * 7.);' },
     }),
-    lights: kit.glow(0xffc36b, 4, 1.1),
-    red: kit.glow(0xff4a32, 3.4, 0.9),
-    green: kit.glow(0x59e07a, 2.6, 0.7),
-    blue: kit.glow(0x66b8ff, 3, 0.8),
+    lights: kit.glow(0xffc36b, 4, 1.1, { twinkle: 0.55 }),
+    red: kit.glow(0xff4a32, 3.4, 0.9, { twinkle: 0.7 }),
+    green: kit.glow(0x59e07a, 2.6, 0.7, { twinkle: 0.7 }),
+    blue: kit.glow(0x66b8ff, 3, 0.8, { twinkle: 0.7 }),
     lantern: kit.glow(0xffb45e, 3.6, 0.8),
   };
 }
