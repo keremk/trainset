@@ -94,6 +94,16 @@ const parts = (id, layout = starters[id]) => ({
     await ready(p);
     const bar = await p.locator('.cameras').boundingBox();
     assert.ok(bar.x >= 0 && bar.x + bar.width <= 390, 'The cameras reach past the screen');
+    // Behind the table is the dark workshop. Something bright there is the fog past the far clip plane.
+    const wall = await p.screenshot({ clip: { x: 60, y: 120, width: 240, height: 40 } });
+    const brightness = await p.evaluate(async (bytes) => {
+      const picture = await createImageBitmap(new Blob([new Uint8Array(bytes)])),
+        c = new OffscreenCanvas(picture.width, picture.height).getContext('2d');
+      c.drawImage(picture, 0, 0);
+      const { data } = c.getImageData(0, 0, picture.width, picture.height);
+      return data.reduce((sum, v, i) => sum + (i % 4 < 3 ? v : 0), 0) / (data.length * 0.75);
+    }, [...wall]);
+    assert.ok(brightness < 110, 'No room behind the table: brightness ' + brightness.toFixed());
     // The board with the points opens from a button.
     await p.tap('#board-toggle');
     assert.ok(await p.isVisible('#map'));

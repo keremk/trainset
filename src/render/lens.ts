@@ -3,6 +3,7 @@ import type { Frame } from '../railway/line.ts';
 import type { Look } from '../project/format.ts';
 import fragmentShader from '../shaders/lens.glsl?raw';
 import contactShader from '../shaders/contact.glsl?raw';
+import { roomRadius } from '../world/workshop.ts';
 
 // A rotated subpixel pattern. Every sample has a partner across the pixel centre.
 const jitter = [
@@ -30,6 +31,8 @@ export function lens(
   look: Look,
 ) {
   const hdr = !!renderer.extensions.get('EXT_color_buffer_float');
+  const { far: usual } = camera,
+    walls = roomRadius(bounds);
   const rt = new T.WebGLRenderTarget(1, 1, {
     type: hdr ? T.HalfFloatType : T.UnsignedByteType,
     depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
@@ -166,8 +169,11 @@ export function lens(
       activeCamera === camera
         ? Math.max(0.09, Math.min(outside * 0.23, (eyePosition.y + 10) * 0.54))
         : Math.max(0.02, Math.min(focus * 0.13, (eyePosition.y + 0.04) * 0.64));
-    if (activeCamera.near !== near) {
-      activeCamera.near = near;
+    // A tall window needs a distant camera for a long table. Without this the
+    // far clip plane cuts the table and the room, and the fog colour fills the gap.
+    const far = activeCamera === camera ? Math.max(usual, eyePosition.length() + walls) : activeCamera.far;
+    if (activeCamera.near !== near || activeCamera.far !== far) {
+      Object.assign(activeCamera, { near, far });
       activeCamera.updateProjectionMatrix();
     }
     uniforms.worldFromCamera.value = activeCamera.matrixWorld;

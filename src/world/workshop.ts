@@ -5,6 +5,9 @@ import type { Look } from '../project/format.ts';
 const isRectangle = (shape: Look['shade']['shape']): shape is readonly [number, number, number, number] =>
   typeof shape[0] === 'number';
 
+// The walls stay outside a table that is longer than the starters.
+export const roomRadius = (half: { x: number; z: number }) => Math.max(171, Math.hypot(half.x, half.z) * 1.3);
+
 // A distant, defocused workshop panorama painted locally. The actual model and tabletop are 3D.
 export function workshop(scene: T.Scene, shade: Look['shade'], half = { x: 0, z: 0 }) {
   const w = 4096,
@@ -137,8 +140,7 @@ export function workshop(scene: T.Scene, shade: Look['shade'], half = { x: 0, z:
   room.position.y = 344;
   room.rotation.y = -0.09;
   room.renderOrder = 8;
-  // Keep the walls outside a table that is longer than the starters.
-  const wider = Math.max(1, (Math.hypot(half.x, half.z) * 1.3) / 171);
+  const wider = roomRadius(half) / 171;
   room.scale.set(wider, 1, wider);
   scene.add(room);
   const top = texture(1024, 512, (c) => {
