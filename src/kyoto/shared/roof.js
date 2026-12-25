@@ -116,12 +116,19 @@ export function roof(kit, b, o) {
   }
   if (vg < 1) for (const s of [-1, 1]) {
     const x = s * (GW - hang), n = 8, pos = [], uv = [], idx = [];
-    for (let i = 0; i <= n; i++) {
-      const v = kit.mix(vg, 1, i / n), y = prof(v) - thick * 0.5, z = HD * (1 - v);
-      const base = vg > 0 ? prof(vg) - 0.1 : prof(over / HD) - thick - 0.05;
-      pos.push(x, Math.max(base, y), z, x, Math.max(base, y), -z); uv.push(0, 0, 0, 0);
-      if (i) { const k = (i - 1) * 2; s > 0 ? idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2) : idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
-    }
+    const base = vg > 0 ? prof(vg) - 0.1 : prof(over / HD) - thick - 0.05;
+    const levels = Array.from({ length: n + 1 }, (_, i) => { const v = kit.mix(vg, 1, i / n); return [Math.max(base, prof(v) - thick * 0.5), HD * (1 - v)]; });
+    // Begin where the wall leaves its foot and end in one corner at the top. Three corners along
+    // one line have no normal, and a pixel that such a triangle hits comes out black.
+    const wall = levels.slice(Math.max(0, levels.findIndex(([y]) => y > base) - 1)), last = wall.length - 1;
+    wall.forEach(([y, z], i) => {
+      pos.push(x, y, z); uv.push(0, 0);
+      if (i < last) { pos.push(x, y, -z); uv.push(0, 0); }
+      if (!i) return;
+      const k = (i - 1) * 2;
+      s > 0 ? idx.push(k, k + 1, k + 2) : idx.push(k, k + 2, k + 1);
+      if (i < last) s > 0 ? idx.push(k + 1, k + 3, k + 2) : idx.push(k + 1, k + 2, k + 3);
+    });
     put(shape(kit, pos, uv, idx), ends, S.clay);
     if (vg > 0) put(grid(kit, (u, v) => { const z = (u * 2 - 1) * HD * (1 - vg); return [kit.mix(s * GW, x, v), prof(vg) + 0.05 * v, z]; }, 2, 1, s > 0), color, skin);
     for (const t of sides) {

@@ -59,7 +59,8 @@ const cases = {
     assert.deepEqual(report.problems, []);
   }],
   // The same railway and landscape as the built-in Bernina Pass, built with the kit alone
-  'Bernina Pass from the kit': [crossing, read('tools/made/bernina'), ({ report }) => {
+  'Bernina Pass from the kit': [crossing, read('tools/made/bernina'), ({ report, black }) => {
+    assert.deepEqual(black, [], 'Triangles with a corner without a normal');
     // Three of its chalets stand on a slope, as they do in the original.
     assert.deepEqual(report.problems.filter((text) => !/^chalet .* slope/.test(text)), []);
     // About 570,000 without the chalets, people and train, which the app adds.
@@ -67,8 +68,9 @@ const cases = {
     assert.ok(report.drawn.calls < 900, 'Draw calls: ' + report.drawn.calls);
   }],
   // The starters that were designed with the tools, with the search for faults that visitors skip
-  ...Object.fromEntries(Object.values(starters).filter(({ scene }) => scene.kind === 'made').map((layout) => [layout.title, [{ plan: layout.track, places: layout.scene.places }, read('src/' + layout.id), ({ report, models }) => {
+  ...Object.fromEntries(Object.values(starters).filter(({ scene }) => scene.kind === 'made').map((layout) => [layout.title, [{ plan: layout.track, places: layout.scene.places }, read('src/' + layout.id), ({ report, models, black }) => {
     assert.deepEqual(report.problems, []);
+    assert.deepEqual(black, [], 'Triangles with a corner without a normal');
     for (const id of [layout, ...(layout.others ?? [])].flatMap((train) => train.service ?? []))
       if (id.startsWith('made/')) assert.ok(models.includes(id.slice(5)), id);
     assert.ok(report.drawn.calls < 750, 'Draw calls: ' + report.drawn.calls);
@@ -122,8 +124,24 @@ try {
           const { build } = await import('/src/made/box.ts');
           const r = await build(order, limit);
           if ('error' in r) return { error: [r.error, r.file, r.line].join(' | ') };
-          const { report, models, placed } = r.pack;
-          return { report, models: Object.keys(models), placed: placed.length };
+          const { report, models, placed, scene } = r.pack;
+          // A corner without a normal makes a pixel that is no number, and the lens spreads it
+          // into a black dot. Two corners in one place are harmless: nothing is drawn there.
+          const black = [scene, ...Object.values(models).map(({ body }) => body)].flatMap(({ geometries, meshes }) =>
+            meshes.flatMap(({ name, geometry }) => {
+              const { attributes: { position, normal }, index } = geometries[geometry];
+              if (!normal) return [];
+              const at = (i) => position.array.subarray(i * 3, i * 3 + 3).join(),
+                bare = (i) => !(Math.hypot(...normal.array.subarray(i * 3, i * 3 + 3)) > 1e-6);
+              let found = 0;
+              for (let i = 0; i < (index?.length ?? position.array.length / 3); i += 3) {
+                const corners = [i, i + 1, i + 2].map((k) => (index ? index[k] : k));
+                if (corners.some(bare) && new Set(corners.map(at)).size === 3) found++;
+              }
+              return found ? [name + ': ' + found] : [];
+            }),
+          );
+          return { report, black, models: Object.keys(models), placed: placed.length };
         },
         // Two minutes is long to wait for a loop that never ends.
         { ...order, files, limit: name === 'an endless loop' ? 10_000 : undefined },
