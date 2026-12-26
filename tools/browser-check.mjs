@@ -96,10 +96,20 @@ try {
   await p.keyboard.press('Space');
   await p.waitForTimeout(180);
   const x1 = await pos();
-  await p.waitForTimeout(250);
-  assert.equal(await pos(), x1);
-  await settled();
   const closeUp = p.locator('#railway');
+  const waiting = await closeUp.screenshot();
+  await p.waitForTimeout(400);
+  assert.equal(await pos(), x1);
+  assert.notDeepEqual(await closeUp.screenshot(), waiting, 'The scenery goes on while the train is paused');
+  assert.equal(await p.getAttribute('#railway', 'data-settled'), null);
+  // Without the scenery's own motion nothing is left that moves.
+  const animate = async (mode) => {
+    await p.click('#help');
+    await p.click('#animation-' + mode);
+    await p.keyboard.press('Escape');
+  };
+  await animate('off');
+  await settled();
   const before = await closeUp.screenshot();
   await p.mouse.move(640, 320);
   await p.mouse.wheel(0, -195);
@@ -107,6 +117,7 @@ try {
   await settled();
   assert.equal(await pos(), x1, 'Zoom should preserve the paused train position');
   assert.notDeepEqual(await closeUp.screenshot(), before, 'Zoom must change the rendered railway');
+  await animate('auto');
   await p.click('#reverse');
   assert.equal(await p.getAttribute('#reverse', 'aria-pressed'), 'true');
   await p.click('#play');
@@ -152,7 +163,6 @@ try {
     await p.click('#graphics-' + mode);
     assert.equal(await p.getAttribute('#graphics-' + mode, 'aria-pressed'), 'true');
     await p.waitForFunction((w) => document.getElementById('railway').width !== w, before);
-    await settled();
   };
   await choose('smoother');
   assert.ok((await pixels()) < normal);
@@ -166,6 +176,7 @@ try {
   assert.equal(await animated('off'), 'true');
   assert.equal(await animated('auto'), 'false');
   assert.notEqual(await p.textContent('#animation-hint'), hint);
+  await settled();
   assert.equal(await p.getAttribute('#graphics-detail', 'aria-pressed'), 'true', 'Graphics stay as they are');
   await p.keyboard.press('Escape');
   await p.click('#hide');

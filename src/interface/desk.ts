@@ -63,6 +63,8 @@ export interface Fleet {
   readonly selected: number;
   // Whether the player drives, or the timetable does
   readonly playing: boolean;
+  // Whether the whole table stands still until somebody starts a train
+  readonly still: boolean;
   readonly auto: boolean;
   // The route of the timetable, and the one that follows as soon as the points are clear
   readonly route?: { name: string; next?: string; over?: readonly string[] };
@@ -299,7 +301,7 @@ export function desk(
   }
   const home = projects[id].line.single ? 'Return train to station (Home)' : 'Go to approach (Home)';
   const status = (d: Driver) =>
-    d.note || (fleet.playing && !d.running && d.now < 1 ? 'Stopped' : Math.round(fleet.playing ? d.now : d.speed) + ' km/h');
+    d.note || (!d.running && d.now < 1 ? (fleet.playing ? 'Stopped' : 'Paused') : Math.round(fleet.playing ? d.now : d.speed) + ' km/h');
   function showTabs() {
     tabs.forEach((tab, i) => {
       const d = fleet.drivers[i],
@@ -370,7 +372,7 @@ export function desk(
     changeButton('sound', on ? 'sound' : 'muted', on ? 'Mute sound (M)' : 'Turn on sound (M)');
     $('sound').setAttribute('aria-pressed', String(on));
     $('mix-toggle').textContent = on ? 'Mute sound' : 'Enable sound';
-    $<HTMLButtonElement>('signal').disabled = !on || (!fleet.playing && !driver().running);
+    $<HTMLButtonElement>('signal').disabled = !on || fleet.still;
   }
   sound.notice = (message) => {
     showSound();
@@ -382,7 +384,7 @@ export function desk(
     showSound();
     if (sound.enabled && !on) count('sound_turned_on', {});
     if (sound.enabled !== on)
-      tell(on ? 'Sound off' : !fleet.playing && !driver().running ? 'Sound on when the train runs' : 'Sound on · Adjust volume in Controls (?)');
+      tell(on ? 'Sound off' : fleet.still ? 'Sound on when the train runs' : 'Sound on · Adjust volume in Controls (?)');
   };
   $('signal').onclick = () => sound.signal();
   for (const [id, channel] of [['train-volume', 'trains'], ['scenery-volume', 'scenery']] as const) {
@@ -427,7 +429,9 @@ export function desk(
       changeButton(
         'play',
         running ? 'pause' : 'play',
-        (running ? 'Pause' : 'Resume') + (fleet.drivers.length > 1 ? ' all trains' : ' train') + ' (Space)',
+        (running ? 'Pause ' : 'Resume ') +
+          (fleet.drivers.length < 2 ? 'train' : fleet.still ? 'all trains' : name) +
+          ' (Space)',
       );
     $('play').classList.toggle('stops', playing && running);
     slider.value = speed;

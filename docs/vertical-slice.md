@@ -68,7 +68,7 @@ The landscape revision kept the same vehicle models, lens, reflection environmen
 
 **Lens.** [The screen shader](../src/shaders/lens.glsl) reads scene colour and depth. It estimates crevice shading, softens surfaces away from the focused distance, adds a vignette and maps the light to the display. At dusk it reconstructs surface positions to place warm light under the station lamps and in front of the engine. These are inexpensive approximations and do not simulate independent shadows from each lamp. Toggle miniature focus with F to see the underlying model more clearly.
 
-**Paused detail.** After a pause, the camera can still orbit or zoom. When the view settles, devices with floating-point render targets average eight slightly different subpixel samples before display. The app then skips further draws until something changes. This improves the readability of very fine details. The moving scene uses a single multisampled view and can show some shimmer on the thinnest rods or wires.
+**Paused detail.** In a view opened with `still`, or with all trains paused and **Animation** off, the camera can still orbit or zoom. When the view settles, devices with floating-point render targets average eight slightly different subpixel samples before display. The app then skips further draws until something changes. This improves the readability of very fine details. The moving scene uses a single multisampled view and can show some shimmer on the thinnest rods or wires.
 
 ## Repeatable views
 

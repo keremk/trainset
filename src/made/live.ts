@@ -19,7 +19,7 @@ export interface Page extends Stage {
   building: () => boolean;
   // Draw the owner's view again
   settle: () => void;
-  state: () => { view: string; eye: number[]; center: number[]; still: boolean; dusk: boolean; s: number; route?: string };
+  state: () => { view: string; eye: number[]; center: number[]; still: boolean; paused: boolean; dusk: boolean; s: number; route?: string };
 }
 // Draw a new version once the tool has stopped writing for this long.
 const quiet = 20_000;
@@ -65,11 +65,12 @@ export function connect(kept: Kept, project: OpenProject, errors: Set<string>, p
   }
   // The same picture after a reload, with the new scenery in it
   function again() {
-    const { view, eye, center, still, dusk, s, route } = page.state();
+    const { view, eye, center, still, paused, dusk, s, route } = page.state();
     const query = new URLSearchParams({ layout: project.id, view, s: s.toFixed(2) });
     if (view === 'free') query.set('cam', [...eye, ...center].map((n) => n.toFixed(2)).join(','));
     if (route && project.line.routes.length > 1) query.set('route', route);
     if (still) query.set('still', '');
+    if (paused) query.set('paused', '');
     if (dusk) query.set('dusk', '');
     location.replace('?' + query);
   }

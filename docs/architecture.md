@@ -90,7 +90,7 @@ The primary color, vehicle number and weathering percentage retain their origina
 
 The [lens](../src/render/lens.ts) adjusts the nearest visible distance as the camera moves. This gives the depth buffer more precision for close layers of paint, lining and trim. During model turns and wider layout orbits, the [shader](../src/shaders/lens.glsl) projects the visible surface back into the previous camera view. It rejects samples from outside the image, inconsistent depths and the bounding rectangle of the moving train. A strong color change lowers the previous frame's weight.
 
-The inspector uses a lighter filter than a full-table orbit. The difference matters on cab numbers and handrails. At table distance the repeating sleepers and roof courses benefit from more smoothing. A stationary camera combines eight subpixel samples on pause and then stops rendering.
+The inspector uses a lighter filter than a full-table orbit. The difference matters on cab numbers and handrails. At table distance the repeating sleepers and roof courses benefit from more smoothing. Once nothing moves any more, a stationary camera combines eight subpixel samples and then stops rendering.
 
 The moving filter requires floating-point render targets. It shares the paused image buffer and allocates one extra eight-byte-per-pixel texture on demand, about 12.8 MiB at 1600 × 1050. Close tracking and cab views bypass that additional pass. A change of scene, size, lighting or a paused edit drops stale history. The [recorded comparisons](finishes.md#motion-and-performance) include a fixed-step image test and a separate real-time timing run.
 
@@ -125,7 +125,7 @@ An author, or an AI app, describes a motion as data: what it does, its hinge, it
 
 The [rig](../src/motion/rig.ts) writes three matrix rows and a wave for each part into a small float texture once per frame. The vertex shader reads the row of its part, or of its part in this copy. A page has room for 4,096 parts. Snow, petals, smoke and sparks are [points in the air](../src/motion/drift.ts) that the vertex shader moves from the clock alone, except for the pieces that a train whirls up, which also read the positions of up to 24 cars.
 
-[Life](../src/motion/life.ts) holds it together. It has a clock of its own, apart from the trains, so that scenery can rest while trains run. It moves walkers, keeps smoke at the chimneys when a house is moved, and puts everything back to its resting pose in Build, where people pick things up.
+[Life](../src/motion/life.ts) holds it together. It has a clock of its own, apart from the trains, so that scenery can rest while trains run, and go on while they are paused. It moves walkers, keeps smoke at the chimneys when a house is moved, and puts everything back to its resting pose in Build, where people pick things up.
 
 - A part that notices trains starts at its `reach` and lets go soon after the last car has passed. Someone who runs beside the train keeps its pace and strolls home afterwards, or turns round when the next one comes.
 - Bounds for culling and the clearance check cover every pose, with and without a train, and the whole way of whatever travels.
@@ -150,7 +150,7 @@ At that resolution, Chrome 159 on an Apple M2 averaged 57.5 fps before the chang
 
 ## Play
 
-Run follows a timetable: each train keeps to its loop or to the chosen route, so nothing can go wrong. Play replaces the timetable with one driver for each train on the same track. Run keeps its own positions meanwhile.
+Run follows a timetable: each train keeps to its loop or to the chosen route, so nothing can go wrong. Each train has its own pause. Only Build and a link with `still` stop the whole table. Play replaces the timetable with one driver for each train on the same track. Run keeps its own positions meanwhile.
 
 | File | What it does |
 | --- | --- |

@@ -10,7 +10,7 @@ const query = new URLSearchParams(location.search);
 // Links into a layout carry at least one of these. Any other address,
 // including one with a campaign tag, is the start page.
 const views =
-  'layout track parts build run play model place car view s cam frame front route pending reverse speed still clean dusk fullres adaptive motion';
+  'layout track parts build run play model place car view s cam frame front route pending reverse speed still paused clean dusk fullres adaptive motion';
 const inside = !query.has('layouts') && views.split(' ').some((name) => query.has(name));
 const boot = document.getElementById('boot')!;
 // A design tool gives the owner this link. The part after # never leaves the browser.
@@ -67,7 +67,7 @@ async function openTrack(project: OpenProject, kept?: Kept) {
         route: d.route.name,
         pending: d.pending,
         direction: d.direction,
-        still: !d.playing,
+        paused: !d.playing,
         speed,
         framing,
       }),

@@ -126,13 +126,14 @@ try {
       await page.waitForFunction(() => window.soundProbe().loops.some((rate) => rate > 1.35));
       await keys('r');
       await heard(0.85);
+      // A paused train is quiet. The meadow around it isn't, and the whistle still works.
       await keys('Space');
-      await silent();
-      assert.equal(await sessionType(), 'auto');
-      assert.equal(await page.isDisabled('#signal'), true);
-      await keys('Space');
+      await page.waitForFunction(() => window.soundProbe().loops.every((rate) => rate <= 1));
       await audible(3);
       assert.equal(await sessionType(), 'playback');
+      assert.equal(await page.isDisabled('#signal'), false);
+      await keys('Space');
+      await audible(3);
       await keys('b');
       await silent();
       await page.click('.side-view[data-id="car-1"]');

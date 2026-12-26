@@ -26,6 +26,8 @@ async function page(mobile = false) {
     hasTouch: mobile,
   });
   p.setDefaultTimeout(16000);
+  // The scenery goes on while the train is paused. Here it rests, so that the pictures settle.
+  await p.addInitScript(() => localStorage.setItem('layoutyard.animation', 'off'));
   p.on('pageerror', (err) => failures.push(err.stack));
   p.on('console', (m) => {
     if (m.type() === 'error' || /GL_INVALID|GL_OUT_OF_MEMORY|shader error/i.test(m.text()))

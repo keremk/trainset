@@ -55,6 +55,22 @@ try {
     assert.notEqual(await p.textContent('#speed'), other.split(' ')[0]);
     await p.keyboard.press('n');
     assert.equal(await p.getAttribute('[data-train="0"]', 'aria-pressed'), 'true');
+    // Each train has its own pause.
+    for (const [mine, other] of [[0, 1], [1, 0]]) {
+      await p.click(`[data-train="${mine}"]`);
+      assert.match(await p.getAttribute('#play', 'aria-label'), /^Pause (Santa Express|Night train) /);
+      await p.click('#play');
+      await waitFor(p, mine, 'Paused');
+      assert.match(await status(p, other), /km\/h/);
+      const before = await engines(p);
+      await p.waitForTimeout(700);
+      const after = await engines(p);
+      assert.equal(after[mine], before[mine], 'The paused train should stand still');
+      assert.notEqual(after[other], before[other], 'The other train should go on');
+      await p.click('#play');
+      await waitFor(p, mine, 'km/h');
+    }
+    await p.click('[data-train="0"]');
     const route = await p.textContent('#route-name');
     const count = await p.locator('#map .points').count();
     assert.ok(count > 2);

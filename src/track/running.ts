@@ -122,7 +122,7 @@ export function setStart(drive: Drive, query: URLSearchParams) {
   const pending = routeId(drive.track, query.get('pending'));
   if (pending) drive.select(pending);
   if (query.has('reverse')) drive.direction = -1;
-  if (query.has('still')) drive.playing = false;
+  if (query.has('still') || query.has('paused')) drive.playing = false;
 }
 export const halfEngine = (items: Vehicle[]) => catalog[items[0].model].length * 0.5;
 export function trackHeight(drive: Drive) {

@@ -526,6 +526,8 @@ try {
   await click('#apply-model');
   assert.equal((await models())[0], 'branch');
   const saved = await state();
+  // The scenery goes on while the train is paused. Here it rests, so that the pictures settle.
+  await p.evaluate(() => localStorage.setItem('layoutyard.animation', 'off'));
   await p.reload();
   await ready();
   assert.deepEqual(await state(), saved);

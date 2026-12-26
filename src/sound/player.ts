@@ -99,7 +99,8 @@ function voice(context: AudioContext, output: AudioNode, sample: Ready, loop: bo
 export interface Traffic {
   readonly drivers: readonly Driver[];
   readonly selected: number;
-  readonly paused: boolean;
+  // The whole table stands still. A train that only pauses is quiet by itself.
+  readonly still: boolean;
   // The main train stands at a buffer stop until it turns back.
   readonly waiting: boolean;
 }
@@ -295,7 +296,7 @@ export function railwaySound(
   // A horn press can arrive before the first animation frame after unmuting.
   // Keep the railway running even on browsers missing part of the Web Audio API.
   function playback() {
-    if (!enabled || hidden || traffic.paused) return;
+    if (!enabled || hidden || traffic.still) return;
     if (!playing) {
       clearTimeout(suspend);
       try {
@@ -318,11 +319,11 @@ export function railwaySound(
     toggle() {
       enabled = !enabled;
       if (!enabled) return silence();
-      if (!traffic.paused) {
+      if (!traffic.still) {
         playback();
         return;
       }
-      // Unlock Web Audio during the tap, but wait for the train to run before taking playback.
+      // Unlock Web Audio during the tap, but wait for a train to start before taking playback.
       try {
         resume();
         silence();
@@ -347,7 +348,7 @@ export function railwaySound(
       playing?.replace(changed);
     },
     update(cab: boolean) {
-      if (traffic.paused && playing) silence();
+      if (traffic.still && playing) silence();
       else if (enabled) playback()?.update(cab);
     },
     silence,

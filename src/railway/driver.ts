@@ -12,7 +12,7 @@ export interface Driver {
   readonly top: number;
   speed: number;
   direction: number;
-  // In Run all trains start and stop together.
+  // Stopping a train leaves the others and the scenery alone.
   running: boolean;
   // How fast it really goes, and why it stands
   readonly now: number;

@@ -7,8 +7,8 @@ import { RouteService, halfEngine, unit, serviceSpeed } from './track/running.ts
 import { catalog, isVehicle, modelIds } from './railway/catalog.ts';
 import { Movement, stationStart, wrap } from './railway/line.ts';
 import { Train } from './vehicles/train.ts';
-import { framesOf, otherTrains, runOthers } from './vehicles/others.ts';
-import { timetable } from './railway/timetable.ts';
+import { framesOf, otherTrains } from './vehicles/others.ts';
+import { runOthers, timetable, type Table } from './railway/timetable.ts';
 import type { Driver } from './railway/driver.ts';
 import { signalling } from './play/signalling.ts';
 import { Play } from './play/play.ts';
@@ -138,7 +138,8 @@ async function start(kept?: Kept, recovery?: Recovery) {
     ? undefined
     : new RouteService(workshop.current.train, query, line, project.speed);
   const motion = service ?? new Movement();
-  motion.paused = query.has('still');
+  const everything: Table = { still: query.has('still') };
+  motion.paused = query.has('paused');
   if (!service) motion.speed = serviceSpeed(query, project.speed);
   if (!service && query.has('reverse')) motion.direction = -1;
   if (!service && query.has('front') && Number.isFinite(Number(query.get('front'))))
@@ -179,9 +180,14 @@ async function start(kept?: Kept, recovery?: Recovery) {
   );
   const camera = nav.camera;
   // In Run the trains keep to the timetable. In Play each one does what its driver says.
-  const scheduled = timetable(project, motion, train, others);
+  const scheduled = timetable(project, everything, motion, train, others);
   let selected = 0;
-  const still = () => (play.active ? play.still : motion.paused);
+  // Whether nothing moves, so the picture can be refined and then stay as it is. The scenery goes
+  // on without the trains, unless its animation is off.
+  const still = () =>
+    play.active
+      ? !life.share && play.still
+      : everything.still || (!life.share && !scheduled.some((d) => d.running));
   const fleet: Fleet = {
     get drivers(): readonly Driver[] {
       return play.active ? play.drivers : scheduled;
@@ -191,6 +197,9 @@ async function start(kept?: Kept, recovery?: Recovery) {
     },
     get playing() {
       return play.active;
+    },
+    get still() {
+      return !play.active && everything.still;
     },
     get auto() {
       return play.auto;
@@ -223,8 +232,8 @@ async function start(kept?: Kept, recovery?: Recovery) {
       get selected() {
         return selected;
       },
-      get paused() {
-        return still();
+      get still() {
+        return fleet.still;
       },
       get waiting() {
         return !play.active && !!service?.drive.wait;
@@ -364,7 +373,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
   const render = lens(renderer, camera, railway.lamps, region.bounds, look);
   let builder: Builder | undefined;
   let resume:
-    | { view: View; id: string; paused: boolean; eye: T.Vector3; center: T.Vector3; fov: number }
+    | { view: View; id: string; still: boolean; eye: T.Vector3; center: T.Vector3; fov: number }
     | undefined;
   const resolution = new Resolution(graphics(query));
   // Someone who asked the system for less motion gets a scenery that stands still, unless they choose more here.
@@ -388,11 +397,8 @@ async function start(kept?: Kept, recovery?: Recovery) {
       restart() {
         if (play.active) return play.restore(true);
         if (selected) driver().direction = 1;
-        else if (service) {
-          const { paused } = service;
-          service.approach();
-          service.paused = paused;
-        } else motion.distance = stationStart;
+        else if (service) service.approach();
+        else motion.distance = stationStart;
         refresh();
         nav.mode('follow');
         ui.tell(selected ? driver().name : service ? 'Station approach' : project.title);
@@ -446,7 +452,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
         route: service?.drive.route.name ?? 'station',
         pending: service?.drive.pending,
         direction: motion.direction,
-        still: builder?.active ? !!resume?.paused : motion.paused,
+        paused: motion.paused || (builder?.active ? !!resume?.still : everything.still),
         dusk,
         speed: motion.speed,
       });
@@ -457,7 +463,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
     if (e.target instanceof Element && e.target.closest('[data-track]')) showTrack();
   });
   let travelled = 0,
-    // Seconds that the trains ran. The scenery has its own clock, which can stand still.
+    // Seconds that the table was alive. The scenery has its own clock, which can stand still.
     clock = 0;
   const benchmark = query.has('benchmark');
   let width = 1,
@@ -511,12 +517,12 @@ async function start(kept?: Kept, recovery?: Recovery) {
     resume = {
       view: nav.view,
       id: train.items[nav.subject].id,
-      paused: motion.paused,
+      still: everything.still,
       eye: camera.position.clone(),
       center: nav.controls.target.clone(),
       fov: camera.fov,
     };
-    motion.paused = true;
+    everything.still = true;
     sound.silence();
     nav.building = true;
     life.hold(true);
@@ -548,7 +554,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
       run: (chosen, playing) => {
         if (!playing) trackPage('run', id);
         const previous = resume!;
-        motion.paused = previous.paused;
+        everything.still = previous.still;
         nav.building = false;
         life.hold(false);
         document.getElementById('desk')!.hidden = false;
@@ -654,7 +660,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
       motion.advance(dt);
       train.update(motion.distance, clock, dt);
       runOthers(others, dt, clock);
-      const fastest = Math.max(0, ...others.map((o) => o.speed));
+      const fastest = Math.max(0, ...others.map((o) => (o.paused ? 0 : o.speed)));
       travelled += Math.max(Math.abs(motion.distance - before), (fastest / 3.6) * dt);
       play.follow(scheduled);
     }
@@ -671,7 +677,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
     activeCamera.updateMatrix();
     sound.update(nav.view === 'cab');
     // Orbit damping, zoom and keyboard travel must still work while the clock is stopped.
-    // Avoid rendering and updating the DOM when the paused scene has settled.
+    // Avoid rendering and updating the DOM when a scene without motion has settled.
     const changed =
       dirty ||
       wasMoving ||
@@ -679,7 +685,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
       Math.abs(lastFocus - focusDistance) > 1e-6 ||
       activeCamera.matrix.elements.some((value, i) => Math.abs(value - lastView.elements[i]) > 1e-7);
     if (changed) stillIndex = 0;
-    // Once the view settles, refine the paused photograph and then stop drawing.
+    // Once the view settles, refine the still photograph and then stop drawing.
     const refine = quiet && !changed && stillIndex < stillSamples;
     if (changed || refine) {
       if (dirty) ui.update();
@@ -713,7 +719,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
     wasMoving = !quiet;
     if (frames === 0) {
       boot.classList.add('ready');
-      if (!motion.paused && !play.active && !builder?.active && !query.has('clean')) ui.welcome();
+      if (scheduled[0].running && !play.active && !builder?.active && !query.has('clean')) ui.welcome();
       performance.mark('railway-ready');
       if (import.meta.env.DEV)
         console.info('Railway ready', renderer.info.render.calls, renderer.info.render.triangles);
@@ -727,7 +733,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
   });
   canvas.addEventListener('webglcontextlost', () => {
     sound.silence();
-    motion.paused = true;
+    everything.still = true;
     boot.classList.remove('ready');
     boot.textContent = 'Restoring the railway…';
   });
@@ -828,7 +834,8 @@ async function start(kept?: Kept, recovery?: Recovery) {
         view: nav.view,
         eye: camera.position.toArray(),
         center: nav.controls.target.toArray(),
-        still: motion.paused,
+        still: everything.still,
+        paused: motion.paused,
         dusk,
         s: motion.distance,
         route: service?.drive.route.name,

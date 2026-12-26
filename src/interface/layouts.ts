@@ -7,7 +7,7 @@ export interface Handoff {
   route: string;
   pending?: string;
   direction: number;
-  still: boolean;
+  paused: boolean;
   speed: number;
   dusk?: boolean;
   framing?: number[];
@@ -15,7 +15,7 @@ export interface Handoff {
 export function switchView(
   id: string,
   track: boolean,
-  { front, route, pending, direction, still, speed, dusk, framing }: Handoff,
+  { front, route, pending, direction, paused, speed, dusk, framing }: Handoff,
 ) {
   const params = new URLSearchParams({ layout: id, front: front.toFixed(5) });
   if (track) params.set('track', '');
@@ -28,7 +28,8 @@ export function switchView(
     if (pending) params.set('pending', pending);
     params.set('route', route);
   }
-  if (still) params.set('still', '');
+  // Only the train. "still" would also stop the scenery and the other trains.
+  if (paused) params.set('paused', '');
   if (direction < 0) params.set('reverse', '');
   if (dusk || (new URLSearchParams(location.search).has('dusk') && !track)) params.set('dusk', '');
   location.search = params.toString();

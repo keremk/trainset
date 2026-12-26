@@ -2,7 +2,7 @@
 
 A layout with a train that runs through a frozen village looks like a photograph. Give every layout 8 to 15 things that move, and at
 least two that notice the train. You describe a motion in a few words, and the app does the rest: it is smooth at any speed of the
-computer, costs almost nothing, stops when the owner chooses less animation, and stands still when the trains are paused.
+computer, costs almost nothing, stops when the owner chooses less animation, and goes on while a train is paused.
 
 Choose what belongs to this place, and spread it over the table so that every view has something:
 

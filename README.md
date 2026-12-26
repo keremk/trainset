@@ -67,11 +67,11 @@ Applied edits and saved variants are stored locally for this browser and address
 
 ## Run
 
-Run restores the previous speed, direction and play or pause state. For a still look at the train, start at [the station](http://127.0.0.1:5187/?still). Press Space to start it moving.
+Run restores the previous speed, direction and play or pause state. For a still look at the train, start at [the station](http://127.0.0.1:5187/?still). Everything on the table waits there. Press Space to start it all.
 
 **Press M or tap the speaker to listen.** Try the Station camera as a train passes, then Cab to hear the difference. Engines and wheels follow the train's speed and position. Christmas in Lapland has a steam train in the winter wind, Falkenried has a short steam whistle and meadow birds, Bernina Pass has an electric train in the mountain wind, Kyoto has high-speed trains by the river, and Montana has a long steam whistle over the prairie.
 
-Each visit starts muted. The **?** panel remembers separate volumes for trains and scenery in this browser. Pausing, entering Build or hiding the tab silences the railway. On the site, only the sounds needed for the current layout load when you turn them on.
+Each visit starts muted. The **?** panel remembers separate volumes for trains and scenery in this browser. A paused train is quiet while the scenery and the other trains go on. Entering Build or hiding the tab silences the railway. On the site, only the sounds needed for the current layout load when you turn them on.
 
 In **? → Controls → Graphics**, **Auto** adjusts resolution and distant detail as the train runs. **Smoother** favors motion and **More detail** favors sharpness. The choice applies immediately and stays in this browser across layouts. Try [tracking the tanker](http://127.0.0.1:5187/?car=1&s=36) to compare the lettering in motion.
 
@@ -85,7 +85,7 @@ In **? → Controls → Graphics**, **Auto** adjusts resolution and distant deta
 | Choose a train | Click its button above the speed, click the train in the scene or on the track board, or press N. Speed, direction and the cameras then belong to that train. |
 | Choose a camera | 1 Orbit · 2 Follow · 3 Cab · 4 Station · 5 Bridge · 6 Layout · 7 Ski run on Bernina Pass |
 | Follow the next or previous car | Left or right arrow, or the arrows beside the car name |
-| Pause, reverse, adjust speed | Space, R, up or down arrow, or the speed slider. All trains start and pause together. |
+| Pause, reverse, adjust speed | Space, R, up or down arrow, or the speed slider. Pausing stops only the chosen train. The other trains and the scenery go on. |
 | Change the route | Click points on the track board. **Next route** shows while the train still has to clear them. |
 | Sound on or off | M or the speaker button |
 | Whistle or horn | T or the horn button while the train runs with sound on |
@@ -95,7 +95,7 @@ In **? → Controls → Graphics**, **Auto** adjusts resolution and distant deta
 
 To inspect the planting, try [the station verge](http://127.0.0.1:5187/?still&cam=-5,2.4,42.5,6,1.85,34&s=32), [the riverside spruce](http://127.0.0.1:5187/?still&cam=-48,6.7,37,-40.5,5.85,26&s=32) or [the woodland path](http://127.0.0.1:5187/?still&cam=6,5,13,22,3.8,11&s=32). These are starting points for the Orbit camera. Press 2 to follow the locomotive and Space to set it moving.
 
-While paused, let the camera settle for a moment. On supported devices the view averages eight samples for smoother edges, then stops drawing. Cab looks forward along the engine, including when reversing. Drag to turn around.
+For the sharpest picture, open a view with `still` in its address, or pause every train with **Animation** off, and let the camera settle for a moment. On supported devices the view averages eight samples for smoother edges, then stops drawing. Cab looks forward along the engine, including when reversing. Drag to turn around.
 
 ## Play
 
