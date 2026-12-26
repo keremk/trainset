@@ -32,7 +32,7 @@ to fill in.
    unavailable, as it may be in Claude, explain the limit and finish with the built-in sounds. No other service is required.
 7. **Improve.** Read [look](references/look.md). Take pictures with `look`, name what is wrong, fix it, and repeat. The first version is never good enough.
 8. **Hand over.** Tell the owner what you built, name two or three views to try, and mention that they can move and repaint things in
-   Build, turn on sound in Run, see the parts list, and download the layout as a file.
+   Build, turn on sound in Run, see the parts list, and export the layout as a zip file.
 
 From step 6 on the owner may be away for hours. Work through to the end without questions, and decide small things yourself. Mention them
 at the end.

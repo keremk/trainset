@@ -1,44 +1,68 @@
-// Save a copy of a layout, or delete it.
+// Export, import or delete a layout of the owner.
 import { modal, modalHead, type UiDialogElement } from '../interface/controls.ts';
-import { download, load, remove } from '../project/store.ts';
+import { layoutUrl } from '../interface/layouts.ts';
+import { load, remove } from '../project/store.ts';
+import { exportLayout, importLayout } from '../project/transfer.ts';
 import { track } from '../analytics/analytics.ts';
 
-export async function manage(root: HTMLElement, id: string) {
+type Say = (text: string) => void;
+
+export async function exportOwn(id: string, say: Say) {
   // A Run tab can receive new recordings while the start page is open. Read the
   // current copy here instead of retaining every layout's audio on the start page.
   const kept = await load(id).catch(() => undefined);
+  if (!kept?.draft) return location.reload();
+  try {
+    const name = await exportLayout({ ...kept, draft: kept.draft });
+    if (!name) return;
+    track('layout_file', { action: 'downloaded' });
+    say(`Exported as ${name}. Bring it back any time with Import a layout.`);
+  } catch (e) {
+    console.warn(e);
+    say('The layout could not be exported. Try another folder.');
+  }
+}
+
+export async function importOwn(file: File, say: Say) {
+  try {
+    const { id, track: plan, approved, files } = await importLayout(file);
+    track('layout_file', { action: 'opened' });
+    location.assign(layoutUrl(id, plan && approved === plan.revision && Object.keys(files).length ? 'run' : 'track'));
+  } catch (e) {
+    say((e as Error).message);
+  }
+}
+
+export async function askDelete(root: HTMLElement, id: string) {
+  const kept = await load(id).catch(() => undefined);
   if (!kept) return location.reload();
-  const { draft, saved } = kept;
+  const { draft } = kept;
   root.querySelector('#manage')?.remove();
-  const title = draft?.title ?? 'New layout';
-  const when = new Date(saved).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   root.insertAdjacentHTML(
     'beforeend',
     modal(
       'manage',
-      modalHead(title, 'close-manage', 'Close') +
-        `<div id="keep-or-go"><p>This browser saved the layout on ${when}. Download a file to keep a backup or open it in another browser.${draft?.sounds ? ' The file includes your custom sounds.' : ''}</p>
-        <div class="actions"><button type="button" id="ask-delete">Delete layout</button>${draft ? '<button type="button" id="save-file" class="primary">Download file</button>' : ''}</div></div>
-        <div id="really" hidden><p>Delete ${title}? Its track, scenery, sounds and your own changes are removed from this browser. You can’t undo this.</p>
-        <div class="actions"><button type="button" id="keep-it">Keep it</button><button type="button" id="delete-it" class="primary">Delete layout</button></div></div>`,
+      modalHead(`Delete ${draft?.title ?? 'New layout'}?`, 'close-manage', 'Close') +
+        `<p>${draft ? 'Its track, scenery, sounds and your own changes are removed from this browser.' : 'It is removed from this browser.'} You can’t undo this.</p>
+        ${draft ? '<p>To keep a copy, export it first.</p>' : ''}
+        <p id="manage-reply" role="status"></p>
+        <div class="actions">${draft ? '<button type="button" id="export-first">Export layout</button>' : ''}<button type="button" id="keep-it">Keep it</button><button type="button" id="delete-it">Delete layout</button></div>`,
+      '#keep-it',
     ),
   );
   const $ = <E extends HTMLElement>(q: string) => root.querySelector<E>(q)!;
   const dialog = $<UiDialogElement>('#manage');
-  const ask = (yes: boolean) => {
-    $('#keep-or-go').hidden = yes;
-    $('#really').hidden = !yes;
-    $(yes ? '#keep-it' : '#ask-delete').focus();
-  };
-  if (draft) $('#save-file').onclick = () => {
-    download(draft);
-    track('layout_file', { action: 'downloaded' });
-  };
-  $('#ask-delete').onclick = () => ask(true);
-  $('#keep-it').onclick = () => ask(false);
+  const say: Say = (text) => ($('#manage-reply').textContent = text);
+  if (draft) $('#export-first').onclick = () => exportOwn(id, say);
+  $('#keep-it').onclick = () => (dialog.open = false);
   $('#delete-it').onclick = async () => {
-    await remove(id);
-    location.replace(location.pathname);
+    try {
+      await remove(id);
+    } catch {
+      return say('This browser could not delete the layout. Reload the page and try again.');
+    }
+    // Back to the page it was deleted from
+    location.replace(location.pathname + (root.classList.contains('yard') ? '?layouts' : ''));
   };
   dialog.open = true;
 }

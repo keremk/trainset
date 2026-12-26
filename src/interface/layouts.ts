@@ -1,4 +1,4 @@
-import { projects } from '../railway/projects.ts';
+import { projects, starters } from '../railway/projects.ts';
 import type { UiMenuElement } from './controls.ts';
 import { icon } from './icons.ts';
 
@@ -58,7 +58,7 @@ export function brand(id: string, mode: Mode) {
       <ui-menu-radio-group value="${id}">${Object.keys(projects)
         .map(
           (key) =>
-            `<ui-menu-radio-item value="${key}">${projects[key].title}<small>${projects[key].place}</small></ui-menu-radio-item>`,
+            `<ui-menu-radio-item value="${key}">${projects[key].title}<small>${Object.hasOwn(starters, key) ? projects[key].place : 'My layout'}</small></ui-menu-radio-item>`,
         )
         .join('')}</ui-menu-radio-group>
       <ui-menu-separator></ui-menu-separator>

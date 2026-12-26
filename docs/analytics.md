@@ -49,7 +49,7 @@ Only after a Yes. Each one also carries the `section` and `layout` of its page.
 | `design_opened` | Design with AI opens | |
 | `connect_opened` | The steps to connect an AI app are shown | `app` |
 | `design_sent` | A request is opened in an AI app | `app` |
-| `layout_file` | A layout file is opened or downloaded | `action` |
+| `layout_file` | A layout is imported (`opened`) or exported (`downloaded`) | `action` |
 | `layout_edited` | A change to the train or scenery is applied | `what`, the type of the edit |
 | `sound_turned_on` | The sound is turned on | |
 | `parts_list_used` | The parts list is copied or printed | `how` |

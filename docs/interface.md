@@ -10,6 +10,8 @@ Every layout is a coach. A clip of the running train plays in its window, and th
 
 The bottom row and **All layouts** show every table from above at one scale. The rule on All layouts marks 1 metre. Era filters appear there once there are six layouts.
 
+The owner's layouts come first. The bottom row names both groups, **My layouts** and **Starters**, as soon as there is one. The names stand above the tables, where they take no width on a phone, and stay in view while their group scrolls. On a phone on its side they stand beside the tables. On the coach and in All layouts a yellow **My layout** label has **Export layout** and **Delete** beside it. The label is the same on every livery. Delete always asks first, with the focus on **Keep it**.
+
 The bare address opens the start page. A link with a layout, view or model opens that view directly, so older links still work. The page loads pictures and clips only. The 3D code arrives with the first layout.
 
 ## Colors

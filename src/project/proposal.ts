@@ -3,7 +3,8 @@ import { icon } from '../interface/icons.ts';
 import type { Network } from '../track/network.ts';
 import type { Draft, Suggestion } from './draft.ts';
 import { factsOf } from './facts.ts';
-import { download, keep, load } from './store.ts';
+import { keep, load } from './store.ts';
+import { exportLayout } from './transfer.ts';
 
 const order: Suggestion['kind'][] = ['train', 'building', 'people', 'scenery'];
 const kinds = { train: 'Train', building: 'Buildings', people: 'People', scenery: 'Scenery' };
@@ -52,11 +53,22 @@ export function proposal(panel: HTMLElement, { draft, track, scenery }: Proposal
     <footer>
       <p id="reply" role="status">${answer}</p>
       ${agreed ? `<button type="button" id="show-made" class="main">${built ? 'Show scenery' : 'Open the table'}</button>` : ''}
-      <button type="button" id="save-file">${icon('save')}Download layout file</button>
+      <button type="button" id="export-layout">${icon('export')}Export layout</button>
+      <p id="exported" role="status"></p>
     </footer>`;
   const made = panel.querySelector<HTMLButtonElement>('#show-made');
   if (made) made.onclick = scenery;
-  panel.querySelector<HTMLButtonElement>('#save-file')!.onclick = () => download(draft);
+  const exported = panel.querySelector('#exported')!;
+  panel.querySelector<HTMLButtonElement>('#export-layout')!.onclick = async () => {
+    try {
+      // This page can hold a newer draft than a browser without free space could save.
+      const name = await exportLayout({ ...(await load(draft.id).catch(() => undefined)), draft });
+      if (name) exported.textContent = `Exported as ${name}.`;
+    } catch (e) {
+      console.warn(e);
+      exported.textContent = 'The layout could not be exported. Try another folder.';
+    }
+  };
 }
 
 // The owner's drawing stays in this browser. It lies on the table's edge for comparison.

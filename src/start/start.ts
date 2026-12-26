@@ -7,7 +7,7 @@ import { open, projects, starters, tableSize } from '../railway/projects.ts';
 import type { UiDialogElement } from '../interface/controls.ts';
 import { artwork, type Artwork } from './media.ts';
 import { sketchToTrack } from './sketch.ts';
-import { privacyLinks, track, trackPage } from '../analytics/analytics.ts';
+import { privacyLinks, trackPage } from '../analytics/analytics.ts';
 
 // Where to crop the window, how large the table stands under it, and whether
 // the window band has its own color and belt line.
@@ -34,8 +34,8 @@ interface Coach {
   zoom: number;
   belt?: boolean;
   stage: Stage;
-  // Made with an AI app and kept in this browser
-  own?: boolean;
+  // Made with an AI app or imported, and kept in this browser. Without a draft there is nothing to export.
+  own?: 'draft' | 'empty';
 }
 const drawnTrack = 'drawn';
 
@@ -54,6 +54,7 @@ const helpText = `
     <div><dt>Turn a layout</dt><dd>Drag the table, or use ← and → on it</dd></div>
     <div><dt>Next coach</dt><dd>Scroll sideways, or use ← and →</dd></div>
     <div><dt>Design with AI</dt><dd>Turn your own drawing into a layout with Claude, ChatGPT or Codex</dd></div>
+    <div><dt>My layouts</dt><dd>The ones you made or imported. Export one as a zip file, then import it in any browser</dd></div>
   </dl>
   <p>This browser saves your changes for each layout separately.</p>
   ${privacyLinks()}`;
@@ -78,7 +79,7 @@ async function ownCoaches(): Promise<Coach[]> {
     const { id, draft, pictures } = own;
     const nothing = { still: '', turns: [], top: '', thumb: '' };
     const waiting: Coach = {
-      ...{ id, own: true, title: draft?.title ?? 'New layout', place: draft?.setting.place ?? '', era: '' },
+      ...{ id, own: draft ? 'draft' : 'empty', title: draft?.title ?? 'New layout', place: draft?.setting.place ?? '', era: '' },
       description: 'Your AI app is working on the first track. It appears here as soon as it’s ready.',
       ...{ art: nothing, focus: 50, zoom: 1, stage: 'waiting' },
     };
@@ -92,7 +93,7 @@ async function ownCoaches(): Promise<Coach[]> {
       const { title, description, place, era, track } = project;
       return [
         {
-          ...{ id, own: true, title, place, era, stage, track: track.title, size: tableSize(project) },
+          ...{ id, own: 'draft', title, place, era, stage, track: track.title, size: tableSize(project) },
           description:
             built
               ? description
@@ -109,7 +110,7 @@ async function ownCoaches(): Promise<Coach[]> {
     } catch (e) {
       // One damaged layout must not hide the others. Its owner can still remove it.
       console.warn(id, e);
-      return [{ ...waiting, description: 'This layout can’t be shown, because its data is damaged. You can download or delete it.' }];
+      return [{ ...waiting, description: 'This layout can’t be shown, because its data is damaged. You can export or delete it.' }];
     }
   });
 }
@@ -132,6 +133,19 @@ export async function start(query: URLSearchParams) {
   // The pictures from above include a rim of one scene unit on each side.
   const width = ({ size = [2.4, 1.2] }: Coach) => `--table:${(size[0] + 0.023).toFixed(3)}`;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const owner = ({ id, title, own }: Coach) =>
+    own
+      ? `<div class="owner"><span class="tag">My layout</span>${
+          own === 'draft'
+            ? `<button type="button" data-export="${id}" aria-label="Export layout: ${title}">${icon('export')}<span>Export<span> layout</span></span></button>`
+            : ''
+        }<button type="button" data-delete="${id}" aria-label="Delete layout: ${title}">${icon('delete')}Delete</button></div>`
+      : '';
+
+  const above = (c: Coach) =>
+    `<button type="button" data-to="${c.id}" data-livery="${c.id}" style="${width(c)}">${c.art.thumb ? `<img src="${c.art.thumb}" alt="" style="view-transition-name:above-${c.id}">` : icon('pencil')}<span>${c.title}</span></button>`;
+  const group = (name: string, coaches: Coach[]) =>
+    `<div class="group" role="group" aria-label="${name}"><b aria-hidden="true">${name}</b><div>${coaches.map(above).join('')}</div></div>`;
 
   root.innerHTML = `
   <header>
@@ -172,14 +186,11 @@ export async function start(query: URLSearchParams) {
         ${clip ? `<video data-src="${clip}" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>` : ''}
       </a></div>
       <div class="below">
+        ${owner(coach)}
         <h2${title.length > 13 ? ' class="long"' : ''}>${title}</h2>
         <p>${description}</p>
         <dl>${facts.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>
-        <div class="go"><a class="main" href="${layoutUrl(id, to)}">${main}</a>${links}${
-          coach.own
-            ? `<button type="button" data-more="${id}" title="More" aria-label="More for ${title}">${icon('more')}</button>`
-            : ''
-        }</div>
+        <div class="go"><a class="main" href="${layoutUrl(id, to)}">${main}</a>${links}</div>
         ${
           stage === 'finished'
             ? `<div class="table" style="--zoom:${zoom}">
@@ -200,29 +211,26 @@ export async function start(query: URLSearchParams) {
       <div class="below">
         <h2 class="long">Your own layout</h2>
         <p>Draw a track on paper and say where and when it runs. Claude, ChatGPT or Codex builds it from real Märklin track, with a parts list. Then come the land, the buildings and the trains.</p>
-        <div class="go"><button type="button" class="main" data-design>Design with AI</button><button type="button" id="open-file">Open a layout file</button></div>
-        <p id="file-reply" role="status"></p>
-        <input type="file" id="layout-file" accept=".json,application/json" hidden>
+        <div class="go"><button type="button" class="main" data-design>Design with AI</button><button type="button" data-import>Import a layout</button></div>
       </div>
     </section></main>
   <nav id="shelf" aria-label="Layouts from above">
-    <div>${all
-      .map(
-        (c) =>
-          `<button type="button" data-to="${c.id}" data-livery="${c.id}" style="${width(c)}">${c.art.thumb ? `<img src="${c.art.thumb}" alt="" style="view-transition-name:above-${c.id}">` : icon('pencil')}<span>${c.title}</span></button>`,
-      )
-      .join('')}<button type="button" class="fresh" data-to="${fresh}">${icon('add')}<span>New</span></button></div>
+    <div>${
+      own.length ? group('My layouts', own) + group('Starters', all.slice(own.length)) : all.map(above).join('')
+    }<button type="button" class="fresh" data-to="${fresh}">${icon('add')}<span>New</span></button></div>
     <button type="button" id="open-yard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 4h11v7H3zM17 4h4v7h-4zM3 14h6v6H3zM12 14h9v6h-9z"/></svg>All layouts</button>
   </nav>
   <section id="yard" aria-label="All layouts" class="${ids.length < 3 ? 'few' : ''}">
-    <div class="lead"><h2>${ids.length} layouts from above</h2><div class="metre">1 metre</div><div id="eras" class="segments" role="group" aria-label="Era"></div></div>
+    <div class="lead"><h2>${ids.length} layouts from above</h2><button type="button" data-import>Import a layout</button><div class="metre">1 metre</div><div id="eras" class="segments" role="group" aria-label="Era"></div></div>
     <div id="wall">${all
       .map(
         (c) =>
-          `<button type="button" class="field" data-to="${c.id}" data-livery="${c.id}" data-era="${c.era}" style="${width(c)}"><span>${c.art.top ? `<img loading="lazy" src="${c.art.top}" alt="" style="view-transition-name:above-${c.id}">` : icon('pencil')}</span><span class="facts"><b>${c.title}</b><span>${c.place}</span><span>${measure(c)}</span></span></button>`,
+          `<div class="plot" data-livery="${c.id}" data-era="${c.era}" style="${width(c)}">${owner(c)}<button type="button" class="field" data-to="${c.id}"><span>${c.art.top ? `<img loading="lazy" src="${c.art.top}" alt="" style="view-transition-name:above-${c.id}">` : icon('pencil')}</span><span class="facts"><b>${c.title}</b><span>${c.place}</span><span>${measure(c)}</span></span></button></div>`,
       )
-      .join('')}<button type="button" class="field fresh" data-design><span>${icon('add')}</span><span class="facts"><b>Design with AI</b><span>From your own drawing</span></span></button></div>
-  </section>`;
+      .join('')}<div class="plot fresh"><button type="button" class="field" data-design><span>${icon('add')}</span><span class="facts"><b>Design with AI</b><span>From your own drawing</span></span></button></div></div>
+  </section>
+  <p id="file-reply" role="status"></p>
+  <input type="file" id="layout-file" accept=".zip,.json,application/zip,application/json" hidden>`;
   document.body.append(root);
 
   const $ = <E extends HTMLElement = HTMLElement>(selector: string) => root.querySelector<E>(selector)!;
@@ -314,7 +322,7 @@ export async function start(query: URLSearchParams) {
     b.onclick = () =>
       change(() => {
         for (const other of every('#eras button')) other.setAttribute('aria-pressed', String(other === b));
-        for (const field of every('.field')) field.hidden = era !== 'All' && field.dataset.era !== era;
+        for (const plot of every('.plot')) plot.hidden = era !== 'All' && plot.dataset.era !== era;
       });
     $('#eras').append(b);
   }
@@ -424,24 +432,22 @@ export async function start(query: URLSearchParams) {
   };
   const design = async () => (await import('./design.ts')).openDesign(root);
   for (const b of every('[data-design]')) b.onclick = design;
-  for (const b of every('[data-more]'))
-    b.onclick = async () => (await import('./manage.ts')).manage(root, b.dataset.more!);
+  // What happened to a file. It goes away by itself.
+  let quiet = 0;
+  const say = (text: string) => {
+    clearTimeout(quiet);
+    $('#file-reply').textContent = text;
+    quiet = window.setTimeout(() => ($('#file-reply').textContent = ''), 12_000);
+  };
+  const manage = () => import('./manage.ts');
+  for (const b of every('[data-export]')) b.onclick = async () => (await manage()).exportOwn(b.dataset.export!, say);
+  for (const b of every('[data-delete]')) b.onclick = async () => (await manage()).askDelete(root, b.dataset.delete!);
   const file = $<HTMLInputElement>('#layout-file');
-  $('#open-file').onclick = () => file.click();
+  for (const b of every('[data-import]')) b.onclick = () => file.click();
   file.onchange = async () => {
     const [picked] = file.files ?? [];
     file.value = '';
-    if (!picked) return;
-    const { openFile } = await import('../project/store.ts');
-    try {
-      const id = await openFile(picked);
-      track('layout_file', { action: 'opened' });
-      const { draft } = (await (await import('../project/store.ts')).load(id))!;
-      const ready = draft?.track && draft.approved === draft.track.revision && Object.keys(draft.files).length;
-      location.assign(layoutUrl(id, ready ? 'run' : 'track'));
-    } catch (e) {
-      $('#file-reply').textContent = (e as Error).message;
-    }
+    if (picked) await (await manage()).importOwn(picked, say);
   };
   window.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;

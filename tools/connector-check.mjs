@@ -13,6 +13,7 @@ import { chromium } from 'playwright-core';
 import { card } from './card.mjs';
 import { chat } from './chat.mjs';
 import { serveSite } from './site.mjs';
+import { unwrap } from '../src/project/transfer.ts';
 import { attachSound } from '../plugin/skills/layout-yard/scripts/attach-sound.mjs';
 
 const live = process.argv.includes('--live');
@@ -208,7 +209,7 @@ try {
   assert.match((await good('list_parts', { project })).text, /24\d\d\d/);
   // The page has nothing to press. It follows what was said in the conversation.
   await page.getByText('Do you like it? Say so in your chat').waitFor();
-  assert.equal(await page.locator('#proposal button').count(), 1, 'Only the download');
+  assert.equal(await page.locator('#proposal button').count(), 1, 'Only the export');
   await good('start_scenery', { project, track: 1 });
   await page.waitForSelector('#show-made');
   await talk.show('propose_track', { project, design }, track.answer);
@@ -354,7 +355,7 @@ try {
   // the change made in the other tab after this page loaded.
   const start = await context.newPage();
   await start.goto(origin + '/#' + id);
-  await start.waitForSelector('[data-more="' + id + '"]');
+  await start.waitForSelector('.coach [data-export="' + id + '"]');
   await page.bringToFront();
   const restored = await good('write_sound', { project, slot: 'horn', restore: attached.revision });
   const all = await waitForSave(JSON.parse(restored.text).revision, true);
@@ -402,11 +403,12 @@ try {
   assert.equal(saved.sounds.horn.text, mp3);
   await alone.click('#sound');
   await hear(alone, 3.5);
-  await start.click('[data-more="' + id + '"]');
-  assert.match(await start.textContent('#keep-or-go'), /includes your custom sounds/);
+  // Nobody can answer the save dialog of the system here.
+  await start.evaluate(() => (window.showSaveFilePicker = undefined));
   const download = start.waitForEvent('download');
-  await start.click('#save-file');
-  const backup = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+  await start.click('.coach [data-export="' + id + '"]');
+  const zipped = await readFile(await (await download).path());
+  const backup = await unwrap(new Uint8Array(zipped));
   assert.equal(backup.sounds.horn.text, mp3);
   assert.equal(backup.key, undefined);
   assert.equal(backup.working, undefined);
@@ -432,7 +434,7 @@ try {
       if (/^https?:/.test(request.url())) requests.push(request.url());
     });
     await portable.goto(pathToFileURL('dist/falkenried.html').href);
-    await portable.setInputFiles('#layout-file', layoutFile(backup));
+    await portable.setInputFiles('#layout-file', { name: 'x.zip', mimeType: 'application/zip', buffer: zipped });
     const offline = await imported(portable);
     // Its own track, not that of a starter
     await portable.waitForSelector('#boot.ready', { state: 'attached', timeout: 60_000 });
@@ -460,8 +462,7 @@ try {
   await otherTab.goto(origin + '/?layout=' + copy + '&track');
   await otherTab.waitForSelector('#proposal');
   await alone.goto(origin + '/#' + copy);
-  await alone.click('[data-more="' + copy + '"]');
-  await alone.click('#ask-delete');
+  await alone.click('.coach [data-delete="' + copy + '"]');
   await alone.click('#delete-it');
   await alone.waitForURL(origin + '/');
   await otherTab.waitForURL(origin + '/');

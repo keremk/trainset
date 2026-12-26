@@ -1,8 +1,7 @@
 // Layouts made with an AI model are kept in this browser. Accounts can replace this file later.
-import { readDraft, saveName, type Draft } from './draft.ts';
-import { encodedLimit, slots } from './sounds.ts';
+import { saveName, type Draft } from './draft.ts';
 
-const copyId = () => 'copy-' + [...crypto.getRandomValues(new Uint8Array(16))].map((n) => n.toString(16).padStart(2, '0')).join('');
+export const copyId = () => 'copy-' + [...crypto.getRandomValues(new Uint8Array(16))].map((n) => n.toString(16).padStart(2, '0')).join('');
 
 export interface Kept {
   id: string;
@@ -77,8 +76,14 @@ export async function keep({ id, ...change }: Omit<Kept, 'saved'>, { create = tr
     };
     return request;
   });
-  // Ask the browser not to clear these layouts when space runs low.
-  if (create) void navigator.storage?.persist?.().catch(() => {});
+  if (create) persist();
+}
+// Ask the browser not to clear these layouts when space runs low.
+const persist = () => void navigator.storage?.persist?.().catch(() => {});
+// A layout from a file, under a new ID
+export async function add(kept: Omit<Kept, 'saved'>) {
+  await run('readwrite', (store) => store.put({ ...kept, saved: Date.now() }));
+  persist();
 }
 // Only clear the failed connection. Another tab may already have saved a valid one.
 export async function forgetKey(id: string, key: string) {
@@ -119,48 +124,4 @@ export async function remove(id: string) {
   const channel = removals();
   channel?.postMessage(id);
   channel?.close();
-}
-
-// ---- One file that holds everything, for a backup or another computer
-export function download(draft: Draft) {
-  let arrangement: string | null = null;
-  try {
-    // The train and scenery the owner changed in Build
-    arrangement = localStorage.getItem(saveName(draft.id));
-  } catch {
-    /* private mode */
-  }
-  const file = new Blob([JSON.stringify({ ...draft, ...(arrangement ? { arrangement } : {}) })], {
-    type: 'application/json',
-  });
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(file);
-  link.download = draft.id + '.layout.json';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
-}
-export async function openFile(file: File) {
-  if (file.size > 12_000_000 + slots.length * encodedLimit) throw Error('This file is too large to be a layout.');
-  let value: unknown;
-  try {
-    value = JSON.parse(await file.text());
-  } catch {
-    throw Error('This is not a Layout Yard layout.');
-  }
-  const { arrangement, ...rest } = (value ?? {}) as { arrangement?: unknown };
-  const draft = readDraft(rest);
-  // Even the first import on a new device must be independent of the original chat link.
-  draft.id = copyId();
-  try {
-    await keep({ id: draft.id, draft });
-  } catch {
-    throw Error('This browser could not save the layout. Check available storage and try again.');
-  }
-  if (typeof arrangement === 'string' && arrangement.length < 2_000_000)
-    try {
-      localStorage.setItem(saveName(draft.id), arrangement);
-    } catch {
-      /* private mode */
-    }
-  return draft.id;
 }

@@ -159,7 +159,7 @@ const CHARTS = [
         ["layout_edited", "Layout edited"],
         ["sound_turned_on", "Sound turned on"],
         ["parts_list_used", "Parts list copied or printed"],
-        ["layout_file", "Layout file opened or downloaded"],
+        ["layout_file", "Layout imported or exported"],
         ["link_opened", "Outside link opened"],
       ].map(([event, name]) => series(event, { math: "unique_session", name })),
       week,

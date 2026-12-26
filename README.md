@@ -37,7 +37,9 @@ Inside a layout, open the menu on its name to change to another one. The arrow b
 
 **Design with AI** on the start page connects Claude, ChatGPT or Codex to Layout Yard. Give it a drawing of a track and describe the place and time. It proposes Märklin H0 track on the table. Once you say yes in the chat, it builds the landscape, trains and colors around it. The layout then works like the ones above, and **Parts list** shows the track to order with prices. [How it works](docs/ai-layouts.md).
 
-Every layout comes with sound effects. Claude and Claude Code can choose built-in sounds and may lack the tools to generate new recordings. For a custom effect, try asking Codex with the Sound plugin to add gulls to a harbor railway. Your browser saves the recording with the layout and includes it in **Download file**. [How custom sounds work](docs/ai-layouts.md#sound-effects).
+Your own layouts have a yellow **My layout** label on the start page and in **All layouts**, and come first in the bottom row under **My layouts**. **Export layout** next to it saves everything as one zip file, in a folder of your choice. **Import a layout** opens that zip in any browser, and **Delete** removes the layout from this one.
+
+Every layout comes with sound effects. Claude and Claude Code can choose built-in sounds and may lack the tools to generate new recordings. For a custom effect, try asking Codex with the Sound plugin to add gulls to a harbor railway. Your browser saves the recording with the layout and includes it in **Export layout**. [How custom sounds work](docs/ai-layouts.md#sound-effects).
 
 Select **Plan** in the track preview and scrub along the elevation profile. Press **Show scenery** to see how the railway fits into its landscape. **Track plan** returns to the exposed rails. See the [Bernina Pass guide](docs/bernina.md) for routes, cameras, inspiration and physical limits.
 

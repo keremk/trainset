@@ -6,7 +6,10 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { chromium } from 'playwright-core';
+import { newDraft, saveName } from '../src/project/draft.ts';
+import { unwrap } from '../src/project/transfer.ts';
 import { projects } from '../src/railway/projects.ts';
+import { design } from '../src/track/design.ts';
 
 const dir = '.local/start';
 const shots = process.argv.includes('--shots');
@@ -68,6 +71,61 @@ const loaded = () => p.evaluate(() => performance.getEntriesByType('resource').m
 const [first, second] = ids;
 const coach = (id) => '[data-coach=' + id + '] ';
 const visible = (id) => coachAtRest(p, id);
+
+// A layout of the owner, as this browser keeps it
+const artwork = async (name) => 'data:image/webp;base64,' + (await readFile('src/start/media/' + name)).toString('base64');
+const { plan, places, crossings, findings } = design({
+  title: 'Harbour branch',
+  tracks: [{ id: 'main', kind: 'loop', points: [[0, 0], [2000, 0], [2000, 1200], [0, 1200]] }],
+});
+const own = {
+  id: 'harbour-1234',
+  draft: Object.assign(newDraft('harbour-1234', 'Harbour branch'), {
+    track: { revision: 1, plan, places, crossings, findings },
+    files: { 'landscape.js': { text: 'export default (kit) => kit.ground({ height: () => 0 });', revision: 1 } },
+  }),
+  key: 'the-way-to-the-chat',
+  saved: 1,
+};
+const changes = {
+  '': JSON.stringify({ version: 2, train: [], scenery: [], variants: [] }),
+  '.base': JSON.stringify({ train: [], scenery: [{ id: 'cottage-1' }] }),
+};
+async function seed(kept) {
+  await p.evaluate(
+    ([kept, name, changes]) => {
+      for (const [suffix, text] of Object.entries(changes)) localStorage.setItem(name + suffix, text);
+      return new Promise((resolve, reject) => {
+        const opening = indexedDB.open('layoutyard', 1);
+        opening.onupgradeneeded = () => opening.result.createObjectStore('layouts', { keyPath: 'id' });
+        opening.onsuccess = () => {
+          const change = opening.result.transaction('layouts', 'readwrite');
+          change.objectStore('layouts').put(kept);
+          change.oncomplete = () => resolve(opening.result.close());
+          change.onabort = () => reject(change.error);
+        };
+      });
+    },
+    [JSON.parse(JSON.stringify(kept)), saveName(kept.id), changes],
+  );
+  await p.reload();
+  await p.waitForSelector('#start');
+}
+const stored = (id) =>
+  p.evaluate(
+    ([id, name]) =>
+      new Promise((resolve) => {
+        const opening = indexedDB.open('layoutyard');
+        opening.onsuccess = () => {
+          const read = opening.result.transaction('layouts').objectStore('layouts').get(id);
+          read.onsuccess = () => {
+            opening.result.close();
+            resolve({ kept: read.result, changes: ['', '.base'].map((suffix) => localStorage.getItem(name + suffix)) });
+          };
+        };
+      }),
+    [id, saveName(id)],
+  );
 
 try {
   browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -243,6 +301,79 @@ try {
   await current(second);
   console.log('Coaches, turning tables, all layouts, history, help, design steps and links passed.');
 
+  // A layout of the owner is marked wherever it appears. Export it, import it in an empty
+  // browser, and delete it there.
+  const pictures = { window: await artwork('lapland-turn-00.webp'), table: await artwork('lapland-turn-07.webp'), top: await artwork('lapland-top.webp'), revision: 1 };
+  await page();
+  await seed({ ...own, pictures, sketch: pictures.top });
+  for (const place of ['[data-coach=', '.plot[data-livery='])
+    assert.equal(await p.locator(place + own.id + '] .tag').count(), 1, place);
+  assert.equal(await p.locator('.tag').count(), 2, 'The starters have no mark');
+  const groups = () =>
+    p.$$eval('#shelf .group', (all) => all.map((g) => [g.innerText.split('\n')[0], [...g.querySelectorAll('[data-to]')].map((b) => b.dataset.to)]));
+  assert.deepEqual(await groups(), [
+    ['My layouts', [own.id]],
+    ['Starters', ids],
+  ]);
+  const reply = (text) => p.waitForFunction((text) => document.querySelector('#file-reply').textContent.includes(text), text);
+  // The save dialog belongs to the system. A file of the browser takes the place of the one it returns.
+  await p.evaluate(() => {
+    window.showSaveFilePicker = async (options) => {
+      window.asked = options;
+      const folder = await navigator.storage.getDirectory();
+      return (window.saved = await folder.getFileHandle(options.suggestedName, { create: true }));
+    };
+  });
+  await p.click('.coach [data-export]');
+  await reply('Exported as Harbour branch.zip');
+  assert.equal(await p.evaluate(() => window.asked.startIn), 'downloads');
+  const zipped = Buffer.from(await p.evaluate(async () => [...new Uint8Array(await (await window.saved.getFile()).arrayBuffer())]));
+  const exported = await unwrap(new Uint8Array(zipped));
+  assert.ok(!('key' in exported) && !('sketch' in exported), 'The chat link and the drawing stay in this browser');
+  // Closing that dialog is not an error. Without one, the browser downloads the file.
+  await p.evaluate(() => {
+    document.querySelector('#file-reply').textContent = '';
+    window.showSaveFilePicker = async () => {
+      window.dismissed = true;
+      throw new DOMException('Closed', 'AbortError');
+    };
+  });
+  await p.click('.coach [data-export]');
+  await p.waitForFunction(() => window.dismissed);
+  assert.equal(await p.textContent('#file-reply'), '');
+  await p.evaluate(() => (window.showSaveFilePicker = undefined));
+  const download = p.waitForEvent('download');
+  await p.click('.coach [data-export]');
+  assert.equal((await download).suggestedFilename(), 'Harbour branch.zip');
+  assert.deepEqual(await unwrap(new Uint8Array(await readFile(await (await download).path()))), exported);
+  await reply('Exported as');
+
+  await page();
+  assert.equal(await p.locator('.tag').count(), 0);
+  assert.deepEqual(await groups(), [], 'Starters alone need no name');
+  await p.setInputFiles('#layout-file', { name: 'Harbour branch.zip', mimeType: 'application/zip', buffer: zipped });
+  await p.waitForSelector('#proposal');
+  const copy = new URL(p.url()).searchParams.get('layout');
+  const { kept, changes: brought } = await stored(copy);
+  assert.deepEqual({ ...kept.draft, id: own.id }, JSON.parse(JSON.stringify(own.draft)));
+  assert.deepEqual(kept.pictures, pictures);
+  assert.deepEqual(brought, Object.values(changes));
+  await p.goto(url + '?layouts');
+  await p.click('.plot [data-delete]');
+  await p.waitForSelector('#manage ui-dialog-content[data-open]');
+  await shot('delete');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'keep-it');
+  await p.click('#keep-it');
+  await p.waitForSelector('#manage ui-dialog-content', { state: 'hidden' });
+  assert.ok((await stored(copy)).kept);
+  await p.click('.plot [data-delete]');
+  await p.click('#delete-it');
+  await p.waitForFunction(() => document.querySelector('#start') && !document.querySelector('.tag'));
+  assert.equal(new URL(p.url()).search, '?layouts');
+  assert.deepEqual(await stored(copy), { kept: undefined, changes: [null, null] });
+  console.log('A layout of the owner was marked, exported, imported in an empty browser and deleted.');
+  const finished = { ...own, pictures, draft: { ...own.draft, approved: 1 } };
+
   // Less motion: no clip and no smooth scrolling. Everything still works.
   await page({ reducedMotion: 'reduce' });
   await p.click('#shelf [data-to=' + second + ']');
@@ -261,9 +392,10 @@ try {
     [1920, 1080, false],
   ]) {
     await page({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+    await seed(finished);
     await cutout(p, cut);
-    for (const id of [...ids, 'new']) {
-      if (id !== first) {
+    for (const id of [own.id, ...ids, 'new']) {
+      if (id !== own.id) {
         const button = p.locator('#shelf [data-to=' + id + ']');
         await (touch ? button.tap() : button.click());
       }
@@ -281,7 +413,7 @@ try {
             r.right - parseFloat(paddingRight) <= innerWidth - cut + 0.5
           );
         };
-        const list = document.querySelectorAll('header :is(a, button), #shelf button, .go :is(a, button)');
+        const list = document.querySelectorAll('header :is(a, button), #shelf button, :is(.go, .owner) :is(a, button)');
         const id = document.querySelector('#shelf [aria-current=true]').dataset.to;
         return [...list]
           .filter((el) => el.getClientRects().length)
@@ -297,6 +429,7 @@ try {
       }, cut);
       assert.deepEqual(problems, [], 'Unreachable at ' + width + ' × ' + height + ' on ' + id);
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      if (id === own.id) await shot('own-' + width);
     }
     await shot('size-' + width);
   }

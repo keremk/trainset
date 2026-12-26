@@ -1,10 +1,11 @@
-// Turn a finished layout into a starter that is part of the app. "Download layout file" in the
-// app gives the file. The scenery goes to src/<id>, the project to src/project/<id>.ts:
-//   node tools/starter.mjs <file.layout.json> <id> "Name of the track" "One sentence about the track"
+// Turn a finished layout into a starter that is part of the app. "Export layout" in the
+// app gives the zip. The scenery goes to src/<id>, the project to src/project/<id>.ts:
+//   node tools/starter.mjs <file.zip> <id> "Name of the track" "One sentence about the track"
 // Then list it in src/railway/projects.ts. The tests name everything else that is missing.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { compose, draftId, readDraft } from '../src/project/draft.ts';
+import { readLayout, unwrap } from '../src/project/transfer.ts';
 
 // Settings on as few lines as fit, and colors as they are written elsewhere
 const wide = 105;
@@ -69,8 +70,8 @@ export const ${name}: Project = ${write({ ...settings, track: 0 })};
 
 if (import.meta.main) {
   const [file, id, title, summary] = process.argv.slice(2);
-  if (!file || !id) throw Error('Name the layout file and the starter: node tools/starter.mjs layout.json kyoto');
-  const { project, code, files, sounds } = starter(JSON.parse(readFileSync(file, 'utf8')), id, title, summary);
+  if (!file || !id) throw Error('Name the layout file and the starter: node tools/starter.mjs layout.zip kyoto');
+  const { project, code, files, sounds } = starter(readLayout(await unwrap(new Uint8Array(readFileSync(file)))).draft, id, title, summary);
   const save = (path, text) => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
