@@ -1,5 +1,7 @@
+import { railTop } from '../catalog/info.ts';
 import { stock, pilot, type Car } from './catalog.ts';
 export { stock, pilot, drivingAxles, type Car } from './catalog.ts';
+export { railTop };
 
 /** Distances are full-sized metres, times in seconds. X and Z span the board. */
 export const scale = 87;
@@ -10,7 +12,6 @@ export const railSpacing = gauge + railHeadWidth;
 export const halfStraight = 39;
 export const radius = 33;
 export const board = { x: 80, z: 46 };
-export const railTop = 0.6;
 const straight = 2 * halfStraight;
 const turn = Math.PI * radius;
 export const length = 2 * (straight + turn);

@@ -1,8 +1,6 @@
 // Copper Bluff, Montana, in the summer of 1905: a cattle and copper town on a bluff above Lost Horse Creek.
 import { country, skin, TOWN, TUNNEL } from './shared/land.js';
 import { wood, thing } from './shared/western.js';
-import { steer, pronghorn } from './shared/animals.js';
-import { cowboy } from './shared/people.js';
 import { bents, bridgeSides, wagonBridge, boards, chute, engineHouse } from './shared/works.js';
 import { streetLife, depotLife, rangeLife, race, tumbleweeds, hawks } from './shared/life.js';
 import * as prop from './shared/props.js';
@@ -62,7 +60,7 @@ export default function (kit) {
   plots.forEach((p) => kit.put(p));
   lap('buildings');
 
-  const b = kit.batch('Timber works'), life = kit.batch('Townsfolk'), range = kit.batch('Range');
+  const b = kit.batch('Timber works'), life = kit.batch('Street'), range = kit.batch('Range');
   const into = (batch) => (x, z, turn, draw, y) => { batch.stamp([x, y ?? kit.y(x, z) + 0.05, z], [0, turn, 0], 1, draw); kit.block(x, z, 1.6); };
   const town3 = into(life), out = into(range), work = into(b);
 
@@ -161,8 +159,8 @@ export default function (kit) {
   hawks(kit, free, [[30, 34, 10, 44, 34], [20, 40, 4, 38, 30], [-60, 33, 20, 38, 36]]);
   { const f = [-97.5, kit.y(-97.5, 51.5), 51.5]; kit.sparks([f[0], f[1] + 0.5, f[2]], { amount: 10 }); kit.smoke([f[0], f[1] + 1.1, f[2]], { size: 0.5, height: 4.6, drift: 2.4, puffs: 20 }); }
   // Herefords in the pens, on the trail and out on the grass
-  const r = kit.random(31), herd = [[], [], [], []];
-  const cattle = (x, z, turn) => { herd[Math.floor(r() * 4)].push({ x, z, turn, size: 0.9 + r() * 0.16 }); kit.block(x, z, 1.4); };
+  const r = kit.random(31), herd = [];
+  const cattle = (x, z, turn) => { herd.push({ x, z, turn, kind: Math.floor(r() * 4) }); r(); };
   for (const [x0, x1] of [[66, 77], [80, 91], [94, 105.4]]) for (let i = 0; i < 11; i++) cattle(x0 + ((i % 4) + 0.3 + r() * 0.5) * ((x1 - x0) / 4), -66.6 + Math.floor(i / 4) * 4 + r() * 1.6, r() * 6.28);
   for (const [x, z] of [[78, -78], [86, -75.4], [80.5, -71.6], [84.8, -71.4], [72, -71.5], [97, -71.7]]) cattle(x, z, x === 78 || x === 86 ? PI : r() * 6);
   for (let i = 0; i < 40; i++) {
@@ -170,9 +168,11 @@ export default function (kit) {
     const p = east.points[Math.min(east.points.length - 2, Math.floor((s / east.length) * east.points.length))], side = (r() - 0.5) * 9.5;
     cattle(p.x - p.dz * side + (r() - q), p.z + p.dx * side + (r() - q), Math.atan2(p.dx, p.dz) + (r() - 0.5) * 0.6);
   }
-  for (const [x, z] of [[133, 57], [139.6, 58.4], [142, 51], [131, 49], [128.6, 43.5], [146.4, 46.5], [-146, -20], [-138, -17], [-131, -23], [-127, -15], [-142, -27]]) cattle(x, z, r() * 6.28);
+  for (const [x, z] of [[133, 57], [141, 60.2], [142, 51], [131, 49], [128.6, 43.5], [146.4, 46.5], [-146, -20], [-138, -17], [-131, -23], [-127, -15], [-142, -27]]) cattle(x, z, r() * 6.28);
   const coats = [[0x7c3f22, false], [0x5a2f1c, true], [0x8f5a34, true], [0x3b2a20, false]];
-  coats.forEach(([coat, graze], i) => kit.repeat(`Cattle ${i + 1}`, herd[i], (h) => steer(kit, h, { coat, graze })));
+  // Each needs some room of its own.
+  for (let round = 0; round < 30; round++) for (const a of herd) for (const c of herd) { const dx = c.x - a.x, dz = c.z - a.z, d = Math.hypot(dx, dz); if (a !== c && d < 2.45) { const push = (2.47 - d) / 2 / (d || 1); a.x -= dx * push; a.z -= dz * push; c.x += dx * push; c.z += dz * push; } }
+  for (const { x, z, turn, kind } of herd) { const [color, graze] = coats[kind]; kit.put(graze ? 'hereford-grazing' : 'hereford', { x, z, turn, color }); }
 
   // ---------------------------------------------------------------- telegraph
   const poles = [[-167, -20], [-167, 8], [-167, 36], [-165.6, 62], [-155.4, 83], [-137, 96.4], [-112, 99.9], [-85, 100], [-58, 100], [-31, 100], [-4, 100], [23, 100], [50, 100], [77, 100], [104, 100], [130, 98.4], [151, 87], [164, 68], [167.3, 42], [167.3, 15], [167.3, -12], [167.3, -39]];
@@ -206,7 +206,7 @@ export default function (kit) {
   // A prospector with his pan, where the creek leaves the canyon
   const bank = (z, side) => { let x = land.creek.near(-68, z).distance >= 0 ? -70 : -70; for (let i = 0; i < 60; i++) { if (kit.y(x, z) > -0.45 && shore(x, z) > 3) break; x += side * 0.4; } return x; };
   const bx = bank(83.5, -1);
-  out(bx, 83.5, 1.4, () => { cowboy(kit, range, { shirt: 0xa8483a, vest: 0, hat: 0x7a6a50, beard: 0xc9c0ae, hair: 0xc9c0ae, left: 'hold', right: 'hold', gun: false }); range.cyl(0x5f5a52, [0, 1.12, 0.36], 0.2, 0.07, 'y', F.steel, 14, 0.26); });
+  kit.put('prospector', { x: bx, z: 83.5, turn: 1.4 });
   out(bx - 5.4, 82.4, 0.7, () => prop.tent(kit, range));
 
   // ---------------------------------------------------------------- lamps
@@ -279,9 +279,7 @@ export default function (kit) {
     }
   }));
   // Pronghorn between the ramp and the main line, and below the bluff
-  const deer = [[], []];
-  [[-28, 84.6], [-25.4, 86.2], [-23.2, 84], [-30.4, 87.2], [-20, 86.8], [-12, 83.6], [-26.8, 82.4], [124, -14], [127.4, -10.6], [122.8, -8.4], [-126, 78], [-122.6, 80.8]].forEach(([x, z], i) => deer[i % 2].push({ x, z, turn: i * 2.3, size: 1.12 }));
-  deer.forEach((spots, i) => kit.repeat(`Pronghorn ${i + 1}`, spots, (p) => pronghorn(kit, p, { graze: !!i })));
+  [[-28, 84.6], [-25.4, 86.2], [-23.2, 84], [-30.4, 87.2], [-20, 86.8], [-12, 83.6], [-26.8, 82.4], [124, -14], [127.4, -10.6], [122.8, -8.4], [-126, 78], [-122.6, 80.8]].forEach(([x, z], i) => kit.put(i % 2 ? 'pronghorn-grazing' : 'pronghorn', { x, z, turn: i * 2.3 }));
   // Rail fence round the fields, ripe wheat inside
   jackleg([[125.6, 60], [150.4, 60]]);
   jackleg([[125.6, 60], [125.6, 81.6]]);

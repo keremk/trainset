@@ -16,6 +16,8 @@ import {
   signs, type V,
 } from '../render/kit.ts';
 import { upright, sillWood } from './joinery.ts';
+import { cyclist, rider } from './figures.ts';
+import { sheep } from './sheep.ts';
 import { build, pots, roof, brick, limestone, pane, facade } from './buildings.ts';
 
 // Oriented details use local +Z as the entrance. Only the complete model turns on the table.
@@ -466,6 +468,7 @@ function chapel() {
   return g;
 }
 
+let bicycle: T.Group | undefined;
 export const village = {
   chalet,
   alpineStation,
@@ -477,4 +480,8 @@ export const village = {
   tower: waterTower,
   inn: villageInn,
   chapel,
+  cyclist: () => (bicycle ??= cyclist(new T.Group(), rider)).clone(),
+  sheep: () => sheep(false),
+  grazingSheep: () => sheep(true),
+  lamb: () => sheep(false, 0.6),
 };

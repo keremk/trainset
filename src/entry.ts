@@ -2,6 +2,7 @@ import './interface/livery.css';
 import { activeProject, open, openingTrain, projects, type OpenProject } from './railway/projects.ts';
 import { installThemes } from './project/theme.ts';
 import type { Kept } from './project/store.ts';
+import { enlistOwners } from './catalog/owners.ts';
 import { initialLayout, readTrain } from './railway/layout.ts';
 import { layoutUrl, switchView } from './interface/layouts.ts';
 import { trackPage } from './analytics/analytics.ts';
@@ -43,6 +44,18 @@ async function openPrivacy() {
   privacy();
   boot.remove();
 }
+async function openCatalog() {
+  document.title = 'Catalog — Layout Yard';
+  document.getElementById('railway')!.remove();
+  document.getElementById('desk')!.remove();
+  const [{ catalogPage }] = await Promise.all([
+    import('./catalog/page.ts'),
+    // The style of the models comes before the page that they are on.
+    theme(import('./catalog/models.css?inline')).then(() => theme(import('./catalog/catalog.css?inline'))),
+  ]);
+  await catalogPage(query);
+  boot.remove();
+}
 async function openTrack(project: OpenProject, kept?: Kept) {
   document.title = project.title + ' track plan — Layout Yard';
   const [{ study }] = await Promise.all([
@@ -56,6 +69,9 @@ async function openTrack(project: OpenProject, kept?: Kept) {
   } catch {
     /* private mode */
   }
+  // The train may have vehicles from any layout.
+  const { ensure } = await import('./catalog/bodies.ts');
+  await ensure([...train.map((car) => car.model), ...[...(project.others ?? []), project.visitor].flatMap((t) => t?.service ?? [])]);
   study({
     id: project.id,
     track: project.line,
@@ -169,9 +185,12 @@ async function openPage() {
     ? getComputedStyle(document.documentElement).getPropertyValue('--body')
     : '#262b28';
   if (!inside) {
-    const notice = query.has('privacy');
-    trackPage(notice ? 'privacy' : query.has('layouts') ? 'layouts' : 'home');
-    return notice ? openPrivacy() : openStart();
+    const page = (['privacy', 'catalog', 'layouts'] as const).find((name) => query.has(name)) ?? 'home';
+    trackPage(page);
+    if (page === 'privacy') return openPrivacy();
+    if (page !== 'catalog') return openStart();
+    await follow(undefined, openCatalog);
+    return;
   }
   const waiting = kept && !kept.draft?.track;
   const building = ['build', 'model', 'place'].some((name) => query.has(name));
@@ -181,7 +200,14 @@ async function openPage() {
   );
   if (waiting) return openWaiting(kept!);
   if (query.has('parts')) return openParts(project, kept);
-  return query.has('track') ? openTrack(project, kept) : openLayout(project, kept);
+  return follow(id, () => (query.has('track') ? openTrack(project, kept) : openLayout(project, kept)));
+}
+// The catalog has the models of the owner's other layouts, too. The page must know them before it
+// reads a save. Layouts that changed since then are measured once the page is up.
+async function follow(id: string | undefined, page: () => Promise<void>) {
+  const late = await enlistOwners(id).catch((e) => void console.warn(e));
+  await page();
+  if (late) setTimeout(() => void late(() => window.dispatchEvent(new Event('catalogchange'))).catch(console.warn), 4000);
 }
 window.addEventListener('hashchange', () => {
   if (invitation.test(location.hash)) location.reload();

@@ -29,7 +29,8 @@ function example(change = {}) {
 const pictures = { window: 'data:image/webp;base64,AAAA', table: 'data:image/png;base64,AAA=', top: 'data:image/webp;base64,AA==', revision: 4 };
 const arrangement = JSON.stringify({ version: 2, train: [], scenery: [], variants: [] });
 const baseline = JSON.stringify({ train: [], scenery: [{ id: 'made-1', model: 'cottage' }] });
-const storage = (id) => ({ getItem: (key) => ({ [saveName(id)]: arrangement, [saveName(id) + '.base']: baseline })[key] ?? null });
+const models = JSON.stringify({ added: ['kyoto/pagoda'], removed: ['made/barn'] });
+const storage = (id) => ({ getItem: (key) => ({ [saveName(id)]: arrangement, [saveName(id) + '.base']: baseline, [saveName(id) + '.models']: models })[key] ?? null });
 
 test('an exported layout comes back whole', async () => {
   const draft = example();
@@ -39,7 +40,7 @@ test('an exported layout comes back whole', async () => {
   const value = await unwrap(zipped);
   // The way into the owner's AI chat and their drawing are not for anybody else.
   assert.ok(!JSON.stringify(value).includes('secret-key') && !('sketch' in value));
-  assert.deepEqual(JSON.parse(JSON.stringify(readLayout(value))), { draft, arrangement, baseline, pictures, working });
+  assert.deepEqual(JSON.parse(JSON.stringify(readLayout(value))), { draft, arrangement, baseline, models, pictures, working });
   // The file that was in the zip works without it, and so do files from before there was a zip.
   const plain = new TextEncoder().encode(JSON.stringify({ ...draft, arrangement }));
   assert.deepEqual(JSON.parse(JSON.stringify(readLayout(await unwrap(plain)))), { draft, arrangement });

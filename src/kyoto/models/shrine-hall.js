@@ -1,7 +1,7 @@
 import { roof } from '../shared/roof.js';
 import { skins, ink } from '../shared/skin.js';
 import { bracket, lattice, railing, lantern, renji } from '../shared/temple.js';
-export const info = { kind: 'building', name: 'Inari shrine', about: 'Vermilion shrine with a cypress bark roof, gilt fittings and two stone foxes', color: ink.red, paints: [{ name: 'Bark roof', color: 0x66503c }, { name: 'Walls', color: 0xeee6d4 }] };
+export const info = { kind: 'building', type: 'worship', name: 'Inari shrine', about: 'Vermilion shrine with a cypress bark roof, gilt fittings and two stone foxes', color: ink.red, paints: [{ name: 'Bark roof', color: 0x4d3b2c }, { name: 'Walls', color: 0xeee6d4 }] };
 export default function (kit) {
   const b = kit.batch('Shrine'), S = skins(kit), red = ink.red, w = 6.6, d = 5, h = 3, y = 1.2;
   kit.wall(b, ink.stone, [0, 0.35, 0.6], [w + 3.6, 0.7, d + 5], kit.finish.stone);

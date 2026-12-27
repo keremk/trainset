@@ -1,8 +1,9 @@
 // The owner changes a layout in Build while an AI model goes on designing it. A new version
 // of the scenery must keep what the owner did, and still bring everything that is new.
 import type { Copy, Layout, LayoutRules, Pose, Vehicle } from '../railway/layout.ts';
-import { sameSpot } from '../railway/layout.ts';
-import type { Plots } from '../world/plots.ts';
+import { readSave, sameSpot } from '../railway/layout.ts';
+import { catalog } from '../railway/catalog.ts';
+import { footprint, overlaps, type Plots } from '../world/plots.ts';
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 const plainCopy = (c: Copy) => JSON.stringify({ ...c, pose: undefined });
@@ -15,9 +16,11 @@ const sameTrain = (a: Vehicle[], b: Vehicle[]) =>
 export function align(scenery: Copy[], before: readonly Copy[]) {
   const free = new Set(before),
     names = new Map<Copy, string>();
+  // What can't be moved, such as a parked wagon, has no place on the plan and keeps its name.
+  const near = ({ pose: a, id }: Copy, { pose: b, id: name }: Copy) => (a && b ? Math.hypot(a.x - b.x, a.z - b.z) < 0.6 : !a && !b && id === name);
   for (const item of scenery)
     for (const old of free)
-      if (old.model === item.model && Math.hypot(old.pose!.x - item.pose!.x, old.pose!.z - item.pose!.z) < 0.6) {
+      if (old.model === item.model && near(old, item)) {
         names.set(item, old.id);
         free.delete(old);
         break;
@@ -46,11 +49,16 @@ export function merge(
     mine = new Map(saved.scenery.map((c) => [c.id, c]));
   const scenery: Copy[] = [],
     loose: Copy[] = [];
+  const own = saved.scenery.filter((c) => c.pose && known(c.model) && (!old.has(c.id) || !sameSpot(c, old.get(c.id)!))).map((c) => footprint(c, c.pose!));
+  // Somebody new doesn't push away what the owner has put there.
+  const crowded = (item: Copy) => catalog[item.model].kind === 'People' && own.some((plot) => overlaps(plot, footprint(item, item.pose!)));
   for (const now of base.scenery) {
     const was = old.get(now.id),
       kept = mine.get(now.id);
     // Something new, or another model under the same name
-    if (!was || was.model !== now.model) scenery.push(now);
+    if (!was || was.model !== now.model) {
+      if (!crowded(now)) scenery.push(now);
+    }
     // The owner took it away.
     else if (!kept) continue;
     else if (same(kept, was)) scenery.push(now);
@@ -72,10 +80,23 @@ export function merge(
   return { version: 2, train, scenery, variants: saved.variants.filter((v) => known(v.model)) };
 }
 
-export function reconcile(storage: Store, rules: LayoutRules, base: Layout, plots: Plots, known: (model: string) => boolean) {
+export function reconcile(
+  storage: Store,
+  rules: LayoutRules,
+  base: Layout,
+  plots: Plots,
+  known: (model: string) => boolean,
+  // Whether an item was there before the app kept a note of what the changes were made to
+  always?: (item: Copy) => boolean,
+) {
   const name = rules.key + '.base',
-    before = storage.getItem(name),
-    saved = storage.getItem(rules.key);
+    read = (key: string) => {
+      const text = storage.getItem(key);
+      return text && readSave(text, rules);
+    },
+    noted = read(name),
+    saved = read(rules.key),
+    before = noted ?? (always && saved ? JSON.stringify({ train: base.train, scenery: base.scenery.filter(always) }) : null);
   if (before)
     try {
       align(base.scenery, JSON.parse(before).scenery);
@@ -84,7 +105,8 @@ export function reconcile(storage: Store, rules: LayoutRules, base: Layout, plot
     }
   const now = JSON.stringify({ train: base.train, scenery: base.scenery });
   let arrangement = saved;
-  if (saved && before && before !== now)
+  // The oldest saves hold only colors, without a version. Workshop knows how to read them.
+  if (saved?.includes('"version":') && before && before !== now)
     try {
       const next = merge(JSON.parse(saved), JSON.parse(before), base, known, (item, others) => {
         const { x, z, yaw } = item.pose!;
@@ -108,7 +130,7 @@ export function reconcile(storage: Store, rules: LayoutRules, base: Layout, plot
       const changed = arrangement !== saved;
       if (changed) storage.setItem(rules.key, arrangement!);
       try {
-        if (before !== now) storage.setItem(name, now);
+        if (noted !== now) storage.setItem(name, now);
       } catch (error) {
         // If a larger baseline filled storage, keep the old pair together.
         if (changed) storage.setItem(rules.key, saved!);

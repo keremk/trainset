@@ -32,7 +32,7 @@ export function person(kit, b, o = {}) {
     } else {
       const skirt = style === 'school' || style === 'dress';
       for (const s of [-1, 1]) {
-        const far = walk ? 0 : s * stride, hip = [s * 0.085, 0.88, 0], k = [s * 0.085, 0.45, far * 0.6 + 0.02], f = [s * 0.085, 0.07, far];
+        const far = s * (walk ? 0.04 : stride), hip = [s * 0.085, 0.88, 0], k = [s * 0.085, 0.45, far * 0.6 + 0.02], f = [s * 0.085, 0.07, far];
         step('hip', s, hip, skirt ? 0.3 : 0.4, () => {
           b.rod(skirt ? skin : second, hip, k, skirt ? 0.055 : 0.083, matte, 8);
           step('knee', s, k, 0, () => {
@@ -65,6 +65,7 @@ export function person(kit, b, o = {}) {
       for (let i = 0; i < 10; i++) { const a = (i / 10) * kit.TAU; b.rod(0x8a6a42, [0.17, 2.0, 0.12], [0.17 + Math.cos(a) * 0.58, 1.945, 0.12 + Math.sin(a) * 0.58], 0.006, S.wood, 3); }
     } else if (prop === 'camera') { hand(1, 1.5, 0.22, 0.1); hand(-1, 1.5, 0.22, 0.1); b.box(0x1b1d20, [0, 1.56, 0.24], [0.15, 0.09, 0.06], satin); b.cyl(0x1b1d20, [0, 1.56, 0.3], 0.035, 0.08, 'z', satin, 12); }
     else if (prop === 'phone') { hand(1, 1.2, 0.26, 0.1); hand(-1, 0.86, 0.02); b.box(0x14171b, [0.06, 1.25, 0.29], [0.075, 0.15, 0.012], satin, [-0.5, 0, 0]); }
+    else if (prop === 'pick') { hand(1, 0.9, 0.36, 0.12); hand(-1, 0.86, 0.3, 0.14); }
     else if (prop === 'suitcase') { const h = hand(1, 0.92, -0.2, 0.26); hand(-1, 0.86, 0.12); b.round(o.caseColor ?? 0x9db4bd, [h[0] + 0.03, 0.36, h[2] - 0.16], [0.4, 0.58, 0.25], 0.04, satin); for (const s of [-1, 1]) { b.rod(0xaab0b2, [h[0] + 0.03 + s * 0.1, 0.64, h[2] - 0.12], [h[0] + 0.03 + s * 0.1, 0.94, h[2] - 0.03], 0.01, kit.finish.metal, 5); b.cyl(0x1b1c1e, [h[0] + 0.03 + s * 0.14, 0.04, h[2] - 0.16], 0.04, 0.03, 'x', satin, 8); } }
     else if (prop === 'case') { hand(1, 0.86, 0.02); hand(-1, 0.86, 0.04); b.round(0x2e2620, [0.25, 0.68, 0.02], [0.1, 0.3, 0.42], 0.03, satin); }
     else if (prop === 'point') { hand(1, 1.42, 0.5, 0.2); hand(-1, 0.86, 0.02); }

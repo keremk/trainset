@@ -4,9 +4,10 @@
 // travel as uv, which a finish without a picture has no other use for.
 const PLAIN = ['matte', 'satin', 'enamel', 'metal', 'blackIron'];
 
-export function joined(kit, name) {
+// "more" are other finishes that may lose their pattern, on things as small as a stool.
+export function joined(kit, name, more = []) {
   const b = kit.batch(name), add = b.add, { matte } = kit.finish;
-  const known = new Map(PLAIN.map((finish) => [kit.finish[finish], new Map()]));
+  const known = new Map([...PLAIN.map((finish) => kit.finish[finish]), ...more].map((finish) => [finish, new Map()]));
   const skin = kit.material({
     dress: {
       common: 'varying vec2 vLook;',
@@ -44,4 +45,9 @@ export function joined(kit, name) {
     return group;
   };
   return b;
+}
+// A model turns around its middle and takes up as much room on every side. "z" and "x" say where the
+// middle of the drawing is.
+export function centered(b, draw, z, x = 0) {
+  b.stamp([-x, 0, -z], 0, 1, () => draw(b));
 }

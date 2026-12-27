@@ -2,7 +2,7 @@ import { wood, falseFront, thing } from '../shared/western.js';
 import { lady } from '../shared/people.js';
 
 export const info = {
-  kind: 'building',
+  kind: 'building', type: 'town',
   name: 'Dressmaker and millinery',
   about: 'Gowns and hats straight from the Chicago catalogue',
   color: 0xa9796a,

@@ -17,6 +17,8 @@ export function bakeScenery(
   const shadow = sun.shadow;
   const emptyView = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 1);
   emptyView.position.y = 1000;
+  // Copies that are drawn together leave out what a camera doesn't see. All of it throws a shadow.
+  emptyView.userData.everything = true;
   renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, emptyView);
   const target = shadow.map!;

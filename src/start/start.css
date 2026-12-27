@@ -758,7 +758,7 @@ mask path {
 .yard #yard {
   display: block;
 }
-.yard :is(#coaches, #shelf, #open-catalog),
+.yard :is(#coaches, #shelf),
 #start:not(.yard) #leave-yard {
   display: none !important;
 }

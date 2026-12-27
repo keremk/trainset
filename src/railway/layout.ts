@@ -1,6 +1,7 @@
 import { catalog, isEngine, isVehicle, originalTrain, type ModelId, type VehicleId } from './catalog.ts';
 import { figures } from './figures.ts';
 import { board, gap, length, scale } from './line.ts';
+import { drafted } from '../catalog/sets.ts';
 import { validPaint, isColor, type Paints, type Patina } from './finish.ts';
 
 export interface Finish {
@@ -99,13 +100,15 @@ function validFinish(c: Copy) {
 
 export interface LayoutRules {
   key: string;
+  // The set in the catalog that was made for this layout
+  set: string;
   x: number;
   z: number;
   // The longest train. On a loop its tail must not reach its own engine.
   length: number;
   loop: boolean;
 }
-const defaultRules: LayoutRules = { key: storageKey, ...board, length, loop: true };
+const defaultRules: LayoutRules = { key: storageKey, set: 'falkenried', ...board, length, loop: true };
 function validPose(p: Pose | undefined, rules: LayoutRules) {
   return (
     p &&
@@ -116,6 +119,26 @@ function validPose(p: Pose | undefined, rules: LayoutRules) {
     p.y < 45 &&
     Math.abs(p.yaw) <= Math.PI * 2
   );
+}
+
+// Before the layouts shared one catalog, the models of a starter had names that meant something else
+// in every layout. They got a name for good when the others could use them too.
+export function readSave(saved: string, { set }: Pick<LayoutRules, 'set'>) {
+  return set === drafted ? saved : saved.replaceAll('"model":"made/', '"model":"' + set + '/');
+}
+// Models of a layout that the owner has deleted since are left out. The rest of the save stays.
+const gone = (c: Copy) => typeof c?.model === 'string' && c.model.includes('/') && !Object.hasOwn(catalog, c.model);
+function without(data: Layout): Layout {
+  const lists = [data?.train, data?.scenery, data?.variants];
+  if (!lists.every(Array.isArray) || !lists.flat().some(gone)) return data;
+  const [engine, ...cars] = data.train;
+  return {
+    ...data,
+    // A train needs something to pull it.
+    train: [gone(engine) ? { ...original('branch'), id: engine.id } : engine, ...cars.filter((c) => !gone(c))],
+    scenery: data.scenery.filter((c) => !gone(c)),
+    variants: data.variants.filter((c) => !gone(c)),
+  };
 }
 
 // Before placement, saves held only the finishes of the fixed objects. Join them
@@ -203,7 +226,7 @@ function check(data: Layout, base: Layout, rules: LayoutRules): void {
 export function readTrain(data: string | null, base: Layout, rules: LayoutRules): Vehicle[] {
   if (!data) return base.train;
   try {
-    const { train } = JSON.parse(data);
+    const { train } = without({ ...base, ...JSON.parse(readSave(data, rules)) });
     check({ ...base, train }, base, rules);
     return train;
   } catch {
@@ -365,8 +388,10 @@ export class Workshop {
     try {
       const saved = storage?.getItem(rules.key);
       if (saved) {
-        const data = migrate(JSON.parse(saved), base);
+        const all = migrate(JSON.parse(readSave(saved, rules)), base),
+          data = without(all);
         check(data, base, rules);
+        if (data !== all) this.warning = 'Some models belonged to a layout that is gone. They were left out.';
         // Original scenery has hand-fitted foundations. Validate user placements
         // against the same survey used for previews, including other saved copies.
         if (validateSite)

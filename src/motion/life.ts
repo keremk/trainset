@@ -1,6 +1,7 @@
 // Everything that moves on the table apart from the trains
 import * as T from 'three';
 import { shadow } from '../render/kit.ts';
+import { drawnElsewhere, pieces } from '../render/copies.ts';
 import { most, trains, wind } from './air.ts';
 import { drift, vent, type Air, type Drift, type Vent } from './drift.ts';
 import { along, type Motion, type Step, type Travel } from './motions.ts';
@@ -81,6 +82,7 @@ export class Life {
       mesh.geometry.boundingSphere = box.getBoundingSphere(new T.Sphere());
       mesh.computeBoundingSphere();
     } else mesh.geometry.boundingSphere = box.getBoundingSphere(new T.Sphere());
+    if (drawnElsewhere(mesh)) return;
     const before = [mesh.material].flat().map((m) => this.rig.source(m)) as T.MeshStandardMaterial[];
     this.rig.dress(mesh, block);
     const after = [mesh.material].flat() as T.MeshStandardMaterial[];
@@ -109,6 +111,9 @@ export class Life {
       }
     }
     for (const mesh of meshes) this.fit(mesh, motions!, block);
+    const piece = pieces.get(group);
+    if (block) piece?.move(block.at.x);
+    if (travel && piece) piece.casts = false;
     const { x, y, z } = group.position,
       yaw = group.rotation.y;
     const walker: Walker = { group, travel, metres: (travel?.start ?? 0) * (travel?.length ?? 0), block, home: { x, y, z, yaw } };
@@ -139,6 +144,8 @@ export class Life {
     walker.travel = travel;
     walker.metres = (travel?.start ?? 0) * (travel?.length ?? 0);
     if (walker.block) walker.block.walker = travel ? { walked: 0, pace: 0 } : undefined;
+    const piece = pieces.get(group);
+    if (piece) piece.casts = !travel;
   }
   private airy = '';
   // Smoke comes from the chimneys, wherever the buildings stand now.

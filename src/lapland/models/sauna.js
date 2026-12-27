@@ -1,5 +1,5 @@
 import { cabin } from '../shared/cabin.js';
-export const info = { kind: 'building', name: 'Hot spring sauna', about: 'Log sauna with towels, birch whisks and a terrace', color: 0x6b4a34, paints: [{ name: 'Frames', color: 0x2f7f86 }] };
+export const info = { kind: 'building', type: 'fun', name: 'Hot spring sauna', about: 'Log sauna with towels, birch whisks and a terrace', color: 0x6b4a34, paints: [{ name: 'Frames', color: 0x2f7f86 }] };
 export default (kit) => {
   cabin(kit, {
     seed: 12, w: 8.8, d: 5.8, h: 2.7, rise: 2.8, log: 0x6b4a34, trim: 0x2f7f86, door: 0x2f7f86, roof: 0x3a3e45, balcony: false, name: 'SAUNA',

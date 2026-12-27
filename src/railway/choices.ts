@@ -26,13 +26,17 @@ export function catalogChoices(models: readonly ModelId[] = modelIds): Choice[] 
   ];
 }
 
-// Use the same order in the inspector, catalog and placement shelf.
+// Everything there is, what was made for this layout first
 export function choiceList(office: Workshop, models?: readonly ModelId[]) {
   const choices = catalogChoices(models);
   const rank = preference(office.rules);
-  if (rank) choices.sort((a, b) => rank(a.model) - rank(b.model));
+  choices.sort((a, b) => rank(a.model) - rank(b.model));
   return [...choices, ...office.current.variants.filter((v) => !models || models.includes(v.model))];
 }
+
+// The models of this layout, each once, and what the owner painted
+export const layoutChoices = (office: Workshop, own: { has: (id: string) => boolean }) =>
+  choiceList(office).filter((c) => c.id.startsWith('variant-') || own.has(c.id));
 
 export function modelDescription(item: Item) {
   const style = styleOf(item);

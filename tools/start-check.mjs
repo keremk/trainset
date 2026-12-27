@@ -51,8 +51,9 @@ async function page(options = {}, query = '') {
   p.on('pageerror', (error) => failures.push(error.stack));
   p.on('console', (message) => message.type() === 'error' && failures.push(message.text()));
   p.on('requestfailed', (request) => {
-    // Leaving the page while a clip is still loading is fine.
-    if (!request.url().endsWith('.mp4') && request.resourceType() !== 'media') failures.push(request.url());
+    // Leaving the page while a clip or a picture is still loading is fine.
+    const left = request.failure()?.errorText === 'net::ERR_ABORTED' && request.resourceType() === 'image';
+    if (!left && !request.url().endsWith('.mp4') && request.resourceType() !== 'media') failures.push(request.url());
   });
   await p.goto(url + query);
   await p.waitForSelector('#start');
@@ -90,6 +91,7 @@ const own = {
 const changes = {
   '': JSON.stringify({ version: 2, train: [], scenery: [], variants: [] }),
   '.base': JSON.stringify({ train: [], scenery: [{ id: 'cottage-1' }] }),
+  '.models': JSON.stringify({ added: ['kyoto/pagoda'], removed: [] }),
 };
 async function seed(kept) {
   await p.evaluate(
@@ -120,7 +122,7 @@ const stored = (id) =>
           const read = opening.result.transaction('layouts').objectStore('layouts').get(id);
           read.onsuccess = () => {
             opening.result.close();
-            resolve({ kept: read.result, changes: ['', '.base'].map((suffix) => localStorage.getItem(name + suffix)) });
+            resolve({ kept: read.result, changes: ['', '.base', '.models'].map((suffix) => localStorage.getItem(name + suffix)) });
           };
         };
       }),
@@ -370,7 +372,7 @@ try {
   await p.click('#delete-it');
   await p.waitForFunction(() => document.querySelector('#start') && !document.querySelector('.tag'));
   assert.equal(new URL(p.url()).search, '?layouts');
-  assert.deepEqual(await stored(copy), { kept: undefined, changes: [null, null] });
+  assert.deepEqual(await stored(copy), { kept: undefined, changes: [null, null, null] });
   console.log('A layout of the owner was marked, exported, imported in an empty browser and deleted.');
   const finished = { ...own, pictures, draft: { ...own.draft, approved: 1 } };
 

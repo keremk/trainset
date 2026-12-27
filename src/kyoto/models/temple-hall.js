@@ -1,7 +1,7 @@
-import { roof } from '../shared/roof.js';
+import { roof, tiles } from '../shared/roof.js';
 import { skins, ink } from '../shared/skin.js';
 import { bracket, shoji, lattice, railing, steps, lantern, planks } from '../shared/temple.js';
-export const info = { kind: 'building', name: 'Temple hall', about: 'Main hall of dark cedar with a veranda, paper doors and a sweeping tiled roof', color: 0x55402f, paints: [{ name: 'Roof tiles', color: ink.tileDark }, { name: 'Walls', color: ink.plaster }] };
+export const info = { kind: 'building', type: 'worship', name: 'Temple hall', about: 'Main hall of dark cedar with a veranda, paper doors and a sweeping tiled roof', color: 0x55402f, paints: [{ name: 'Roof tiles', colors: tiles(ink.tileDark) }, { name: 'Walls', color: ink.plaster }] };
 export default function (kit) {
   const b = kit.batch('Hall'), S = skins(kit), wood = 0x55402f, w = 13, d = 10, h = 4.2, f0 = 1.25;
   kit.wall(b, ink.stone, [0, 0.12, 0], [w + 5, 0.24, d + 5], S.granite);

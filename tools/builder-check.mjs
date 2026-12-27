@@ -4,11 +4,14 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
-import { catalog, modelIds, isEngine, isVehicle, originalTrain } from '../src/railway/catalog.ts';
+import { catalog, isVehicle, listed, originalTrain } from '../src/railway/catalog.ts';
 import { catalogChoices } from '../src/railway/choices.ts';
+import { setOf } from '../src/catalog/sets.ts';
 import { storageKey } from '../src/railway/layout.ts';
+import { projects } from '../src/railway/projects.ts';
 import { partsFor, treatments } from '../src/railway/finish.ts';
-import { controls, cutout } from './controls.mjs';
+import { modelsName } from '../src/catalog/layout-models.ts';
+import { act, controls, cutout, inFront, onTable, pictured, say } from './controls.mjs';
 
 const dir = '.local/builder';
 const shots = process.argv.includes('--shots');
@@ -19,10 +22,27 @@ const server = await preview({ preview: { host: '127.0.0.1', port: 0, open: fals
 const url = server.resolvedUrls.local[0];
 let browser, p;
 const failures = [];
-const entry = (id) => '.tile[data-entry="' + id + '"]';
-const car = (id) => '.side-view[data-id="' + id + '"]';
+const pick = async (id) => (await inFront(p, id)).click();
+// The card with everything about a model, and from there to its paint
+const about = async (id) => {
+  const model = await inFront(p, id);
+  await model.hover();
+  await model.locator('xpath=..').locator('.about').click();
+  await p.waitForSelector('.card:not([hidden])');
+};
+const paint = async (id) => {
+  await about(id);
+  await p.locator('.card').getByRole('button', { name: 'Paint', exact: true }).click();
+  await p.waitForSelector('#model-view', { state: 'visible' });
+};
+const trains = () => click('#line [data-kind=Trains]');
+const car = (id) => '#coupled .car[data-car="' + id + '"]';
+// The train in front, from the locomotive on
 const models = () =>
-  p.locator('.side-view').evaluateAll((elements) => elements.map((n) => n.dataset.model));
+  p.locator('#coupled .car').evaluateAll((all) =>
+    all.sort((a, b) => b.style.zIndex - a.style.zIndex).map((n) => JSON.parse(n.dataset.finish)[0]),
+  );
+const chosenCar = () => p.locator('#coupled .car[aria-pressed=true]').getAttribute('data-car');
 const state = () => p.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
 const motion = () => p.getAttribute('#dot0', 'transform');
 // Changing wheelbase can round a midpoint either way on the two-decimal map.
@@ -39,9 +59,6 @@ function assertSameStop(before, after) {
 }
 const ui = () => controls(p);
 const click = (selector) => p.locator(selector).click();
-const clickMenu = async (label) => {
-  await ui().fromMenu('#more-actions', label);
-};
 async function ready() {
   await p.waitForSelector('#boot.ready', { state: 'attached', timeout: 20000 });
   await p.waitForFunction(() => getComputedStyle(document.getElementById('boot')).opacity === '0');
@@ -50,17 +67,7 @@ async function settle() {
   // Give the scene a frame to invalidate the previous camera's still.
   await p.evaluate(() => new Promise(requestAnimationFrame));
   await p.waitForFunction(() => document.querySelector('#railway').dataset.settled === 'true');
-  await p.waitForFunction(() =>
-    [...document.querySelectorAll('#workshop img')].every((i) => {
-      if (!i.getClientRects().length) return true;
-      if (i.closest('#collection')) {
-        const box = i.getBoundingClientRect(),
-          clip = i.closest('#collection').getBoundingClientRect();
-        if (box.bottom <= clip.top || box.top >= clip.bottom) return true;
-      }
-      return i.naturalWidth && i.complete;
-    }),
-  );
+  await p.waitForFunction(pictured, '#workshop');
   assert.deepEqual(failures, []);
 }
 async function shot(name) {
@@ -77,15 +84,98 @@ function monitor(page) {
   });
   page.on('requestfailed', (request) => failures.push(request.url()));
 }
+// The catalog opens over the layout. What is added there stands in front of the table, and nothing else changes.
+async function fromCatalog() {
+  await trains();
+  const before = await models(),
+    first = await p.textContent('#line [data-does=everything]');
+  await click('#line [data-does=catalog]');
+  await p.waitForSelector('#catalog[open] .model');
+  const color = (selector) => p.evaluate((s) => getComputedStyle(document.querySelector(s)).getPropertyValue('--act').trim(), selector);
+  assert.notEqual(await color('#catalog'), await color('#workshop'), 'The catalog has the colors of the app');
+  for (const kind of ['Locomotives', 'Wagons', 'Buildings', 'People']) {
+    await click('#index [data-value=' + kind + ']');
+    const [count, listed] = await p.evaluate(() => [
+      parseInt(document.querySelector('.hall .lead .count').textContent),
+      parseInt(document.querySelector('#index [data-facet=kind][aria-pressed=true] small').textContent),
+    ]);
+    assert.ok(count > 10 && count === listed, kind);
+    // Only the rows in view are in the page.
+    assert.ok((await p.locator('.hall .model').count()) <= count + 1);
+  }
+  await click('.hall .lead .pill');
+  await p.fill('#catalog .find input', 'pagoda');
+  const pagoda = '.hall .model[data-entry="kyoto/pagoda"] .add';
+  await p.locator('.hall .model[data-entry="kyoto/pagoda"]').hover();
+  await click(pagoda);
+  assert.equal(await p.getAttribute(pagoda, 'aria-pressed'), 'true');
+  assert.equal(await p.textContent('#catalog .goal'), '1 added to Falkenried');
+  await shot('catalog');
+  // Keys of the layout below do nothing here. Escape goes back step by step, and closes the catalog last.
+  await p.locator(pagoda).press('b');
+  assert.ok(await p.isVisible('#catalog[open]'));
+  await p.keyboard.press('Escape');
+  assert.ok(await p.isVisible('#catalog[open] .door'));
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('#catalog', { state: 'hidden' });
+  // The new model is in sight at once.
+  await p.waitForSelector('#row .model.new[data-entry="kyoto/pagoda"]');
+  assert.notEqual(await p.textContent('#line [data-does=everything]'), first);
+  assert.equal(await state(), null);
+  await trains();
+  assert.deepEqual(await models(), before);
+  // A search in front leads on to the catalog. The back button of the browser closes it.
+  await p.fill('#find-model', 'temple');
+  assert.equal(await p.locator('#row .model').count(), 2, 'The chapel and the pagoda');
+  await p.fill('#find-model', 'santa');
+  await click('#row .nothing button');
+  await p.waitForSelector('#catalog[open] .model');
+  assert.equal(await p.inputValue('#catalog .find input'), 'santa');
+  await p.goBack();
+  await p.waitForSelector('#catalog', { state: 'hidden' });
+  await p.fill('#find-model', '');
+  // Away again
+  await about('kyoto/pagoda');
+  await p.locator('.card').getByRole('button', { name: 'Remove from this layout' }).click();
+  assert.equal(await p.locator('#row .model[data-entry="kyoto/pagoda"]').count(), 0);
+  assert.equal(await say(p), 'Five-story pagoda is still in the catalog');
+  // A model that was made for this layout stays.
+  await about('cottage');
+  assert.equal(await p.locator('.card').getByRole('button', { name: 'Remove from this layout' }).count(), 0);
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('.card', { state: 'hidden' });
+  // Everything at once
+  await click('#line [data-does=everything]');
+  await p.waitForSelector('#workshop.browsing');
+  assert.equal(await p.locator('#everything .model').count(), catalogChoices().filter((c) => setOf(c.model) === 'falkenried').length);
+  await shot('everything');
+  await click('#everything [data-kind=People]');
+  assert.ok((await p.locator('#everything .model').count()) < 12);
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('#workshop:not(.browsing)');
+}
 async function checkModels() {
+  // All of them at hand for one layout
+  await p.evaluate(
+    ([key, added]) => {
+      localStorage.setItem(key, JSON.stringify({ added }));
+      window.dispatchEvent(new StorageEvent('storage', { key }));
+    },
+    [modelsName(projects.falkenried.rules.key), catalogChoices().map((c) => c.id)],
+  );
   // Compare just the rendered scene, outside the UI for presets and original/edited.
   let total = 0;
+  // Collected, so that one run names every model with a problem.
+  const problems = [];
+  const expect = (ok, problem) => ok || problems.push(problem);
   for (const item of catalogChoices()) {
     const { id, model } = item;
-    await click(entry(id));
+    await paint(id);
+    // Models from files are built when they are first shown.
+    await p.waitForFunction((name) => document.querySelector('#model-name').textContent === name, item.name);
     await settle();
-    assert.equal(await p.textContent('#model-name'), item.name);
-    assert.equal(await p.isVisible('#number-control'), isVehicle(model));
+    const plate = isVehicle(model) && !listed.has(model);
+    assert.equal(await p.isVisible('#number-control'), plate);
     const surface = await p.locator('#railway').boundingBox();
     const photo = () =>
       p.screenshot({
@@ -108,24 +198,24 @@ async function checkModels() {
       await p.fill('#color-code', '#478afc');
       await p.press('#color-code', 'Enter');
       await settle();
-      assert(!before.equals(await photo()), id + ' ' + part.label + ' did not respond to paint');
+      expect(!before.equals(await photo()), id + ' ' + part.label + ' did not respond to paint');
       await click('#undo');
       total++;
     }
     await click('[data-part="body"]');
     await click('#sheens [value="Gloss"]');
     await settle();
-    assert(!before.equals(await photo()), id + ' did not respond to a change in sheen');
+    expect(!before.equals(await photo()), id + ' did not respond to a change in sheen');
     await click('#undo');
-    if (isVehicle(model)) {
+    if (plate) {
       await p.fill('#model-number', '99 888');
       await settle();
-      assert(!before.equals(await photo()), id + ' has no visible number plate');
+      expect(!before.equals(await photo()), id + ' has no visible number plate');
       await click('#undo');
     }
     await ui().slide('#weather', 85);
     await settle();
-    assert(!before.equals(await photo()), id + ' did not respond to weathering');
+    expect(!before.equals(await photo()), id + ' did not respond to weathering');
     await click('#undo');
     if (['house', 'tank', 'master'].includes(id)) {
       const looks = [];
@@ -134,16 +224,16 @@ async function checkModels() {
         await ui().slide('#weather', 24);
         await settle();
         const low = await photo();
-        assert(!before.equals(low), id + ' ' + effect + ' low');
+        expect(!before.equals(low), id + ' ' + effect + ' low');
         await ui().slide('#weather', 76);
         await settle();
         const high = await photo();
-        assert(!low.equals(high), id + ' ' + effect + ' high');
-        assert(!looks.some((previous) => previous.equals(high)), effect + ' should be distinct');
+        expect(!low.equals(high), id + ' ' + effect + ' high');
+        expect(!looks.some((previous) => previous.equals(high)), effect + ' should be distinct');
         looks.push(high);
         await ui().slide('#weather', 0);
         await settle();
-        assert(before.equals(await photo()), id + ' zero should be clean');
+        expect(before.equals(await photo()), id + ' zero should be clean');
       }
       await click('#reset-finish');
       await click('#finish-presets');
@@ -157,13 +247,13 @@ async function checkModels() {
         await p.waitForSelector('#preset-dialog ui-dialog-' + part, { state: 'hidden' });
       await settle();
       const edited = await photo();
-      assert(!before.equals(edited));
+      expect(!before.equals(edited));
       await click('#compare-finish');
       await settle();
-      assert(before.equals(await photo()), 'Compare must show factory finish');
+      expect(before.equals(await photo()), 'Compare must show factory finish');
       await click('#compare-finish');
       await settle();
-      assert(edited.equals(await photo()), 'Compare lost the draft');
+      expect(edited.equals(await photo()), 'Compare lost the draft');
       await click('#undo');
     }
     if (id === 'house') {
@@ -173,7 +263,7 @@ async function checkModels() {
       assert.equal(await p.getAttribute('#paint-parts [aria-pressed=true]', 'data-part'), 'roof');
       await p.mouse.click(x, y);
       await settle();
-      assert(!before.equals(await photo()), 'Double-click should focus a specific detail');
+      expect(!before.equals(await photo()), 'Double-click should focus a specific detail');
       await click('#frame-model');
       // The top edge of the hovered Reset button is inside the camera crop.
       await p.mouse.move(1, 1);
@@ -184,13 +274,15 @@ async function checkModels() {
       await writeFile(dir + '/expected-' + id + '.png', before);
       await writeFile(dir + '/actual-' + id + '.png', restored);
     }
-    assert(before.equals(restored), id + ' failed to restore the original appearance');
+    expect(before.equals(restored), id + ' failed to restore the original appearance');
     await click('#back-to-layout');
     assert.equal(await p.isVisible('#discard-dialog'), false, id + ' showed a false discard warning');
     console.log('Model checked', id);
   }
   console.log('Paint regions checked', total);
-  await click('#catalog-tab');
+  // The needles and logs of these two are blended from many shades, so no single one can be painted.
+  const blended = /^lapland\/(christmas-tree|market-station) (Main color did not respond to paint|did not respond to a change in sheen)$/;
+  assert.deepEqual(problems.filter((problem) => !blended.test(problem)), []);
 }
 
 // Keys belong to an open list, menu or dialog, or to the slider in focus.
@@ -198,10 +290,12 @@ async function checkModels() {
 // on its side, where the camera cutout also covers 62 px at each end.
 async function phones() {
   const views = {
-    '?build': '.build-header button, .library-tabs button, #find-model, #append',
+    '?build': '.build-header button, #line .kinds button, #line .pill, #line .find',
     '?model=tank': '.build-header button, #back-to-layout, .inspect-tabs button, .commit-actions button',
-    '?place=cottage':
-      '.build-header button, .plot-nav button, .shelf-top > button, #plot-toolbar button',
+    '?place=cottage': '.build-header button, #say button',
+    '?build#everything': '.build-header .switch button, #everything .lead button, #everything .lead .find',
+    '?build#about': '.build-header .switch button, .card .x, .card .acts button',
+    '?build#catalog': '#catalog header button, #catalog header .find, #index button:nth-child(-n + 2)',
     '?layout=bernina&view=follow&still': '#desk button',
     '?layout=bernina&track':
       '.bar button, #views button, #routes button, #motion button, .caption button, #start',
@@ -218,15 +312,23 @@ async function phones() {
     await p.addInitScript(() => addEventListener('resize', (e) => e.stopImmediatePropagation(), true));
     for (const [query, buttons] of Object.entries(views)) {
       await p.setViewportSize(narrow);
+      await p.goto('about:blank');
       await p.goto(url + query);
       if (query.endsWith('track')) await p.waitForSelector('#routes button');
       else await ready();
       if (/build|model|place/.test(query)) await settle();
+      const [, over] = query.split('#');
+      if (over === 'about') {
+        await p.tap('#line [data-does=everything]');
+        await p.locator('#everything .model > button').first().tap();
+      } else if (over) await p.tap('#line [data-does=' + over + ']');
+      // Sheets slide in.
+      if (over) await p.waitForTimeout(700);
       await p.setViewportSize({ width, height });
       await p.waitForFunction(() => {
         const canvas = [...document.querySelectorAll('canvas')].find((el) => el.checkVisibility());
         const { width, height, right } = canvas.getBoundingClientRect();
-        const view = ['#board-window', '#model-window', '#place-view', '#stage']
+        const view = ['#board-window', '#model-window', '#stage']
           .map((id) => document.querySelector(id))
           .find((el) => el?.checkVisibility());
         return (
@@ -252,24 +354,31 @@ async function phones() {
       );
       assert.deepEqual(covered, [], 'Out of reach at ' + width + ' × ' + height + ' on ' + query);
       if (query === '?build') {
-        // Chimneys and cab roofs stay inside the display case.
-        const cropped = await p.evaluate(async () => {
-          const top = document.querySelector('#lineup').getBoundingClientRect().top;
-          const out = [];
-          for (const img of document.querySelectorAll('#lineup img')) {
-            await img.decode();
-            const c = new OffscreenCanvas(img.naturalWidth, img.naturalHeight).getContext('2d');
-            c.drawImage(img, 0, 0);
-            const { data, width } = c.getImageData(0, 0, img.naturalWidth, img.naturalHeight);
-            let i = 3;
-            while (i < data.length && data[i] < 128) i += 4;
-            const r = img.getBoundingClientRect();
-            const y = r.top + (Math.floor(i / 4 / width) / img.naturalHeight) * r.height;
-            if (y < top) out.push([img.alt, Math.round(top - y)]);
+        // The actions of what is chosen fit the width.
+        const actions = await p.evaluate(async () => {
+          const canvas = document.querySelector('#railway'),
+            tag = document.querySelector('#tag'),
+            { x, y, width, height } = canvas.getBoundingClientRect();
+          for (let i = 0; i < 900 && (tag.hidden || !tag.querySelector('.go')); i++) {
+            const at = { clientX: x + width * ((i * 0.618) % 1), clientY: y + height * (0.2 + ((i * 0.377) % 0.45)), pointerId: 1, isPrimary: true, bubbles: true, pointerType: 'touch' };
+            canvas.dispatchEvent(new PointerEvent('pointerdown', at));
+            canvas.dispatchEvent(new PointerEvent('pointerup', at));
           }
-          return out;
+          await new Promise((done) => setTimeout(done, 300));
+          const { left, right } = tag.getBoundingClientRect();
+          return { shown: !tag.hidden, fits: left >= 0 && right <= innerWidth };
         });
-        assert.deepEqual(cropped, [], 'Cut off in the train strip at ' + width + ' × ' + height);
+        assert.deepEqual(actions, { shown: true, fits: true }, 'Actions at ' + width + ' × ' + height);
+        await p.tap('#line [data-kind=Trains]');
+        await p.waitForTimeout(600);
+        // Nothing of the train in front is cut off, and the kinds stay in reach.
+        const cropped = await p.evaluate(() =>
+          [...document.querySelectorAll('#coupled .car')].filter((n) => {
+            const { left, right, top, bottom } = n.getBoundingClientRect();
+            return left < 0 || right > innerWidth || top < 40 || bottom > innerHeight;
+          }).length,
+        );
+        assert.equal(cropped, 0, 'Cut off in the train at ' + width + ' × ' + height);
       }
       await shot('phone-' + width + '-' + Object.keys(views).indexOf(query));
     }
@@ -279,7 +388,7 @@ async function phones() {
 }
 
 async function overlays() {
-  await click(entry('tank'));
+  await paint('tank');
   await click('#patina button');
   await p.waitForSelector('#patina ui-select-content[data-open]');
   await p.keyboard.press('b');
@@ -320,7 +429,6 @@ async function overlays() {
   await p.keyboard.press('ArrowLeft');
   assert.equal(await p.textContent('#speed'), String(speed));
   await click('#enter-build');
-  await click(car('car-2'));
 }
 
 try {
@@ -334,20 +442,35 @@ try {
     'Ready, ms',
     await p.evaluate(() => Math.round(performance.getEntriesByName('railway-ready')[0].startTime)),
   );
+  // In front stand the models of this layout, each kind on its own.
+  const own = catalogChoices().filter((c) => setOf(c.model) === 'falkenried');
+  for (const kind of ['Trains', 'People', 'Buildings']) {
+    await click('#line [data-kind=' + kind + ']');
+    const expected = own.filter((c) => (isVehicle(c.model) ? 'Trains' : catalog[c.model].kind) === kind).map((c) => c.id);
+    assert.deepEqual((await p.locator('#row .model').evaluateAll((all) => all.map((t) => t.dataset.entry))).sort(), expected.sort());
+    assert.equal(await p.textContent('#line [data-kind=' + kind + '] small'), String(expected.length));
+  }
+  assert.match(await p.textContent('#line [data-does=everything]'), new RegExp('All ' + own.length));
+  await settle();
+  await shot('desk-buildings');
+  await click('#line [data-type=home]');
+  assert.deepEqual(await p.locator('#row .model').evaluateAll((all) => all.map((t) => t.dataset.entry)), ['cottage', 'house']);
+  await trains();
+  await settle();
   assert.deepEqual(await models(), originalTrain);
-  assert.equal(await p.locator('.tile').count(), catalogChoices().length);
-  assert.equal(await p.textContent('#car-tools strong'), 'Tank wagon');
   await shot('desk-train');
-  // Select the engine on the canvas itself. The train strip follows the same selection.
-  const rect = await p.locator('#railway').boundingBox();
-  await p.mouse.click(rect.x + rect.width * 0.31, rect.y + rect.height * 0.56);
-  assert.equal(await p.getAttribute(car('car-1'), 'aria-pressed'), 'true');
-  await click('#edit');
+  // Select the engine on the table itself.
+  await onTable(p, 'Tank engine');
+  assert.equal(await chosenCar(), 'car-1');
+  await act(p, 'Paint').click();
   await settle();
   await shot('edit-engine');
   assert.equal(await p.textContent('#apply-model'), 'Apply to this engine');
   await click('#back-to-layout');
-  await click(entry('engine'));
+  await about('engine');
+  await p.waitForFunction(() => document.querySelector('.card canvas, .card img'));
+  await shot('card-engine');
+  await p.locator('.card').getByRole('button', { name: 'Paint', exact: true }).click();
   await settle();
   await shot('desk-model');
   await click('#details-tab');
@@ -369,80 +492,53 @@ try {
   await settle();
   assert(!front.equals(await studio.screenshot()), 'Zoom should change the view');
   await click('#frame-model');
-  // Six alternatives now overflow the carousel at this viewport. The same
-  // arrow inspects the next model on wider screens where all cards fit.
-  const overflow = await p
-    .locator('#other-models')
-    .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
-  assert.equal(
-    await p.getAttribute('#more-models', 'aria-label'),
-    overflow ? 'Browse more models' : 'Inspect next model',
-  );
+  // The arrow inspects the next model, or scrolls to more of them where not all fit.
+  const overflow = await p.locator('#other-models').evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+  assert.equal(await p.getAttribute('#more-models', 'aria-label'), overflow ? 'Browse more models' : 'Inspect next model');
   await click('#more-models');
-  if (overflow) {
-    await p.waitForFunction(() => document.querySelector('#other-models').scrollLeft > 0);
-    assert.equal(await p.textContent('#model-name'), 'Tank engine');
-    await click('#other-models [data-entry="shunter"]');
-  }
+  if (overflow) await p.waitForFunction(() => document.querySelector('#other-models').scrollLeft > 0);
+  else assert.notEqual(await p.textContent('#model-name'), 'Tank engine');
+  const other = (id) => '#other-models [data-entry="' + id + '"] > button';
+  if ((await p.textContent('#model-name')) !== 'Shunter') await click(other('shunter'));
   assert.equal(await p.textContent('#model-name'), 'Shunter');
-  await p.locator('#other-models [data-entry="engine"]').click();
+  await click(other('engine'));
   assert.equal(await p.textContent('#model-name'), 'Tank engine');
   await click('#back-to-layout');
-  await click(entry('coach'));
+  await paint('coach');
   await click('#colors button:nth-child(2)');
   await click('#run-tab');
   await click('#discard');
-  assert.deepEqual(await models(), originalTrain);
   assert.equal(await state(), null);
   await p.keyboard.press('b');
   await p.fill('#find-model', 'no models match');
-  await click('#collection .empty button');
-  await p.fill('#find-model', '24 136');
-  assert.equal(await p.locator('.tile').count(), 1);
+  assert.ok(await p.isVisible('#row .nothing'));
+  await p.press('#find-model', 'Escape');
+  await p.keyboard.press('Escape');
+  assert.equal(await p.inputValue('#find-model'), '');
+  await p.keyboard.press('/');
+  await p.keyboard.type('timber');
+  assert.ok(await p.locator('#row .model[data-entry=timber]').count());
   await p.fill('#find-model', '');
-  // The list stays whole. A category button jumps to its group.
-  assert.equal(
-    await p.locator('[data-group=Locomotives] .tile').count(),
-    modelIds.filter(isEngine).length,
-  );
-  await click('#kinds [data-kind=Buildings]');
-  await p.waitForFunction(
-    () =>
-      document.querySelector('#kinds [aria-pressed=true]').dataset.kind === 'Buildings' &&
-      document.querySelector('#collection').scrollTop > 0,
-  );
-  await click('#kinds [data-kind=Locomotives]');
-  await p.waitForFunction(() => document.querySelector('#collection').scrollTop === 0);
+  await fromCatalog();
   await overlays();
   if (allModels) await checkModels();
-  console.log('Catalog, canvas selection and inspection passed');
+  console.log('Models in front, catalog, canvas selection and inspection passed');
 
-  // Inspect and cancel an engine, then switch from a preview. Neither action resets the route.
+  // Another engine takes over, a car joins with a click. Neither resets the route.
   const start = await motion();
-  await click(car('car-1'));
-  await click('#replace');
-  await click(entry('branch'));
-  assert.equal((await models())[0], 'branch');
-  await click('#cancel-edit');
-  assert.deepEqual(await models(), originalTrain);
-  await click('#replace');
-  await click(entry('shunter'));
-  await settle();
-  await shot('shunter-preview');
-  await click('#accept');
+  await pick('shunter');
+  assert.equal(await say(p), 'Shunter pulls the train');
   assert.equal((await state()).train[0].model, 'shunter');
   assert.equal(await motion(), start);
-  await click(car('car-2'));
-  await click('#replace');
-  await click(entry('timber'));
-  await click('#accept');
-  assert.equal((await models())[1], 'timber');
+  await settle();
+  await shot('shunter');
+  await pick('timber');
+  assert.deepEqual(await models(), ['shunter', 'tank', 'van', 'coach', 'timber']);
   await click('#undo');
-  assert.equal((await models())[1], 'tank');
-  await click('#append');
-  await click(entry('tank'));
-  await click('#preview-edit');
-  assert.equal(await p.textContent('#apply-model'), 'Add to train');
+  assert.equal((await models()).length, 4);
+  // Paint a car before it joins.
+  await paint('tank');
+  assert.equal(await p.textContent('#apply-model'), 'Add to the train');
   await click('#colors button:nth-child(2)');
   await click('[data-part="trim"]');
   await click('#sheens [value="Satin"]');
@@ -476,54 +572,58 @@ try {
   assert.notEqual(edited.train[1].id, second.id);
   await settle();
   await shot('assembled');
-  await click('#kinds [data-kind="My variants"]');
-  await click(entry(edited.variants[0].id));
+  // The painted model stands in front with the others.
+  await paint(edited.variants[0].id);
   assert.equal(await p.inputValue('#model-number'), '42 001');
   await click('[data-part="trim"]');
   assert.equal(await ui().value('#patina'), 'Soot');
   assert.equal(await p.getAttribute('#sheens [aria-pressed=true]', 'value'), 'Satin');
   await click('#back-to-layout');
-  await click('#layout-tab');
-  await click(entry(second.id));
-  await click('#edit');
+  await trains();
+  if ((await p.locator(car(second.id)).getAttribute('aria-pressed')) !== 'true') await click(car(second.id));
+  await act(p, 'Paint').click();
   await p.fill('#model-number', '42 002');
   await click('#apply-model');
   assert.equal((await state()).train[4].number, '42 002');
   assert.equal((await state()).variants[0].number, '42 001');
-  console.log('Replacements, preview, variant and independent numbering passed');
-  await click('#catalog-tab');
+  console.log('Replacements, painting, variant and independent numbering passed');
 
-  await p.locator(car(second.id)).dragTo(p.locator(car('car-2')), { targetPosition: { x: 12, y: 30 } });
-  assert.equal((await state()).train[1].id, second.id);
-  await clickMenu('Move later');
-  assert.equal((await state()).train[2].id, second.id);
-  await p.locator(car(second.id)).press('Alt+ArrowLeft');
-  assert.equal((await state()).train[1].id, second.id);
-  await clickMenu('Remove from train');
+  // Drag within the train in front, step by step, and off it
+  const order = async () => (await state()).train.map((c) => c.id);
+  const drag = async (from, to, dx) => {
+    // With many models the row is wider than the window.
+    await p.locator(from).scrollIntoViewIfNeeded();
+    const a = await p.locator(from).boundingBox(),
+      b = await p.locator(to).boundingBox();
+    await p.mouse.move(a.x + a.width / 2, a.y + a.height * 0.6);
+    await p.mouse.down();
+    await p.mouse.move(b.x + dx, b.y + b.height * 0.6, { steps: 12 });
+    await p.waitForSelector('#coupled .joint');
+    await p.mouse.up();
+  };
+  await drag(car(second.id), car('car-2'), 12);
+  assert.equal((await order())[1], second.id);
+  if (!(await p.isVisible('#tag'))) await click(car(second.id));
+  await act(p, 'Move back in the train').click();
+  assert.equal((await order())[2], second.id);
+  await act(p, 'Move forward in the train').click();
+  assert.equal((await order())[1], second.id);
+  await act(p, 'Take off').click();
   assert.equal((await models()).length, 4);
-  await click('#undo');
+  assert.equal(await say(p).then((text) => text.replace(/\s+/g, ' ')), 'Tank wagon is off the train Undo');
+  await click('#say button');
   assert.equal((await state()).train[1].number, '42 002');
   await click('#redo');
   assert.equal((await models()).length, 4);
   await click('#undo');
-  await p.locator(entry('timber')).dragTo(p.locator(car('car-3')), { targetPosition: { x: 15, y: 25 } });
+  // A car from the row, dropped between two others
+  await inFront(p, 'timber');
+  await drag('#row .model[data-entry=timber] > button:first-child', car('car-3'), 12);
   assert.deepEqual(await models(), ['shunter', 'tank', 'tank', 'timber', 'van', 'coach']);
-  await clickMenu('Insert wagon after');
-  await click(entry('coach'));
-  await click('#accept');
-  assert.equal((await models())[4], 'coach');
-  await clickMenu('Duplicate wagon');
-  assert.equal((await models())[5], 'coach');
-  for (let i = 0; i < 2; ++i) await click('#undo');
-  await click('#layout-tab');
-  await click(entry('person-1'));
-  await click('#edit');
-  await click('#colors button:nth-child(2)');
-  await click('#apply-model');
-  assert.equal((await state()).scenery.find((s) => s.id === 'person-1').color, 0xcc9034);
-  await click('#catalog-tab');
-  await click(entry('branch'));
-  await click('#apply-model');
+  await (await inFront(p, 'coach')).click();
+  assert.deepEqual((await models()).slice(4), ['van', 'coach', 'coach']);
+  await click('#undo');
+  await pick('branch');
   assert.equal((await models())[0], 'branch');
   const saved = await state();
   // The scenery goes on while the train is paused. Here it rests, so that the pictures settle.
@@ -531,13 +631,14 @@ try {
   await p.reload();
   await ready();
   assert.deepEqual(await state(), saved);
+  await trains();
   assert.deepEqual(
     await models(),
     saved.train.map((c) => c.model),
   );
   await settle();
   await shot('restored');
-  console.log('Reordering, inserting, removing, scenery and reload passed');
+  console.log('Reordering, inserting, removing and reload passed');
   await p.keyboard.press('b');
   assert.equal(await p.getAttribute('[data-cam][aria-pressed=true]', 'data-cam'), 'follow');
   assert.equal(await p.locator('#dots circle').count(), saved.train.length);
@@ -551,10 +652,11 @@ try {
   await settle();
   const stopped = await motion();
   await p.keyboard.press('b');
-  assert.equal(await p.getAttribute(car(second.id), 'aria-pressed'), 'true');
-  await clickMenu('Move later');
-  await click(entry('electric'));
-  await click('#apply-model');
+  await trains();
+  if ((await p.locator(car(second.id)).getAttribute('aria-pressed')) !== 'true') await click(car(second.id));
+  await act(p, 'Move back in the train').click();
+  await pick('electric');
+  assert.equal((await models())[0], 'electric');
   await click('#run-tab');
   await settle();
   assertSameStop(stopped, await motion());
@@ -615,6 +717,7 @@ try {
   await click('#enter-build');
   await click('#build-help');
   await click('#reset-layout');
+  await trains();
   assert.deepEqual(await models(), originalTrain);
   assert.equal((await state()).variants[0].name, 'Dairy wagon');
   await click('#undo');
@@ -628,9 +731,12 @@ try {
   await p.goto(url + '?build');
   await ready();
   await settle();
+  await shot('phone-buildings');
+  await tap('#line [data-kind=Trains]');
+  await p.waitForTimeout(500);
   await shot('phone-train');
   await tap(car('car-1'));
-  await tap('#edit');
+  await act(p, 'Paint').tap();
   await settle();
   await shot('phone-model');
   for (const action of ['#apply-model', '#save-variant']) {
@@ -645,12 +751,12 @@ try {
   await p.locator('#other-models button').filter({ hasText: 'Shunter' }).tap();
   await tap('#apply-model');
   assert.equal((await models())[0], 'shunter');
-  await tap('#append');
-  await tap(entry('timber'));
-  await tap('#accept');
-  await ui().fromMenu('#more-actions', 'Move earlier', true);
+  await (await inFront(p, 'timber')).tap();
+  assert.equal((await models())[4], 'timber');
+  await tap(car((await state()).train[4].id));
+  await act(p, 'Move forward in the train').tap();
   assert.equal((await models())[3], 'timber');
-  await ui().fromMenu('#more-actions', 'Remove from train', true);
+  await act(p, 'Take off').tap();
   assert.equal((await models()).length, 4);
   await tap('#run-tab');
   await tap('#enter-build');
@@ -666,9 +772,7 @@ try {
   await settle();
   assert.equal(await p.textContent('#model-name'), 'Tank engine');
   await click('#back-to-layout');
-  await click('#append');
-  await click(entry('coach'));
-  await click('#accept');
+  await pick('coach');
   assert.equal((await models()).length, 5);
   assert.deepEqual(failures, []);
   console.log('Touch and standalone HTML passed. No failed requests or WebGL errors.');

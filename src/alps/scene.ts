@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { ModelLibrary } from '../vehicles/library.ts';
+import { airOf } from '../catalog/bodies.ts';
 import { Settlement } from '../world/settlement.ts';
 import { site, type Site } from '../world/sites.ts';
 import { village } from '../world/village.ts';
@@ -101,7 +102,7 @@ export function alps(scene: T.Scene) {
       if (run?.key !== key) runs.set(s.group, (run = { key, way: slalom(field, p) }));
       life.settle(s.group, { ...p, pitch }, run.way);
     }
-    life.breathe(scene, library.sites);
+    life.breathe(scene, library.sites, [], airOf);
   }
   const region = {
     bounds: extent,

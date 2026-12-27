@@ -98,6 +98,7 @@ export function desk(
     seek: (s: number) => void;
     build: () => void;
     track: () => void;
+    catalog: () => void;
   },
   initial = { dusk: false, clean: false },
 ) {
@@ -208,7 +209,7 @@ export function desk(
    <p>Double-click a car to follow it. Double-click a detail on that car to keep it in view as it moves. In Cab, drag to look around. Choose Follow again to return to the locomotive.</p>
    ${privacyLinks()}`,
  )}`;
-  connectBrand(root, id, 'run', (url) => location.assign(url), hooks.track, () => (fleet.playing ? 'play' : 'run'));
+  connectBrand(root, id, 'run', (url) => location.assign(url), hooks.track, () => (fleet.playing ? 'play' : 'run'), hooks.catalog);
   const plan = makeBoard(document.querySelector<SVGSVGElement>('#map')!, signals, {
     points: hooks.points,
     signal: hooks.signal,

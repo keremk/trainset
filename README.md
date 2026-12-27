@@ -45,27 +45,26 @@ Select **Plan** in the track preview and scrub along the elevation profile. Pres
 
 ## Build
 
-Start with the parked train. The catalog holds seven powered models, ten types of trailing vehicles, eleven buildings and nine individually selectable figures. **On layout** lists the individual copies. Choose the train, a building or a figure on the table to select it. Drag the railway to orbit and zoom with the wheel or a pinch.
+![Build in Kyoto in Spring: the whole table with its stations, homes and shops standing in front of it](docs/images/build-front.jpg)
+
+[The models for a layout](docs/builder.md#models-in-front) stand in front of its table: those made for it, those it uses and those you added. Take one, and the ground where it fits lights up. The [catalog](docs/builder.md#the-catalog) has everything: the models of all five starters, seven engines and cars after real [Märklin products](docs/assets.md#models-after-real-products), and whatever your own layouts brought along.
 
 | Action | How to do it |
 | --- | --- |
-| Inspect a miniature | Open a catalog tile. Drag to turn it, double-click or double-tap a detail to zoom in, and Shift-drag or use two fingers to pan. Home resets the view. |
-| Change a specific copy | Pick it in **On layout**, the 3D scene or **My train**, then choose **Edit**. Pick a finish, adjust weathering, and change the number on vehicles. **Apply** changes only that copy. |
-| Repaint a part | Click the part on the model or use **Parts**. Choose a color and sheen. Try a slate roof with cream woodwork on [the house](http://127.0.0.1:5187/?model=house). |
-| Try a whole finish | **Presets** previews three schemes on this model. Adjust weathering from 0 to 100%, then switch between **Show original** and **Show edits**. |
-| Keep a favorite finish | **Save as variant** creates a named entry under **My variants** in the catalog. Use **Apply** or **Add to train** separately. |
-| Switch engines or wagons | Select the current vehicle and choose **Replace**. Preview compatible choices on the rails, then accept the replacement or cancel. |
-| Add a wagon | Choose **+** at the tail or between cars, use **Insert wagon after** in the selected car’s menu, or drag an item from the catalog onto the train strip. |
-| Rearrange or remove | Drag an existing wagon, press Alt + Left or Right on a focused wagon or choose **Move earlier**, **Move later**, **Duplicate wagon** or **Remove from train** from its menu. The locomotive stays first. |
-| Add scenery | Choose **Place scenery** or press P. Select a building or person, click or tap a clear spot, then choose **Place**. You can also drag from the catalog or choose **Place on layout** in the inspector. |
-| Move a building or person | Select the copy on the table or under **On layout**. Choose **Move**, tap the destination and choose **Apply**. Dragging the piece in the placement view works too. |
-| Turn or nudge a piece | Drag the glowing arrow, click **Rotate** or press R for 15°. Shift reverses the button or key turn. Arrow keys move a preview. Hold Shift for finer steps. |
-| Find space | Press 0 for the whole table and Home for the selection. Red marks an invalid spot. **Find space** previews an alternative at the same angle. |
-| Duplicate or remove scenery | Select it, then use **Duplicate** or **Remove from layout**. In the regular Build window these live in the three-dot menu. |
-| Undo and redo | Use the header arrows, Ctrl or ⌘ + Z, and Shift for redo. The inspector has its own draft history. |
-| Return or cancel | Escape leaves the current edit or preview. B switches between **Build** and **Run**. Use **?** for help and **Restore starting layout** to reset the train and scenery while keeping variants. |
+| Look around | W A S D moves over the table, Q and E turn it, and scrolling or pinching zooms to the pointer. A drag turns the table, wherever it starts. 0 shows the whole table, Home the chosen model. |
+| Place a building or person | Click it in front of the table, or pull it up. Click lit ground, or press Enter. R turns it, Escape puts it back. |
+| Choose what stands there | Point at a building, person, animal or cart to see its name, and click it. Click open ground to let go. |
+| Work on it | **Move** (M) takes it up, and a click puts it down. The other actions turn it (R), paint it, or take it off (Delete). To put a different one there, take it off and pick the other one from the front. |
+| Find a model | **Trains**, **Buildings** and **People** below the row, **Find a model** (/), or **All** for everything at once. |
+| Assemble a train | Under **Trains**, click a vehicle to couple it, or drag it to its place. An engine takes the place of the old one. Drag a car within the train to reorder it. |
+| Bring more models | **From the catalog**. Browse by kind, maker or layout, or search. **+** adds a model to this layout. |
+| Look at a model up close | The **i** beside it. Drag to turn it. A traveler shows the size. |
+| Paint a model | Choose **Paint**, then a part, a color and sheen. **Presets** has three schemes per model. **Apply** changes only that copy. Try a slate roof with cream woodwork on [the house](http://127.0.0.1:5187/?model=house). |
+| Keep a favorite finish | **Save as variant** makes it a model of its own, in front with the others. |
+| Undo and redo | Use the header arrows, Ctrl or ⌘ + Z, and Shift for redo. The paint bench has its own history. |
+| Leave or start over | B switches between **Build** and **Run**. **?** has help and **Restore starting layout**, which keeps your variants. |
 
-Applied edits and saved variants are stored locally for this browser and address. The development server, preview server and standalone file have separate storage. A warning appears if storage fails. Undo history lasts for this session. Each layout has its own save and one train that you drive. A layout from an AI app can have more trains on separate loops. The editor can move buildings and figures. The railway and landscape remain fixed, including platforms, the ski lift and the parked timber wagon at Falkenried. Switching layouts or opening the separate track preview reloads the page and clears in-memory undo history.
+Applied edits and saved variants are stored locally for this browser and address. The development server, preview server and standalone file have separate storage. A warning appears if storage fails. Undo history lasts for this session. Each layout has its own save and one train that you drive. A layout from an AI app can have more trains on separate loops. The editor can move buildings, people, animals and carts. The railway and landscape remain fixed, including platforms, the ski lift and the parked timber wagon at Falkenried. Switching layouts or opening the separate track preview reloads the page and clears in-memory undo history.
 
 ## Run
 
@@ -166,11 +165,11 @@ The Play check drives two trains, holds one at a signal, tries **Auto signals**,
 
 The sound check measures the audio from all five layouts inside Chrome. It covers changing locomotives, speed, mute, pause, hidden tabs, phone controls, offline use and browsers without audio support. Screenshots go to `.local/sounds/`. The connector check also attaches a whistle, restores it, and plays it from browser storage and from an exported copy.
 
-The start page check turns a table, visits every coach and link, and tries six window sizes. It serves the build with the published headers, so a blocked font, picture or clip fails the check. Screenshots go to `.local/start/`. After changing a scene, build, run `pnpm start-media` to refresh its pictures and clips, then build again. See [the interface guide](docs/interface.md#pictures-and-clips).
+The start page check turns a table, visits every coach and link, and tries six window sizes. It serves the build with the published headers, so a blocked font, picture or clip fails the check. Screenshots go to `.local/start/`. After changing a model file of a set, run `pnpm catalog <set>`. After changing a scene, build, run `pnpm start-media` to refresh its pictures and clips, then build again. See [the interface guide](docs/interface.md#pictures-and-clips).
 
-These checks start and stop a private preview server. They use the installed Chrome through `playwright-core`. All flags are optional. The builder check exercises mouse, keyboard and touch, verifies edits after reloading, and opens the portable inspector offline. Its `--models` flag checks each catalog entry, `--shots` saves PNGs in `.local/builder/`, and `--lap` runs an edited train for a full circuit.
+These checks start and stop a private preview server. They use the installed Chrome through `playwright-core`. All flags are optional. The builder check exercises mouse, keyboard and touch, verifies edits after reloading, and opens the portable inspector offline. It also brings a model from the catalog to a layout and removes it again. Its `--models` flag checks each catalog entry, `--shots` saves PNGs in `.local/builder/`, and `--lap` runs an edited train for a full circuit.
 
-The placement check tries both catalogs, tap and drag controls, valid and blocked positions, undo, removal, figure and building finishes, old saves, reload and offline use. Its `--lap` option adds nine buildings and nine figures and follows the original train through a complete circuit.
+The placement check takes models in the hand, puts them down with mouse, touch and keyboard, tries free and blocked ground, undo, removal, figure and building finishes, old saves, reload and offline use. Its `--lap` option adds nine buildings and nine figures and follows the original train through a complete circuit.
 
 The Run check first verifies that [contact shadows](docs/architecture.md#contact-shadows) leave smooth surfaces clear and darken the base of a raised edge. Use `--profile` to measure three moving views, `--shots` to save local PNGs under `.local/review/` including matched moving frames of all four original vehicles, and `--lap` to check a full circuit in the standalone file.
 
@@ -200,6 +199,8 @@ pnpm check:live
 | --- | --- |
 | [src/railway](src/railway) | Catalog, layout commands, local save format, route, gauge, vehicle poses, crank geometry and motion |
 | [src/play](src/play) | Points, signals, several drivers on one track, collisions and their effects |
+| [src/catalog](src/catalog) | The catalog of everything, as a page and over a layout: types, brands, facts and pictures of all models, their bodies on demand. Which models belong to a layout |
+| [src/maerklin](src/maerklin) | Models after Märklin products, with article numbers and sources |
 | [src/vehicles](src/vehicles) | Individual models, common running gear, finishes, coupling and exhaust |
 | [src/sound](src/sound) | Sound effects made with the Sound plugin, train and scenery playback, camera position and volume |
 | [src/track](src/track) | The track plan, elevations, routes, shared train movement, preview controls and tabletop |
@@ -213,7 +214,7 @@ pnpm check:live
 | [src/shaders](src/shaders) | GLSL for paint, foliage, ground, placement outlines, water, shadows and the lens |
 | [src/start](src/start) | Start page, its pictures and window clips |
 | [src/analytics](src/analytics) | Page counts, the consent banner and the privacy notice |
-| [src/interface](src/interface) | Layout colors, shared controls, builder, catalog, placement controls, train strip, inspector, driver controls, keyboard and touch |
+| [src/interface](src/interface) | Shared controls, Build with the models in front of the table, paint bench, driver controls, keyboard and touch |
 | [tests](tests) · [tools](tools) | Simulation, landscape and placement tests, browser checks, lap comparisons and offline packaging |
 | [docs](docs) | Product, design and visual review material |
 

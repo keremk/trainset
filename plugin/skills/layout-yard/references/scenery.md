@@ -54,8 +54,9 @@ Send small changes with `replace`. If a change made things worse, `restore` brin
 - Build in layers: plinth, wall, frame, openings, roof with overhang, ridge, chimney, gutter, then things people left there.
   60 to 300 shapes for a building is normal, and cheap in one batch.
 - Give each finish its own texture or `dress`. Flat `matte` is for small parts only.
-- Vary copies with `color` in `kit.put`. Better, write a shared function with options and two or three files that call it.
-- Things that appear more than ten times, such as lanterns, crates and bicycles, are drawn in `landscape.js` with `kit.repeat`.
+- Vary copies with `color` and `paints` in `kit.put`. Better, write a shared function with options and two or three files that call it.
+- People, animals and carts are models too, so that the owner can move them. Draw each around the middle of its floor.
+- Small things that nobody would pick up, such as lanterns, crates and bicycles, are drawn in `landscape.js` with `kit.repeat`.
 
 ## A complete small example
 

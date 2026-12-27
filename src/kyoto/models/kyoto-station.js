@@ -2,7 +2,7 @@ import { grid, bar } from '../shared/roof.js';
 import { skins, ink } from '../shared/skin.js';
 import { city } from '../shared/city.js';
 import { cushion, puff, leafSkin } from '../shared/leaf.js';
-export const info = { kind: 'building', name: 'Kyoto Station', about: 'Glass and steel hall with a vaulted atrium, shops and a ticket office', color: 0x8b98a3, paints: [{ name: 'Stone panels', color: 0xb9b4a9 }, { name: 'Steel', color: 0x5d666d }] };
+export const info = { kind: 'building', type: 'station', name: 'Kyoto Station', about: 'Glass and steel hall with a vaulted atrium, shops and a ticket office', color: 0x8b98a3, paints: [{ name: 'Stone panels', color: 0xb9b4a9 }, { name: 'Steel', color: 0x5d666d }] };
 export default function (kit) {
   const b = kit.batch('Station'), S = skins(kit), C = city(kit), { satin, metal, matte } = kit.finish;
   const glass = 0x8b98a3, stone = 0xb9b4a9, steel = 0x5d666d, W = 42, D = 11;

@@ -39,7 +39,7 @@ export const slider = (id: string, label: string, min: number, max: number, valu
 // The railway has single-key shortcuts. Leave the keyboard to an open dialog,
 // menu or list, and to a drop-down with focus, where typing picks an option.
 export const keyboardTaken = (e?: KeyboardEvent) =>
-  !!document.querySelector(':is(ui-dialog-content, ui-menu-content, ui-select-content)[data-open]') ||
+  !!document.querySelector('dialog[open], :is(ui-dialog-content, ui-menu-content, ui-select-content)[data-open]') ||
   (e?.target instanceof Element && !!e.target.closest('ui-select, ui-menu-trigger, ui-menu'));
 
 const stepping = /^(Arrow|Page|Home|End)/;

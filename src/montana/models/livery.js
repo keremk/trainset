@@ -3,7 +3,7 @@ import { horse } from '../shared/animals.js';
 import { cowboy } from '../shared/people.js';
 
 export const info = {
-  kind: 'building',
+  kind: 'building', type: 'town',
   name: 'Livery stable',
   about: 'Horses by the hour, hay in the loft and a forge in the lean-to',
   color: 0x7d5f43,

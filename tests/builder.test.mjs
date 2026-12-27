@@ -8,7 +8,7 @@ import {
   preview,
   trainLength,
 } from '../src/railway/layout.ts';
-import { catalog, isEngine, isVehicle, modelIds } from '../src/railway/catalog.ts';
+import { builtIn, catalog, isEngine, isVehicle, modelIds } from '../src/railway/catalog.ts';
 import {
   consist,
   distanceToTrack,
@@ -134,8 +134,8 @@ test('saved variants are templates and a saved layout round trips, including sce
 });
 
 test('every locomotive leads any pair of wagons around the loop and the drawbars stay in range', () => {
-  const locos = modelIds.filter(isEngine);
-  const wagons = modelIds.filter((id) => isVehicle(id) && !isEngine(id));
+  const locos = modelIds.filter((id) => isEngine(id) && builtIn.has(id));
+  const wagons = modelIds.filter((id) => isVehicle(id) && !isEngine(id) && builtIn.has(id));
   for (const engine of locos)
     for (const first of wagons)
       for (const second of wagons) {
@@ -164,4 +164,21 @@ test('every locomotive leads any pair of wagons around the loop and the drawbars
         }
         assert.equal(d[1], cars[0].length / 2 + gap + cars[1].length / 2);
       }
+});
+
+test('any two vehicles of the shared catalog run together without touching, even with long cars on the tight curves', () => {
+  const vehicles = modelIds.filter(isVehicle);
+  for (const front of vehicles)
+    for (const back of vehicles.filter((id) => !isEngine(id))) {
+      const cars = [catalog[front], catalog[back]],
+        d = offsets(cars);
+      for (let s = 0; s < length; s += 1.7) {
+        const [a, b] = consist(s, cars, d);
+        const space = Math.hypot(
+          a.x - b.x - (a.dx * cars[0].length + b.dx * cars[1].length) / 2,
+          a.z - b.z - (a.dz * cars[0].length + b.dz * cars[1].length) / 2,
+        );
+        assert.ok(space > 0.38 && space < 1.8, front + ' ' + back + ' ' + space);
+      }
+    }
 });

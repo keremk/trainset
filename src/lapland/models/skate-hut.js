@@ -1,6 +1,6 @@
 import { cabin } from '../shared/cabin.js';
 import { lightString } from '../shared/winter.js';
-export const info = { kind: 'building', name: 'Skate hut', about: 'Skate rental and hot chocolate beside the lake', color: 0x38586f, paints: [{ name: 'Frames', color: 0xf1ece0 }] };
+export const info = { kind: 'building', type: 'town', name: 'Skate hut', about: 'Skate rental and hot chocolate beside the lake', color: 0x38586f, paints: [{ name: 'Frames', color: 0xf1ece0 }] };
 export default (kit) => {
   cabin(kit, {
     seed: 14, w: 7.6, d: 5.4, h: 2.6, rise: 2.8, log: 0x38586f, trim: 0xf1ece0, door: 0xb3261f, roof: 0x43474f, balcony: false, name: 'LUISTIMET',

@@ -2,7 +2,7 @@ import { wood, falseFront, thing } from '../shared/western.js';
 import { cowboy, lady, child } from '../shared/people.js';
 
 export const info = {
-  kind: 'building',
+  kind: 'building', type: 'town',
   name: 'General store',
   about: 'Flour, nails, seed and calico, with half the stock out on the walk',
   color: 0x9a8f6b,

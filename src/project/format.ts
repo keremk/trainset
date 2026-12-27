@@ -1,7 +1,7 @@
 // One project holds everything that makes a layout: track, setting, colors, cameras and
 // the train it opens with. It is plain data, so the same file can be built in, saved in
 // this browser, downloaded or sent by a design tool. Nothing here imports the renderer.
-import type { ModelId, SceneryId, VehicleId } from '../railway/catalog.ts';
+import type { VehicleId } from '../railway/catalog.ts';
 import type { Spot } from '../track/design.ts';
 import type { Suggestion } from './draft.ts';
 import type { Ambience } from './sounds.ts';
@@ -130,12 +130,6 @@ export interface Cameras {
     limit?: number;
     upright?: { fit: readonly [number, number]; from: Vec };
   };
-  // From above while arranging scenery. Without it the station end is framed.
-  arrange?: {
-    height: readonly [least: number, wide: number, tall: number];
-    wide: Vec;
-    tall: Vec;
-  };
   // The lowest camera outside the table and the highest point to look at.
   floor: number;
   ceiling: number;
@@ -171,7 +165,6 @@ export const themeTokens = [
   'on',
   'tint',
   'rim',
-  'floor',
   'case-1',
   'case-2',
   'case-3',
@@ -201,9 +194,6 @@ export interface Project {
   visitor?: { service: readonly VehicleId[]; speed?: number };
   // What the trains are called, in the order main train, others, visitor. Default: their engines.
   names?: readonly string[];
-  // Models that belong to this setting come first in the catalog.
-  prefer: readonly (readonly ModelId[])[];
-  first: SceneryId;
   theme: Theme;
   // Wall and floor behind a model on the workbench.
   bench: readonly [number, number];

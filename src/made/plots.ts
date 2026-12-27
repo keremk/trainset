@@ -1,4 +1,5 @@
 // Where the owner can put buildings and people on a layout that an AI model made.
+import { paving } from '../box/ground.ts';
 import type { TrackView } from '../box/track.ts';
 import type { Pack } from '../box/wire.ts';
 import { tableTop } from '../project/draft.ts';
@@ -56,18 +57,25 @@ export class MadePlots extends Plots {
   private view: TrackView;
   private water: { outline: [number, number][]; y: number }[];
   private fixtures: Pack['fixtures'];
+  // How far a road lies above the land
+  private road: (x: number, z: number) => number;
   constructor(view: TrackView, at: (x: number, z: number) => number, pack?: Pack) {
     super({ at: (x, z) => ({ y: at(x, z) }), roots: pack?.trunks ?? [] });
     this.view = view;
     this.surfaces = (pack?.decks ?? []).map((d) => [rectangle(d.x, d.z, d.width, d.depth, d.turn), d.y + tableTop]);
     this.water = (pack?.water ?? []).map(({ outline, y }) => ({ outline, y: y + tableTop }));
     this.fixtures = pack?.fixtures ?? [];
+    this.road = paving(pack?.roads ?? []);
   }
   private deck(x: number, z: number) {
     return this.surfaces.find(([plot]) => contains(plot, x, z));
   }
   level(x: number, z: number) {
     return this.deck(x, z)?.[1] ?? this.ground.at(x, z).y;
+  }
+  // Where somebody's feet are: people stand on top of a road.
+  foot(x: number, z: number) {
+    return this.level(x, z) + (this.deck(x, z) ? 0 : this.road(x, z));
   }
   inspect(item: Item, others: Copy[], x: number, z: number, yaw: number, ignore?: string): Survey {
     const person = catalog[item.model].kind === 'People',
@@ -100,7 +108,9 @@ export class MadePlots extends Plots {
       }
     if (!surface && this.surfaces.some(([deck]) => overlaps(plot, deck))) return report('Over the platform edge');
     if (max - min > (person ? 0.4 : 3.1)) return report('Ground too steep');
-    if (!surface && !person) pose.y = max + 0.02;
+    // A house stands on the land beside the road. A person stands on top of the road.
+    if (person) pose.y = this.foot(x, z);
+    else if (!surface) pose.y = max + 0.02;
     for (const c of others) {
       if (c.id === ignore || !c.pose) continue;
       const clearance = !person && catalog[c.model].kind === 'Buildings' ? 0.6 : 0.05;

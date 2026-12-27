@@ -2,7 +2,7 @@ import { wood, thing } from '../shared/western.js';
 import { cowboy, lady } from '../shared/people.js';
 
 export const info = {
-  kind: 'building',
+  kind: 'building', type: 'station',
   name: 'Copper Bluff depot',
   about: 'Deep eaves, a bay window for the telegraph and a freight room',
   color: 0xa5673f,

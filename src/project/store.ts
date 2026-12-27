@@ -1,4 +1,5 @@
 // Layouts made with an AI model are kept in this browser. Accounts can replace this file later.
+import type { Measured } from '../catalog/owners.ts';
 import { saveName, type Draft } from './draft.ts';
 
 export const copyId = () => 'copy-' + [...crypto.getRandomValues(new Uint8Array(16))].map((n) => n.toString(16).padStart(2, '0')).join('');
@@ -15,6 +16,8 @@ export interface Kept {
   sketch?: string;
   // Small pictures for the start page, made from the finished scene
   pictures?: { window: string; table: string; top: string; revision: number };
+  // What the catalog of the other layouts says about the models of this one
+  models?: Measured;
 }
 const open = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
@@ -59,7 +62,7 @@ export async function keep({ id, ...change }: Omit<Kept, 'saved'>, { create = tr
       // link arrives later, keep that offline copy independent too.
       if (change.key && change.draft && current?.draft && !current.key) {
         const copy = copyId();
-        for (const suffix of ['', '.base']) {
+        for (const suffix of ['', '.base', '.models']) {
           const value = localStorage.getItem(saveName(id) + suffix);
           if (value) localStorage.setItem(saveName(copy) + suffix, value);
         }
@@ -72,7 +75,7 @@ export async function keep({ id, ...change }: Omit<Kept, 'saved'>, { create = tr
         if (current?.draft?.revision !== change.working.revision) return;
         // Share the same file objects until a new draft arrives.
         store.put({ ...current, working: { ...change.working, files: current.draft.files } });
-      } else store.put({ ...current, id, ...change, saved: Date.now() });
+      } else store.put({ ...current, id, ...change, saved: change.models && current ? current.saved : Date.now() });
     };
     return request;
   });
@@ -116,8 +119,7 @@ export function watchRemoval(id: string) {
 export async function remove(id: string) {
   await run('readwrite', (store) => store.delete(id));
   try {
-    localStorage.removeItem(saveName(id));
-    localStorage.removeItem(saveName(id) + '.base');
+    for (const suffix of ['', '.base', '.models']) localStorage.removeItem(saveName(id) + suffix);
   } catch {
     /* private mode */
   }

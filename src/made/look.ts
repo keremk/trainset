@@ -10,6 +10,7 @@ import type { OpenProject } from '../railway/projects.ts';
 import type { Frame } from '../railway/line.ts';
 import { time } from '../motion/air.ts';
 import type { Drift } from '../motion/drift.ts';
+import { isReady } from '../catalog/bodies.ts';
 import { Life } from '../motion/life.ts';
 import { travel, type Motion } from '../motion/motions.ts';
 import { modelBounds, studioLight } from '../render/portraits.ts';
@@ -239,7 +240,7 @@ function model({ renderer, scene, library, drifts }: Stage, wish: Look, name: st
   const own = good(wish.from) && good(wish.look) ? { from: wish.from, look: wish.look } : undefined;
   if (!own && (wish.from || wish.look)) throw Error('Give both from and look, each as [x, y, z] in the model’s own metres.');
   const id = (Object.hasOwn(catalog, 'made/' + name) ? 'made/' + name : name) as ModelId;
-  if (!Object.hasOwn(catalog, id)) {
+  if (!Object.hasOwn(catalog, id) || !isReady(id)) {
     const known = Object.keys(catalog).filter((key) => key.startsWith('made/'));
     throw Error('There is no model "' + String(name).slice(0, 40) + '". ' + (known.length ? 'Yours: ' + known.map((k) => k.slice(5)).join(', ') : 'You have written none yet.'));
   }

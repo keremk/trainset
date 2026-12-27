@@ -1,7 +1,7 @@
 import { wood } from '../shared/western.js';
 
 export const info = {
-  kind: 'building',
+  kind: 'building', type: 'work',
   name: 'Prairie windmill',
   about: 'Steel wheel on a timber tower that fills the stock tank',
   color: 0x9a8a70,

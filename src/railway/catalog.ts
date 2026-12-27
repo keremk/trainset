@@ -1,4 +1,7 @@
-// All dimensions here are visual estimates in full-size metres, never manufacturer specs.
+import { describe, type Facts, type Listed } from '../catalog/info.ts';
+import { models } from '../catalog/models.ts';
+
+// All dimensions here are visual estimates in full-size meters, never manufacturer specs.
 // The asset key identifies a reusable model. A running number identifies its painted lettering.
 export const drivingAxles = [-2.22, -0.49, 1.24] as const;
 export const pilot = { x: 3.88, radius: 0.389 };
@@ -90,7 +93,7 @@ export const swiss = {
   },
   allegraCentre: {
     kind: 'Wagons',
-    name: 'Allegra centre car',
+    name: 'Allegra center car',
     number: '35607',
     color: 0xcf1426,
     description: 'RhB · Low-floor intermediate coach · Accessible double doors',
@@ -224,7 +227,7 @@ export const catalog = {
     kind: 'Buildings',
     name: 'Village house',
     color: 0xf0dda8,
-    description: 'Two storeys · Half-timbered facade',
+    description: 'Two stories · Half-timbered facade',
   },
   passenger: {
     kind: 'People',
@@ -260,7 +263,7 @@ export const catalog = {
     kind: 'Buildings',
     name: 'Village inn',
     color: 0xf1d6a5,
-    description: 'Two storeys · Flowered balcony and striped terrace awnings',
+    description: 'Two stories · Flowered balcony and striped terrace awnings',
   },
   chapel: {
     kind: 'Buildings',
@@ -299,7 +302,32 @@ export const catalog = {
     color: 0xe54926,
     description: 'On the piste · Carving skis, poles and mirrored goggles',
   },
+  cyclist: {
+    kind: 'People',
+    name: 'Cyclist',
+    color: 0x4f6f52,
+    description: 'On the lane · Steel bicycle with a satchel and fresh bread in the basket',
+  },
+  sheep: {
+    kind: 'People',
+    name: 'Sheep',
+    color: 0xc7b99d,
+    description: 'In the meadow · Curly fleece, and an eye on everything that passes',
+  },
+  grazingSheep: {
+    kind: 'People',
+    name: 'Grazing sheep',
+    color: 0xc7b99d,
+    description: 'In the meadow · Lifts its head when a train comes',
+  },
+  lamb: {
+    kind: 'People',
+    name: 'Lamb',
+    color: 0xc7b99d,
+    description: 'In the meadow · Keeps close to its mother',
+  },
 } as const;
+// The models written for this app in code. The catalog also has those that come as files: see enlist().
 export type ModelId = keyof typeof catalog;
 export type Model = (typeof catalog)[ModelId];
 export type Category = Model['kind'];
@@ -311,7 +339,7 @@ export type EngineId = {
 }[VehicleId];
 export type WagonId = Exclude<VehicleId, EngineId>;
 export type SceneryId = Exclude<ModelId, VehicleId>;
-export const buildingShelf: SceneryId[] = [
+export const buildingModels: SceneryId[] = [
   'cottage',
   'shed',
   'signal',
@@ -324,12 +352,11 @@ export const buildingShelf: SceneryId[] = [
   'chalet',
   'alpineStation',
 ];
-export const peopleShelf: SceneryId[] = ['master', 'passenger', 'porter', 'skier', 'skiGuest'];
+export const peopleModels: SceneryId[] = ['master', 'passenger', 'porter', 'skier', 'skiGuest', 'cyclist', 'sheep', 'grazingSheep', 'lamb'];
 export function isScenery(id: ModelId): id is SceneryId {
   return !isVehicle(id);
 }
 export type Car = (typeof catalog)[VehicleId];
-export const modelIds = Object.keys(catalog) as ModelId[];
 export const originalTrain: VehicleId[] = ['engine', 'tank', 'van', 'coach'];
 export const stock = originalTrain.map((id) => catalog[id]);
 export function isVehicle(id: ModelId): id is VehicleId {
@@ -338,3 +365,22 @@ export function isVehicle(id: ModelId): id is VehicleId {
 export function isEngine(id: ModelId): id is EngineId {
   return catalog[id].kind === 'Locomotives';
 }
+
+export const modelIds = Object.keys(catalog) as ModelId[];
+export const builtIn: ReadonlySet<string> = new Set(modelIds);
+
+// Models that come as files, written with the building kit. Their shapes are built when a page needs
+// them (src/catalog/bodies.ts), but every page knows from the start what there is.
+export const listed = new Map<string, Listed>();
+export function enlist(id: string, facts: Facts, about?: string) {
+  const model = describe(id.slice(id.indexOf('/') + 1), facts, about),
+    known = listed.has(id);
+  listed.set(id, model);
+  Object.assign(catalog, { [id]: model.entry });
+  if (known) return id as ModelId;
+  modelIds.push(id as ModelId);
+  if (facts.kind === 'building') buildingModels.push(id as SceneryId);
+  if (facts.kind === 'person') peopleModels.push(id as SceneryId);
+  return id as ModelId;
+}
+for (const [id, facts] of Object.entries(models)) enlist(id, facts);

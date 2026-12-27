@@ -1,5 +1,5 @@
 import { winter, garland, wreath, lightString } from '../shared/winter.js';
-export const info = { kind: 'wagon', name: 'Santa Express coach', about: 'Red and cream coach with open platforms and lit windows', color: 0xa31d1a, paints: [{ name: 'Upper panels', color: 0xf0e4c8 }, { name: 'Gold', color: 0xd9a63a }], length: 12.6, pivots: 7.6, axles: 4, axleSpan: 1.9, wheel: 0.44 };
+export const info = { kind: 'wagon', type: 'coach', name: 'Santa Express coach', about: 'Red and cream coach with open platforms and lit windows', color: 0xa31d1a, paints: [{ name: 'Upper panels', color: 0xf0e4c8 }, { name: 'Gold', color: 0xd9a63a }], length: 12.6, pivots: 7.6, axles: 4, axleSpan: 1.9, wheel: 0.44 };
 export default function (kit) {
   const b = kit.batch('Santa Express coach'), F = winter(kit), { paint, metal, blackIron, steel, glass, satin, boards } = kit.finish, { PI } = kit;
   const red = 0xa31d1a, cream = 0xf0e4c8, gold = 0xd9a63a, L = 9.6, W = 1.38;

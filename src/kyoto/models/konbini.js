@@ -1,6 +1,6 @@
 import { skins } from '../shared/skin.js';
 import { city, drinks } from '../shared/city.js';
-export const info = { kind: 'building', name: 'Convenience store', about: 'Open day and night, with bicycles and machines at the door', color: 0xe9e8e2, paints: [{ name: 'Stripe', color: 0x2f7d5b }] };
+export const info = { kind: 'building', type: 'town', name: 'Convenience store', about: 'Open day and night, with bicycles and machines at the door', color: 0xe9e8e2, paints: [{ name: 'Stripe', color: 0x2f7d5b }] };
 export default function (kit) {
   const b = kit.batch('Store'), S = skins(kit), C = city(kit), { satin, metal, matte } = kit.finish, w = 13, d = 8, f = d / 2;
   kit.wall(b, 0x8f8c85, [0, 0.08, 1], [w + 1, 0.16, d + 3], S.granite);

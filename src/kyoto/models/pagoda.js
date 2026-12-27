@@ -1,9 +1,9 @@
-import { roof } from '../shared/roof.js';
+import { roof, tiles } from '../shared/roof.js';
 import { skins, ink } from '../shared/skin.js';
 import { bracket, renji, planks, railing, steps } from '../shared/temple.js';
 export const info = {
-  kind: 'building', name: 'Five-storey pagoda', about: 'Vermilion tower with curved tile roofs, wind bells and a bronze spire',
-  color: ink.red, paints: [{ name: 'Roof tiles', color: ink.tile }, { name: 'Walls', color: ink.plaster }],
+  kind: 'building', type: 'worship', name: 'Five-story pagoda', about: 'Vermilion tower with curved tile roofs, wind bells and a bronze spire',
+  color: ink.red, paints: [{ name: 'Roof tiles', colors: tiles(ink.tile) }, { name: 'Walls', color: ink.plaster }],
 };
 export default function (kit) {
   const b = kit.batch('Pagoda'), S = skins(kit), red = ink.red, dark = 0x8f3021;

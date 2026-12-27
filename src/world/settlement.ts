@@ -3,6 +3,7 @@ import { catalog, isScenery } from '../railway/catalog.ts';
 import { original, sameSpot, type Copy, type Item } from '../railway/layout.ts';
 import { Appearance } from '../vehicles/appearance.ts';
 import { sameFinish } from '../railway/finish.ts';
+import type { Copies } from '../render/copies.ts';
 import { Batch } from '../render/kit.ts';
 import { footprint } from './plots.ts';
 import { village } from './village.ts';
@@ -42,7 +43,9 @@ export class Settlement {
   private scene?: T.Scene;
   private originals?: () => Settlement;
   private references?: Settlement;
-  constructor(sites: Site[], scene?: T.Scene, originals?: () => Settlement) {
+  private copies?: Copies;
+  constructor(sites: Site[], scene?: T.Scene, originals?: () => Settlement, copies?: Copies) {
+    this.copies = copies;
     this.originals = originals;
     this.scene = scene;
     this.starters = sites.map((site) => site.base);
@@ -56,7 +59,7 @@ export class Settlement {
       this.patterns.set(base.id, pattern);
       if (!this.patterns.has(base.model) && !(base.model in village))
         this.patterns.set(base.model, pattern);
-      this.sites.push({ ...site, current: base, finish: new Appearance(group, base) });
+      this.sites.push({ ...site, current: base, finish: new Appearance(group, base, copies?.add(group)) });
     }
   }
 
@@ -91,8 +94,9 @@ export class Settlement {
         const group = sample.clone();
         group.userData.site = item.id;
         this.scene!.add(group);
+        const piece = this.copies?.add(group);
         this.enliven?.(group);
-        site = { group, base: item, finish: new Appearance(group, base), current: item };
+        site = { group, base: item, finish: new Appearance(group, base, piece), current: item };
       }
       if (changed && item.pose) {
         moved = true;
@@ -100,7 +104,9 @@ export class Settlement {
         const root = site.group;
         root.position.set(x, y, z);
         root.rotation.y = yaw;
-        if (catalog[item.model].kind === 'Buildings') {
+        // A wagon stands on its wheels.
+        const { kind, type } = catalog[item.model] as { kind: string; type?: string };
+        if (kind === 'Buildings' && type !== 'wagon') {
           const original = this.starters.find((s) => s.id === item.id);
           const needsPad = !original || !sameSpot(item, original);
           let pad = root.getObjectByName('Footing');
@@ -114,6 +120,7 @@ export class Settlement {
       return site;
     });
     for (const old of available.values()) {
+      this.copies?.remove(old.group);
       old.group.removeFromParent();
       old.finish.dispose();
       moved = true;

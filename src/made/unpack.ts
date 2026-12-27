@@ -235,6 +235,9 @@ export function unpack(wired: Wired, live: Omit<Live, 'shared'>, budget: Budget)
         if ('live' in v && !lives.includes(v.live)) return refuse('shader');
         inputs[name] = 'live' in v ? live[v.live] : { value: uniform(v) };
       }
+      // How deep the snow lies on the land (see soil() in the kit)
+      const deep = inputs.soilSnow?.value;
+      if (typeof deep === 'number') m.userData.snow = deep;
       const text = vertex + '\u0000' + fragment;
       if (!programs.has(text)) programs.set(text, ++serial);
       const key = 'made-' + programs.get(text);
@@ -279,6 +282,10 @@ export function unpack(wired: Wired, live: Omit<Live, 'shared'>, budget: Budget)
       const { x, y, radius, crank, phase, length, rise } = sizes;
       reals([x, y, radius, crank, phase, length, rise], 7, 'mesh');
       mesh.userData.moving = { does, x, y, radius: Math.max(0.05, Math.abs(radius)), crank, phase, length, rise } satisfies Moving;
+    }
+    if (o.truck !== undefined) {
+      if (o.truck !== 1 && o.truck !== -1) refuse('mesh');
+      mesh.userData.carrier = o.truck;
     }
     if (o.rig !== undefined) {
       const parts = rigs[count(o.rig, rigs.length - 1, 'motion')],

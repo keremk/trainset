@@ -2,10 +2,10 @@ import { wood, falseFront, railing, porchPost, thing, bunting, FLOOR } from '../
 import { cowboy, lady } from '../shared/people.js';
 
 export const info = {
-  kind: 'building',
+  kind: 'building', type: 'town',
   name: 'Silver Spur Saloon',
-  about: 'Two storeys with a balcony, swinging doors and a piano that never stops',
-  color: 0x8c4a34,
+  about: 'Two stories with a balcony, swinging doors and a piano that never stops',
+  color: 0x86503d,
   paints: [{ name: 'Trim', color: 0xe8dcbe }, { name: 'Roof', color: 0x6a5847 }],
 };
 

@@ -1,6 +1,6 @@
 import { auroraSides, underframe, NIGHT } from '../shared/aurora.js';
 import { winter } from '../shared/winter.js';
-export const info = { kind: 'locomotive', name: 'Night train diesel', about: 'Nordic diesel with northern lights along its sides', color: 0x14305e, paints: [{ name: 'Roof', color: 0x3c4148 }], length: 17.6, pivots: 9.4, axles: 4, axleSpan: 2.6, wheel: 0.5, cab: [7.4, 2.95, 0, 0], headlight: 8.75, sound: 'diesel', number: '2829' };
+export const info = { kind: 'locomotive', type: 'diesel', name: 'Night train diesel', about: 'Nordic diesel with northern lights along its sides', color: 0x14305e, paints: [{ name: 'Roof', color: 0x3c4148 }], length: 17.6, pivots: 9.4, axles: 4, axleSpan: 2.6, wheel: 0.5, cab: [7.4, 2.95, 0, 0], headlight: 8.75, sound: 'diesel', number: '2829' };
 export default function (kit) {
   const b = kit.batch('Night train diesel'), F = winter(kit), skin = kit.finish.paint, { satin, tinted, blackIron, chrome, warm, enamel, glass } = kit.finish;
   const L = 8.45, W = 1.5;

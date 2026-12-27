@@ -13,6 +13,7 @@ import { original, type Copy, type Item, type Vehicle } from '../railway/layout.
 import { track, type Frame } from '../railway/line.ts';
 import type { Site } from '../world/sites.ts';
 import { Settlement } from '../world/settlement.ts';
+import type { Copies } from '../render/copies.ts';
 import { Batch, PI, shadow } from '../render/kit.ts';
 import { Appearance } from './appearance.ts';
 import type { Moving } from '../box/wire.ts';
@@ -52,7 +53,8 @@ export interface RunningModel {
 
 // Wheels and rods of a vehicle that a layout brings along. They follow the distance driven.
 export function driven(root: T.Object3D) {
-  const parts = root.children.filter((o) => o.userData.moving);
+  // On an engine that bends in the middle, the trucks carry them.
+  const parts = root.children.flatMap((o) => (o.userData.truck ? o.children : o)).filter((o) => o.userData.moving);
   if (!parts.length) return;
   return (s: number) => {
     for (const part of parts) {
@@ -90,8 +92,8 @@ export class ModelLibrary {
   get sites() {
     return this.village.sites;
   }
-  constructor(sites: Site[], scene?: T.Scene, originals?: () => Settlement) {
-    this.village = new Settlement(sites, scene, originals);
+  constructor(sites: Site[], scene?: T.Scene, originals?: () => Settlement, copies?: Copies) {
+    this.village = new Settlement(sites, scene, originals, copies);
   }
 
   private kit(id: VehicleId) {

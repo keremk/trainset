@@ -101,12 +101,23 @@ The topic `motion` explains everything that moves: `b.move`, `kit.smoke`, `kit.s
 ```js
 export const info = {
   kind: 'building',            // building, person, locomotive or wagon
+  type: 'home',                // where the owner finds it in the catalog, see below
   name: 'Machiya townhouse',   // shown to the owner
   about: 'Narrow wooden house with a shop',
   color: 0x5b3f2c,             // the owner can repaint every part in this color
+  shades: [0x4a3323],          // lighter and darker versions, which change with it
   paints: [{ name: 'Roof', color: 0x3d444c }], // up to 3 more
 };
 ```
+
+The owner browses the catalog and the models of the layout by `type`:
+
+| kind | type |
+| --- | --- |
+| locomotive | `steam`, `diesel`, `electric`, or `unit` for the front of a train set |
+| wagon | `coach`, `freight`, `unit` (part of a train set) or `service` (tender, caboose, crane) |
+| building | `station`, `railway` (sheds, signal boxes, water towers), `home`, `town` (shops, inns, offices), `worship`, `work` (farms, mills, mines), `fun` (sights, fairs) or `wagon` (carts and parked wagons without rails) |
+| person | `staff`, `traveler`, `local`, `sport`, `festive` or `animal` |
 
 The app measures the floor from what you draw up to 2 m above the ground. Eaves may reach over it.
 
@@ -132,6 +143,10 @@ kit.moving({ ...axle, does: 'slide', crank, length: 2.4 }, 'Piston'); // slides.
 
 When the cylinder lies higher than the axle, give `link` and `slide` a `rise`, in metres. A negative `length` puts the piston behind the axle.
 Rods of the other side run a quarter turn ahead: add `phase: kit.PI / 2` and turn that side's crank pin with it.
+
+An engine that bends in the middle, such as a Crocodile, has its wheels, rods and hoods on two trucks. Add `truck: 1` (in front) or `-1` (behind):
+`kit.batch('Front hood', { truck: 1 })` and `kit.moving({ ...axle, truck: 1 })`. Draw them where they are on the straight engine.
+They swivel around `pivots / 2` in curves, so leave a little room between them and the cab. Use it with `gear: false`.
 
 A vehicle can't be turned round in a train. For a rear end write a second file and share the drawing code.
 
@@ -170,8 +185,11 @@ under it. `snow` in `kit.ground` sets how much, from 0 to 1. Give your own roofs
 
 ### What stands on it
 
-- `kit.put(plot)` or `kit.put('model', { x, z, turn, color })`: your model's file name, or an id from the topic `models`. The owner can move,
-  repaint and remove it. Buildings need 2.55 m from the middle of a track, people 1.83 m. A person with `walk: path` and `speed` goes there and back.
+- `kit.put(plot)` or `kit.put('model', { x, z, turn, color, paints })`: your model's file name, or an id from the topic `models`. The owner can
+  choose, move, repaint and remove it. **Everything the owner would want to pick up goes on the table this way**: houses, people, animals,
+  carts. What you draw in `landscape.js` is part of the land and can't be chosen. Copies of one model are drawn together, so a crowd costs no
+  more than one of each figure. `paints: { Roof: 0x7a3b2e }` colors its other parts by their names in `info.paints`. Feet follow the land,
+  roads and decks. Give `y` for anything else, such as a bridge that you drew. Buildings need 2.55 m from the middle of a track, people 1.83 m. A person with `walk: path` and `speed` goes there and back.
 - `kit.platform(place, { side: 'left' | 'right', length, width, height, color, edge, line })` returns `{ at(along, inward), turn, toTrack }`.
   Between two tracks add `island: true`: it fills the space and has an edge on both sides. `side` is where the other track lies.
   `inward` is the distance from the edge at `place`, and `depth` its width.

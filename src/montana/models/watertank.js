@@ -1,7 +1,7 @@
 import { wood, thing } from '../shared/western.js';
 
 export const info = {
-  kind: 'building',
+  kind: 'building', type: 'railway',
   name: 'Railroad water tank',
   about: 'Redwood staves on a heavy timber frame, with a spout that swings to the engine',
   color: 0x7b4a33,

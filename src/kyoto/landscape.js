@@ -6,23 +6,21 @@ import * as G from './shared/garden.js';
 import * as T from './shared/street.js';
 import { platformLife, overbridge } from './shared/station.js';
 import { terrace } from './shared/riverside.js';
-import { terraceOf } from './shared/homes.js';
-import { crowd, pair, dressed } from './shared/crowd.js';
-import { person } from './shared/people.js';
+import { crowd, pair, stand } from './shared/crowd.js';
 import { joined } from './shared/joined.js';
 import { there, promenade, koi } from './shared/life.js';
 import { leafSkin, puff, cushion } from './shared/leaf.js';
 
 export default function (kit) {
   const L = land(kit), S = skins(kit), C = city(kit), { noise, smooth, blend, mix } = kit, { along, bank } = L;
-  const plot = (...a) => kit.plot(...a), plotOf = (model, x, z, turn, change) => Object.assign(plot(model, x, z, turn), { change }), stonePath = { color: 0x9a948a, edge: 0x77726a };
+  const plot = (...a) => kit.plot(...a), home = (model, x, z, turn, color, paints) => ({ ...plot(model, x, z, turn), wish: { color, paints } }), stonePath = { color: 0x9a948a, edge: 0x77726a };
 
   // ---- Where the buildings stand -------------------------------------------------------------
-  const north = L.row(L.street, -1, 7.6, ['machiya-tea', 'machiya-sweets', 'machiya-home', ['machiya-pottery', { wood: 0x54402f, wall: 0xcfae7c }], 'machiya-inn', ['machiya-tea', { wood: 0x4a3324, wall: 0xb58a56, cloth: 0x3d5570, seed: 9 }]], 0, 2.05);
-  const south = L.row(L.street, 1, 8, [['machiya-inn', { board: '花見旅館', wall: 0xc9a56e, seed: 11 }], ['machiya-pottery', { cloth: 0x7a3d2c, name: '香', board: '御香所', goods: [0x7b5a8a, 0xc98a9a, 0xe8d9b8, 0x5f7f6a, 0xb5563c] }], ['machiya-home', { wood: 0x3f2b1f, wall: 0xdccfb2, seed: 12 }], 6.2, ['machiya-tea', { seed: 7 }], ['machiya-sweets', { cloth: 0x35557a, nameInk: '#f3ecdc', name: '茶', board: '宇治抹茶', wall: 0xe0d4ba, seed: 13 }], ['machiya-home', { wall: 0xa9764a, seed: 15 }]], 0, 0.5);
-  const lower = L.row(L.hanami, 1, 13, [['machiya-home', { wood: 0x54402f, wall: 0xd9cdb0, seed: 17 }], 2.5, ['machiya-tea', { wall: 0x9c6b45, seed: 19 }], 5, ['machiya-inn', { board: '嵐山荘', name: '湯', wall: 0xb98f55, seed: 21 }], 3, ['machiya-home', { seed: 23 }]], 0.4, 1.2);
-  const west1 = [plotOf('house-cream', -92, 69.6, 0.02), plotOf('house-brown', -103.5, 69, -0.03, { wall: 0xc4b79c, tile: 0x5a5148 }), plotOf('house-grey', -114.6, 68.4, 0.02), plotOf('house-cream', -126.4, 68.2, 0, { wall: 0xc9cfc6, low: 0x6f7d78, car: 0x3f6b52 })];
-  const east1 = [plotOf('house-brown', 93, 69.4, 0.02), plotOf('house-grey', 104, 68.6, -0.03, { wall: 0xd8cdb6, low: 0x8a6f58, car: 0xe5e6e2 }), plotOf('house-cream', 115.2, 68, 0.03, { wall: 0xd6d2c8, tile: 0x4c5a60 }), plotOf('house-brown', 126.8, 67.6, 0, { wall: 0xb9b6a8, car: 0x2f3a4a })];
+  const north = L.row(L.street, -1, 6.4, ['machiya-tea', 0.6, 'machiya-sweets', 1.9, 'machiya-home', 0.15, 'machiya-pottery', 1.1, 'machiya-inn', -0.9, 'machiya-tea'], 0, 2.05);
+  const south = L.row(L.street, 1, 7.4, ['machiya-inn', 'machiya-pottery', 'machiya-home', 5.8, 'machiya-tea', 'machiya-sweets', 'machiya-home'], 0, 0.5);
+  const lower = L.row(L.hanami, 1, 13, ['machiya-home', 2.5, 'machiya-tea', 5, 'machiya-inn', 3, 'machiya-home'], 0.4, 1.2);
+  const west1 = [home('house-cream', -92, 71.77, 0.02), home('house-brown', -103.5, 71.17, -0.03, 0xc4b79c, { Roof: 0x5a5148 }), home('house-grey', -114.6, 70.57, 0.02), home('house-cream', -126.4, 70.37, 0, 0xc9cfc6, { 'Lower walls': 0x6f7d78, Car: 0x3f6b52 })];
+  const east1 = [home('house-brown', 93, 71.57, 0.02), home('house-grey', 104, 70.77, -0.03, 0xd8cdb6, { 'Lower walls': 0x8a6f58, Car: 0xe5e6e2 }), home('house-cream', 115.2, 70.17, 0.03, 0xd6d2c8, { Roof: 0x4c5a60 }), home('house-brown', 126.8, 69.77, 0, 0xb9b6a8, { Car: 0x2f3a4a })];
   const big = {
     pagoda: plot('pagoda', L.hill[0], L.hill[1] - 2, 1.05), gate: plot('temple-gate', -17.4, 9.4, 1.13), hall: plot('temple-hall', 8, -28.5, 0), bell: plot('bell-tower', 24.4, -21.5, -0.4),
     pavilion: plot('golden-pavilion', 38.4, -37.6, 0.05), tea: plot('teahouse', 42.2, -3.2, 1.18), shrine: plot('shrine-hall', 90.6, 9.2, -0.75), station: plot('kyoto-station', -36, 69.6, 0),
@@ -67,8 +65,7 @@ export default function (kit) {
   for (const way of [L.westWalk, L.westWalk2, L.eastWalk]) kit.road(way, { color: 0xb09f86, edge: 0x8d8474 });
   for (const way of [L.frontRoad, L.eastRoad]) kit.road(way, { color: 0x5d5e5f, edge: 0xa5a199 });
   kit.road(L.plaza, { color: 0xaaa397, edge: 0x8b867c });
-  Object.values(big).forEach((p) => kit.put(p));
-  terraceOf(kit, 'Old street, north side', north); terraceOf(kit, 'Old street, south side', south); terraceOf(kit, 'Lower town', lower); terraceOf(kit, 'New quarter, west', west1); terraceOf(kit, 'New quarter, east', east1);
+  for (const p of [...Object.values(big), ...north, ...south, ...lower, ...west1, ...east1]) kit.put(p, p.wish);
   const g = (x, z) => kit.y(x, z);
 
   // ---- Station ----------------------------------------------------------------------------------
@@ -105,7 +102,7 @@ export default function (kit) {
   each([{ x: 60.2, z: 9.6, y: -0.62, turn: 1.95 }, { x: 72.4, z: -27, y: -0.62, turn: 1.75 }, { x: 60.6, z: -50.2 + 8, y: -0.62, turn: 1.2 }], (b) => T.boat(kit, b));
   each([[57.6, 27.5], [58.8, 34], [66.5, -39.4], [63.4, -11]].map(([x, z], i) => ({ x, z, y: Math.max(g(x, z), -0.62), turn: i * 1.7 })), (b) => T.heron(kit, b));
   const sitting = [...along(L.river, 5.4, 60, 9.2), ...along(L.river, 7.3, 48, -9.3)].filter((p) => p.z > -38 && p.z < 40 && Math.hypot(p.x - tx, p.z - tz) > 7.5 && Math.abs(p.z - 14) > 5).map((p) => ({ x: p.x, z: p.z, turn: bank(p.x + 1, p.z) < bank(p.x, p.z) ? kit.PI / 2 : -kit.PI / 2 }));
-  for (const k of [0, 1, 2]) each(sitting.filter((_, i) => i % 3 === k && i % 5 !== 4).map((p, i) => ({ ...p, turn: p.turn + ((i * 7) % 5) * 0.16 - 0.3 })), (b) => T.couple(kit, b, [3, 11, 26][k]));
+  sitting.filter((_, i) => i % 5 !== 4).forEach((p, i) => stand(kit, 'river', { x: p.x, z: p.z, turn: p.turn + ((i * 7) % 5) * 0.16 - 0.3 }, i));
 
   // ---- Temple, garden, shrine --------------------------------------------------------------------
   const tw = works, ground = (p) => g(p[0], p[1]) - 0.05;
@@ -172,34 +169,45 @@ export default function (kit) {
   const garden = along(L.cloister, 2.4, 9, 3.6).filter((p) => p.z > -12 && p.x > -8 && p.x < 34); for (let i = 0; i < garden.length - 1; i += 1) if (i % 7 !== 5) screen([garden[i].x, garden[i].z], [garden[i + 1].x, garden[i + 1].z], 1.25, [0xa08a58, 0x94804f][i % 2]);
 
   // ---- People ----------------------------------------------------------------------------------------------
-  const road = (x, z) => g(x, z) + 0.09, F = (kind, x, z, turn) => [kind, x, road(x, z), z, turn], two = (a, e, x, z, turn, gap) => pair(a, e, x, road(x, z), z, turn, gap);
-  const on = (kind, a, i, turn) => { const p = deck.at(a, i); return [kind, p.x, p.y, p.z, deck.toTrack + turn]; }, on2 = (a, e, at0, i, turn, gap) => { const p = deck.at(at0, i); return pair(a, e, p.x, p.y, p.z, deck.toTrack + turn, gap); };
-  crowd(kit, kit.batch('Travellers'), [
-    on('staff', 45, 1.75, 1.2), on('traveller', 40.6, 2.2, 0.2), on('office', 37, 2.3, -0.3), ...on2('dress', 'child', 33.4, 2.3, 0.1), on('student', 28.8, 2.5, 0.5), on('student', 28, 2.1, -0.6), on('traveller', 21.4, 2.4, 0), on('visitor', 17.4, 2.2, 0.9), ...on2('lady', 'robe', 13.2, 2.4, 0.3), on('office', 8.4, 2.2, 0.1), on('walker', 5.4, 2.6, -1.4), on('traveller', 1.2, 2.3, 0.4), on('dress', -3, 2.4, -0.2), on('walker', -12.4, 2.5, 1.5), on('traveller', -19, 2.2, 0.2), ...on2('walker', 'child', -24.6, 2.2, 0.2), on('visitor', -30.6, 2.3, 0.6), on('staff', -43, 1.75, -1.3),
-    on('office', 42, 6.6, 3.1), on('traveller', 35, 6.7, 2.9), on('dress', 30.4, 6.4, 3.4), on('walker', 19.6, 6.6, 3.0), on('student', 15, 6.7, 3.3), on('traveller', 6.6, 6.5, 2.8), on('visitor', -1.4, 6.6, 3.5), on('office', -16.6, 6.6, 3.1), ...on2('traveller', 'traveller', -22.4, 6.6, 3.2, 0.8), on('lady', -28.2, 6.5, 3.0), on('staff', -36, 7.1, 1.7),
-    F('traveller', -23.6, 77, 1.9), F('office', -18.6, 74.4, 1.6), F('guide', -11.4, 72.8, -1.2), F('visitor', -9.3, 72.3, -1.5), F('walker', -9.1, 73.2, -1.9), F('visitor', -8.4, 72.8, -1.6), F('dress', -8.5, 71.9, -1.4), ...two('walker', 'child', 2.4, 68.8, 2.6), F('student', 3.8, 71.4, 0.8), F('student', 4.5, 71.9, -2.2), F('office', 11.4, 67.6, -1.6), F('traveller', 15.2, 71.3, 0.1), F('walker', 17, 71.2, 0.1), F('lady', 26.4, 71.2, 0), F('traveller', 30.4, 68.2, -1.5), ...two('dress', 'walker', 34.6, 66.6, 2.9), F('visitor', 38.4, 68.6, 2.4), F('walker', -38.2, 36.6, 0.5), F('traveller', -33.6, 35.8, 1.3), ...two('lady', 'visitor', -28, 36.2, 1.5),
-    F('dress', 76, 75.6, 2.8), F('office', 81.4, 75.8, 1.4), F('walker', 99, 75.6, -1.5), ...two('walker', 'child', -98.6, 75.8, 1.5), F('dress', -80.4, 75.6, 1.4), F('office', -70, 75.8, -1.6),
+  const F = (...who) => who, two = pair;
+  const on = (kind, a, i, turn) => { const p = deck.at(a, i); return [kind, p.x, p.z, deck.toTrack + turn]; }, on2 = (a, e, at0, i, turn, gap) => { const p = deck.at(at0, i); return pair(a, e, p.x, p.z, deck.toTrack + turn, gap); };
+  crowd(kit, [
+    on('staff', 45, 1.75, 1.2), on('traveller', 40.6, 2.2, 0.2), on('office', 37, 2.3, -0.3), on('family', 33.4, 2.3, 0.1), on('student', 28.8, 2.5, 0.5), on('student', 28, 2.1, -0.6), on('traveller', 21.4, 2.4, 0), on('visitor', 17.4, 2.2, 0.9), on('couple', 13.2, 2.4, 0.3), on('office', 8.4, 2.2, 0.1), on('walker', 5.4, 2.6, -1.4), on('traveller', 1.2, 2.3, 0.4), on('dress', -3, 2.4, -0.2), on('walker', -12.4, 2.5, 1.5), on('traveller', -19, 2.2, 0.2), on('family', -24.6, 2.2, 0.2), on('visitor', -30.6, 2.3, 0.6), on('staff', -43, 1.75, -1.3),
+    on('office', 42, 6.6, 3.1), on('traveller', 35, 6.7, 2.9), on('dress', 30.4, 6.4, 3.4), on('walker', 19.6, 6.6, 3.0), on('student', 15, 6.7, 3.3), on('traveller', 6.6, 6.5, 2.8), on('visitor', -1.4, 6.6, 3.5), on('office', -16.6, 6.6, 3.1), ...on2('traveller', 'traveller', -22.4, 6.6, 3.2, 1.05), on('lady', -28.2, 6.5, 3.0), on('staff', -36, 7.1, 1.7),
+    F('traveller', -13.2, 76.7, 1.9), F('office', -5.4, 75.2, 1.6), F('guide', -11.4, 72.8, -1.2), F('visitor', -9.3, 72.3, -1.5), F('walker', -9.1, 73.2, -1.9), F('visitor', -8.4, 72.8, -1.6), F('dress', -8.5, 71.9, -1.4), F('family', 2.4, 68.8, 2.6), F('student', 3.8, 71.4, 0.8), F('student', 4.5, 71.9, -2.2), F('office', 11.4, 67.6, -1.6), F('traveller', 15.2, 71.3, 0.1), F('walker', 17, 71.2, 0.1), F('lady', 26.4, 71.2, 0), F('traveller', 30.4, 68.2, -1.5), ...two('dress', 'walker', 34.6, 66.6, 2.9), F('visitor', 38.4, 68.6, 2.4), F('walker', -38.2, 36.6, 0.5), F('traveller', -33.6, 35.8, 1.3), ...two('lady', 'visitor', -28, 36.2, 1.5),
+    F('dress', 76, 76, 2.8), F('office', 81.4, 76.2, 1.4), F('walker', 99, 75.6, -1.5), F('family', -97.6, 76.3, 1.5), F('dress', -80.4, 75.9, 1.4), F('office', -70, 75.8, -1.6),
   ]);
-  const cross2 = (u, o) => onBridge(u, o), onB = (kind, u, o, turn) => { const p = cross2(u, o); return [kind, p.x, p.y + 0.02, p.z, p.turn + turn]; };
+  const onB = (kind, u, o, turn) => { const p = onBridge(u, o); return [kind, p.x, p.z, p.turn + turn, p.y + 0.02]; };
   // Walks: down the old street, over the bridge to the shrine and back, along the river and through the bamboo
-  const folks = joined(kit, 'People on a walk'), flat = (way) => way.points.filter((_, i) => i % 2 === 0).map((p) => [p.x, p.z]);
-  const town = there(kit, [...flat(L.street).slice(4, -2), ...Array.from({ length: 41 }, (_, i) => { const p = onBridge(i / 40, 0); return [p.x, p.y + 0.02, p.z]; }), ...flat(L.east).slice(2, -6)], 1.15);
-  const river = [[L.westWalk, 6], [L.westWalk2, 5], [L.eastWalk, 11]].map(([way, n]) => [there(kit, flat(way).slice(1, -1), 0.5), n]), bamboo = there(kit, flat(L.hanami).slice(2, -2), 0.8);
-  promenade(kit, folks, town, [['maiko', 'maiko'], 'visitor', ['robe', 'lady'], 'walker', 'student', ['lady', 'lady'], 'dress', ['walker', 'child'], 'office', 'lady', ['visitor', 'dress'], 'robe', 'maiko', 'walker', ['lady', 'robe'], 'visitor', 'student']);
-  river.forEach(([path, n], k) => promenade(kit, folks, path, [['lady', 'robe'], 'walker', 'visitor', ['walker', 'child'], 'dress', 'office', 'lady', ['robe', 'lady'], 'student', 'visitor', 'walker'].slice(0, n), { speed: 0.78, start: k * 0.3, first: 5 + k * 3 }));
-  promenade(kit, folks, bamboo, ['walker', ['visitor', 'dress'], 'lady', 'office', ['lady', 'lady'], 'robe', 'visitor', ['walker', 'child'], 'student'], { first: 9 });
+  const flat = (way) => way.points.filter((_, i) => i % 2 === 0).map((p) => [p.x, p.z]);
+  // A walk goes round the corner of a house. "half" is how far from the middle its two lanes are.
+  const beside = (way, half) => there(kit, way.map(([x, ...rest]) => {
+    let z = rest.pop();
+    for (const p of plots) {
+      const c = Math.cos(p.turn), s = Math.sin(p.turn), u = (x - p.x) * c - (z - p.z) * s, v = (x - p.x) * s + (z - p.z) * c, a = p.width / 2 + half + 0.4 - Math.abs(u), b = p.depth / 2 + half + 0.4 - Math.abs(v);
+      if (a <= 0 || b <= 0) continue;
+      const [du, dv] = a < b ? [Math.sign(u) * a, 0] : [0, Math.sign(v) * b];
+      x += c * du + s * dv; z += c * dv - s * du;
+    }
+    return [x, ...rest, z];
+  }), half);
+  const town = beside([...flat(L.street).filter(([x]) => x > -12.4).slice(0, -2), ...Array.from({ length: 41 }, (_, i) => { const p = onBridge(i / 40, 0); return [p.x, p.y + 0.02, p.z]; }), ...flat(L.east).slice(2, -6)], 1.15);
+  const river = [[L.westWalk, 6], [L.westWalk2, 5], [L.eastWalk, 11]].map(([way, n]) => [beside(flat(way).slice(1, -1), 0.62), n]), bamboo = beside(flat(L.hanami).slice(2, -2), 0.8);
+  promenade(kit, town, [['maiko', 'maiko'], 'tripper', 'couple', 'walker', 'student', 'couple', 'dress', 'family', 'office', 'lady', ['tripper', 'dress'], 'robe', 'maiko', 'walker', 'couple', 'tripper', 'student']);
+  river.forEach(([path, n], k) => promenade(kit, path, ['couple', 'walker', 'tripper', 'family', 'dress', 'office', 'lady', 'couple', 'student', 'tripper', 'walker'].slice(0, n), { speed: 0.78, start: k * 0.3, first: 5 + k * 3 }));
+  promenade(kit, bamboo, ['walker', ['tripper', 'dress'], 'lady', 'office', 'couple', 'robe', 'tripper', 'family', 'student'], { first: 9 });
   // Monks sweep petals from the temple yard.
-  for (const [x, z, turn] of [[3.4, -18.6, 0.7], [20.6, -34.4, 1], [87.4, 16.6, -1]]) folks.stamp([x, road(x, z), z], turn, () => person(kit, folks, { ...dressed('monk', 0), sweep: true }));
+  crowd(kit, [F('monk', 3.4, -18.6, 0.7), F('monk', 20.6, -34.4, 1), F('monk', 87.4, 16.6, -1)]);
   const pondWay = (a, share) => { const k = share / L.pondAt(L.pond[0] + Math.cos(a) * 11.5, L.pond[1] + Math.sin(a) * 8); return [L.pond[0] + Math.cos(a) * 11.5 * k, 1.715, L.pond[1] + Math.sin(a) * 8 * k]; };
-  koi(kit, folks, { count: 14, at: pondWay });
+  koi(kit, joined(kit, 'Koi'), { count: 14, at: pondWay });
   // Whoever stands in the way of the walk through the town steps out of the picture.
-  const clear = (list) => list.filter(([, x, , z]) => town.every((p) => Math.hypot(p[0] - x, p[2] - z) > 1.05));
-  crowd(kit, kit.batch('Visitors'), clear([
-    F('puller', -5.7, 11.7, 1.1), ...two('lady', 'lady', -9.8, 11.8, 1.1), ...two('maiko', 'maiko', 4.6, 16, 1.5, 0.95), F('visitor', 8.4, 17.6, -1.4), F('visitor', 9, 16.2, -1.6), F('walker', 0.4, 15.9, -1.9), F('dress', 12.8, 16.4, 0.3), ...two('robe', 'lady', 15.4, 18.3, -1.5), ...two('walker', 'child', 20.8, 16.4, 1.9), F('lady', 24.2, 17.4, 0.2), F('student', 26, 14.6, 3), F('student', 26.8, 14.8, 2.7), F('maiko', 30.4, 14.9, 1.9), F('guide', 7.6, -19.6, 0), F('visitor', 6.5, -17.4, 2.7), F('visitor', 7.4, -16.9, 3.1), F('walker', 8.4, -17.3, 3.4), F('lady', 9.2, -17.9, 3.8), F('puller', 42.4, 12.9, 1.9), F('visitor', -1.4, 17.2, 2.6), F('walker', -12.8, 11.4, 1.1),
-    onB('lady', 0.2, 1.2, 1.57), onB('visitor', 0.33, -1.4, -1.6), ...(() => { const p = onBridge(0.47, 0.3); return pair('robe', 'lady', p.x, p.y + 0.02, p.z, p.turn); })(), onB('maiko', 0.62, -0.8, 3.1), onB('visitor', 0.74, 1.4, 1.5), onB('walker', 0.88, 0, 3.2),
-    F('visitor', 8.6, -13.2, 3.1), ...two('lady', 'robe', 11.4, -12.3, 2.9), F('walker', -7.4, -12.4, 2.2), ...two('visitor', 'dress', 31.6, -15.4, 0.9), F('lady', -3.6, -8.8, 0.9), F('visitor', 17, -10.7, -1.6), F('walker', 34.6, -8, 1.3),
-    F('walker', -24.8, 5.6, -2.2), ...two('visitor', 'dress', -30.2, 1.2, -2.3), F('lady', -34.6, -3.2, 0.9), F('visitor', -38.6, -8, -2.4), F('visitor', -42.8, -4.2, -1), ...two('robe', 'lady', -51.6, -1.8, 0.4), F('dress', -57.6, -4.6, 1.4),
-    F('visitor', 71.6, 19, 1.5), F('lady', 79.4, 19.6, 1.7), ...two('walker', 'child', 84.4, 14.6, 2.3), F('dress', 81.2, 6.6, 3), F('visitor', 85.2, -7, 2.3), F('walker', 95.4, -13.2, 2.4), F('farmer', 84.6, 27.5, 1.5), F('farmer', 90.4, 31.3, -1.2), F('farmer', -58.4, -41.6, 1.2), F('farmer', -46, -42.6, -1.4),
+  const clear = (list) => list.filter(([, x, z]) => town.every((p) => Math.hypot(p[0] - x, p[2] - z) > 1.05));
+  crowd(kit, clear([
+    F('puller', -5.7, 11.7, 1.1), F('couple', -9.8, 11.8, 1.1), ...two('maiko', 'maiko', 4.6, 16, 1.5, 0.95), F('visitor', 8.4, 17.6, -1.4), F('visitor', 9, 16.2, -1.6), F('walker', 0.4, 15.9, -1.9), F('dress', 12.8, 16.4, 0.3), F('couple', 15.4, 18.3, -1.5), F('family', 20.8, 16.4, 1.9), F('lady', 24.2, 17.4, 0.2), F('student', 26, 14.6, 3), F('student', 26.8, 14.8, 2.7), F('maiko', 30.4, 14.9, 1.9), F('guide', 7.6, -19.2, 0), F('visitor', 6.5, -17.4, 2.7), F('visitor', 7.4, -16.9, 3.1), F('walker', 8.4, -17.3, 3.4), F('lady', 9.2, -17.9, 3.8), F('puller', 42.4, 12.9, 1.9), F('visitor', -1.4, 17.2, 2.6), F('walker', -12.8, 11.4, 1.1),
+    onB('lady', 0.2, 1.2, 1.57), onB('visitor', 0.33, -1.4, -1.6), onB('couple', 0.47, 0.6, 0), onB('maiko', 0.62, -0.8, 3.1), onB('visitor', 0.74, 1.4, 1.5), onB('walker', 0.88, 0, 3.2),
+    F('visitor', 8.6, -13.2, 3.1), F('couple', 11.4, -12.3, 2.9), F('walker', -7.4, -12.4, 2.2), ...two('visitor', 'dress', 31.6, -15.4, 0.9), F('lady', -3.6, -8.8, 0.9), F('visitor', 17, -10.7, -1.6), F('walker', 34.6, -8, 1.3),
+    F('walker', -24.8, 5.6, -2.2), ...two('visitor', 'dress', -30.2, 1.2, -2.3), F('lady', -34.6, -3.2, 0.9), F('visitor', -38.6, -8, -2.4), F('visitor', -42.8, -4.2, -1), F('couple', -51.6, -1.8, 0.4), F('dress', -57.6, -4.6, 1.4),
+    F('visitor', 71.6, 19, 1.5), F('lady', 79.4, 19.6, 1.7), F('family', 84.4, 14.6, 2.3), F('dress', 81.2, 6.6, 3), F('visitor', 85.2, -7, 2.3), F('walker', 95.4, -13.2, 2.4), F('farmer', 84.6, 27.5, 1.5), F('farmer', 90.4, 31.3, -1.2), F('farmer', -58.4, -41.6, 1.2), F('farmer', -46, -42.6, -1.4),
   ]));
 
   // ---- Plants -----------------------------------------------------------------------------------------------

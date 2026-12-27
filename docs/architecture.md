@@ -68,7 +68,7 @@ world/ ──────────→ Three.js scene ←───────
 
 ### The first editable layout
 
-The [catalog](../src/railway/catalog.ts) defines the reusable models. [Layout data](../src/railway/layout.ts) holds ordered vehicles, scenery copies and saved variants. Two tankers can reference the same catalog key while retaining different IDs, colors, weathering and painted numbers. The leftmost item in the train must be an engine. The remaining items must be wagons. The train and its coupling gaps must fit on the loop at Falkenried or on the shared approach before the junction at High Crossing.
+The [catalog](../src/railway/catalog.ts) defines the reusable models of every layout. [Layout data](../src/railway/layout.ts) holds ordered vehicles, scenery copies and saved variants. Two tankers can reference the same catalog key while retaining different IDs, colors, weathering and painted numbers. The leftmost item in the train must be an engine. The remaining items must be wagons. The train and its coupling gaps must fit on the loop at Falkenried or on the shared approach before the junction at High Crossing.
 
 The editor uses the same validated commands for preview and commit. A preview returns a proposed layout without writing storage. Accepting it adds one entry to the undo history. Cancel restores the committed layout. The [inspector](../src/interface/model-editor.ts) has its own draft and local undo while a model is open. Saving a variant adds a reusable template. Placing or modifying a copy is a separate action. A future assistant could propose these same commands.
 
@@ -76,11 +76,35 @@ The browser stores the last committed data under `falkenried.layout.v1` for Falk
 
 The [train](../src/vehicles/train.ts) reuses the unchanged cars. After an edit it recomputes offsets from the vehicle lengths, updates the couplings and uses the same distance along the line. The map and cameras use that same list. A cab viewpoint belongs to a specific locomotive. Steam emission depends on a chimney. The electric engine's trucks have their own poses on curves.
 
+### One catalog, and the models of a layout
+
+Models belong to a set: a starter, a maker such as Märklin, or a layout of the owner. A model that is written as a file has the key `<set>/<name>`, for example `kyoto/pagoda`. The older hand-built ones keep their short keys. [Sets](../src/catalog/sets.ts) name the owner of each key, its brand and its country, and put the open layout first.
+
+| Part | Job |
+| --- | --- |
+| [models.ts](../src/catalog/models.ts) | Names, sizes and colors of all model files. `pnpm catalog` writes it, and a test fails when a model file is newer. It keeps lists and saves independent of any 3D code. |
+| [types.ts](../src/catalog/types.ts) | The types within each kind, such as Stations or Freight cars. A model file names its own. |
+| [pictures](../src/catalog/pictures) | Cut-outs of every model with their own shadow, and one of every vehicle as it stands in a train, written by the same command, so that a long list needs no 3D work. [stills.ts](../src/catalog/stills.ts) knows where the model is within each picture. |
+| [bodies.ts](../src/catalog/bodies.ts) | Builds a model in [the box](../src/box) when it is first shown in 3D, on whichever layout asks for it |
+| [owners.ts](../src/catalog/owners.ts) | Adds the models from layouts that the owner made with an AI app. They stay in this browser. |
+| [facets.ts](../src/catalog/facets.ts) | Search, index with counts, order and groups. Plain functions over a list. |
+| [browser.ts](../src/catalog/browser.ts) · [wall.ts](../src/catalog/wall.ts) | The catalog itself. The wall keeps only the rows near the view in the page, so thousands of models scroll like fifty. |
+| [page.ts](../src/catalog/page.ts) · [overlay.ts](../src/catalog/overlay.ts) | The catalog as a page of its own, and as a dialog over Build |
+| [layout-models.ts](../src/catalog/layout-models.ts) | Which models belong to a layout |
+
+The models of a layout are worked out from its set, the models in use and a short note in the browser: `{ "added": [...], "removed": [...] }` under the key of the layout with `.models` at the end. New models of a set therefore turn up in existing layouts, and a layout that nobody changed stores nothing. Exporting a layout takes the note along.
+
+Two color themes meet here. The models in front of the table have the colors of the layout, as all of Build does. The catalog carries `data-livery="yard"` from [catalog.css](../src/catalog/catalog.css), whichever layout it lies over.
+
+Older saves used `made/<name>` for the models of their own layout. The loader turns these into the full key. A model that no longer exists is left out, and the rest of the layout stays.
+
+The start page must not load the 3D engine. `check:start` fails if an import from the catalog brings it in.
+
 ### Rendering a catalog
 
 The [model library](../src/vehicles/library.ts) generates each vehicle's geometry on first use. The original, unanimated sample and the moving rig share mesh data. A [custom finish](../src/vehicles/appearance.ts) owns the materials and number textures it changes. The [palette](../src/railway/finish.ts) assigns each original shade to at most one editable region. On the first pick or edit the renderer caches two bytes per vertex for the region and its original relative brightness. A tap uses the same triangle data as the shader. Each copy owns a four-entry color and sheen palette, so dragging a slider reuses the geometry. Closing an edit releases its private materials. [Adding a model](assets.md) explains where to register each part.
 
-The [builder](../src/interface/builder.ts) moves a single WebGL canvas between the layout window, [inspection bench](../src/render/studio.ts), full-table placement and driving view. Only the active view draws. The inspector has its own camera, floor, track and lights. It reuses the renderer, reflection environment and still-image filter. [Thumbnails](../src/render/portraits.ts) use a shared 440 × 288 offscreen target and a bounded cache of 96 images. The catalog requests thumbnails near the visible rows. Run on its own skips the builder and thumbnail work.
+The [builder](../src/interface/builder.ts) moves a single WebGL canvas between the table, the [paint bench](../src/render/studio.ts) and the driving view. Only the active view draws. The bench has its own camera, floor, track and lights. It reuses the renderer, reflection environment and still-image filter. Models that the owner painted have no picture on file, so [portraits.ts](../src/render/portraits.ts) draws them offscreen when they come into view and keeps a bounded cache. The [card](../src/catalog/card.ts) of a model turns it in 3D with [a viewer of its own](../src/catalog/viewer.ts), which also works without a layout. Run on its own skips the builder and all of this.
 
 The primary color, vehicle number and weathering percentage retain their original storage fields. An optional `paints` map records extra colors and sheen by part. An optional `patina` selects the weathering effect. [Presets](../src/railway/presets.ts) expand to these same values, so changing a preset later leaves earlier saves intact. The [weathering shader](../src/shaders/weather.glsl) samples a [shared procedural texture](../src/render/patina.ts) with successively smaller filtered copies. Stains stay fixed to the model while the camera turns.
 
@@ -98,10 +122,14 @@ The moving filter requires floating-point render targets. It shares the paused i
 
 The [settlement](../src/world/settlement.ts) holds a reusable model and a separate group for each placed copy. Each has a stable ID, model key, finish and a pose with X, Y, Z in railway metres and a turn around Y in radians. A style key preserves the particular geometry of a house or passenger already on the starting table. Templates survive removal of every placed copy. The parked timber wagon remains attached to the siding and has no editable pose.
 
-1. The [placement view](../src/render/placement.ts) casts a ray from the pointer to the terrain, station platform or loading dock. A drag retains the original grab offset so the model stays under the pointer. Orbit, zoom and pan share the driving camera. The overhead view turns lengthwise on narrow screens.
+Everything that can be placed is a piece of its own, also what came with a layout: 198 in Kyoto, 235 in Montana, 251 in Lapland. [Copies](../src/render/copies.ts) keeps that fast. Pieces of the same model are drawn with one instanced call per finish, each with its own paint, its own moving parts and wherever it walks. The separate groups stay in place for the pointer, and draw nothing themselves.
+
+[Walks](../src/world/walks.ts) keeps the ways of those who go somewhere. A way moves and turns with its walker, and ends when its new course touches a track, a wall, water or something the owner built. [Reconcile](../src/made/reconcile.ts) brings pieces that a layout got later into older saves, except where the owner has built since.
+
+1. [Open ground](../src/render/open-ground.ts) tries the footprint across the whole table, a few milliseconds per frame so that the page stays smooth, and lights the places that pass. The model in the hand stands under the pointer. Beside a track it slides along the edge of the free ground, for as long as the pointer is still on the model, and it never turns by itself. The [stage](../src/render/stage.ts) casts the ray from the pointer to the terrain, station platform or loading dock, and frames the table in the space beside the models. The same stage finds the piece under the pointer. Something small and far away counts as hit within 15 px.
 2. The [plot survey](../src/world/plots.ts) rotates the ground footprint, checks the interior and edges at intervals of at most one metre and compares its axes with neighboring rectangles. It protects track, siding, water, table edges, platform furniture and other models. A margin between buildings leaves space for eaves. The checks are approximate. Checking whether real models fit or a long coach clears a tight curve will require measured dimensions and a separate check along the route.
-3. The [editor](../src/interface/placement.ts) temporarily displays a new or repositioned copy. A [ground marker](../src/shaders/footprint.glsl) shows the outline, facing direction and warning color. **Find space** tests nearby positions at the proposed angle, then tries a wider search. Confirmation validates the same location and records one place or relocate command. Removing a copy and changing its finish use the shared history.
-4. [Terraces](../src/world/terraces.ts) blend the visible ground into a changed building's foundation. The original survey remains available for the next move. Trees and shrubs within the footprint are temporarily hidden and restored after a move or cancellation. The [shadow cache](../src/render/scenery-shadow.ts) rebuilds the scenery depths after a geometry change. Paint changes leave the depths alone. Running the train still updates only the moving region.
+3. The [builder](../src/interface/builder.ts) temporarily displays the new or moved copy. Putting it down validates the same location again and records one place or relocate command. Removing a copy and changing its finish use the shared history.
+4. [Terraces](../src/world/terraces.ts) blend the visible ground into a changed building's foundation. The original survey remains available for the next move. Trees and shrubs within the footprint are temporarily hidden and restored after a move or when the model goes back. The [shadow cache](../src/render/scenery-shadow.ts) rebuilds the scenery depths after a geometry change. Paint changes leave the depths alone. Running the train still updates only the moving region.
 
 The [placement tests](../tests/placement.test.mjs) cover these geometric and save-format rules. The [browser checks](../tools/placement-check.mjs) exercise real placements, including a comparison of the restored hillside against its original pixels.
 

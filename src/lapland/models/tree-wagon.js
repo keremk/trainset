@@ -1,6 +1,6 @@
 import { winter, garland, present, star } from '../shared/winter.js';
 import { folk } from '../shared/folk.js';
-export const info = { kind: 'wagon', name: 'Christmas tree wagon', about: 'Open wagon with a lit tree, presents and an elf', color: 0x1f4a34, paints: [{ name: 'Gold', color: 0xd9a63a }], length: 8.4, axles: 2, axleSpan: 4.2, wheel: 0.46 };
+export const info = { kind: 'wagon', type: 'freight', name: 'Christmas tree wagon', about: 'Open wagon with a lit tree, presents and an elf', color: 0x1f4a34, paints: [{ name: 'Gold', color: 0xd9a63a }], length: 8.4, axles: 2, axleSpan: 4.2, wheel: 0.46 };
 export default function (kit) {
   const b = kit.batch('Tree wagon'), F = winter(kit), { paint, metal, blackIron, steel, boards, enamel } = kit.finish, green = 0x1f4a34, gold = 0xd9a63a, r = kit.random(9);
   b.box(0x1d1e20, [0, 0.86, 0], [7.6, 0.32, 1.9], blackIron);

@@ -1,0 +1,465 @@
+/* Models that stand free, without boxes: in front of a table, among everything for a layout and in
+   the catalog. The page around them only sets the colors: --g0 is the lit part of the ground, --g2
+   its edge and --quiet the lettering on it. */
+:root {
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.model {
+  position: relative;
+  flex: none;
+  pointer-events: auto;
+}
+.model > button:first-child {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  width: 100%;
+  border-radius: 12px;
+  text-align: center;
+  touch-action: pan-x pan-y;
+}
+.model > button:first-child:is(:hover, :active) {
+  background: none;
+  transform: none;
+}
+.pic {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+.pic i,
+.still i,
+.ghost i,
+.door i i {
+  position: relative;
+  display: block;
+  flex: none;
+  transition: translate 0.25s var(--ease);
+}
+:is(.pic, .still, .ghost, .door) img {
+  position: absolute;
+  max-width: none;
+}
+:is(.pic, .still, .ghost, .door) img:not([src]) {
+  visibility: hidden;
+}
+.model b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin-top: 13px;
+  overflow: hidden;
+  color: var(--quiet);
+  font-size: 14px;
+  font-weight: 560;
+  line-height: 1.24;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  transition: color 0.15s;
+}
+.model > button:first-child:is(:hover, :focus-visible) b {
+  color: var(--ink);
+}
+@media (hover: hover) {
+  .model > button:first-child:hover .pic i {
+    translate: 0 -7px;
+  }
+}
+.model.new::after {
+  content: 'New';
+  position: absolute;
+  top: calc(var(--at) - 16px);
+  left: 50%;
+  translate: -50%;
+  padding: 1px 9px;
+  border-radius: 10px;
+  color: var(--on);
+  background: var(--act);
+  font-size: 13px;
+  font-weight: 640;
+  pointer-events: none;
+}
+
+.kinds {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.kinds button {
+  position: relative;
+  height: 44px;
+  padding: 0 13px;
+  border-radius: 9px;
+  color: var(--quiet);
+  font-size: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.kinds button:hover {
+  color: var(--ink);
+  background: none;
+}
+.kinds [aria-pressed='true'] {
+  color: var(--ink);
+}
+.kinds [aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 13px 4px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--act);
+}
+:is(.kinds, .types) small {
+  margin-left: 5px;
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+.find {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  width: 210px;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 21px;
+  background: color-mix(in srgb, var(--well) 72%, transparent);
+  cursor: text;
+}
+.find input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  color: var(--ink);
+  font-size: 16px;
+  outline: none;
+  user-select: text;
+}
+.find input::-webkit-search-cancel-button {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  margin-left: 8px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m1 1 10 10M11 1 1 11' stroke='%23000' stroke-width='1.8'/%3E%3C/svg%3E") center / contain;
+  cursor: pointer;
+}
+.find input::placeholder {
+  color: var(--quiet);
+}
+.find:focus-within {
+  outline: 2px solid var(--ink);
+}
+.pill {
+  flex: none;
+  gap: 8px;
+  height: 42px;
+  padding: 0 17px;
+  border-radius: 21px;
+  font-weight: 620;
+  white-space: nowrap;
+}
+.pill.full {
+  color: var(--on);
+  background: var(--act);
+}
+.pill.full:hover {
+  background: color-mix(in srgb, var(--act) 88%, #fff);
+}
+.pill.rim {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 34%, transparent);
+}
+.gap {
+  flex: 1;
+}
+.nothing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 18px;
+  width: 100%;
+  padding: 34px 20px;
+  color: var(--quiet);
+  font-size: 16px;
+  pointer-events: auto;
+}
+.nothing .pill {
+  color: var(--ink);
+}
+.sizes {
+  display: flex;
+  align-items: center;
+}
+.sizes button {
+  width: 38px;
+  height: 42px;
+  border-radius: 9px;
+  color: var(--quiet);
+}
+.sizes [aria-pressed='true'] {
+  color: var(--ink);
+}
+.sizes i {
+  width: var(--s);
+  height: var(--s);
+  border-radius: 2px;
+  background: currentColor;
+}
+
+/* Many models at once, under the names of their kinds */
+.lead {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 calc(-1 * var(--pad));
+  padding: 16px var(--pad);
+  background: linear-gradient(color-mix(in srgb, var(--lead, var(--g0)) 96%, transparent) 70%, transparent);
+}
+.lead .kinds {
+  margin-left: -13px;
+}
+.group {
+  padding-top: 26px;
+}
+.group > h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 20px;
+}
+.group > h2 small {
+  color: var(--quiet);
+  font-size: 15px;
+  font-stretch: 100%;
+  font-weight: 500;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 26px 40px;
+  padding-top: 12px;
+}
+
+/* One model, large */
+.card {
+  position: absolute;
+  z-index: 35;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+  align-items: center;
+  color: var(--ink);
+  background: radial-gradient(62% 76% at 34% 56%, var(--g0), var(--g1) 58%, var(--g2));
+  pointer-events: auto;
+  animation: appear 0.22s;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+.card .big {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.card .still {
+  display: flex;
+  align-items: flex-end;
+  gap: 46px;
+  transition: opacity 0.35s;
+}
+.card .live {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+.card .live canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.card .surface {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  outline: none;
+}
+.card .surface:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.card .surface:active {
+  cursor: grabbing;
+}
+.card .alive .still {
+  opacity: 0;
+}
+.card .alive .live {
+  opacity: 1;
+}
+.card .hint {
+  position: absolute;
+  bottom: 24px;
+  color: var(--quiet);
+  font-size: 14px;
+  pointer-events: none;
+}
+.card .txt {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  max-height: 100%;
+  padding: 30px max(var(--cut-r), 56px) 40px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+}
+.card h2 {
+  font-size: clamp(28px, 3vw, 42px);
+  text-wrap: balance;
+}
+.card p {
+  max-width: 42ch;
+  color: var(--quiet);
+  font-size: 17px;
+  line-height: 1.45;
+}
+.card .after p {
+  font-size: 14px;
+}
+.card .after p + p {
+  margin-top: 6px;
+}
+.card a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+.card dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 7px 22px;
+  margin: 4px 0 10px;
+  font-size: 16px;
+}
+.card dt {
+  color: var(--quiet);
+}
+.card dd {
+  margin: 0;
+}
+.card .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.card .pill {
+  height: 48px;
+  padding: 0 22px;
+  border-radius: 24px;
+}
+.card .x {
+  position: absolute;
+  top: 16px;
+  right: max(var(--cut-r), 18px);
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+
+@media (max-width: 760px) {
+  .kinds button {
+    padding: 0 10px;
+    font-size: 16px;
+  }
+  .kinds [aria-pressed='true']::after {
+    inset-inline: 10px;
+  }
+  .lead {
+    flex-wrap: wrap;
+    padding-block: 12px;
+  }
+  .lead .kinds {
+    width: 100%;
+    margin-left: -10px;
+  }
+  .lead :is(.sizes, .gap),
+  .lead .pill span {
+    display: none;
+  }
+  .lead .pill {
+    padding: 0 13px;
+  }
+  .lead .find {
+    flex: 1;
+    width: auto;
+  }
+  .wrap {
+    gap: 22px;
+  }
+}
+/* A tall screen has the picture above the words. */
+@media (max-width: 760px), (max-aspect-ratio: 1) {
+  .card {
+    grid-template: minmax(0, 1.1fr) auto / 1fr;
+    background: radial-gradient(90% 50% at 50% 34%, var(--g0), var(--g1) 58%, var(--g2));
+  }
+  .card .txt {
+    max-height: 56dvh;
+    padding: 0 22px 26px;
+  }
+  .card .hint {
+    display: none;
+  }
+}
+@media (max-height: 540px) {
+  .lead .kinds {
+    margin-left: 0;
+  }
+  .lead {
+    padding-block: 8px;
+  }
+  .card .txt {
+    gap: 7px;
+    padding-block: 14px 0;
+  }
+  .card h2 {
+    padding-right: 34px;
+    font-size: 24px;
+  }
+  .card dl {
+    font-size: 15px;
+  }
+  /* What can be done stays in sight while the facts scroll. */
+  .card .acts {
+    position: sticky;
+    bottom: 0;
+    width: 100%;
+    padding: 12px 0 14px;
+    background: linear-gradient(transparent, var(--g2) 14px);
+  }
+  .card .pill {
+    height: 42px;
+    padding: 0 18px;
+  }
+  .card .hint {
+    display: none;
+  }
+}

@@ -1,8 +1,6 @@
 import { winter, candyCane, garland, present } from './shared/winter.js';
 import { folk } from './shared/folk.js';
 import { steam, northernLights } from './shared/air.js';
-import { skater, stroller, sledging } from './shared/motion.js';
-import { joined } from './shared/joined.js';
 import { lampPost, bench, snowman, lavvu, campfire, northPole, gate, gifts, litTree, sledge, goal, lightLine } from './shared/street.js';
 
 export default function (kit) {
@@ -105,8 +103,6 @@ export default function (kit) {
   const Y = (x, z) => kit.y(x, z);
   const lamps = [];
   const light = (x, y, z, o) => lamps.push([[x, y, z], o]);
-  // Skaters, strollers and children on the hill, all in one batch
-  const folks = joined(kit, 'People on the move');
 
   // ---- The frozen lake ------------------------------------------------------------------------
   const RINK = { x: -119, z: -5, rx: 24, rz: 14 };
@@ -146,6 +142,7 @@ export default function (kit) {
   };
   flat(rim, LAKE.y, ice, 'Ice');
   kit.deck({ x: -121, z: -6, y: LAKE.y + 0.01, width: 58, depth: 34, turn: 0 });
+  kit.deck({ x: -156.4, z: 3, y: LAKE.y + 0.01, width: 12.8, depth: 11, turn: 0 });
 
   const lake = kit.batch('Lake'), onIce = (a, k = 1) => [RINK.x + Math.cos(a) * RINK.rx * k, RINK.z + Math.sin(a) * RINK.rz * k];
   // The snow that was cleared off the rink lies round it
@@ -162,21 +159,16 @@ export default function (kit) {
   lake.stamp([RINK.x - 20.5, LAKE.y, RINK.z], PI / 2, 1, () => goal(kit, lake));
   lake.stamp([RINK.x - 6.5, LAKE.y, RINK.z], -PI / 2, 1, () => goal(kit, lake));
   // Ice fishing on the far left
-  [[-155, 2, 0.4], [-158.5, 5.5, 1.9]].forEach(([x, z, t], i) => {
-    lake.cyl(0x143642, [x, LAKE.y + 0.01, z], 0.32, 0.03, 'y', satin, 16);
-    for (let k = 0; k < 9; k++) lake.ball(0xf4f7fb, [x + Math.cos(k * 0.7) * 0.45, LAKE.y + 0.03, z + Math.sin(k * 0.7) * 0.45], [0.16, 0.09, 0.16], F.snow);
-    const sx = x - Math.sin(t) * 1.15, sz = z - Math.cos(t) * 1.15;
-    lake.cyl(0x8a5f3f, [sx, LAKE.y + 0.2, sz], 0.2, 0.4, 'y', boards, 10);
-    folk(kit, lake, { at: [sx, LAKE.y - 0.42, sz], turn: t, coat: [0x4c5b3a, 0x6b3f2a][i], trousers: 0x2b2a2e, hatKind: 'fur', hat: 0x5a4636, scarf: 0xb3261f, hem: 0.7, footL: [0.13, 0.42, 0.62], footR: [-0.13, 0.42, 0.62], handL: [0.1, 1.15, 0.45], handR: [-0.08, 1.12, 0.42] });
-    lake.rod(0x8a6444, [sx + Math.sin(t) * 0.4, LAKE.y + 0.7, sz + Math.cos(t) * 0.4], [x, LAKE.y + 1.15, z], 0.014, satin, 5);
-    lake.rod(0xd8dde0, [x, LAKE.y + 1.15, z], [x, LAKE.y, z], 0.005, satin, 3);
-    lake.cyl(0x2f5f8a, [sx + 0.8, LAKE.y + 0.17, sz + 0.2], 0.17, 0.34, 'y', satin, 12, 0.2);
-  });
+  kit.put('ice-fisher', { x: -155.2, z: 1.5, turn: 0.4 });
+  kit.put('ice-fisher', { x: -159.1, z: 5.6, turn: 1.9, color: 0x6b3f2a, paints: { Bucket: 0xa8332b } });
   // Skaters
   const skate = (model, a, k, dir = 1, color) => { const [x, z] = onIce(a, k), dx = -Math.sin(a) * RINK.rx * dir, dz = Math.cos(a) * RINK.rz * dir; kit.put(model, { x, z, turn: Math.atan2(dx, dz), color }); };
   [['skater-pair', 0.02, 0.36], ['skater-child', 1.0, 0.2], ['skater-child', 5.3, 0.24, 1, 0x7a4a9a], ['skater-pair', 5.6, 0.55, 1, 0x3c4f8a], ['skater-glide', 4.62, 0.95, 1, 0xc2553d]].forEach((q) => skate(...q));
-  [[13.2, 11.2, 0.0, 'push', 0x2f7a5a, 0xf1ece0, 0.21], [13.2, 11.2, 1.5, 'glide', 0x7a2f58, 0xf1ece0, 0.21], [12.8, 11.4, 2.9, 'easy', 0xd9a13a, 0x2f5f8a, 0.205], [13.4, 11, 4.4, 'push', 0x2f5f8a, 0xb3261f, 0.215], [9.8, 8.2, 0.7, 'glide', 0x2f6a72, 0xe7c35c, 0.25], [9.6, 8, 2.8, 'easy', 0xa8332b, 0xf1ece0, 0.24], [9.8, 8.3, 4.9, 'push', 0xb0562a, 0x24262b, 0.25], [13, 11.2, 5.4, 'easy', 0x50545e, 0xb3261f, 0.21]].forEach(([rx, rz, start, pose, coat, hat, speed], i) =>
-    skater(kit, folks, { x: RINK.x + 8.6, z: RINK.z, y: LAKE.y, rx, rz, start: start / TAU, speed: speed * rx, pose, look: { size: 0.94 + (i % 3) * 0.05, coat, hat, trousers: 0x23252c, boots: i % 2 ? 0xf1ece0 : 0x24262b, scarf: [0xf1ece0, 0xe7c35c, 0xb3261f][i % 3], hair: [0x6a4527, 0x2b2019, 0xb4622c][i % 3], longHair: i % 2 === 1, mitts: 0xf1ece0 } }));
+  // Round the right half of the rink, on ellipses: how wide and deep, where they set off, and how fast
+  [[13.2, 11.2, 0.0, 'stride', 0x2f7a5a, 0xf1ece0, 0.21], [13.2, 11.2, 1.5, 'round', 0x7a2f58, 0xf1ece0, 0.21], [12.8, 11.4, 2.9, 'easy', 0xd9a13a, 0x2f5f8a, 0.205], [13.4, 11, 4.4, 'stride', 0x2f5f8a, 0xb3261f, 0.215], [9.8, 8.2, 0.7, 'round', 0x2f6a72, 0xe7c35c, 0.25], [9.6, 8, 2.8, 'easy', 0xa8332b, 0xf1ece0, 0.24], [9.8, 8.3, 4.9, 'stride', 0xb0562a, 0x24262b, 0.25], [13, 11.2, 5.4, 'easy', 0x50545e, 0xb3261f, 0.21]].forEach(([rx, rz, start, how, color, hat, speed], i) => {
+    const path = Array.from({ length: 72 }, (_, k) => [RINK.x + 8.6 + rx * Math.cos((k / 72) * TAU), LAKE.y, RINK.z + rz * Math.sin((k / 72) * TAU)]);
+    kit.put('skater-' + how, { color, paints: { Hat: hat, Scarf: [0xf1ece0, 0xe7c35c, 0xb3261f][i % 3] }, walk: { path, closed: true, speed: speed * rx, start: start / TAU, lean: 0.8 } });
+  });
   [[-137, -3.6, 1.4, 0xb3261f], [-134.5, -6.6, -1.2, 0x2f5f8a], [-130, -2.6, -1.7, 0xb3261f], [-128.6, -7.2, 1.9, 0x2f5f8a]].forEach(([x, z, turn, color]) => kit.put('skater-push', { x, z, turn, color }));
 
   // ---- The market -----------------------------------------------------------------------------
@@ -248,9 +240,10 @@ export default function (kit) {
   const walkers = kit.random(77);
   for (let i = 0; i < 28; i++) {
     const tree = i < 16, way = i % 2 ? 1 : -1, child = i % 5 === 3;
-    stroller(kit, folks, {
-      path: tree ? kit.path(round, 2, true) : lane, start: (tree ? i / 16 : (i - 16) / 12) + walkers() * 0.03, right: 0.55 + walkers() * 0.4, speed: way * (child ? 1.15 : 0.95 + walkers() * 0.35),
-      look: { size: child ? 0.7 : 0.96 + walkers() * 0.08, coat: COATS[i % COATS.length], hat: [0xb3261f, 0xf1ece0, 0x2f5f8a, 0xd9a13a][i % 4], hatKind: i % 7 === 2 ? 'fur' : 'beanie', trousers: [0x23252c, 0x3a3f4a, 0x4a3c32][i % 3], scarf: [0xf1ece0, 0xb3261f, 0xe7c35c][i % 3], hair: [0x6a4527, 0x2b2019, 0xb4622c][i % 3], longHair: i % 3 === 1 },
+    kit.put(child ? 'stroller-child' : i % 7 === 2 ? 'stroller-fur' : i % 3 === 1 ? 'stroller-long-coat' : 'stroller', {
+      color: COATS[i % COATS.length],
+      paints: { ...(i % 7 === 2 && !child ? {} : { Hat: [0xb3261f, 0xf1ece0, 0x2f5f8a, 0xd9a13a][i % 4] }), Scarf: [0xf1ece0, 0xb3261f, 0xe7c35c][i % 3], Trousers: [0x23252c, 0x3a3f4a, 0x4a3c32][i % 3] },
+      walk: { path: tree ? kit.path(round, 2, true) : lane, start: (tree ? i / 16 : (i - 16) / 12) + walkers() * 0.03, right: 0.55 + walkers() * 0.4, speed: way * (child ? 1.15 : 0.95 + walkers() * 0.35) },
     });
   }
 
@@ -291,15 +284,10 @@ export default function (kit) {
     kit.path([[92, 72], [108, 66.5], [126, 57], [142, 41], [140, 33]], 2),
   ];
   trails.forEach((p) => { for (const s of [-0.9, -0.3, 0.3, 0.9]) ribbon(p, s, 0.3, 0.075, groomed, 'Ski trail'); for (const s of [-0.62, -0.32, 0.32, 0.62]) ribbon(p, s, 0.05, 0.095, grooves, 'Ski tracks'); });
-  const skiers = kit.batch('Skiers');
   [[0, 0.07], [0, 0.2], [0, 0.225], [0, 0.33], [0, 0.45], [0, 0.6], [0, 0.63], [0, 0.88], [1, 0.3], [1, 0.62], [1, 0.68]].forEach(([n, t], i) => {
     const q = trails[n].points, k = Math.floor(t * (q.length - 2)) + 1, p = q[k], d = q[k + 1], turn = Math.atan2(d.x - p.x, d.z - p.z), L = Math.hypot(d.x - p.x, d.z - p.z) || 1, x = p.x - ((d.z - p.z) / L) * 0.47, z = p.z + ((d.x - p.x) / L) * 0.47;
     if (kit.track.near(x, z).distance < 2.6) return;
-    skiers.stamp([x, Y(x, z) + 0.05, z], turn, 1, () => {
-      const s = i % 2 ? 1 : -1;
-      folk(kit, skiers, { lean: 0.4, drop: 0.06, hem: 0.8, coat: [0xd0502c, 0x2f6a8a, 0xc23b6a, 0x2f7a5a, 0xe0a030][i % 5], trousers: 0x23252c, hat: [0xf1ece0, 0xb3261f, 0x24304a][i % 3], scarf: 0xf1ece0, footL: [0.12, 0.05, 0.3 * s], footR: [-0.12, 0.05, -0.3 * s], handL: [0.3, 1.1, -0.35 * s], handR: [-0.3, 1.15, 0.45 * s] });
-      for (const e of [-1, 1]) { const f = 0.3 * s * e; skiers.box(0xd8d2c4, [0.12 * e, 0.03, f + 0.1], [0.07, 0.03, 1.8], satin); skiers.rod(0xd8d2c4, [0.12 * e, 0.03, f + 1.0], [0.12 * e, 0.16, f + 1.16], 0.03, satin, 5); const hz = e > 0 ? -0.35 * s : 0.45 * s; skiers.rod(0x3a3d42, [0.3 * e, 1.2, hz], [0.36 * e, 0, hz - 0.45], 0.013, satin, 5); }
-    });
+    kit.put(i % 3 === 1 ? 'skier-poling' : 'skier', { x, z, turn, y: Y(x, z) + 0.05, color: [0xd0502c, 0x2f6a8a, 0xc23b6a, 0x2f7a5a, 0xe0a030][i % 5], paints: { Hat: [0xf1ece0, 0xb3261f, 0x24304a][i % 3] } });
     kit.block(x, z, 2);
   });
   trails.forEach((p) => p.points.forEach((q, i) => i % 3 === 0 && kit.block(q.x, q.z, 2.1)));
@@ -310,10 +298,11 @@ export default function (kit) {
   // Children sledge down the hill below the chalets, and pull their sledges up beside it.
   const line = (points) => points.map(([x, z]) => [x, Y(x, z) + 0.04, z]);
   const track = (x0, z0, x1, z1, bow) => line(Array.from({ length: 30 }, (_, i) => { const t = i / 29; return [mix(x0, x1, t) + bow * Math.sin(t * PI), mix(z0, z1, t)]; }));
-  sledging(kit, folks, {
-    down: [track(-3.4, HILL.z - 0.4, -6.4, 77, 0.8), track(-2.4, HILL.z - 0.2, -0.6, 77.4, -0.5)],
-    up: [track(-10.4, 75, -5, HILL.z - 1.4, -2.2), track(3.8, 75.2, -1.2, HILL.z - 1.6, 1.8)],
-    looks: [0xd0502c, 0x2f7a8a, 0xb8408a, 0xe0a030].map((coat, i) => ({ coat, trousers: 0x2f4f7d, hat: [0x2f4f7d, 0xb3261f, 0xf1ece0, 0x2f7a5a][i], scarf: 0xf1ece0 })),
+  const down = [track(-3.4, HILL.z - 0.4, -6.2, 75.9, 0.8), track(-2.4, HILL.z - 0.2, -0.9, 75.8, -0.5)], up = [track(-10.4, 75, -5, HILL.z - 1.4, -2.2), track(3.8, 75.2, -1.2, HILL.z - 1.6, 1.8)];
+  [[0xd0502c, 0x2f4f7d], [0x2f7a8a, 0xb3261f], [0xb8408a, 0xf1ece0], [0xe0a030, 0x2f7a5a]].forEach(([color, hat], i) => {
+    const same = { color, paints: { Hat: hat } }, start = i / 4;
+    kit.put('child-sledging', { ...same, walk: { path: down[i % 2], ends: 'again', speed: 4.6 - (i % 3) * 0.5, wait: 3 + (i % 3), start, tilt: true } });
+    kit.put('child-with-sledge', { ...same, walk: { path: up[i % 2], ends: 'again', speed: 0.95, wait: 1, start, tilt: true } });
   });
   for (const [x, z, r] of [[HILL.x, HILL.z, 5], [-6, 70, 3.4], [-0.5, 70, 3.4], [-10, 72, 2], [3.4, 72, 2]]) kit.block(x, z, r);
   kit.put('child', { x: -4.4, z: HILL.z - 2.2, turn: 0.2, color: 0x7a4a9a }); kit.put('visitor-fur', { x: -0.4, z: HILL.z - 2.6, turn: -0.4, color: 0x3f6b52 });

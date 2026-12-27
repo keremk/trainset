@@ -2,22 +2,28 @@
 // the landscape that its scenery files build.
 import * as T from 'three';
 import { readTrack } from '../box/track.ts';
-import type { Outcome, Pack } from '../box/wire.ts';
+import type { Outcome, Pack, PlacedModel } from '../box/wire.ts';
 import { smooth } from '../math.ts';
 import { tableTop } from '../project/draft.ts';
 import type { PiecePlan } from '../project/format.ts';
-import { night, time, trains, wind } from '../motion/air.ts';
-import { vent, type Vent } from '../motion/drift.ts';
+import { attach, airOf, bodyOf, ensure, filesOf, light, live } from '../catalog/bodies.ts';
+import { safe } from '../catalog/info.ts';
+import { drafted } from '../catalog/sets.ts';
+import { time } from '../motion/air.ts';
 import { Life } from '../motion/life.ts';
 import type { Travel } from '../motion/motions.ts';
-import { catalog, isScenery, type ModelId } from '../railway/catalog.ts';
-import { original, type Copy, type Pose } from '../railway/layout.ts';
+import { catalog, enlist, isScenery, type ModelId } from '../railway/catalog.ts';
+import { partsFor, repaint } from '../railway/finish.ts';
+import { original, type Copy } from '../railway/layout.ts';
 import type { OpenProject } from '../railway/projects.ts';
+import { Copies } from '../render/copies.ts';
+import { signs } from '../render/kit.ts';
 import { baseY, unit } from '../track/running.ts';
 import { buildTable, type TableStyle } from '../track/table.ts';
 import { ModelLibrary } from '../vehicles/library.ts';
 import { buildings } from '../world/buildings.ts';
 import { platformProps } from '../world/platform.ts';
+import { Walks } from '../world/walks.ts';
 import { contains } from '../world/plots.ts';
 import { Settlement, clearings } from '../world/settlement.ts';
 import type { Site } from '../world/sites.ts';
@@ -27,8 +33,7 @@ import { build } from './box.ts';
 import { Skyline, follower } from './follow.ts';
 import { lampLight } from './lamps.ts';
 import { MadePlots, landOf } from './plots.ts';
-import { register } from './register.ts';
-import { Budget, readTravel, unpack, type Lit, type Unpacked } from './unpack.ts';
+import { Budget, readTravel, unpack, type Unpacked } from './unpack.ts';
 
 const real = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
 const color = (v: unknown) => (Number.isInteger(v) ? Math.min(0xffffff, Math.max(0, v as number)) : undefined);
@@ -45,10 +50,22 @@ function checked(pack: Pack): Pack {
   list(pack.fixtures, 20_000, 'x', 'z', 'r');
   list(pack.trunks, 60_000, 'x', 'y', 'z', 'w', 'h', 'r');
   list(pack.water, 200, 'y');
+  list(pack.roads, 400, 'width');
   if (!pack.water.every((w) => w.outline.length < 5000 && w.outline.flat().every(real))) throw Error('The scenery has bad water.');
+  if (!pack.roads.every((r) => r.width > 0 && r.width < 60 && r.points.length < 5000 && r.points.flat().every(real))) throw Error('The scenery has bad roads.');
   list(pack.lamps, 64, 'color', 'halo', 'pool');
   if (!pack.lamps.every((lamp) => lamp.at.length === 3 && lamp.at.every(real))) throw Error('The scenery has bad lamps.');
   return pack;
+}
+
+// The colors that the scenery gives to one copy of a model
+function painted(base: Copy, { color: main, paints = {} }: PlacedModel): Copy {
+  let copy = main === undefined ? base : { ...base, color: color(main)! };
+  for (const part of partsFor(base)) {
+    const own = part.id !== 'body' && Object.hasOwn(paints, part.id) ? color(paints[part.id as keyof typeof paints]) : undefined;
+    if (own !== undefined) copy = repaint(copy, part, { color: own });
+  }
+  return copy;
 }
 
 // Put the plants under a building aside, and bring them back when it moves away.
@@ -91,22 +108,20 @@ function planting(plants: T.InstancedMesh[]) {
   };
 }
 
-// The scenery files of the starters that were designed with an AI model
-const starterFiles = import.meta.glob<{ files: Record<string, string> }>('../*/files.ts');
-
 // "alone": no AI model is working on it, so nobody asks what is wrong with the scenery.
 export async function made(scene: T.Scene, project: OpenProject, alone = false, recovery?: Recovery) {
   const line = project.line,
     plan = project.track as PiecePlan,
     half = line.extent;
-  const live = { time, night, wind, trains },
-    life = new Life();
-  const files =
-      project.scene.kind === 'made' ? (project.scene.files ?? (await starterFiles[`../${project.id}/files.ts`]()).files) : {},
+  const life = new Life();
+  const files = project.scene.kind === 'made' ? (project.scene.files ?? (await filesOf(project.id))) : {},
     places = project.scene.kind === 'made' ? project.scene.places : [];
+  // In its own files a model has a short name. The catalog of all layouts needs the set as well.
+  const { set } = project.rules,
+    listedAs = (model: string) => (model.startsWith('made/') ? set + model.slice(4) : model) as ModelId;
   let outcome: Outcome | undefined, pack: Pack | undefined, landscape: Unpacked | undefined;
-  const bodies = new Map<string, Unpacked>(),
-    lit: Lit[] = [];
+  const stop = places.find((p) => p.kind === 'station');
+  signs.station = safe(stop?.name ?? project.title, 24, 'STATION').toUpperCase();
   async function assemble(source: Record<string, string>, unchecked: boolean): Promise<Outcome> {
     const built = await build({ plan, places: [...places], files: { ...source }, unchecked });
     if ('pack' in built)
@@ -114,15 +129,20 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false, 
         const budget = new Budget(),
           result = checked(built.pack);
         const land = unpack(result.scene, live, budget);
-        for (const [name, { body }] of Object.entries(result.models)) bodies.set(name, unpack(body, live, budget));
+        const shapes = Object.entries(result.models).map(([name, { info, body }]) => ({ id: set + '/' + name, info, body: unpack(body, live, budget) }));
         const walks = result.placed.map(({ walk }) => (walk ? readTravel(walk) : undefined));
         result.placed.forEach((o, i) => (o.walk = walks[i]));
         landOf(result, half);
-        register(result.models, bodies, project);
+        for (const { id, info, body } of shapes) {
+          if (set === drafted) enlist(id, info, 'Made for ' + project.title);
+          attach(id, body);
+        }
+        // The files may also use models of other layouts.
+        for (const o of result.placed) o.model = listedAs(o.model);
+        await ensure(result.placed.map((o) => o.model));
         [pack, landscape] = [result, land];
       } catch (e) {
         console.error(e);
-        bodies.clear();
         return { error: String((e as Error).message), notes: [] };
       }
     return built;
@@ -137,7 +157,6 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false, 
       await assemble(Object.fromEntries(Object.entries(recovery.previous).map(([name, f]) => [name, f.text])), true);
   }
   const fallback = !!pack && !!outcome && 'error' in outcome;
-  for (const part of [landscape, ...bodies.values()]) if (part) lit.push(...part.lit);
 
   const view = readTrack(plan, [...places]),
     at = landOf(pack, half);
@@ -207,12 +226,12 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false, 
       for (let i = 1; i < path.length; i += 3) path[i] += tableTop;
       walks.set(o.id, { ...o.walk, path });
     }
-    life.figure(group, walks.get(o.id));
     const base: Copy = { ...original(model), id: o.id, pose };
     sites.push({ base, group });
-    scenery.push(o.color === undefined ? base : { ...base, color: color(o.color)! });
+    scenery.push(painted(base, o));
   }
-  const library = new ModelLibrary(sites, scene, originals);
+  const library = new ModelLibrary(sites, scene, originals, new Copies(scene, life.rig));
+  for (const { base, group } of library.sites) life.figure(group, walks.get(base.id));
   library.village.enliven = (group) => life.figure(group);
   const clear = planting(landscape?.plants ?? []),
     skyline = new Skyline(half, at, pack?.trunks ?? []);
@@ -227,39 +246,24 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false, 
     radius: mesh.boundingSphere!.radius,
   }));
   const dusk = (evening: boolean) => {
-    night.value = evening ? 1 : 0;
-    for (const { material, day, evening: strong } of lit) material.emissiveIntensity = evening ? strong : day;
+    light(evening);
+    for (const { material, day, evening: strong } of landscape?.lit ?? []) material.emissiveIntensity = evening ? strong : day;
     lamps.dusk(evening);
   };
   dusk(false);
-  // Someone whom the owner puts elsewhere takes the walk along, if the way is free there.
-  function moved(walk: Travel, from: Pose, to: Pose, item: Copy): Travel | undefined {
-    if (Math.hypot(from.x - to.x, from.z - to.z) < 0.01 && Math.abs(from.yaw - to.yaw) < 0.001) return walk;
-    const path = walk.path.slice(),
-      a = to.yaw - from.yaw,
-      [c, s] = [Math.cos(a), Math.sin(a)];
-    for (let i = 0; i < path.length; i += 3) {
-      const [x, z] = [path[i] - from.x, path[i + 2] - from.z];
-      path[i] = to.x + c * x + s * z;
-      path[i + 2] = to.z - s * x + c * z;
-      path[i + 1] = plots.level(path[i], path[i + 2]);
-      if (i % 6 === 0 && plots.inspect(item, [], path[i], path[i + 2], 0).issue) return;
-    }
-    return { ...walk, path };
-  }
-  const drifts = (model: string) => bodies.get(model.replace('made/', ''))?.drifts;
-  function enliven() {
+  const drifts = (model: string) => bodyOf(model)?.drifts;
+  const ways = new Walks(walks, plots);
+  function enliven(changed: ReturnType<typeof clearings>) {
+    const built = changed.filter((c) => !c.person).map((c) => c.plot);
     for (const { group, base, current } of library.sites) {
-      const walk = walks.get(base.id),
-        home = current.pose ?? base.pose;
-      if (home) life.settle(group, home, walk && moved(walk, base.pose!, home, current));
+      const home = current.pose ?? base.pose;
+      if (home) life.settle(group, home, ways.of(base, current, built));
     }
     life.breathe(
       scene,
       library.sites,
       (landscape?.drifts ?? []).map((drift) => ({ drift, at: stage.matrixWorld })),
-      // The app's own houses know their chimneys.
-      ({ group, current }) => drifts(current.model) ?? (group.userData.vents as Vent[] | undefined)?.map(vent),
+      airOf,
     );
   }
   return {
@@ -274,9 +278,10 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false, 
     lamps: lamps.spots,
     dusk,
     grade(items: Copy[], invalid?: string) {
-      clear(clearings(invalid ? items.filter((c) => c.id !== invalid) : items, scenery));
+      const changed = clearings(invalid ? items.filter((c) => c.id !== invalid) : items, scenery);
+      clear(changed);
       skyline.update(items);
-      enliven();
+      enliven(changed);
     },
     region: {
       bounds: half,

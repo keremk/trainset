@@ -2,7 +2,7 @@ import { wood, falseFront, thing } from '../shared/western.js';
 import { cowboy } from '../shared/people.js';
 
 export const info = {
-  kind: 'building',
+  kind: 'building', type: 'town',
   name: 'Sheriff and jail',
   about: 'Barred windows, wanted posters and a sheriff on the porch',
   color: 0x7c6a52,

@@ -136,10 +136,8 @@ try {
       await audible(3);
       await keys('b');
       await silent();
-      await page.click('.side-view[data-id="car-1"]');
-      await page.click('#replace');
-      await page.click('.tile[data-entry="shunter"]');
-      await page.click('#accept');
+      await page.click('#line [data-kind=Trains]');
+      await page.click('#row .model[data-entry=shunter] > button:first-child');
       await page.click('#run-tab');
       await audible(3);
       assert.ok(requests.includes('diesel') && requests.includes('horn'));

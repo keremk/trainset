@@ -1,6 +1,5 @@
 // Bernina Pass: the Bernina Express through snow, over a viaduct and past a ski run.
 import { format, type Project } from './format.ts';
-import { swiss, type ModelId } from '../railway/catalog.ts';
 import { highCrossing } from '../track/high-crossing.ts';
 
 export const bernina: Project = {
@@ -18,8 +17,6 @@ export const bernina: Project = {
   visitor: { service: ['albula', 'regio', 'regio'], speed: 42 },
   names: ['Bernina Express', 'Regio'],
   ambience: 'alpine',
-  prefer: [Object.keys(swiss) as ModelId[], ['chalet', 'alpineStation', 'skier', 'skiGuest']],
-  first: 'chalet',
   theme: {
     body: '#c01024',
     band: '#13171a',
@@ -38,7 +35,6 @@ export const bernina: Project = {
     on: '#fff6ef',
     tint: '#ff8d88',
     rim: '#000',
-    floor: '#333d43',
     'case-1': '#98a5ad',
     'case-2': '#5d6a72',
     'case-3': '#3b464d',
@@ -103,7 +99,6 @@ export const bernina: Project = {
         },
       ],
       table: { fit: [89, 118], target: [0, 4, -1], from: [-0.156, 0.734, 0.662], limit: 340 },
-      arrange: { height: [248, 251, 191], wide: [0, 3, 16], tall: [11, 3, 0] },
       floor: -4.86,
       ceiling: 43,
     },

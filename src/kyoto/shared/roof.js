@@ -42,6 +42,8 @@ export function bar(kit, pts, wide, high) {
   return shape(kit, pos, uv, idx);
 }
 
+// The colors of a tiled roof: the tiles, and the ridge that is a little darker
+export const tiles = (color) => [color, tone(color, 0x15181b, 0.22)];
 // o: w, d walls; over; rise; gable 0 = plain gable, 0.45 = hip and gable, 1 = pyramid or full hip; lift; pitch between tile rows
 export function roof(kit, b, o) {
   const S = skins(kit), T = kit.T;
@@ -97,7 +99,7 @@ export function roof(kit, b, o) {
     put(shape(kit, pos, uv, idx), color, skin);
   }
   // Main ridge, hip ridges with upturned ends, barge boards and the gable wall
-  const dark = tone(color, 0x15181b, 0.22);
+  const [, dark] = tiles(color);
   const RL = vg >= 1 ? GW : GW - 0.05;
   if (ridge && RL > 0.3) {
     const line = Array.from({ length: 9 }, (_, i) => { const u = (i / 4) - 1; return [u * RL, rise - 0.08 + 0.16 * lift * u * u, 0]; });

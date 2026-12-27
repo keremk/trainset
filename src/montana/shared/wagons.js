@@ -89,6 +89,23 @@ export function covered(kit, b, { color = 0x5f7272, canvas = 0xe6dcc4, chuck = f
   } else b.rod(0x5b3f28, [0, 0.6, 1.8], [0, 0.12, 4.6], 0.045, satin, 6);
 }
 
+// A covered wagon across, and the stage in front of it that faces -x
+export function medicine(kit, b) {
+  const { satin, boards, enamel } = kit.finish;
+  covered(kit, b, { horses: false, color: 0x3f6b62, canvas: 0xe9dcb4 });
+  b.stamp([-1.35, 0, -0.1], -Math.PI / 2, 1, () => {
+    b.box(0x8a2f26, [0, 1.95, 0], [3.7, 1.05, 0.05], satin);
+    b.box(0xd9b45a, [0, 1.95, 0.02], [3.55, 0.9, 0.03], satin);
+    kit.sign(b, 'DR. BELL’S', [0, 2.17, 0.045], [2.1, 0.36], { ink: '#5a1d16', back: 'none' });
+    kit.sign(b, 'WONDER ELIXIR', [0, 1.77, 0.045], [2.9, 0.36], { ink: '#1f3f3a', back: 'none' });
+    b.box(0x8a7760, [0.2, 0.6, 1.1], [3.2, 0.1, 1.7], boards);
+    for (const x of [-1.2, 0.2, 1.6]) thing.barrel(b, kit, x, 0, 1.1, 0.62);
+    b.box(0x5b3b28, [1.2, 0.95, 1.1], [0.8, 0.6, 0.5], boards);
+    for (let i = 0; i < 12; i++) b.cyl([0x2f5a48, 0x7a3a22, 0x35506b][i % 3], [0.88 + (i % 6) * 0.13, 1.36, 1 + Math.floor(i / 6) * 0.18], 0.035, 0.2, 'y', enamel, 8, 0.02);
+    b.stamp([0.1, 0.65, 1.15], 0.1, 1, () => cowboy(kit, b, { hat: 0, bowler: 0x1f1c1a, coat: 0x6b2f3a, vest: 0x5b4a3a, trousers: 0x3a3a40, bandana: 0, shirt: 0xeee7d8, gun: false, moustache: 0x1f1714, left: 'up', right: 'hold' }));
+  });
+}
+
 export function stagecoach(kit, b, { name = 'MONTANA STAGE LINE' } = {}) {
   const { satin, matte, paint, chrome } = kit.finish, red = 0x8f2b1f, gold = 0xcfa24a, leather = 0x3b2618;
   axle(b, kit, 1.42, 0.56, 0.86, 0xc99a35, 12);

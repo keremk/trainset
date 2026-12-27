@@ -2,7 +2,7 @@ import { wood, thing } from '../shared/western.js';
 import { cowboy } from '../shared/people.js';
 
 export const info = {
-  kind: 'building',
+  kind: 'building', type: 'work',
   name: 'Red ranch barn',
   about: 'Gambrel roof, a hayloft and white crossed doors',
   color: 0x86392b,

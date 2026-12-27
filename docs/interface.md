@@ -16,13 +16,13 @@ The bare address opens the start page. A link with a layout, view or model opens
 
 ## Colors
 
-Each layout has a livery: a set of colors named after the parts of a coach, such as `--body`, `--lining` and `--letter`. They live at the top of [livery.css](../src/interface/livery.css). `data-livery` on an element applies a set to everything inside it.
+Each layout has a livery: a set of colors named after the parts of a coach, such as `--body`, `--lining` and `--letter`. They live in `theme` of each layout in [src/project](../src/project). [theme.ts](../src/project/theme.ts) turns them into CSS and adds the ground under the models in Build, `--g0` to `--g2`. `data-livery` on an element applies a set to everything inside it.
 
 | Rule | Reason |
 | --- | --- |
 | White is for lettering and thin lines, never for a surface. | Pale panels glare beside a dark scene. |
 | Menus, toolbars and messages use `--raise` with a thin `--edge`. | They stay visible over snow and over dark forest. |
-| Models stand in a mid-tone case from `--case-1` to `--case-3`. | Both black engines and white roofs keep their outline. |
+| Models stand on a mid-tone ground, from `--g0` to `--g2` in Build and from `--case-1` to `--case-3` beside the track plan. | Both black engines and white roofs keep their outline. |
 | `--sel` marks the main button or current mode on the coach color. `--act` does the same on dark panels. | A red button would vanish on a red coach. |
 
 The typeface is [Archivo](https://github.com/Omnibus-Type/Archivo), in its wider cut for names and headings. One font file is part of the build.
@@ -53,6 +53,27 @@ buttons and text stay clear by padding with `--cut-l` and `--cut-r` from
 Safari widens the page to run under the cutout after its last `resize` event. Anything
 that measures the page needs a `ResizeObserver`, as the scene has in `main.ts`.
 
+## Models in front, and the catalog
+
+The front of the table belongs to the layout and wears its colors. The catalog belongs to the app and wears cream, dark green and brass, also when it opens over a layout. [The builder guide](builder.md) describes both from the side of the user.
+
+| Rule | Reason |
+| --- | --- |
+| Models stand free, with a shadow and a name. No frames, cards or boards. | The pictures have a clear background, so the model itself is the button. |
+| Vehicles share one scale. Buildings and people have softened differences. | A hen house at the scale of a church would be a dot. |
+| Names get two lines, then an ellipsis. No model is cut off or left out. | Every size of model has to fit. |
+| The table keeps at least half of the window. A model in the hand gets all of it. | The table is what people came for. |
+| Every control has one job. Keys, wheel and drags look around, a click chooses or puts down, and only **Move** takes something up. | A drag that turns the table or moves a house, depending on where it starts, does the wrong thing half the time. Tools to switch between are one more thing to think about. |
+| What can be placed can be chosen, and shows its name under the pointer. | Two houses that look alike must not behave differently because one came with the layout. |
+| Only the owner turns a model or takes back the camera. | What moves by itself has to be corrected by hand. |
+| Numbers of models are always real. A choice that leads nowhere is dimmed. | Nobody clicks into an empty page. |
+
+[front.ts](../src/interface/front.ts) draws the row and the coupled train, [everything.ts](../src/interface/everything.ts) the full view, and [builder.ts](../src/interface/builder.ts) holds what is chosen or in the hand. [stage.ts](../src/render/stage.ts) frames the table in the space that is left, and [open-ground.ts](../src/render/open-ground.ts) finds and lights the free ground.
+
+[navigation.ts](../src/render/navigation.ts) moves the camera and knows nothing about models. The builder tells a click from a drag by the distance: 5 px with a mouse, 9 px with a finger.
+
+On phones the kinds, search and catalog share one line, and the row scrolls sideways. A drag upwards takes a model. On its side, a phone gets smaller models. The catalog puts its index above the models, and a card fills the screen.
+
 ## Pictures and clips
 
 [tools/start-media.mjs](../tools/start-media.mjs) renders the artwork in `src/start/media/` from the real scenes: 25 views of each table, two pictures from above, a still and a seven-second loop for the window. It needs Google Chrome, and [ffmpeg](https://ffmpeg.org/) for the clips.
@@ -71,7 +92,7 @@ Visitors who ask for less motion or less data keep the still. So does the offlin
 
 1. Describe it in [projects.ts](../src/railway/projects.ts) with a title, place, era, track, ambience and save key. Choose an [engine sound](../plugin/skills/layout-yard/references/sounds.md) for each locomotive.
 2. Choose `signals` for its era: `lights`, or `arms` for older railways. Give its trains `names`. If it has one train, add a `visitor` that comes for Play. Points and signal posts find their places from the track.
-3. Give it a livery in `livery.css` and inspector colors in `bench` in [builder.ts](../src/interface/builder.ts).
+3. Give it a `theme` and the colors of its paint bench in `bench`, both in its file in [src/project](../src/project).
 4. Set the window crop and table size in `framing` in [start.ts](../src/start/start.ts).
-5. Render its pictures and clip as above.
+5. Render its pictures and clip as above. Run `pnpm catalog <layout>` for its models, so that every other layout offers them.
 6. Run `pnpm check:start --shots` and look at the six window sizes in `.local/start/`. Run `pnpm test`, which checks that every signal stands clear of the track and that **Auto signals** keeps the trains apart.

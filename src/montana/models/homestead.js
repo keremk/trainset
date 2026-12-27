@@ -2,7 +2,7 @@ import { wood, porchPost, railing, thing } from '../shared/western.js';
 import { lady } from '../shared/people.js';
 
 export const info = {
-  kind: 'building',
+  kind: 'building', type: 'home',
   name: 'Frame house',
   about: 'Clapboard town house with a porch, a wash line and a kitchen garden',
   color: 0xa7a08a,

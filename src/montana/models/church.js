@@ -2,7 +2,7 @@ import { wood } from '../shared/western.js';
 import { cowboy, lady } from '../shared/people.js';
 
 export const info = {
-  kind: 'building',
+  kind: 'building', type: 'worship',
   name: 'Prairie church',
   about: 'White clapboard, pointed windows and a bell',
   color: 0xe4dfd0,

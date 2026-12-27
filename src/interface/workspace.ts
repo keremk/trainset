@@ -31,69 +31,23 @@ export function workspace() {
       </div>
       <div class="bar-tools">
         <button class="track-view" data-track title="Preview the track without scenery">Track plan</button>
-        ${button('enter-placement', 'addScenery', 'Place scenery', 'Place scenery')}${button('place-light', 'sun', 'Switch to dusk')}${button('undo', 'undo', 'Undo')}${button('redo', 'redo', 'Redo')}${button('build-help', 'help', 'Builder controls')}
+        <button id="open-catalog" class="word" title="Every model there is">Catalog</button>
+        ${button('build-light', 'sun', 'Switch to dusk')}${button('undo', 'undo', 'Undo')}${button('redo', 'redo', 'Redo')}${button('build-help', 'help', 'Builder controls')}
       </div>
     </div>
     <div id="board-view">
-      <aside class="library" aria-label="Model library">
-        <div class="library-tabs" role="group" aria-label="Browse">
-          <button id="catalog-tab" aria-pressed="true">Catalog</button>
-          <button id="layout-tab" aria-pressed="false">On layout</button>
-        </div>
-        <div id="intent" hidden><span></span>${button('stop-intent', 'close', 'Cancel selection')}</div>
-        <div class="filters">
-          <label class="find">${icon('search')}<input type="search" id="find-model" placeholder="Find a model" aria-label="Find a model" autocomplete="off"></label>
-          <div id="kinds" class="segments" role="group" aria-label="Jump to"></div>
-        </div>
-        <div id="collection"></div>
-      </aside>
-      <div id="board-window">
-        <div id="car-tools" hidden></div>
-      </div>
-      <div class="train-strip" aria-label="My train" role="group">
-        <div class="train-title"><h2>My train</h2><small id="span"></small></div>
-        <div id="lineup"></div>
-        ${button('append', 'add', 'Add a wagon')}
-      </div>
-    </div>
-    <div id="place-view" hidden>
-      <div id="plot-toolbar" role="group" aria-label="Scenery actions" hidden>
-        <strong id="plot-name"></strong>
-        ${button('move-site', 'move', 'Move', 'Move')}
-        ${button('turn-site', 'rotate', 'Rotate')}
-        ${button('accept-site', 'done', 'Place', 'Place')}
-        ${button('edit-site', 'edit', 'Edit')}
-        ${button('duplicate-site', 'copy', 'Duplicate')}
-        ${button('remove-site', 'delete', 'Remove from layout')}
-        ${button('cancel-site', 'close', 'Cancel placement')}
-        <div id="plot-warning" hidden><span id="plot-problem" role="status"></span><button id="find-space">Find space</button></div>
-      </div>
-      ${button('rotation-handle', 'handle', 'Drag to rotate')}
-      <section id="scenery-shelf" aria-label="Scenery catalog">
-        <div class="plot-nav">
-          ${button('exit-placement', 'back', 'Back to layout', 'Back to layout')}
-          <span id="place-hint"></span>
-          <div class="plot-cameras">
-            ${button('overview', 'overview', 'View whole layout')}
-            ${button('focus-site', 'target', 'Focus on selection')}
-          </div>
-        </div>
-        <div class="shelf-top">
-          <h2>Catalog</h2>
-          <div id="shelf-categories" role="group" aria-label="Catalog categories">
-            <button data-kind="Locomotives">Locomotives</button>
-            <button data-kind="Wagons">Wagons</button>
-            <button data-kind="Buildings">Buildings</button>
-            <button data-kind="People">People</button>
-          </div>
-          <label id="plot-filter" hidden>${icon('search')}<input type="search" id="find-scenery" aria-label="Find scenery" placeholder="Find a model" autocomplete="off"></label>
-          ${button('search-shelf', 'search', 'Search catalog')}
-          ${button('collapse-shelf', 'down', 'Collapse catalog')}
-        </div>
-        <div id="place-items"></div>
-        ${button('prev-sites', 'prev', 'Previous models')}${button('next-sites', 'next', 'More models')}
+      <div id="board-window"></div>
+      <section id="front" aria-label="Models for this layout">
+        ${button('row-back', 'prev', 'Back')}${button('row-on', 'next', 'More models')}
+        <div class="row" id="row"></div>
+        <div id="coupled" role="group" aria-label="The train"></div>
+        <div class="line" id="line"></div>
       </section>
-      <span class="sr-only" role="status" id="place-status"></span>
+      <div id="tag" role="group" aria-label="What to do with the chosen model" hidden></div>
+      ${button('rotation-handle', 'handle', 'Drag to turn')}
+      <div id="label" aria-hidden="true" hidden></div>
+      ${button('whole-table', 'expand', 'See the whole table (0)')}
+      <section id="everything" class="sheet" aria-label="Everything for this layout" inert></section>
     </div>
     <div id="model-view" hidden>
       <div id="model-window">
@@ -148,7 +102,7 @@ export function workspace() {
       </aside>
       <div class="alternatives"><h2 id="other-heading"></h2><div id="other-models"></div>${button('more-models', 'next', 'Browse more models')}</div>
     </div>
-    <div id="builder-toast" role="status" hidden></div>
+    <div id="say" role="status" hidden></div>
     <p id="storage-warning" role="alert" hidden></p>
     ${modal(
       'preset-dialog',
@@ -159,7 +113,7 @@ export function workspace() {
     ${modal(
       'save-dialog',
       `<form>${modalHead('Save as variant', 'close-save', 'Cancel saving')}
-        <p>This creates a reusable catalog model. Existing copies stay as they are.</p>
+        <p>It joins the models of this layout. Copies on the table stay as they are.</p>
         <label class="control">Variant name<input id="variant-name" class="field-text" type="text" required maxlength="32" autocomplete="off"></label>
         <p id="save-error" class="warning" role="alert" hidden></p>
         <div class="actions"><button class="primary" type="submit">Save variant</button></div>
@@ -176,21 +130,38 @@ export function workspace() {
     ${modal(
       'build-guide',
       `${modalHead('Build your layout', 'close-guide', 'Close help')}
-      <p>Pick a model in the catalog or choose <b>On layout</b> to edit a specific copy. Tap a part to paint it. Double-tap to zoom in, then drag with two fingers or hold Shift and drag to pan. Home resets the view.</p>
+      <p>The models for this layout stand in front of the table. Take one and the ground where it fits lights up. <b>From the catalog</b> brings more models.</p>
+      <h3>Look around</h3>
       <dl>
-        <div><dt>Select a car</dt><dd>Click the scene or train strip</dd></div>
-        <div><dt>Insert a wagon</dt><dd>+ or drag from the catalog</dd></div>
-        <div><dt>Reorder a wagon</dt><dd>Drag it or use its menu</dd></div>
-        <div><dt>Place scenery</dt><dd>P or Place on layout</dd></div>
-        <div><dt>Move a model</dt><dd>Drag it or tap a spot</dd></div>
-        <div><dt>Turn / nudge</dt><dd>R or Shift + R / arrow keys</dd></div>
-        <div><dt>Place a preview</dt><dd>Place or Enter</dd></div>
-        <div><dt>Whole table / focus</dt><dd>0 / Home</dd></div>
+        <div><dt>Turn the table</dt><dd>Drag, or Q and E</dd></div>
+        <div><dt>Move over the table</dt><dd>W A S D, or right-drag</dd></div>
+        <div><dt>Zoom</dt><dd>Scroll or pinch</dd></div>
+        <div><dt>Whole table / chosen model</dt><dd>0 / Home</dd></div>
+      </dl>
+      <h3>On the table</h3>
+      <dl>
+        <div><dt>Choose a model</dt><dd>Click it</dd></div>
+        <div><dt>Move it</dt><dd><b>Move</b> or M, then click its new place</dd></div>
+        <div><dt>Move it a little</dt><dd>Arrow keys, then Enter</dd></div>
+        <div><dt>Turn it</dt><dd>R or Shift + R, or its round handle</dd></div>
+        <div><dt>Take it off</dt><dd>Delete</dd></div>
+        <div><dt>Choose nothing</dt><dd>Click open ground, or Escape</dd></div>
+      </dl>
+      <h3>From the front</h3>
+      <dl>
+        <div><dt>Take a model</dt><dd>Click it, or pull it up</dd></div>
+        <div><dt>Put it down / back</dt><dd>Click or Enter / Escape</dd></div>
+        <div><dt>Look around with it</dt><dd>Drag, scroll or W A S D</dd></div>
+      </dl>
+      <h3>Everything else</h3>
+      <dl>
+        <div><dt>Couple a vehicle</dt><dd>Click it under Trains</dd></div>
+        <div><dt>Change the order</dt><dd>Drag it within the train</dd></div>
+        <div><dt>Find a model</dt><dd>/</dd></div>
         <div><dt>Undo / redo</dt><dd>⌘ or Ctrl + Z<br>Add Shift to redo</dd></div>
-        <div><dt>Return / cancel</dt><dd>Escape</dd></div>
         <div><dt>Build / Run</dt><dd>B</dd></div>
       </dl>
-      <p>Select a building or person to move, rotate, duplicate, edit or remove it. Changes save in this browser.</p>
+      <p>Changes save in this browser.</p>
       <p>H0 models are visual approximations. Dimensions and fit are unverified.</p>
       <div class="actions"><button id="reset-layout" class="plain">Restore starting layout</button></div>
       ${privacyLinks()}`,

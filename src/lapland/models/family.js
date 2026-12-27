@@ -1,6 +1,6 @@
 import { folk } from '../shared/folk.js';
 import { joined } from '../shared/joined.js';
-export const info = { kind: 'person', name: 'Family with a sledge', about: 'A parent pulls a child on a wooden sledge', color: 0x3f6b52 };
+export const info = { kind: 'person', type: 'local', name: 'Family with a sledge', about: 'A parent pulls a child on a wooden sledge', color: 0x3f6b52 };
 export default function (kit) {
   const b = joined(kit, 'Family'), { satin, boards } = kit.finish;
   folk(kit, b, { at: [0, 0, 0.75], lean: 0.12, coat: 0x3f6b52, trousers: 0x2b2a2e, hat: 0xd9b45c, scarf: 0x8f2a24, handL: [0.3, 0.86, 0.05], handR: [-0.28, 0.95, -0.24], footL: [0.1, 0, 0.27], footR: [-0.1, 0.03, -0.25] });

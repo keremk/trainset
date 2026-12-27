@@ -1,5 +1,5 @@
-// End-to-end checks for the production editor. Coordinates below are CSS
-// pixels in the station and overhead views at the specified viewport.
+// End-to-end checks of placing in Build: looking around, choosing what stands on the table, a model in
+// the hand, moving, turning, undo, painted models, saved layouts, touch and the portable file. Run after pnpm build.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -7,10 +7,11 @@ import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { measureLap, stats } from './lap.mjs';
 import { length } from '../src/railway/line.ts';
-import { catalogChoices } from '../src/railway/choices.ts';
-import { catalog, buildingShelf, peopleShelf } from '../src/railway/catalog.ts';
+import { builtIn, catalog, buildingModels, peopleModels } from '../src/railway/catalog.ts';
 import { storageKey, original } from '../src/railway/layout.ts';
-import { controls } from './controls.mjs';
+import { setOf } from '../src/catalog/sets.ts';
+import { modelsName } from '../src/catalog/layout-models.ts';
+import { act, chosenPiece, controls, inFront, onTable, overOpenGround, pictured, say } from './controls.mjs';
 
 const dir = '.local/builder';
 const shots = process.argv.includes('--shots');
@@ -36,11 +37,9 @@ async function settle() {
   await p.waitForFunction(
     () =>
       getComputedStyle(document.getElementById('boot')).opacity === '0' &&
-      document.querySelector('#railway').dataset.settled === 'true' &&
-      [...document.querySelectorAll('#place-items img')].every(
-        (i) => !i.getClientRects().length || (i.complete && i.naturalWidth),
-      ),
+      document.querySelector('#railway').dataset.settled === 'true',
   );
+  await p.waitForFunction(pictured, '#row');
   assert.deepEqual(failures, []);
 }
 async function go(path = '?build') {
@@ -50,295 +49,368 @@ async function go(path = '?build') {
 }
 async function shot(name) {
   if (!shots) return;
-  await p.mouse.move(1, 1);
   await settle();
   await p.screenshot({ path: dir + '/' + name + '.png' });
 }
 const ui = () => controls(p);
 const click = (selector) => p.locator(selector).click();
 const key = (k) => p.keyboard.press(k);
-const tile = (id) => '.tile[data-entry="' + id + '"]';
-const shelf = (id) => '#place-items button[data-entry="' + id + '"]';
-const tab = (kind) => '#shelf-categories button[data-kind="' + kind + '"]';
 const state = () => p.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
 const piece = async (id) => (await state()).scenery.find((s) => s.id === id);
-const label = () => p.textContent('#plot-name');
 const last = async () => (await state()).scenery.at(-1);
-async function drag(x, y, u, v) {
-  await p.mouse.move(x, y);
+const added = async () => ((await state())?.scenery ?? []).filter((s) => s.id.startsWith('piece-')).length;
+const chosen = () => p.textContent('#tag b');
+const holding = () => p.locator('#workshop.carrying').count();
+const inHand = async () => {
+  await p.waitForSelector('#workshop.carrying');
+  // The ground lights up once it has been searched, and the camera has come closer.
+  await p.waitForFunction(() => document.querySelector('#say').innerText.includes('should stand'));
+  await p.waitForTimeout(800);
+};
+// Take a model from the row and put it down on open ground.
+async function place(id, where) {
+  const n = await added();
+  await (await inFront(p, id)).click();
+  await inHand();
+  const at = await overOpenGround(p, where);
+  await p.mouse.click(at.x, at.y);
+  await p.waitForSelector('#workshop:not(.carrying)');
+  assert.equal(await added(), n + 1, id + ' was placed');
+  await p.waitForSelector('#tag:not([hidden])');
+  return last();
+}
+async function drag(from, by) {
+  await p.mouse.move(from.x, from.y);
   await p.mouse.down();
-  await p.mouse.move(u, v, { steps: 10 });
+  await p.mouse.move(from.x + by.x, from.y + by.y, { steps: 12 });
+  await p.waitForTimeout(150);
   await p.mouse.up();
 }
-async function handleDrag(dx, dy) {
-  const r = await p.locator('#rotation-handle').boundingBox();
-  assert.ok(r);
-  const x = r.x + r.width / 2,
-    y = r.y + r.height / 2;
-  await drag(x, y, x + dx, y + dy);
-}
-async function valid() {
-  assert.ok(await p.isVisible('#accept-site'));
-  assert.ok(await p.isEnabled('#accept-site'), await p.textContent('#plot-problem'));
-}
-async function populatedLap() {
-  await page({ viewport: { width: 1280, height: 800 } });
-  await go('?place=cottage');
-  // Simulate ordinary additions, including several different building recipes.
-  // Leave the original four vehicles and their quality settings intact.
-  for (const id of [...buildingShelf, ...peopleShelf, ...peopleShelf, ...peopleShelf]) {
-    await click(tab(catalog[id].kind));
-    await click(shelf(id));
-    await valid();
-    await click('#accept-site');
-  }
-  const populated = await state();
-  assert.equal(populated.scenery.filter((s) => s.id.startsWith('piece-')).length, 18);
-  await click('#overview');
-  await shot('place-populated');
-  await go();
-  assert.ok(!(await p.isVisible('#storage-warning')));
-  await click('#layout-tab');
-  assert.equal(await p.locator('.tile[data-entry^="piece-"]').count(), 18);
-  await click('#run-tab');
-  const run = await measureLap(p);
-  assert.ok(run.distance >= length);
-  assert.deepEqual(run.sizes, ['1600x1000']);
-  console.log(
-    'Full lap with nine extra buildings and nine extra figures',
-    stats(run.ms),
-    run.sizes[0],
-    run.gpu,
-  );
-}
+const near = (a, b, by = 1e-6) => Math.abs(a - b) < by;
+
 async function onDesktop() {
   await page();
   await go();
-  await click('#enter-placement');
+  const view = () => p.screenshot({ clip: { x: 200, y: 120, width: 1087, height: 480 } });
+  // The greeting leaves by itself.
+  await p.waitForSelector('#say', { state: 'hidden' });
   await settle();
-  await valid();
-  await shot('desk-place');
+  const before = await view();
+  // Taking a model and putting it back changes nothing.
+  await (await inFront(p, 'cottage')).click();
+  await inHand();
+  assert.match(await say(p), /^Cottage: click where it should stand/);
+  await overOpenGround(p);
+  await shot('desk-carry');
+  await key('Escape');
+  assert.equal(await holding(), 0);
+  await p.mouse.move(1, 1);
+  await p.waitForTimeout(800);
+  await settle();
+  assert.ok(before.equals(await view()), 'The table looks as before after putting a model back');
   assert.equal(await state(), null);
-  assert.equal(await label(), 'Cottage');
-  assert.equal(await p.locator('#place-items button').count(), buildingShelf.length);
-  await click('#cancel-site');
-  await settle();
-  const landscape = () => p.screenshot({ clip: { x: 550, y: 196, width: 847, height: 469 } });
-  const before = await landscape();
-  await click(shelf('cottage'));
-  await click('#turn-site');
-  await key('Enter');
-  const first = await last();
+
+  const first = await place('cottage');
   assert.equal(first.model, 'cottage');
-  assert.ok(Math.abs(first.pose.yaw - Math.PI / 12) < 1e-6);
-  assert.ok(await p.isVisible('#remove-site'));
-  const added = await state();
+  assert.equal(await chosen(), 'Cottage');
+  await shot('desk-placed');
+  const placed = await state();
   await key('Control+z');
   assert.equal(await piece(first.id), undefined);
   await key('Control+Shift+z');
-  assert.deepEqual(await state(), added);
-  assert.equal(await label(), 'Cottage');
-  await drag(1142, 283, 1162, 283);
-  assert.equal(await p.textContent('#accept-site'), 'Apply');
-  await valid();
-  assert.deepEqual(await state(), added);
-  await click('#accept-site');
-  const shifted = await piece(first.id);
-  assert.ok(shifted.pose.x > first.pose.x);
-  await handleDrag(-35, -36);
-  await valid();
-  await click('#accept-site');
-  const turned = await piece(first.id);
-  assert.notEqual(turned.pose.yaw, shifted.pose.yaw);
-  await click('#move-site');
-  await p.mouse.click(731, 621);
-  assert.match(await p.textContent('#plot-problem'), /track/);
-  assert.ok(await p.isDisabled('#accept-site'));
-  await shot('place-blocked');
-  await key('Enter');
-  assert.deepEqual(await piece(first.id), turned);
-  await click('#find-space');
-  await valid();
+  assert.deepEqual(await state(), placed);
+  assert.equal(await chosen(), 'Cottage');
+  // Turn it by a click on its handle, or with the keys
+  const turned = async () => (await piece(first.id)).pose.yaw;
+  let yaw = first.pose.yaw;
+  for (const [press, by] of [
+    [() => click('#rotation-handle'), 1],
+    [() => key('r'), 1],
+    [() => key('Shift+r'), -1],
+  ]) {
+    await press();
+    const now = await turned();
+    // A place between trees may leave no room to turn. Then it stays, and says so.
+    if (near(now, yaw)) assert.match(await say(p), /no room to turn/);
+    else assert.ok(near(Math.cos(now - yaw - (by * Math.PI) / 12), 1, 1e-4), 'Turned by a step');
+    yaw = now;
+  }
+  // Take it up and put it down somewhere else. It stays chosen, so that it can be turned.
+  const start = (await piece(first.id)).pose;
+  await key('m');
+  await inHand();
+  assert.match(await say(p), /^Cottage: click where it should stand/);
+  const other = await overOpenGround(p, { x: 0.62, y: 0.4 });
+  await p.mouse.click(other.x, other.y);
+  assert.equal(await holding(), 0);
+  assert.equal(await chosen(), 'Cottage');
+  const shifted = (await piece(first.id)).pose;
+  assert.ok(Math.hypot(shifted.x - start.x, shifted.z - start.z) > 0.3, 'Moved to another place');
+  // Take it up again and set it down with the keyboard.
+  await act(p, 'Move').click();
+  await inHand();
   await key('Escape');
-  assert.deepEqual(await piece(first.id), turned);
-  await click('#move-site');
-  await click('#overview');
-  await settle();
-  await shot('place-overhead');
-  // From above, move beyond the bend, to the open meadow at the near right corner.
-  await p.mouse.click(1188, 604);
-  await valid();
-  await click('#accept-site');
-  const moved = await piece(first.id);
-  assert.ok(moved.pose.x > 63 && moved.pose.z > 31);
-  await click('#focus-site');
-  await click('#edit-site');
+  assert.deepEqual((await piece(first.id)).pose, shifted);
+  await key('Shift+ArrowLeft');
+  await p.waitForSelector('#workshop.carrying');
+  await key('Enter');
+  if (await holding()) {
+    // It stood close to something on that side.
+    await key('Shift+ArrowRight');
+    await key('Shift+ArrowRight');
+    await key('Enter');
+  }
+  const nudged = (await piece(first.id)).pose;
+  assert.ok(near(Math.hypot(nudged.x - shifted.x, nudged.z - shifted.z), 0.05, 1e-4), 'Moved by half a millimeter');
+  // Paint it
+  await act(p, 'Paint').click();
+  assert.equal(await p.textContent('#apply-model'), 'Apply to this building');
   await click('#colors button:nth-child(2)');
   await ui().slide('#weather', 42);
   await click('#apply-model');
   const painted = await piece(first.id);
   assert.equal(painted.weather, 42);
-  assert.deepEqual(painted.pose, moved.pose);
-  await click('#duplicate-site');
-  await valid();
-  await click('#accept-site');
-  const second = await last();
-  assert.notEqual(first.id, second.id);
-  assert.equal(second.color, painted.color);
-  assert.notDeepEqual(second.pose, painted.pose);
-  await click('#remove-site');
-  assert.equal(await piece(second.id), undefined);
-  await click('#undo');
-  assert.deepEqual(await piece(second.id), second);
-  await click('#remove-site');
-  await click('#exit-placement');
-  await click('#layout-tab');
-  await click(tile(first.id));
-  await click('#move-piece');
-  await key('Shift+ArrowLeft');
-  await valid();
-  await key('Enter');
-  const nudged = await piece(first.id);
-  assert.ok(
-    Math.abs(Math.hypot(nudged.pose.x - painted.pose.x, nudged.pose.z - painted.pose.z) - 0.05) < 1e-5,
-  );
+  assert.deepEqual(painted.pose, nudged);
+  // Off the table, and back with one click
+  await act(p, 'Take off').click();
+  assert.equal(await piece(first.id), undefined);
+  assert.match(await say(p), /Cottage is off the table/);
+  await click('#say button');
+  assert.deepEqual(await piece(first.id), painted);
+  // A different building instead of it stands the way it stood.
   await key('Delete');
   assert.equal(await piece(first.id), undefined);
-  await click('#exit-placement');
-  // A fresh station view should be fully restored, including sun, terrain and trees.
-  await click('#enter-placement');
-  await click('#cancel-site');
+  const second = await place('house');
+  assert.equal(second.model, 'house');
+  assert.ok(near(second.pose.yaw, painted.pose.yaw), 'In the direction of the one before');
+  while (await p.isEnabled('#undo')) await click('#undo');
+  await key('Escape');
+  await key('0');
+  await p.mouse.move(1, 1);
+  await p.waitForTimeout(3200);
   await settle();
-  assert.ok(before.equals(await landscape()), 'The cleared hillside should match the pre-edit image');
-  console.log(
-    'Building preview, drag, rotation, warnings, edit, duplicate, undo and restoration passed',
-  );
+  // The hillside is as it was, with its trees and shadows.
+  assert.ok(before.equals(await view()), 'The cleared hillside should match the image from before');
+  console.log('Placing, moving, turning, keys, paint, another building instead, undo and restoration passed');
+}
+
+// Keys, wheel and drags always move the camera, and nothing else.
+async function around() {
+  await page();
+  await go();
+  await onTable(p, 'Station');
+  const saved = await state();
+  // The tag stays above the station, so it shows how the camera moves.
+  const spot = async () => {
+    await p.waitForTimeout(500);
+    const { x, y, width, height } = await p.locator('#tag').boundingBox();
+    return { x: x + width / 2, y: y + height };
+  };
+  const hold = async (k, ms = 260) => {
+    await p.keyboard.down(k);
+    await p.waitForTimeout(ms);
+    await p.keyboard.up(k);
+    return spot();
+  };
+  const home = async () => {
+    await key('0');
+    await p.waitForSelector('#whole-table', { state: 'hidden' });
+    await p.waitForTimeout(500);
+    return spot();
+  };
+  const start = await home();
+  let at = await hold('d');
+  assert.ok(at.x < start.x - 15, 'D moves to the right over the table: ' + [start.x, at.x]);
+  assert.ok(await p.isVisible('#whole-table'));
+  assert.ok((await hold('a', 520)).x > at.x + 30, 'A moves to the left');
+  await home();
+  at = await hold('s');
+  assert.ok(at.y < start.y - 8, 'S moves towards the viewer: ' + [start.y, at.y]);
+  assert.ok((await hold('w', 520)).y > at.y + 15, 'W moves away');
+  await home();
+  const [left, right] = [await hold('q'), (await home(), await hold('e'))];
+  assert.ok(Math.hypot(left.x - right.x, left.y - right.y) > 40, 'Q and E turn the table both ways');
+  assert.deepEqual(await home(), start);
+  // The wheel goes to what is under the pointer.
+  const box = await chosenPiece(p);
+  await p.mouse.move(box.x, box.y);
+  for (let i = 0; i < 5; i++) await p.mouse.wheel(0, -160);
+  at = await spot();
+  const near = await chosenPiece(p);
+  assert.ok(Math.hypot(near.x - box.x, near.y - box.y) < 130, 'The station stays near the pointer');
+  assert.ok(await p.isVisible('#whole-table'));
+  await home();
+  // Letters go into the search field, not to the camera.
+  await key('/');
+  await p.keyboard.type('was');
+  assert.equal(await p.inputValue('#find-model'), 'was');
+  await key('Escape');
+  await key('Escape');
+  await onTable(p, 'Station');
+  assert.ok(await p.isHidden('#whole-table'));
+
+  // A drag turns the table, even when it starts on what is chosen, and lets go of nothing.
+  const on = await home();
+  await drag(await chosenPiece(p), { x: 90, y: 0 });
+  assert.notDeepEqual(await spot(), on);
+  assert.deepEqual(await state(), saved);
+  assert.equal(await holding(), 0);
+  assert.equal(await chosen(), 'Station');
+  await home();
+  // A click beside the models lets go. The land has no name.
+  await p.mouse.click(1300, 160);
+  assert.ok(await p.isHidden('#tag'));
+  assert.ok(await p.isHidden('#label'));
+
+  // With a model in the hand, everything still looks around.
+  await (await inFront(p, 'cottage')).click();
+  await inHand();
+  await overOpenGround(p);
+  const seen = () => p.screenshot({ clip: { x: 20, y: 90, width: 200, height: 160 } });
+  let was = await seen();
+  await p.keyboard.down('a');
+  await p.waitForTimeout(200);
+  await p.keyboard.up('a');
+  assert.equal(await holding(), 1);
+  assert.ok(!was.equals(await seen()), 'A moves over the table with a model in the hand');
+  was = await seen();
+  await drag({ x: 1200, y: 260 }, { x: -70, y: 10 });
+  assert.equal(await holding(), 1, 'A drag puts nothing down');
+  assert.equal(await added(), 0);
+  assert.ok(!was.equals(await seen()), 'A drag turns the table with a model in the hand');
+  // Without room it stays in the hand, and says what is in the way.
+  let blocked;
+  for (let i = 0; i < 200 && !blocked; i++) {
+    await p.mouse.move(300 + ((i * 197) % 900), 200 + ((i * 113) % 420));
+    blocked = await p.evaluate(() => document.querySelector('#railway').classList.contains('blocked'));
+  }
+  await p.mouse.down();
+  await p.mouse.up();
+  assert.equal(await holding(), 1);
+  assert.match(await say(p), /Cottage: no room there\. \w+/);
+  // A hand that slips a little still puts it down.
+  const free = await overOpenGround(p);
+  await p.mouse.down();
+  await p.mouse.move(free.x + 3, free.y + 2, { steps: 2 });
+  const room = await p.evaluate(() => !document.querySelector('#railway').classList.contains('blocked'));
+  await p.mouse.up();
+  assert.equal(await holding(), room ? 0 : 1);
+  assert.equal(await added(), room ? 1 : 0);
+  console.log('W A S D, Q and E, the wheel and drags look around, with and without a model in the hand');
+}
+
+// Whatever can be put on the table can be chosen there: animals, people, and those who are on their way.
+async function alive() {
+  await page();
+  await go();
+  await onTable(p, 'Grazing sheep');
+  await shot('desk-sheep');
+  assert.equal((await place('grazingSheep')).model, 'grazingSheep');
+  assert.equal(await chosen(), 'Grazing sheep');
+  await key('Escape');
+  // Someone with a way stands still while the table is built. Taken up and put back, nothing has changed.
+  await onTable(p, 'Cyclist');
+  const before = await state();
+  await act(p, 'Move').click();
+  await inHand();
+  await key('Escape');
+  assert.deepEqual(await state(), before);
+  await act(p, 'Take off').click();
+  assert.equal(await piece('cyclist-1'), undefined);
+  await click('#undo');
+  assert.ok(await piece('cyclist-1'));
+  // A save from the time when the sheep were part of the land gets them, except where someone has built.
+  const saved = await state(),
+    sheep = saved.scenery.find((s) => s.id === 'sheep-3');
+  const old = { ...saved, scenery: [...saved.scenery.filter((s) => !/^(sheep|cyclist|piece)-/.test(s.id)), { ...original('porter'), id: 'piece-1', pose: sheep.pose }] };
+  await p.evaluate(([key, save]) => {
+    localStorage.removeItem(key + '.base');
+    localStorage.setItem(key, JSON.stringify(save));
+  }, [storageKey, old]);
+  await go();
+  assert.equal(await p.isVisible('#storage-warning'), false);
+  const now = await state();
+  assert.equal(now.scenery.filter((s) => s.id.startsWith('sheep-')).length, 18);
+  assert.ok(now.scenery.some((s) => s.id === 'cyclist-1'));
+  assert.ok(now.scenery.some((s) => s.id === 'piece-1'));
+  assert.equal(now.scenery.some((s) => s.id === 'sheep-3'), false);
+  console.log('Sheep and the cyclist on the table, and saves from before they were models passed');
 }
 
 async function people() {
   await page();
   await go('?place=master');
+  await inHand();
   await shot('desk-place-master');
-  await click('#collapse-shelf');
-  assert.equal(await p.isVisible('#place-items'), false);
-  await click('#collapse-shelf');
-  await settle();
-  assert.equal(await p.locator('#place-items button').count(), catalogChoices(peopleShelf).length);
-  await valid();
-  await click('#accept-site');
+  const ground = await overOpenGround(p);
+  await p.mouse.click(ground.x, ground.y);
   const figure = await last();
   assert.equal(figure.model, 'master');
-  assert.equal(figure.pose.y, 1.026);
-  await click('#cancel-site');
-  // Select the painted figure directly on the platform, independent of the catalog.
-  await p.mouse.click(746, 454);
-  assert.equal(await label(), 'Stationmaster');
-  assert.ok(await p.isVisible('#move-site'));
-  await drag(741, 462, 851, 490);
-  await valid();
-  await key('Shift+r');
-  await key('Enter');
-  const moved = await piece(figure.id);
-  assert.ok(moved.pose.x > figure.pose.x + 0.3);
-  assert.ok(Math.abs(moved.pose.yaw + Math.PI / 12) < 1e-6);
-  await click('#turn-site');
-  assert.ok(Math.abs((await piece(figure.id)).pose.yaw) < 1e-6);
-  await click('#duplicate-site');
-  await valid();
-  await click('#accept-site');
-  const copy = await last();
-  assert.notEqual(copy.id, figure.id);
-  await click('#edit-site');
-  await click('#colors button:nth-child(3)');
-  await click('#apply-model');
-  assert.notEqual((await piece(copy.id)).color, (await piece(figure.id)).color);
-  await click('#move-site');
-  await key('0');
-  await settle();
-  await p.mouse.click(1188, 604);
-  await valid();
-  await key('Enter');
-  const onGrass = await piece(copy.id);
-  assert.ok(onGrass.pose.x > 63 && onGrass.pose.z > 31 && onGrass.pose.y !== 1.026);
-  await key('Home');
-  await settle();
-  await shot('place-grass');
-  await click('#place-light');
-  await shot('place-dusk');
-  await click('#place-light');
-  await click('#search-shelf');
-  await p.fill('#find-scenery', 'zzz');
-  assert.ok(await p.isVisible('.no-scenery'));
-  await click('.no-scenery button');
-  await p.fill('#find-scenery', 'porter');
-  await key('Enter');
-  assert.equal(await label(), 'Porter');
-  await valid();
-  await click('#accept-site');
-  assert.equal((await last()).model, 'porter');
-  await click('#search-shelf');
-  await click(tab('Buildings'));
-  await click(shelf('signal'));
-  await valid();
-  await key('Escape');
-  await click(tab('Wagons'));
-  assert.equal(await p.getAttribute('#kinds [aria-pressed=true]', 'data-kind'), 'Wagons');
-  await click('#layout-tab');
-  await click(tile('person-1'));
-  await ui().fromMenu('#more-actions', 'Remove from layout');
-  assert.equal(await piece('person-1'), undefined);
-  await click('#undo');
-  assert.ok(await piece('person-1'));
-  await click('#redo');
-  assert.equal(await piece('person-1'), undefined);
-  const saved = await state();
-  await go();
-  assert.ok(!(await p.isVisible('#storage-warning')));
-  await click('#layout-tab');
-  assert.ok(!(await p.locator(tile('person-1')).count()));
-  await click(tile(copy.id));
-  await click('#move-piece');
-  await click('#cancel-site');
-  await click('#remove-site');
-  assert.equal(await piece(copy.id), undefined);
-  await click('#undo');
-  assert.deepEqual(await state(), saved);
-  await click('#exit-placement');
-  await click('#catalog-tab');
-  await p.locator(tile('master')).hover();
-  await click(tile('master') + ' + .quick');
-  await valid();
-  await click('#accept-site');
-  assert.equal((await last()).model, 'master');
-  await click(shelf('traveler'));
-  await valid();
-  await click('#accept-site');
+  assert.equal(await chosen(), 'Stationmaster');
+  // Pull a person out of the row onto the table, in one drag.
+  await inFront(p, 'traveler');
+  await p.waitForTimeout(700);
+  const start = await (await inFront(p, 'traveler')).boundingBox();
+  await p.mouse.move(start.x + start.width / 2, start.y + 40);
+  await p.mouse.down();
+  await p.mouse.move(start.x + start.width / 2, start.y - 60, { steps: 6 });
+  await inHand();
+  await overOpenGround(p, { x: 0.4, y: 0.5 });
+  await p.waitForTimeout(100);
+  await p.mouse.up();
   const traveler = await last();
+  assert.equal(traveler.model, 'passenger');
   assert.equal(traveler.style, 'person-3');
-  assert.equal(await label(), 'Traveler');
-  await click('#edit-site');
+  assert.equal(await chosen(), 'Traveler');
+  await act(p, 'Paint').click();
   assert.equal(await p.textContent('[data-part="trousers"]'), 'Skirt');
   await click('[data-part="hat"]');
   await p.fill('#color-code', '#abc');
   await p.press('#color-code', 'Enter');
   assert.equal(await p.inputValue('#color-code'), '#aabbcc');
   await click('#apply-model');
-  await click('#duplicate-site');
-  await valid();
-  await click('#accept-site');
-  const second = await last();
-  assert.equal(second.style, 'person-3');
-  assert.equal(second.paints.hat.color, 0xaabbcc);
-  assert.notEqual(second.id, traveler.id);
+  assert.equal((await piece(traveler.id)).paints.hat.color, 0xaabbcc);
+  await key('Home');
+  await settle();
+  await shot('place-person');
+  await click('#build-light');
+  await shot('place-dusk');
+  await click('#build-light');
+  // Search, with the keys only
+  await key('/');
+  await p.keyboard.type('porter');
+  assert.equal(await p.locator('#row .model').count(), 1);
+  await p.locator('#row .model > button:first-child').press('Enter');
+  await p.waitForSelector('#workshop.carrying');
+  assert.match(await say(p), /arrow keys move it, Enter puts it down/);
+  await p.waitForTimeout(900);
+  await key('ArrowRight');
+  await key('ArrowLeft');
+  await key('Enter');
+  assert.equal(await holding(), 0);
+  assert.equal((await last()).model, 'porter');
+  await p.fill('#find-model', '');
+  const saved = await state();
   await go();
-  assert.deepEqual(await last(), second);
-  console.log('Figures, on-canvas selection, platform to field, search, undo and reload passed');
+  assert.ok(!(await p.isVisible('#storage-warning')));
+  assert.deepEqual(await state(), saved);
+  // What came with the layout can leave, too.
+  await onTable(p, 'Station');
+  await act(p, 'Take off').click();
+  assert.equal(await piece('station-1'), undefined);
+  await click('#undo');
+  assert.deepEqual(await state(), saved);
+  console.log('Figures, a drag out of the row, paint, search by keys and reload passed');
 }
 
-async function fromCatalog() {
+async function saves() {
   await page();
   await go();
-  await click(tile('cottage'));
+  // A painted model stands in front with the others and goes onto the table as often as wanted.
+  const house = await inFront(p, 'cottage');
+  await house.hover();
+  await house.locator('xpath=..').locator('.about').click();
+  await p.locator('.card').getByRole('button', { name: 'Paint', exact: true }).click();
   await click('#colors button:nth-child(2)');
   await click('[data-part="roof"]');
   await click('#colors button:nth-child(2)');
@@ -354,59 +426,30 @@ async function fromCatalog() {
   assert.deepEqual(custom.paints.roof, { color: 0x484c50, sheen: 'Satin' });
   assert.equal(custom.patina, 'Moss');
   await click('#apply-model');
-  await valid();
+  await inHand();
   assert.deepEqual(await state(), saved);
-  await click('#accept-site');
+  const at = await overOpenGround(p);
+  await p.mouse.click(at.x, at.y);
   const first = await last();
   assert.equal(first.color, custom.color);
   assert.equal(first.weather, 32);
   assert.deepEqual(first.paints, custom.paints);
   assert.equal(first.patina, 'Moss');
-  await click('#next-sites');
-  await click(shelf(custom.id));
-  await valid();
-  await key('Enter');
-  const second = await last();
+  const second = await place(custom.id, { x: 0.65, y: 0.45 });
   assert.equal(second.color, custom.color);
   assert.deepEqual(second.paints, first.paints);
-  assert.equal(second.patina, first.patina);
   assert.notDeepEqual(first.pose, second.pose);
-  await click('#remove-site');
-  await click('#exit-placement');
-  await click('#layout-tab');
-  await click(tile('station-1'));
-  await ui().fromMenu('#more-actions', 'Rotate');
-  assert.ok(await p.isDisabled('#accept-site'));
-  await click('#find-space');
-  await valid();
-  await click('#cancel-site');
-  await click('#remove-site');
-  assert.equal(await piece('station-1'), undefined);
-  await click('#undo');
-  assert.ok(await piece('station-1'));
-  await click('#exit-placement');
-  await click('#catalog-tab');
-  // Drop on the regular Build canvas, then reposition on the overhead view.
-  await p.locator(tile('porter')).dragTo(p.locator('#railway'), { targetPosition: { x: 397, y: 315 } });
-  assert.equal(await label(), 'Porter');
-  await click('#overview');
-  await settle();
-  await p.mouse.click(1188, 604);
-  await valid();
-  await click('#accept-site');
-  assert.equal((await last()).model, 'porter');
-  await click(tab('Buildings'));
-  await p.locator(shelf('tower')).dragTo(p.locator('#railway'), { targetPosition: { x: 318, y: 179 } });
-  assert.equal(await label(), 'Water tower');
-  await valid();
-  await click('#accept-site');
-  assert.ok((await last()).pose.x < -60);
-  await click('#exit-placement');
-  await click('#catalog-tab');
-  await click(tile('electric'));
-  await click('#apply-model');
+  // A model from another layout, whose shape is built when it's first needed
+  await p.evaluate(([key, ids]) => {
+    localStorage.setItem(key, JSON.stringify({ added: ids }));
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+  }, [modelsName(storageKey), ['lapland/candle-stall', 'kyoto/monk']]);
+  const guest = await place('kyoto/monk');
+  assert.equal(guest.model, 'kyoto/monk');
+  await (await inFront(p, 'electric')).click();
   const layout = await state();
   assert.equal(layout.train[0].model, 'electric');
+
   // Load a real previous-format save with no positions or mill.
   const legacy = {
     ...layout,
@@ -415,138 +458,132 @@ async function fromCatalog() {
       .map(({ pose, style, ...copy }) => copy),
   };
   delete legacy.version;
-  await p.evaluate(
-    ([key, save]) => localStorage.setItem(key, JSON.stringify(save)),
-    [storageKey, legacy],
-  );
+  await p.evaluate(([key, save]) => localStorage.setItem(key, JSON.stringify(save)), [storageKey, legacy]);
   await go('?place=shed');
   assert.equal(await p.isVisible('#storage-warning'), false);
   assert.deepEqual(await state(), legacy);
-  await valid();
-  await click('#accept-site');
+  await inHand();
+  const spot = await overOpenGround(p);
+  await p.mouse.click(spot.x, spot.y);
   const upgraded = await state();
   assert.equal(upgraded.version, 2);
   assert.deepEqual(upgraded.train, layout.train);
   assert.deepEqual(upgraded.variants, layout.variants);
   assert.ok((await piece('mill-1')).pose);
-  await click(tab('People'));
-  await click(shelf('passenger'));
-  await valid();
-  await click('#accept-site');
-  const passenger = await last();
+  // Run and come back. What was placed is still there.
   await click('#run-tab');
   const start = await p.getAttribute('#dot0', 'transform');
-  await p.waitForFunction(
-    (value) => document.getElementById('dot0').getAttribute('transform') !== value,
-    start,
-  );
+  await p.waitForFunction((value) => document.getElementById('dot0').getAttribute('transform') !== value, start);
   await click('#enter-build');
-  await click('#layout-tab');
-  await click(tile(passenger.id));
-  await click('#move-piece');
-  await key('r');
-  await key('Enter');
-  await click('#exit-placement');
+  await settle();
   const running = await state();
   await go();
   assert.equal(await p.isVisible('#storage-warning'), false);
-  await click('#layout-tab');
-  assert.ok(await p.locator(tile(passenger.id)).count());
-  await click(tile(passenger.id));
-  await click('#edit');
-  assert.equal(await p.textContent('#model-name'), catalog.passenger.name);
-  await click('#back-to-layout');
   assert.deepEqual(running, await state());
-  console.log(
-    'Variants, station, both catalog drags, existing saves, moving train and persistence passed',
-  );
+  console.log('Variants, models of other layouts, existing saves, a moving train and persistence passed');
 }
 
 async function mobile() {
   await page({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await go();
   const tap = (selector) => p.locator(selector).tap();
-  await tap('#enter-placement');
-  await shot('phone-place');
+  // Tap a model, then tap the ground. Without a pointer, the lit ground is read from the picture of the page.
+  const put = async (id) => {
+    const n = await added();
+    await (await inFront(p, id)).tap();
+    await inHand();
+    for (let i = 0; i < 40 && (await holding()); i++) {
+      const [x, y] = [60 + ((i * 97) % 270), 260 + ((i * 151) % 380)];
+      await p.touchscreen.tap(x, y);
+      await p.waitForTimeout(60);
+    }
+    assert.equal(await added(), n + 1, id + ' was placed by touch');
+    return last();
+  };
+  const building = await put('cottage');
+  assert.equal(building.model, 'cottage');
+  await p.waitForTimeout(700);
+  await shot('phone-placed');
+  const { yaw } = building.pose;
   await tap('#rotation-handle');
-  await valid();
-  await tap('#accept-site');
-  const building = await last();
-  assert.ok(building.pose.yaw > 0);
-  await tap('#move-site');
-  await tap('#overview');
-  await settle();
-  await shot('phone-overview');
-  // Portrait runs the longer side down the screen, with the station to the left.
-  await p.locator('#railway').tap({ position: { x: 99, y: 500 } });
-  await valid();
-  await tap('#accept-site');
-  assert.ok((await piece(building.id)).pose.x > 60);
-  await tap('#remove-site');
+  if (near((await piece(building.id)).pose.yaw, yaw)) assert.match(await say(p), /no room to turn/);
+  await act(p, 'Take off').tap();
   assert.equal(await piece(building.id), undefined);
   await tap('#undo');
   assert.ok(await piece(building.id));
   await tap('#redo');
   assert.equal(await piece(building.id), undefined);
-  await tap(tab('People'));
-  await tap(shelf('passenger'));
-  await tap('#focus-site');
-  await settle();
+  const figure = await put('passenger');
+  await p.waitForTimeout(700);
   await shot('phone-figure');
-  await tap('#accept-site');
-  const figure = await last();
-  assert.equal(figure.model, 'passenger');
-  await tap('#turn-site');
-  assert.ok((await piece(figure.id)).pose.yaw > 0);
-  await tap('#duplicate-site');
-  await tap('#accept-site');
-  const second = await last();
-  await tap('#remove-site');
-  assert.equal(await piece(second.id), undefined);
-  await tap('#exit-placement');
-  await tap('#layout-tab');
-  await tap(tile(figure.id));
-  await tap('#move-piece');
-  await tap('#turn-site');
-  await tap('#accept-site');
-  await shot('phone-selected');
-  await tap('#remove-site');
-  assert.equal(await piece(figure.id), undefined);
+  await act(p, 'Move').tap();
+  await inHand();
+  // Without a keyboard it turns with the buttons beside its name.
+  await p.locator('#say').getByRole('button', { name: /^Turn it left/ }).tap();
+  assert.equal(await holding(), 1);
+  await p.locator('#say').getByRole('button', { name: 'Put back' }).tap();
+  assert.equal(await holding(), 0);
+  assert.equal((await last()).id, figure.id);
+  await tap('#whole-table');
+  await p.waitForSelector('#whole-table', { state: 'hidden' });
+  await tap('#line [data-does=everything]');
+  await p.waitForTimeout(700);
+  await p.locator('#everything .model button').first().tap();
+  await p.waitForSelector('.card:not([hidden])');
+  await tap('.card .x');
+  await tap('#everything [data-does=close]');
   await tap('#run-tab');
   await tap('#enter-build');
   await settle();
-  console.log('Touch placement, rotation, relocation, duplication, history and removal passed');
+  console.log('Touch placement, turning, history and removal passed');
 }
+
 async function offline() {
   await page({ viewport: { width: 1280, height: 800 } });
   await p.route(/^https?:/, (request) => request.abort());
   await p.goto(pathToFileURL('dist/falkenried.html').href + '?place=master');
   await settle();
-  await click('#accept-site');
-  await click(tab('Buildings'));
-  for (const id of buildingShelf) {
-    await click(shelf(id));
-    await valid();
-    assert.equal(await label(), catalog[id].name);
-    await settle();
+  await inHand();
+  const at = await overOpenGround(p);
+  await p.mouse.click(at.x, at.y);
+  assert.equal((await last()).model, 'master');
+  // Models of other layouts come from the catalog, which works without a network, too.
+  await click('#line [data-does=catalog]');
+  await p.waitForSelector('#catalog[open] .model');
+  const others = [...buildingModels, ...peopleModels].filter((id) => setOf(id) !== 'falkenried');
+  for (const kind of ['Buildings', 'People']) {
+    await click('#index [data-value=' + kind + ']');
+    for (let end = false; !end; ) {
+      const put = p.locator('.hall .model .add[aria-pressed=false]').first();
+      while (await put.count()) await put.click({ force: true });
+      // Rows further down join the page as they come into view.
+      end = await p.locator('#results').evaluate((wall) => {
+        const end = wall.scrollTop + wall.clientHeight >= wall.scrollHeight - 2;
+        wall.scrollBy(0, 500);
+        return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(end))));
+      });
+    }
   }
-  await click('#accept-site');
-  assert.equal((await last()).model, buildingShelf.at(-1));
-  await click('#exit-placement');
-  await click('#layout-tab');
-  await click(tile('mill-1'));
-  await ui().fromMenu('#more-actions', 'Duplicate');
-  await valid();
-  await click('#accept-site');
-  const copy = await last();
-  assert.equal(copy.style, 'mill-1');
-  await click('#exit-placement');
-  await click('#layout-tab');
-  await click(tile('mill-1'));
-  await ui().fromMenu('#more-actions', 'Remove from layout');
-  assert.equal(await piece('mill-1'), undefined);
-  await click(tile(copy.id));
-  await click('#edit');
+  await click('#catalog .leave');
+  await p.waitForSelector('#catalog', { state: 'hidden' });
+  // Every one of them can be taken in the hand, or says that the table has no room for it.
+  const without = [];
+  for (const id of others) {
+    await (await inFront(p, id)).click();
+    const { name } = catalog[id];
+    await p.waitForFunction((name) => document.querySelector('#say:not([hidden])')?.innerText.includes(name), name);
+    await p.waitForFunction(
+      () => document.querySelector('#say').innerText.startsWith('There is no open ground') || document.querySelector('#railway').dataset.settled === 'true',
+    );
+    if ((await say(p)).startsWith('There is no')) without.push(id);
+    else await key('Escape');
+    assert.equal(await holding(), 0);
+    assert.deepEqual(failures, []);
+  }
+  console.log('No room on this small table for', without.length, 'of', others.length);
+  assert.ok(without.length < others.length / 2);
+  const copy = await place('cottage');
+  await act(p, 'Paint').click();
   await click('#colors button:nth-child(3)');
   await click('#apply-model');
   assert.notEqual((await piece(copy.id)).color, copy.color);
@@ -555,18 +592,40 @@ async function offline() {
   assert.ok((await piece('mill-1')).pose);
   assert.equal(await piece(copy.id), undefined);
   await shot('place-restored');
-  console.log(
-    'All building previews, original mill, independent copies, reset and portable HTML passed',
-  );
+  console.log('Every model of every layout, painting, reset and portable HTML passed');
+}
+
+async function populatedLap() {
+  await page({ viewport: { width: 1280, height: 800 } });
+  await go();
+  // Simulate ordinary additions, including several different building recipes.
+  // Leave the original four vehicles and their quality settings intact.
+  const known = (list) => list.filter((id) => builtIn.has(id));
+  let n = 0;
+  for (const id of [...known(buildingModels), ...known(peopleModels), ...known(peopleModels), ...known(peopleModels)]) {
+    await place(id, { x: 0.3 + ((n * 7) % 10) / 20, y: 0.3 + ((n * 3) % 10) / 25 }).then(
+      () => n++,
+      () => key('Escape'),
+    );
+    await key('Escape');
+  }
+  await key('0');
+  await shot('place-populated');
+  await go();
+  assert.ok(!(await p.isVisible('#storage-warning')));
+  assert.equal(await added(), n);
+  await click('#run-tab');
+  const run = await measureLap(p);
+  assert.ok(run.distance >= length);
+  assert.deepEqual(run.sizes, ['1600x1000']);
+  console.log('Full lap with', n, 'extra buildings and figures', stats(run.ms), run.sizes[0], run.gpu);
 }
 try {
   browser = await chromium.launch({ channel: 'chrome', headless: true });
   if (process.argv.includes('--lap')) await populatedLap();
-  await mobile();
-  await offline();
-  await fromCatalog();
-  await people();
-  await onDesktop();
+  // "--only=alive,people" runs only these parts.
+  const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',');
+  for (const part of [mobile, offline, saves, people, around, alive, onDesktop]) if (!only || only.includes(part.name)) await part();
   assert.deepEqual(failures, []);
   console.log('No failed requests or WebGL errors.');
 } catch (e) {

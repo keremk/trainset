@@ -1,3 +1,8 @@
+// The colors of a knitted hat: the wool, its lighter edge and the bobble
+const light = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), shown = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+const mixed = (color, k) => [16, 8, 0].reduce((sum, i) => sum | (Math.round(255 * shown(light(((color >> i) & 255) / 255) * (1 - k) + k)) << i), 0);
+export const knit = (color) => [color, mixed(color, 0.25), mixed(color, 0.75)];
+
 // One person, drawn into a batch. Everything goes through P, so a person can lean, turn and shrink.
 // Facing +z. Hands and feet are points in the person's own metres.
 // "walk" swings legs and arms with the ground covered. "moves" has motions of your own for
@@ -102,8 +107,9 @@ export function folk(kit, b, o = {}) {
     }
     if (hatKind === 'beanie') {
       ball(hat, [0, 1.71, -0.005], [0.122, 0.095, 0.124], cloth);
-      ball(kit.blend(hat, 0xffffff, 0.75), [0, 1.82, -0.01], [0.042, 0.042, 0.042]);
-      ball(kit.blend(hat, 0xffffff, 0.25), [0, 1.69, 0.0], [0.127, 0.03, 0.13], cloth);
+      const [, edge, bobble] = knit(hat);
+      ball(bobble, [0, 1.82, -0.01], [0.042, 0.042, 0.042]);
+      ball(edge, [0, 1.69, 0.0], [0.127, 0.03, 0.13], cloth);
     } else if (hatKind === 'fur') {
       ball(hat, [0, 1.735, 0], [0.13, 0.075, 0.13]);
       for (const e of [-1, 1]) ball(hat, [0.105 * e, 1.63, 0], [0.035, 0.09, 0.05]);

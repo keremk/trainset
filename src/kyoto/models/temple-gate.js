@@ -1,7 +1,7 @@
-import { roof } from '../shared/roof.js';
+import { roof, tiles } from '../shared/roof.js';
 import { skins, ink } from '../shared/skin.js';
 import { bracket, renji, railing, steps, lantern } from '../shared/temple.js';
-export const info = { kind: 'building', name: 'Temple gate', about: 'Two-storey vermilion gate with a tiled hip-and-gable roof', color: ink.red, paints: [{ name: 'Roof tiles', color: ink.tile }, { name: 'Walls', color: ink.plaster }] };
+export const info = { kind: 'building', type: 'worship', name: 'Temple gate', about: 'Two-story vermilion gate with a tiled hip-and-gable roof', color: ink.red, paints: [{ name: 'Roof tiles', colors: tiles(ink.tile) }, { name: 'Walls', color: ink.plaster }] };
 export default function (kit) {
   const b = kit.batch('Gate'), S = skins(kit), red = ink.red, w = 9, d = 4.6, h1 = 4.1, h2 = 2.3;
   kit.wall(b, ink.stone, [0, 0.2, 0], [w + 2, 0.4, d + 2.2], S.granite);

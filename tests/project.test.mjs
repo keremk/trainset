@@ -197,6 +197,13 @@ test('a multiline starter title remains data inside the generated TypeScript', (
   assert.ok(!code.includes(title));
 });
 
+test('a parked wagon without a place of its own keeps its name', () => {
+  const parked = () => ({ ...copy('siding', 'timber', 0, 0), pose: undefined }),
+    scenery = [copy('station-2', 'station', 0, 0.2), parked()];
+  align(scenery, [parked(), copy('station-1', 'station', 0, 0)]);
+  assert.deepEqual(scenery.map((s) => s.id), ['station-1', 'siding']);
+});
+
 test('a preview and a failed baseline write both leave the previous arrangement intact', () => {
   const base = initialLayout([], ['engine']);
   const before = { train: base.train, scenery: [copy('station-1', 'station', 0, 0)] };

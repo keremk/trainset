@@ -1,6 +1,6 @@
 import { cabin } from '../shared/cabin.js';
 import { candyCane, present, star } from '../shared/winter.js';
-export const info = { kind: 'building', name: "Santa's house", about: 'Log house with candy canes and a letterbox for wish lists', color: 0xa8683c, paints: [{ name: 'Frames', color: 0xb3261f }] };
+export const info = { kind: 'building', type: 'home', name: "Santa's house", about: 'Log house with candy canes and a letterbox for wish lists', color: 0xa8683c, paints: [{ name: 'Frames', color: 0xb3261f }] };
 export default (kit) => {
   cabin(kit, {
     seed: 9, w: 9.6, d: 7.6, h: 3.1, rise: 4.4, log: 0xa8683c, trim: 0xb3261f, door: 0xb3261f, roof: 0x7d241e, name: 'JOULUPUKKI',

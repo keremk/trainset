@@ -1,6 +1,6 @@
 import { winter, logBox, icicles, garland, wreath, lightString } from '../shared/winter.js';
 import { joined } from '../shared/joined.js';
-export const info = { kind: 'building', name: 'Market station', about: 'Log station with a clock gable and a long canopy', color: 0x8a5c39, paints: [{ name: 'Doors and frames', color: 0x9c2b22 }] };
+export const info = { kind: 'building', type: 'station', name: 'Market station', about: 'Log station with a clock gable and a long canopy', color: 0x8a5c39, paints: [{ name: 'Doors and frames', color: 0x9c2b22 }] };
 export default function (kit) {
   const b = joined(kit, 'Market station'), F = winter(kit), { boards, stone, matte, satin, metal, blackIron, brick } = kit.finish, { PI } = kit;
   const red = 0x9c2b22, white = 0xf1ece0, roof = 0x43474f;

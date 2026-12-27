@@ -1,5 +1,5 @@
 import { winter, garland, present } from '../shared/winter.js';
-export const info = { kind: 'wagon', name: 'Present tender', about: 'Tender full of presents instead of coal', color: 0xa31d1a, paints: [{ name: 'Gold', color: 0xd9a63a }], length: 6.6, axles: 2, axleSpan: 3.0, wheel: 0.46 };
+export const info = { kind: 'wagon', type: 'service', name: 'Present tender', about: 'Tender full of presents instead of coal', color: 0xa31d1a, paints: [{ name: 'Gold', color: 0xd9a63a }], length: 6.6, axles: 2, axleSpan: 3.0, wheel: 0.46 };
 export default function (kit) {
   const b = kit.batch('Present tender'), F = winter(kit), { paint, metal, blackIron, steel } = kit.finish, red = 0xa31d1a, gold = 0xd9a63a;
   b.box(0x1d1e20, [0, 0.86, 0], [5.9, 0.34, 1.9], blackIron);

@@ -1,27 +1,41 @@
-# Adding a model to Falkenried
+# Adding a model
 
 A cream tanker, a timber wagon and an electric locomotive are three different amounts of work. Start by deciding which one your idea resembles.
 
 | What changes | Start here | What you still need to do |
 | --- | --- | --- |
-| Paint, wear or running number | [Model inspector](http://127.0.0.1:5187/?model=tank) | Change the finish and **Save as variant**. No code or new geometry is needed. Use **Apply** or **Add to train** separately to put it on the railway. |
+| Paint, wear or running number | [Model inspector](http://127.0.0.1:5187/?model=tank) | Change the finish and **Save as variant**. No code or new geometry is needed. It then stands in front with the other models, ready for the railway. |
 | A different two-axle freight body | [Timber wagon](../src/vehicles/timber.ts) and [wagon recipes](../src/vehicles/wagons.ts) | Describe the body, load, fittings and lettering. The recipe supplies the wheels, brakes, springs, cross members, buffers and animation. |
 | A related steam engine | [Branch engine](../src/vehicles/branch.ts) | Start with the tank engine's boiler, motion and cab. Replace the parts that change the silhouette, here the tanks, spark arrestor, coal rails and toolboxes. |
 | A different wheel arrangement or power source | [Shunter](../src/vehicles/shunter.ts) or [Electric](../src/vehicles/electric.ts) | Reuse the [footplate, lamps, vents, steps and plates](../src/vehicles/motor-parts.ts). Build the new body, wheel mounting and moving parts. Test each cab view. |
+| An engine or car after a real product | [Märklin models](../src/maerklin/models) | Write one model file and record the article. See [below](#models-after-real-products). |
 | A building or person | [Village buildings](../src/world/village.ts) or [platform figures](../src/world/figures.ts) | Build a miniature at ground level, list its editable parts and describe the space it occupies. The catalog, inspector and placement tool share that miniature. |
 
-The original catalog models are procedural interpretations. Their names and painted numbers are decorative. A product listing will eventually need a manufacturer, article number, source, permission to use its artwork, measured dimensions, track system, connector positions and a stated degree of confidence in the fit. Keep those records separate from a user's artwork.
+The original catalog models are procedural interpretations. Their names and painted numbers are decorative.
+
+## Models after real products
+
+`src/maerklin` holds models after articles in the Märklin H0 catalog. Each has a file in [models](../src/maerklin/models), written with the same [kit](../plugin/skills/layout-yard/references/kit.md) as the scenery of an AI app, and an entry in [products.ts](../src/maerklin/products.ts).
+
+1. Open the product page on maerklin.de. Record the article number, length over buffers, railway, era, running number, list price and the page itself in `products.ts`, with the date in `read`. Leave a value out if the page doesn't give it, and mark an estimate as one.
+2. Work out the length at full size: 182 mm in H0 is 15.8 m. A test compares the model with the product.
+3. Draw the model file, and name its `type` in `info`: one of those in [types.ts](../src/catalog/types.ts). [rail.js](../src/maerklin/shared/rail.js) has shells, roofs, windows, spoked wheels, rods and frames. For an engine that bends in the middle, give the parts of each end their `truck`.
+4. Use the product pictures only to look at. Don't copy them into the project, and leave out the logos of makers and railways. Plain lettering is fine.
+5. Run `pnpm catalog maerklin`. It updates the facts and the pictures, including the one of a vehicle as it stands in a train.
+6. Open `?catalog=maerklin/<name>`, compare it with the product from three sides, and run it through the tightest curve of a layout.
+
+The catalog page links to the source and says that Märklin did not make or approve the digital model. For another maker, add a folder with its own `products.ts` and a line in `makers` in [sets.ts](../src/catalog/sets.ts). It becomes a brand of its own in the catalog. An invented maker works the same way.
 
 ## Worked example · another two-axle wagon
 
 Imagine a short open wagon carrying stone. Its closest relative is the timber wagon. Use this sequence to add it.
 
 1. **Find the dimensions first.** Record the length over buffers, axle spacing, wheel radius, width and height. The engine and wagon builders use full-size metres. A 109 mm H0 wagon occupies about 9.48 units at 1∶87. Convert once. Avoid stretching an existing mesh, which also stretches the wheels and handrails.
-2. **Register a permanent key** in [catalog.ts](../src/railway/catalog.ts), for example `stone`. Add the display name, `kind: 'Wagons'`, factory color, running number, short description, length, wheelbase and wheel radius. Preserve existing keys because saved layouts refer to them. Changing the display name is safe.
+2. **Register a permanent key** in [catalog.ts](../src/railway/catalog.ts), for example `stone`. Add the display name, `kind: 'Wagons'`, factory color, running number, short description, length, wheelbase and wheel radius. Preserve existing keys because saved layouts refer to them. Changing the display name is safe. Name its type in [types.ts](../src/catalog/types.ts). It counts as part of Falkenried unless [sets.ts](../src/catalog/sets.ts) lists it for Bernina Pass.
 3. **Build the body.** Add a function that receives a [Batch](../src/render/kit.ts). The local origin is on the rail heads under the vehicle center. X runs toward the front, Y points up and Z runs across the rails. The common frame tops out around Y = 1.30. Start with the floor, inner and outer boards, open ends, stakes, hinges, and load. Leave room at the ends for the shared buffers and coupling. Check the silhouette from above and from wheel height.
 4. **Give the surfaces different jobs.** Use [paint, casting, blued steel, bright metal, lining and glazing](../src/vehicles/finishes.ts). Use the catalog color for the paintable faces. Register each region and its source shades in [finish.ts](../src/railway/finish.ts). Masks recognize those exact source colors. A brass detail given the paint color of a board will change with that board. Use distinct shades for unrelated surfaces. Keep the primary region first and the whole palette within the shader’s four slots.
 5. **Mark the running number** using `numberPlate` from [kit.ts](../src/render/kit.ts). Use regular `lettering` for weights, company names and destinations. Check both sides. A blank running number removes the digits. Keep a dark plate or a contrasting panel behind small lettering.
-6. **Connect the recipe** in [wagons.ts](../src/vehicles/wagons.ts). Add the body function and the fixed frame lettering under the new key. The type checker flags a missing recipe. The catalog grid, wagon picker, alternative models, preview, side profile, number field and train order all use the registration. No separate product photographs are required.
+6. **Connect the recipe** in [wagons.ts](../src/vehicles/wagons.ts). Add the body function and the fixed frame lettering under the new key. The type checker flags a missing recipe. The catalog, the models in front of the table, the paint bench, number field and train all use the registration. Run `pnpm catalog falkenried` for its pictures.
 7. **Inspect and drive.** Open `?model=stone` on the local site. Check the first view, rotate through both ends and zoom in. Add two copies. Change one number and color, move that copy to the other end, undo, reload and run over both curves. Run the tests below.
 
 The common wagon assumes two rigid axles and the present coupling height. Inspect the suspension before reusing it for an unusual wheel size. A wagon on swivelling trucks needs a different running assembly. The [electric locomotive](../src/vehicles/electric.ts) demonstrates how to sample the line independently for each truck.
@@ -48,7 +62,7 @@ Register the engine in [catalog.ts](../src/railway/catalog.ts) and the engine fa
 
 ## When adding scenery
 
-The [garden cottage](../src/world/village.ts) is a useful example. Opening the building shelf creates its model on demand. Removing the last cottage from the table leaves its template available for the next placement.
+The [garden cottage](../src/world/village.ts) is a useful example. Taking it in the hand creates its model on demand. Removing the last cottage from the table leaves its template available for the next one.
 
 1. Pick a stable key in [catalog.ts](../src/railway/catalog.ts), set the category, name, description and paint color, and include the key once in `buildingShelf` or `peopleShelf`.
 2. Register a function in [village.ts](../src/world/village.ts) that returns a group centered at ground level. Use full-size metres, Y up, with the entrance or figure facing positive Z. The small triangle on the placement outline marks that direction. Give the primary surface the catalog color and register other parts in `partsFor`. The loaded table, inspector and portraits all use copies of this group.
@@ -83,7 +97,7 @@ pnpm check:browser --shots --lap --profile
 
 The tests cover train order, copy identity, undo, invalid edits, saved layouts, axle placement and spacing. The builder check visits each registered model and verifies visible changes to paint and weathering, plus running numbers on vehicles. After undo, it compares the rendered model with the original capture byte for byte. It also drives a six-vehicle train on a full circuit. Review the saved PNGs in `.local/builder/` and the controlled moving frames in `.local/review/`. A human still needs to judge proportions, unwanted repainting and shimmer.
 
-The [placement check](../tools/placement-check.mjs) exercises both scenery shelves, touch and keyboard controls, drag placement, conflict messages, saved copies, earlier layouts and a full lap with an expanded village. It compares a hillside before placement and after all edited copies have been removed. See the [editor guide](builder.md#3--place-buildings-and-people) for the controls.
+The [placement check](../tools/placement-check.mjs) exercises buildings and people, touch and keyboard controls, pulling a model onto the table, blocked ground, saved copies, earlier layouts and a full lap with an expanded village. It compares a hillside before placement and after all edited copies have been removed. See the [builder guide](builder.md#place-buildings-and-people) for the controls.
 
 For a matched performance comparison, copy the earlier portable file before rebuilding and use the [lap comparison](vertical-slice.md#performance-record). Compare the same camera, speed, resolution and device. Avoid trading away resolution to hide a slower model.
 

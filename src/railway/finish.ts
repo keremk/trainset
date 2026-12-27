@@ -1,4 +1,4 @@
-import { catalog, isSwiss, type ModelId } from './catalog.ts';
+import { catalog, isSwiss, listed, type ModelId } from './catalog.ts';
 import { figureFor } from './figures.ts';
 import type { Item } from './layout.ts';
 
@@ -51,14 +51,15 @@ const wood = () =>
 const gear = () => part('gear', 'Running gear', 0xa9321a, 0x6a140c);
 const iron = () => part('gear', 'Ironwork', 0x292928, 0x171719, 0x50443a);
 const brass = () => part('trim', 'Brass', 0xd09c4d, 0xaf8142);
+// The curls of a fleece, from light to dark
+export const fleece = [0xc7b99d, 0xbfb197, 0xb7aa90, 0xaea189, 0xa49881];
 const lining = () => part('trim', 'Lining', 0xe7d498, 0xab8b48);
 const green = [0x16271c, 0x111914, 0x3e4c36, 0x3c4733, 0x414d39, 0x415340, 0x485240, 0x393e2a, 0x545e48];
 
-export const guestParts = new Map<string, Part[]>();
 export function partsFor(base: Item): Part[] {
   const { model, color, style } = base;
-  const own = guestParts.get(model);
-  if (own) return own.map((p) => (p.id === 'body' ? { ...p, color } : p));
+  const own = listed.get(model);
+  if (own) return own.parts.map((p) => (p.id === 'body' ? { ...p, color } : p));
   const body = (label: string, ...shades: number[]) => part('body', label, color, ...shades);
   if (isSwiss(model)) return [body('Body'), roof(0x69717a), part('trim', 'Stripe', 0xe8e5db), iron()];
   switch (model) {
@@ -84,6 +85,12 @@ export function partsFor(base: Item): Part[] {
         part('hat', 'Helmet', 0x163352),
         part('skin', 'Skin tone', 0xda9565),
       ];
+    case 'cyclist':
+      return [body('Jacket'), part('trousers', 'Trousers', 0x4a3c2f), part('hat', 'Cap', 0x8a6a45), part('gear', 'Bicycle', 0x2f5d4a)];
+    case 'sheep':
+    case 'grazingSheep':
+    case 'lamb':
+      return [body('Fleece', ...fleece.slice(1)), part('skin', 'Face', 0x3b322c), part('trousers', 'Legs', 0x41372f)];
     case 'engine':
     case 'branch': {
       const enamel = body('Body', ...green);
@@ -220,7 +227,7 @@ export function sameFinish(a: Item, b: Item) {
 
 // Remove overrides that return to factory values. Never mutate the saved
 // variant or another copy sharing its original paint data.
-export function repaint(item: Item, part: Part, change: Paint): Item {
+export function repaint<I extends Item>(item: I, part: Part, change: Paint): I {
   const next = { ...item };
   const paints = { ...item.paints };
   const paint = { ...paints[part.id], ...change };

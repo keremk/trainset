@@ -47,6 +47,7 @@ const modes: Record<Mode, string> = {
 export const layoutUrl = (id: string, mode: Mode) => '?layout=' + id + '&' + modes[mode];
 // The bare address is the start page. This also holds for the offline file.
 export const startPage = (id: string) => location.pathname + '#' + id;
+export const catalogPage = (model = '') => '?catalog' + (model && '=' + model);
 export const allLayouts = (id: string) => '?layouts#' + id;
 
 // The name of the layout is also the way to every other one.
@@ -64,7 +65,8 @@ export function brand(id: string, mode: Mode) {
       <ui-menu-separator></ui-menu-separator>
       ${mode === 'track' ? '' : `<ui-menu-item value="track">${icon('cab')}Track plan</ui-menu-item>`}
       ${projects[id].line.single || mode === 'parts' ? '' : `<ui-menu-item value="parts">${icon('list')}Parts and budget</ui-menu-item>`}
-      <ui-menu-item value="all">${icon('catalog')}All layouts</ui-menu-item>
+      <ui-menu-item value="all">${icon('layout')}All layouts</ui-menu-item>
+      <ui-menu-item value="catalog">${icon('catalog')}Catalog</ui-menu-item>
     </ui-menu-content></ui-menu>`;
 }
 
@@ -78,6 +80,8 @@ export function connectBrand(
   track?: () => void,
   // Run and Play share a page.
   now = () => mode,
+  // Over this layout, where the page can do that. Elsewhere Build opens with it.
+  catalog = () => leave(layoutUrl(id, 'build') + '&catalog'),
 ) {
   root.querySelector<HTMLElement>('.home')!.onclick = () => leave(startPage(id));
   const menu = root.querySelector<UiMenuElement>('#' + mode + '-layouts')!;
@@ -85,6 +89,7 @@ export function connectBrand(
     if (e.detail.value === 'track') track ? track() : leave(layoutUrl(id, 'track'));
     if (e.detail.value === 'parts') leave(layoutUrl(id, 'parts'));
     if (e.detail.value === 'all') leave(allLayouts(id));
+    if (e.detail.value === 'catalog') catalog();
   });
   menu.querySelector('ui-menu-radio-group')!.addEventListener('valuechange', (e) => {
     // The page changes only after unsaved work is settled, so keep the mark here.

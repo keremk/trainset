@@ -1,4 +1,4 @@
-import { catalog, isScenery, type SceneryId } from '../railway/catalog.ts';
+import { catalog, isScenery, listed, type SceneryId } from '../railway/catalog.ts';
 import { modelName } from '../railway/choices.ts';
 import { board, length, offset, track, type Point } from '../railway/line.ts';
 import type { Copy, Item, Pose } from '../railway/layout.ts';
@@ -7,7 +7,7 @@ import { railwayDistance } from './habitat.ts';
 
 // Ground-level widths and depths, in the same full-size metres as the track.
 // A little space for steps is included. High eaves can overhang the pavement.
-export const sizes: Record<SceneryId, [number, number]> = {
+const sizes: Record<SceneryId, [number, number]> = {
   chalet: [9.18, 7.95],
   alpineStation: [12.4, 6.6],
   skier: [1.08, 1.98],
@@ -24,11 +24,15 @@ export const sizes: Record<SceneryId, [number, number]> = {
   master: [0.7, 0.64],
   porter: [0.76, 0.68],
   passenger: [0.72, 0.66],
+  cyclist: [0.62, 1.84],
+  sheep: [0.66, 1.62],
+  grazingSheep: [0.66, 1.72],
+  lamb: [0.42, 0.98],
 };
 
 export function dimensions(model: Item['model']) {
   if (!isScenery(model)) throw Error('Choose a building or person.');
-  return sizes[model];
+  return listed.get(model)?.size ?? sizes[model];
 }
 export interface Plot extends Point {
   w: number;
@@ -41,7 +45,7 @@ export function rectangle(x: number, z: number, width: number, depth: number, ya
 }
 export function footprint(item: Item, pose: Pose): Plot {
   if (!isScenery(item.model)) throw Error('This item belongs on the track.');
-  return rectangle(pose.x, pose.z, ...sizes[item.model], pose.yaw);
+  return rectangle(pose.x, pose.z, ...dimensions(item.model), pose.yaw);
 }
 export function onPlot(p: Plot, u: number, v: number) {
   return { x: p.x + p.c * u + p.s * v, z: p.z - p.s * u + p.c * v };
@@ -112,6 +116,11 @@ export class Plots {
     return Math.max(riverY, this.ground.at(x, z).y);
   }
 
+  // Where somebody's feet are
+  foot(x: number, z: number) {
+    return this.level(x, z);
+  }
+
   inspect(item: Item, others: Copy[], x: number, z: number, yaw: number, ignore?: string): Survey {
     const person = catalog[item.model].kind === 'People';
     const pose = { x, y: this.level(x, z), z, yaw };
@@ -160,8 +169,10 @@ export class Plots {
   }
   validate = (item: Copy, others: Copy[]) => {
     const p = item.pose!;
-    const test = this.inspect(item, others, p.x, p.z, p.yaw, item.id);
-    return test.issue || (Math.abs(test.pose.y - p.y) > 0.001 ? 'Choose a spot on the ground' : '');
+    const test = this.inspect(item, others, p.x, p.z, p.yaw, item.id),
+      // Before, people on a road stood on the land below its surface.
+      off = catalog[item.model].kind === 'People' ? 0.12 : 0.001;
+    return test.issue || (Math.abs(test.pose.y - p.y) > off ? 'Choose a spot on the ground' : '');
   };
 
   // Prefer a free location near the station, near the last placement or beside
@@ -169,7 +180,7 @@ export class Plots {
   suggest(item: Item, others: Copy[], center?: Point, yaw = 0): Survey {
     const person = catalog[item.model].kind === 'People';
     const start = center ?? (person ? { x: 6.25, z: 28.62 } : { x: 40.72, z: 22.48 });
-    const check = (p: Point) => this.inspect(item, others, p.x, p.z, yaw);
+    const check = (p: Point, turned = yaw) => this.inspect(item, others, p.x, p.z, turned);
     const first = check(start);
     if (!first.issue) return first;
     const step = person ? 0.94 : 2.1;
@@ -180,12 +191,15 @@ export class Plots {
         if (!test.issue) return test;
       }
     }
-    for (let z = 40; z >= -42; z -= 4)
-      for (let x = 0; x < 78; x += 4)
-        for (const s of [-1, 1]) {
-          const test = check({ x: s * x, z });
-          if (!test.issue) return test;
-        }
-    return first;
+    // Then anywhere on the table, and a large building also at another angle. The catalog has some
+    // from much larger tables.
+    for (const turn of person ? [0] : [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4])
+      for (let z = 40; z >= -42; z -= turn ? 2 : 4)
+        for (let x = 0; x < 78; x += turn ? 2 : 4)
+          for (const s of [-1, 1]) {
+            const test = check({ x: s * x, z }, yaw + turn);
+            if (!test.issue) return test;
+          }
+    return person ? first : { ...first, issue: 'This table has no clear spot for it' };
   }
 }

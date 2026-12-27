@@ -2,9 +2,9 @@ import { wood, falseFront, thing } from '../shared/western.js';
 import { cowboy, lady } from '../shared/people.js';
 
 export const info = {
-  kind: 'building',
+  kind: 'building', type: 'town',
   name: "Cattlemen's Bank",
-  about: 'Grey-blue clapboard, a gabled front and a clock',
+  about: 'Gray-blue clapboard, a gabled front and a clock',
   color: 0x71828a,
   paints: [{ name: 'Trim', color: 0xeae2cc }],
 };

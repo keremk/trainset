@@ -4,6 +4,7 @@ import { paintColor, partsFor, patinas, treatments, type Part, type Sheen } from
 import type { Item } from '../railway/layout.ts';
 import { lettering } from '../render/kit.ts';
 import { patinaMap } from '../render/patina.ts';
+import type { Piece } from '../render/copies.ts';
 import weather from '../shaders/weather.glsl?raw';
 
 const tint = new T.Color();
@@ -15,7 +16,7 @@ function luminance(c: T.Color) {
 // Geometry is immutable and shared. Each vertex needs just two bytes, assigned
 // lazily on the first edit. Zero denotes hardware outside the paint regions.
 const masks = new WeakMap<T.BufferGeometry, number>();
-function mask(geometry: T.BufferGeometry, parts: Part[]) {
+export function mask(geometry: T.BufferGeometry, parts: Part[]) {
   const cached = masks.get(geometry);
   if (cached !== undefined) return cached;
   const colors = geometry.getAttribute('color');
@@ -29,9 +30,13 @@ function mask(geometry: T.BufferGeometry, parts: Part[]) {
     }
   });
   const values = new Uint8Array(colors.count * 2);
-  let flags = 0;
+  let flags = 0,
+    slot: [number, number] | undefined;
+  tint.setRGB(-1, -1, -1);
   for (let i = 0; i < colors.count; i++) {
-    const slot = source.get(tint.fromBufferAttribute(colors, i).getHex());
+    // Neighbours mostly have the same color.
+    const [r, g, b] = [colors.getX(i), colors.getY(i), colors.getZ(i)];
+    if (r !== tint.r || g !== tint.g || b !== tint.b) slot = source.get(Object.assign(tint, { r, g, b }).getHex());
     if (!slot) continue;
     values[i * 2] = slot[0];
     values[i * 2 + 1] = slot[1];
@@ -42,6 +47,53 @@ function mask(geometry: T.BufferGeometry, parts: Part[]) {
   return flags;
 }
 
+// How many values of four a row of paint has, where many copies share a picture: the four parts, and the wear
+export const paintRow = 5;
+// Adds paint and weather to a finish. One model has its paint in uniforms. Copies that are drawn
+// together find theirs in a row of a picture (see render/copies.ts).
+type Shader = Parameters<T.Material['onBeforeCompile']>[0];
+export function weathering(
+  shader: Shader,
+  paintable: boolean,
+  people: boolean,
+  origin: T.IUniform<T.Vector3>,
+  rows: T.IUniform<T.Texture | null> | undefined,
+) {
+  shader.uniforms.railGrain = { value: patinaMap() };
+  shader.uniforms.partOrigin = origin;
+  if (rows) shader.uniforms.copyPaint = rows;
+  const varyings = 'varying vec4 wearPos; varying vec2 surfaceFinish;\n' + (rows ? 'varying vec3 railWear;\n' : ''),
+    row = (i: string) => `texelFetch(copyPaint,ivec2(${i},int(copyAt.x+.5)),0)`;
+  const paint = paintable
+    ? `
+      if(paintSlot.x>.5){
+        vec4 chosen=${rows ? row('int(paintSlot.x)-1') : 'railPaint[int(paintSlot.x)-1]'};
+        if(chosen.x>=0.) vColor.rgb=chosen.rgb*(paintSlot.y/128.);
+        surfaceFinish.x=chosen.w;
+        surfaceFinish.y=${people ? '0.82' : '1.'};
+        ${people ? 'if(chosen.w < -1.5) surfaceFinish.y=0.;' : ''}
+      }
+    `
+    : '';
+  shader.vertexShader =
+    varyings +
+    (rows ? 'uniform highp sampler2D copyPaint;\n' : '') +
+    (paintable ? 'attribute vec2 paintSlot;\n' + (rows ? '' : 'uniform vec4 railPaint[4];\n') : '') +
+    'uniform vec3 partOrigin;\n' +
+    shader.vertexShader.replace(
+      '#include <color_vertex>',
+      `#include <color_vertex>
+        wearPos=vec4(position+partOrigin,normal.y);
+        surfaceFinish=vec2(-1.,${people ? '0.25' : '0.63'});
+        ${rows ? `railWear=${row('4')}.xyz;` : ''}
+        ${paint}`,
+    );
+  shader.fragmentShader =
+    varyings +
+    (rows ? '' : 'uniform vec3 railWear; ') +
+    'uniform sampler2D railGrain;\n' +
+    shader.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + weather);
+}
 function tinted(
   material: T.MeshStandardMaterial,
   paintable: boolean,
@@ -57,38 +109,7 @@ function tinted(
     material.onBeforeCompile(shader, renderer);
     shader.uniforms.railPaint = { value: palette };
     shader.uniforms.railWear = { value: wear };
-    shader.uniforms.railGrain = { value: patinaMap() };
-    shader.uniforms.partOrigin = { value: offset };
-    const varyings = 'varying vec4 wearPos; varying vec2 surfaceFinish;\n';
-    const paint = paintable
-      ? `
-      if(paintSlot.x>.5){
-        vec4 chosen=railPaint[int(paintSlot.x)-1];
-        if(chosen.x>=0.) vColor.rgb=chosen.rgb*(paintSlot.y/128.);
-        surfaceFinish.x=chosen.w;
-        surfaceFinish.y=${people ? '0.82' : '1.'};
-        ${people ? 'if(chosen.w < -1.5) surfaceFinish.y=0.;' : ''}
-      }
-    `
-      : '';
-    shader.vertexShader =
-      varyings +
-      (paintable ? 'attribute vec2 paintSlot; uniform vec4 railPaint[4];\n' : '') +
-      'uniform vec3 partOrigin;\n' +
-      shader.vertexShader.replace(
-        '#include <color_vertex>',
-        `#include <color_vertex>
-        wearPos=vec4(position+partOrigin,normal.y);
-        surfaceFinish=vec2(-1.,${people ? '0.25' : '0.63'});
-        ${paint}`,
-      );
-    shader.fragmentShader =
-      varyings +
-      'uniform vec3 railWear; uniform sampler2D railGrain;\n' +
-      shader.fragmentShader.replace(
-        '#include <metalnessmap_fragment>',
-        '#include <metalnessmap_fragment>\n' + weather,
-      );
+    weathering(shader, paintable, people, { value: offset }, undefined);
   };
   return local;
 }
@@ -104,9 +125,13 @@ export class Appearance {
   private palette = Array.from({ length: 4 }, () => new T.Vector4(-1, -1, -1, -1));
   private wear = new T.Vector3();
   private lastNumber?: string;
-  constructor(root: T.Group, base: Item) {
+  // On the table, copies of one model are drawn together.
+  private piece?: Piece;
+  private painted = false;
+  constructor(root: T.Group, base: Item, piece?: Piece) {
     this.root = root;
     this.base = base;
+    this.piece = piece;
     this.parts = partsFor(base);
   }
   private scan() {
@@ -146,7 +171,8 @@ export class Appearance {
       }
     });
     const custom = active !== 0 || item.weather > 0;
-    if (!custom && this.edits.size === 0 && item.number === this.base.number) return;
+    if (!custom && !this.painted && this.edits.size === 0 && item.number === this.base.number) return;
+    this.painted = custom;
     if (!this.originals.size) this.scan();
     const kind = catalog[item.model].kind;
     this.wear.set(
@@ -154,6 +180,7 @@ export class Appearance {
       patinas.indexOf(item.patina ?? treatments(item.model)[0]),
       kind === 'People' ? 0.64 : kind === 'Buildings' ? 0.123 : 0.241,
     );
+    this.piece?.paint(this.palette, this.wear, active, this.parts, kind === 'People');
     for (const [mesh, source] of this.originals) {
       const label = source.userData.numberPlate;
       if (label) {

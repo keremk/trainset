@@ -2,7 +2,7 @@ import { wood, falseFront, thing } from '../shared/western.js';
 import { cowboy } from '../shared/people.js';
 
 export const info = {
-  kind: 'building',
+  kind: 'building', type: 'town',
   name: 'Barber and bath house',
   about: 'Hot baths 25 cents, with a striped pole and a steaming tub out back',
   color: 0x5f7a70,

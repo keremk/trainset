@@ -5,6 +5,7 @@ import type { Kept } from './project/store.ts';
 import { switchView } from './interface/layouts.ts';
 import { RouteService, halfEngine, unit, serviceSpeed } from './track/running.ts';
 import { catalog, isVehicle, modelIds } from './railway/catalog.ts';
+import { airOf, ensure, light as lightModels } from './catalog/bodies.ts';
 import { Movement, stationStart, wrap } from './railway/line.ts';
 import { Train } from './vehicles/train.ts';
 import { framesOf, otherTrains } from './vehicles/others.ts';
@@ -22,7 +23,9 @@ import { Ground, plantWoodland } from './world/habitat.ts';
 import { Plots } from './world/plots.ts';
 import { clearings } from './world/settlement.ts';
 import { land } from './world/land.ts';
-import { garden, scenes } from './world/scenes.ts';
+import { alive, garden, scenes } from './world/scenes.ts';
+import { Walks } from './world/walks.ts';
+import { Copies } from './render/copies.ts';
 import { height } from './world/fields.ts';
 import { rails } from './world/track.ts';
 import { bakeScenery } from './render/scenery-shadow.ts';
@@ -55,11 +58,15 @@ function countryside(scene: T.Scene) {
   const life = new Life();
   rails(scene);
   const plots = new Plots(ground);
-  const sites = [...buildings(scene), ...platformProps(scene)];
-  for (const { group } of sites) life.figure(group);
-  const library = new ModelLibrary(sites, scene);
+  const flock = alive(scene, ground),
+    sites = [...buildings(scene), ...platformProps(scene), ...flock];
+  const library = new ModelLibrary(sites, scene, undefined, new Copies(scene, life.rig)),
+    walks = new Map(flock.flatMap(({ base, way }) => (way ? [[base.id, way] as const] : []))),
+    ways = new Walks(walks, plots);
+  for (const { base, group } of library.sites) life.figure(group, walks.get(base.id));
   library.village.enliven = (group) => life.figure(group);
-  const scenery = library.sites.map((s) => s.base);
+  const tints = new Map(flock.map(({ base, tint }) => [base.id, tint]));
+  const scenery = library.sites.map(({ base }) => ({ ...base, color: tints.get(base.id) ?? base.color }));
   const update = foliage(scene, ground, woodland),
     clear = scenes(scene, ground, life);
   function settle(items: Copy[], invalid?: string) {
@@ -67,8 +74,9 @@ function countryside(scene: T.Scene) {
     update.clear([...changed, garden]);
     grade(changed, items);
     clear(items);
-    for (const { group, current } of library.sites) if (current.pose) life.settle(group, current.pose);
-    life.breathe(scene, library.sites);
+    const built = changed.filter((c) => !c.person).map((c) => c.plot);
+    for (const { group, base, current } of library.sites) if (current.pose) life.settle(group, current.pose, ways.of(base, current, built));
+    life.breathe(scene, library.sites, [], airOf);
   }
   return {
     life,
@@ -125,6 +133,12 @@ async function start(kept?: Kept, recovery?: Recovery) {
         storage = changes;
         if (complete) commit = changes.commit;
       } else storage = undefined;
+    } else if (project.scene.kind === 'meadow') {
+      const { reconcile } = await import('./made/reconcile.ts');
+      // The sheep and the cyclist were part of the land once. Saves from then don't know them.
+      const changes = reconcile(localStorage, project.rules, initial, plots, (model) => Object.hasOwn(catalog, model), ({ id }) => !/^(sheep|cyclist)-/.test(id));
+      storage = changes;
+      commit = changes.commit;
     }
     workshop = new Workshop(initial, storage, plots.validate, project.rules);
     if (made && !complete) workshop.warning = 'This is a preview. Changes here last only until the scenery updates.';
@@ -132,6 +146,11 @@ async function start(kept?: Kept, recovery?: Recovery) {
     workshop = new Workshop(initial, undefined, plots.validate, project.rules);
     workshop.warning = 'Browser storage is unavailable. Changes last for this session.';
   }
+  // The catalog is shared, so a layout may have models from any other one. Get their shapes first.
+  await ensure([
+    ...[initial, workshop.current].flatMap((l) => [...l.train, ...l.scenery].map((c) => c.model)),
+    ...[...(project.others ?? []), project.visitor].flatMap((train) => train?.service ?? []),
+  ]);
   library.repaint(workshop.current.scenery);
   settleGround(workshop.current.scenery);
   const service = line.single
@@ -146,7 +165,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
     motion.distance = Number(query.get('front')) * unit - halfEngine(workshop.current.train);
   const signals = signalling(scene, project, railway.region.height);
   // Finish all static shadow casters before adding the train.
-  const longest = made ? Math.max(...modelIds.map((id) => (isVehicle(id) ? catalog[id].length : 0))) / 2 : 12;
+  const longest = Math.max(12, ...modelIds.map((id) => (isVehicle(id) ? catalog[id].length / 2 : 0)));
   const updateSun = bakeScenery(scene, renderer, light.sun, !line.single, longest);
   const train = new Train(scene, library, workshop.current.train);
   train.path = service?.path;
@@ -163,6 +182,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
     light.set(dusk);
     room(dusk);
     interior(dusk);
+    lightModels(dusk);
     made?.dusk(dusk);
     life.relight();
   };
@@ -419,6 +439,10 @@ async function start(kept?: Kept, recovery?: Recovery) {
       },
       build: () => build(false),
       track: () => showTrack(),
+      catalog: () => {
+        build(false);
+        void builder?.openCatalog();
+      },
       light: applyLight,
       lens: (on) => {
         focus = on;
@@ -530,10 +554,10 @@ async function start(kept?: Kept, recovery?: Recovery) {
     builder ??= new Builder(workshop, scene, renderer, nav, train, library, plots, {
       resize,
       track: () => showTrack(),
-      redraw: () => {
+      redraw: (shadows = true) => {
         dirty = true;
         delete canvas.dataset.settled;
-        renderer.shadowMap.needsUpdate = true;
+        if (shadows) renderer.shadowMap.needsUpdate = true;
       },
       show: (layout, invalid) => {
         if (train.items !== layout.train) {
@@ -570,13 +594,17 @@ async function start(kept?: Kept, recovery?: Recovery) {
         canvas.focus({ preventScroll: true });
       },
     });
-    for (const id of ['board-window', 'model-window', 'place-view'])
+    for (const id of ['board-window', 'model-window'])
       widened.observe(document.getElementById(id)!);
-    builder.open(
-      initial && !query.has('car') ? undefined : resume.id,
-      initial ? query.get('model') : undefined,
-      initial ? query.get('place') : undefined,
-    );
+    builder.open(initial ? query.get('model') : undefined, initial ? query.get('place') : undefined);
+    // What a link asked for happens once. A reload comes back to the layout.
+    if (initial && (query.has('catalog') || query.has('place'))) {
+      const address = new URL(location.href);
+      for (const name of ['catalog', 'place']) address.searchParams.delete(name);
+      address.searchParams.set('build', '');
+      history.replaceState(null, '', address.href.replace(/build=(?=&|$)/, 'build'));
+      if (query.has('catalog')) void builder.openCatalog();
+    }
   }
   resize();
   window.addEventListener('resize', resize);
@@ -744,7 +772,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
   frame(performance.now());
   if (complete && shaderErrors?.size)
     workshop.warning = 'This scenery has a rendering error. Changes here last only for this session.';
-  if (complete && !shaderErrors?.size && !renderer.getContext().isContextLost()) {
+  if ((complete || !made) && !shaderErrors?.size && !renderer.getContext().isContextLost()) {
     if (!workshop.warning) {
       try {
         commit?.();

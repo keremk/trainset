@@ -8,18 +8,13 @@ const wide = 128,
   // The first places belong to parts that rest
   resting = 64,
   capacity = 4096;
-const declared = `
+// "first" is where the parts of this copy begin.
+const declared = (first: string) => `
 attribute vec4 mover;
 uniform sampler2D kRig;
-uniform vec2 kRigAt;
 vec4 kRow(int i){
   int k=0;
-  if(mover.x>-.5){
-    k=int(mover.x+.5)+int(kRigAt.x+.5);
-    #ifdef USE_INSTANCING
-      k+=gl_InstanceID*int(kRigAt.y+.5);
-    #endif
-  }
+  if(mover.x>-.5) k=int(mover.x+.5)+${first};
   return texelFetch(kRig,ivec2((k%${wide})*4+i,k/${wide}),0);
 }
 vec3 kMoved(vec3 p){
@@ -96,6 +91,16 @@ export class Rig {
     this.texture.value.needsUpdate = true;
     return block;
   }
+  // Lets the parts of a shader's shape move. "first" says in GLSL where they begin in the picture.
+  shade(shader: Parameters<T.Material['onBeforeCompile']>[0], first: string) {
+    shader.uniforms.kRig = this.texture;
+    shader.vertexShader =
+      declared(first) +
+      shader.vertexShader
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal=kFacing(objectNormal);')
+        // After the author's own lines, so that a pattern stays on the part that moves
+        .replace('#include <project_vertex>', 'transformed=kMoved(transformed);\n#include <project_vertex>');
+  }
   // The same finish for parts that move
   skin(dressed: T.Material, block?: Block): T.Material {
     const material = this.plain.get(dressed) ?? dressed,
@@ -108,14 +113,18 @@ export class Rig {
     // Cloning copies neither of these.
     moved.onBeforeCompile = (shader, renderer) => {
       material.onBeforeCompile.call(moved, shader, renderer);
-      shader.uniforms.kRig = this.texture;
       shader.uniforms.kRigAt = { value: at };
+      this.shade(shader, 'kRigStart()');
       shader.vertexShader =
-        declared +
-        shader.vertexShader
-          .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal=kFacing(objectNormal);')
-          // After the author's own lines, so that a pattern stays on the part that moves
-          .replace('#include <project_vertex>', 'transformed=kMoved(transformed);\n#include <project_vertex>');
+        `uniform vec2 kRigAt;
+int kRigStart(){
+  #ifdef USE_INSTANCING
+    return int(kRigAt.x+.5)+gl_InstanceID*int(kRigAt.y+.5);
+  #else
+    return int(kRigAt.x+.5);
+  #endif
+}
+` + shader.vertexShader;
     };
     moved.customProgramCacheKey = () => own() + '-moving';
     this.skins.set(key, moved);

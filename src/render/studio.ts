@@ -49,6 +49,10 @@ export class Studio {
   private bounds = new T.Box3();
   private axis = new T.Vector3();
   private size = 1;
+  // Another model at its side, to compare their sizes
+  private beside?: ReturnType<ModelLibrary['display']>;
+  // Without a wall and a floor the model stands on whatever is behind the canvas.
+  private free: boolean;
   private rotating = false;
   private moved = false;
   private height = 1;
@@ -57,9 +61,11 @@ export class Studio {
     overlay: HTMLElement,
     library: ModelLibrary,
     environment: T.Texture | null,
-    [wall, floor]: readonly [wall: number, floor: number],
+    room?: readonly [wall: number, floor: number],
   ) {
     this.library = library;
+    this.free = !room;
+    const [wall, floor] = room ?? [0, 0];
     const c = (this.controls = new OrbitControls(this.camera, overlay));
     c.maxPolarAngle = 0.496 * PI;
     c.minPolarAngle = 0.016;
@@ -79,11 +85,14 @@ export class Studio {
     lamp.radius = 3;
     lamp.bias = -0.0002;
     lamp.normalBias = 0.007;
-    this.scene.background = new T.Color(wall);
-    this.scene.fog = new T.FogExp2(wall, 0.007);
+    if (room) {
+      this.scene.background = new T.Color(wall);
+      this.scene.fog = new T.FogExp2(wall, 0.007);
+    }
     this.floor = new T.Mesh(
       new T.PlaneGeometry(1200, 1200),
-      new T.MeshStandardMaterial({ color: floor, roughness: 0.88 }),
+      room ? new T.MeshStandardMaterial({ color: floor, roughness: 0.88 }) : // It would fight with the soft contact shadow just above it, if it had a depth.
+        new T.ShadowMaterial({ opacity: 0.3, depthWrite: false }),
     );
     this.floor.rotation.x = -PI / 2;
     this.floor.receiveShadow = true;
@@ -94,7 +103,7 @@ export class Studio {
     this.scene.add(this.floor, this.contact, this.key.target);
   }
 
-  open(item: Item, site?: string) {
+  open(item: Item, site?: string, beside?: Item) {
     this.close();
     const kit = (this.current = this.library.display(item, site));
     const root = kit.root;
@@ -103,7 +112,13 @@ export class Studio {
       size = bounds.getSize(new T.Vector3());
     this.size = Math.max(size.x, size.y, size.z);
     const spec = catalog[item.model];
-    if (isVehicle(item.model)) {
+    if (this.free) {
+      // The same side as on the finished pictures
+      const vehicle = isVehicle(item.model),
+        [turn, tilt] = vehicle ? [0.62, 0.2] : spec.kind === 'People' ? [0.4, 0.12] : [-0.6, 0.27];
+      this.axis.set(Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), Math.cos(turn) * Math.cos(tilt) * (vehicle ? -1 : 1));
+      if (beside) this.join(beside, vehicle);
+    } else if (isVehicle(item.model)) {
       const len = catalog[item.model].length;
       let track = this.tracks.get(len);
       if (!track) {
@@ -128,6 +143,20 @@ export class Studio {
     camera.updateProjectionMatrix();
     this.moved = false;
     this.fit();
+  }
+
+  // Someone stands at the right of the picture, on the ground in front.
+  private join(item: Item, vehicle: boolean) {
+    const { bounds } = this,
+      kit = (this.beside = this.library.display(item)),
+      { root } = kit,
+      side = vehicle ? -1 : 1;
+    root.position.set(side * (Math.abs(side < 0 ? bounds.min.x : bounds.max.x) + 1.5), bounds.min.y, side * bounds.max.z * (vehicle ? 0.55 : 0.95));
+    root.rotation.y = vehicle ? Math.PI - 0.5 : 0.1;
+    this.scene.add(root);
+    root.updateMatrixWorld(true);
+    const box = new T.Box3().setFromObject(root);
+    bounds.union(box);
   }
 
   set(item: Item) {
@@ -164,6 +193,11 @@ export class Studio {
       this.scene.remove(this.current.root);
       this.current.finish.dispose();
       this.current = undefined;
+    }
+    if (this.beside) {
+      this.scene.remove(this.beside.root);
+      this.beside.finish.dispose();
+      this.beside = undefined;
     }
     if (this.track) this.scene.remove(this.track);
     this.track = undefined;
@@ -234,6 +268,8 @@ export class Studio {
     this.fit();
   }
   update(dt: number) {
+    // Without a model there is nothing to look at, and its empty bounds would break the controls.
+    if (!this.current) return;
     this.controls.update(dt);
     const target = this.controls.target;
     if (!this.bounds.containsPoint(target)) {

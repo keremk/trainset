@@ -7,7 +7,7 @@ import scenery from '../plugin/skills/layout-yard/references/scenery.md?raw';
 import sounds from '../plugin/skills/layout-yard/references/sounds.md?raw';
 import attach from '../plugin/skills/layout-yard/scripts/attach-sound.mjs?raw';
 import track from '../plugin/skills/layout-yard/references/track.md?raw';
-import { catalog, isVehicle, type ModelId } from '../src/railway/catalog.ts';
+import { builtIn, catalog, isVehicle, type ModelId } from '../src/railway/catalog.ts';
 import { dimensions } from '../src/world/plots.ts';
 
 // Some apps show a model only the first 512 characters. They have to stand on their own.
@@ -32,7 +32,8 @@ const models = () => {
   const group = (kind: string) =>
     `## ${kind}\n\n` +
     Object.entries(catalog)
-      .filter(([, item]) => item.kind === kind)
+      // Models that come as files belong to other layouts. Designers write their own instead.
+      .filter(([id, item]) => item.kind === kind && builtIn.has(id))
       .map(([id]) => row(id))
       .join('\n');
   return `# Models in the app

@@ -1,5 +1,5 @@
 import type { Studio } from '../render/studio.ts';
-import type { Portraits } from '../render/portraits.ts';
+import { picture, type Draw } from '../catalog/tile.ts';
 import { presetsFor } from '../railway/presets.ts';
 import { catalog, isEngine } from '../railway/catalog.ts';
 import { original, type Item } from '../railway/layout.ts';
@@ -72,7 +72,7 @@ export class FinishControls {
   private compare = $<HTMLButtonElement>('compare-finish');
   private reset = $<HTMLButtonElement>('reset-finish');
 
-  constructor(studio: Studio, portraits: Portraits, events: Events) {
+  constructor(studio: Studio, draw: Draw, events: Events) {
     this.studio = studio;
     this.events = events;
     const dialog = $<UiDialogElement>('preset-dialog');
@@ -81,7 +81,6 @@ export class FinishControls {
       const group = $('preset-choices');
       group.replaceChildren();
       const kind = catalog[this.item.model].kind;
-      const pictures: Array<[HTMLImageElement, Item]> = [];
       $('preset-note').textContent =
         'Choose a starting point, then fine-tune each part. ' +
         (kind === 'People'
@@ -91,11 +90,9 @@ export class FinishControls {
             : 'Your running number stays the same.');
       for (const { name, detail, item } of presetsFor(this.item, parts)) {
         const button = paintButton('');
-        const stand = document.createElement('span'),
-          image = new Image();
-        stand.className = 'case';
-        stand.append(image);
-        image.alt = '';
+        const stand = document.createElement('span');
+        stand.className = 'pic';
+        stand.append(picture(item, ({ box }) => Math.min(164 / box[2], 92 / box[3]), draw, { lazy: false }));
         const title = document.createElement('strong'),
           note = document.createElement('span');
         title.textContent = name;
@@ -106,11 +103,8 @@ export class FinishControls {
           events.change(item);
         };
         group.append(button);
-        pictures.push([image, item]);
       }
       dialog.open = true;
-      // Portraits are drawn only for pictures on screen, so let the dialog open first.
-      requestAnimationFrame(() => pictures.forEach(([image, item]) => portraits.fill(image, item)));
     };
     this.weather.format = (amount) => this.effect.value + ' ' + amount + '%';
     this.weather.addEventListener('valuechange', (e) =>
@@ -245,7 +239,7 @@ export class FinishControls {
     }
     const label = this.current.label;
     $('paint-label').textContent =
-      this.current.id === 'skin' ? label : label.replace(/([^s])s$/, '$1') + ' color';
+      this.current.id === 'skin' || /colou?rs?$/i.test(label) ? label : label.replace(/([^s])s$/, '$1') + ' color';
     $('sheen-control').hidden = this.current.id === 'skin';
     for (const button of document.querySelectorAll<HTMLButtonElement>('#sheens button'))
       button.setAttribute(

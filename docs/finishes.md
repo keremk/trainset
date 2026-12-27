@@ -41,7 +41,7 @@ The upper row compares the previous house and the new factory finish. Look for s
 
 The original Visitor on the left had his free hand behind his elbow. The middle image shows the new forward bend, a narrower shoulder and a sleeve that follows the whole arm. The right view shows the cane in his right hand and the other hand resting just in front of his left thigh.
 
-On the [local review page](http://127.0.0.1:5187/tools/figures.html), switch between **Waiting**, **With luggage** and **Station staff**. Drag horizontally, choose a fixed view or rotate all three together. Choose **Side** to check which way an elbow bends. **Edit** opens a model and **Place** previews it on the platform.
+On the [local review page](http://127.0.0.1:5187/tools/figures.html), switch between **Waiting**, **With luggage** and **Station staff**. Drag horizontally, choose a fixed view or rotate all three together. Choose **Side** to check which way an elbow bends. **Edit** opens a model on the paint bench and **Place** takes it in the hand over the layout.
 
 ![The Visitor, Commuter, Traveler, Passenger, Porter, Stationmaster and Attendant in the model inspector.](images/figures.webp)
 

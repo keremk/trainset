@@ -2,7 +2,7 @@ import { wood, thing } from '../shared/western.js';
 import { cowboy } from '../shared/people.js';
 
 export const info = {
-  kind: 'building',
+  kind: 'building', type: 'railway',
   name: 'Coal dock',
   about: 'Raised bins, a jib crane and iron buckets to fill the tenders',
   color: 0x6d5a45,

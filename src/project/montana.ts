@@ -4,7 +4,7 @@ import type { PiecePlan, Project } from './format.ts';
 import type { VehicleId } from '../railway/catalog.ts';
 
 // Vehicles that come with the scenery files
-const made = (name: string) => ('made/' + name) as VehicleId;
+const made = (name: string) => ('montana/' + name) as VehicleId;
 const track: PiecePlan = {
   system: 'maerklin-c',
   title: 'Valley and Bluff',
@@ -270,8 +270,6 @@ export const montana: Project = {
       speed: 24,
     },
   ],
-  prefer: [],
-  first: 'cottage',
   theme: {
     body: '#4b2f1f',
     band: '#2e2219',
@@ -290,7 +288,6 @@ export const montana: Project = {
     on: '#201812',
     tint: '#d8a566',
     rim: '#0e0a08',
-    floor: '#5c5444',
     'case-1': '#d2c6b0',
     'case-2': '#a09277',
     'case-3': '#6f6552',
@@ -393,7 +390,6 @@ export const montana: Project = {
         limit: 546.608,
         upright: { fit: [207.234, 169.833], from: [0.63, 0.76, 0.16] },
       },
-      arrange: { height: [333.569, 441.491, 336.374], wide: [0, -0.4, 0], tall: [0, -0.4, 0] },
       floor: -4.86,
       ceiling: 43,
     },
@@ -490,7 +486,7 @@ export const montana: Project = {
     {
       kind: 'building',
       name: 'Western saloon',
-      note: 'Two storeys, false front, balcony and swinging doors',
+      note: 'Two stories, false front, balcony and swinging doors',
     },
     {
       kind: 'building',

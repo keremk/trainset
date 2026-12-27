@@ -533,6 +533,33 @@ export class Land {
 }
 
 // A smooth line through a few points, with a sample every 0.7 m
+// How far the surface of a road lies above the land, from the middle to an edge at 1
+export const crown = (across: number) => 0.045 + 0.05 * (1 - Math.min(1, across) ** 2);
+export interface Way {
+  width: number;
+  points: [number, number][];
+}
+// What the roads add to the height of the land. Whoever stands on one stands on its surface.
+export function paving(ways: readonly Way[]) {
+  const cells = new Map<number, { x: number; z: number; half: number }[]>(),
+    key = (i: number, j: number) => i * 4001 + j;
+  for (const { width, points } of ways)
+    for (const [x, z] of points) {
+      const half = width / 2,
+        r = Math.ceil(half);
+      for (let i = -r; i <= r; i++)
+        for (let j = -r; j <= r; j++) {
+          const k = key(Math.round(x) + i, Math.round(z) + j);
+          if (!cells.has(k)) cells.set(k, []);
+          cells.get(k)!.push({ x, z, half });
+        }
+    }
+  return (x: number, z: number) => {
+    let across = 1;
+    for (const p of cells.get(key(Math.round(x), Math.round(z))) ?? []) across = Math.min(across, Math.hypot(p.x - x, p.z - z) / p.half);
+    return across < 1 ? crown(across) : 0;
+  };
+}
 export function pathOf(points: [number, number][], width: number, closed = false): Path {
   if (points.length < 2) throw Error('A path needs two points or more.');
   const curve = new T.CatmullRomCurve3(points.map(([x, z]) => new T.Vector3(x, 0, z)), closed, 'centripetal');

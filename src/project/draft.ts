@@ -4,6 +4,7 @@
 import type { Result, Design, Finding, Spot } from '../track/design.ts';
 import { separateLoops, unit } from '../track/network.ts';
 import { trackOf } from '../track/running.ts';
+import { drafted, makers } from '../catalog/sets.ts';
 import { catalog, isVehicle, type ModelId, type VehicleId } from '../railway/catalog.ts';
 import { isColor, mix, number, plainColors, themeOf, type Colors } from './colors.ts';
 import { format, type Light, type PiecePlan, type Project, type Shot, type Sky, type Vec } from './format.ts';
@@ -129,8 +130,9 @@ function plainDeep<T>(value: T, depth = 0): T {
 }
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 export const draftId = /^[a-z\d-]{3,64}$/;
-// Names that mean something else in an address
-export const reserved = (id: string) => ['lapland', 'falkenried', 'bernina', 'kyoto', 'montana', 'new'].includes(id);
+// Names that mean something else in an address or in the catalog
+export const reserved = (id: string) =>
+  ['lapland', 'falkenried', 'bernina', 'kyoto', 'montana', 'new', drafted, ...Object.keys(makers)].includes(id);
 
 // Far more than the largest table needs, and little enough to draw at once
 const planLimits = { values: 60_000, reach: 50_000, lines: 300, corners: 100, bays: 80 };
@@ -404,8 +406,6 @@ export function compose(draft: Draft): Project {
     speed: clamp(setting.speed, 5, 200, 50),
     ambience: setting.ambience ?? 'meadow',
     ...(others.length ? { others } : {}),
-    prefer: [],
-    first: 'cottage',
     theme,
     bench: [number(mix(theme['case-2'], '#000000', 0.12)), number(mix(theme['case-3'], '#000000', 0.12))],
     look: {
@@ -421,11 +421,6 @@ export function compose(draft: Draft): Project {
           limit: round(Math.max(340, 2.6 * wide)),
           // On a phone, look along the table instead of across it.
           ...(half.x > 1.25 * half.z ? { upright: { fit: [round(half.x * 1.2), round(half.z * 1.62)], from: [0.63, 0.76, 0.16] } } : {}),
-        },
-        arrange: {
-          height: [round(2.6 * tall + 16), round(2.1 * wide), round(1.6 * wide)],
-          wide: [0, tableTop + 5, 0],
-          tall: [0, tableTop + 5, 0],
         },
         floor: tableTop + 0.54,
         ceiling: 43,

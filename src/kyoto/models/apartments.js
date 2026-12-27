@@ -1,6 +1,6 @@
 import { skins } from '../shared/skin.js';
 import { city } from '../shared/city.js';
-export const info = { kind: 'building', name: 'Apartment house', about: 'Four floors of balconies with bedding out to air', color: 0xb9b2a5, paints: [{ name: 'Tiles', color: 0x75675d }] };
+export const info = { kind: 'building', type: 'home', name: 'Apartment house', about: 'Four floors of balconies with bedding out to air', color: 0xb9b2a5, paints: [{ name: 'Tiles', color: 0x75675d }] };
 export default function (kit) {
   const b = kit.batch('Apartments'), S = skins(kit), C = city(kit), { satin, metal, matte } = kit.finish, w = 16, d = 8.4, n = 4, fh = 2.9, h = n * fh + 0.4, f = d / 2, r = kit.random(12);
   kit.wall(b, 0x8f8c85, [0, 0.1, 0.4], [w + 1, 0.2, d + 3], S.granite);

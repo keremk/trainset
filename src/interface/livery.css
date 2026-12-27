@@ -209,6 +209,9 @@ button:disabled {
   cursor: text;
   user-select: text;
 }
+input {
+  text-overflow: ellipsis;
+}
 input::placeholder {
   color: var(--mute);
   opacity: 1;
@@ -482,45 +485,6 @@ ui-slider-thumb {
 ui-slider-thumb:has(:focus-visible) {
   outline: 3px solid var(--lining);
   outline-offset: 3px;
-}
-
-/* Models stand in a lit display case. Portraits are drawn standing on their
-   lower edge, so they rest on the floor of any case. */
-.case {
-  position: relative;
-  display: block;
-  border-radius: 14px;
-  background:
-    linear-gradient(transparent 76%, var(--floor) 76%),
-    radial-gradient(86% 92% at 50% 34%, var(--case-1), var(--case-2) 52%, var(--case-3));
-  box-shadow:
-    0 0 0 4px var(--rim),
-    inset 0 6px 12px #00000040;
-  transition: box-shadow 0.15s;
-}
-.case img {
-  position: absolute;
-  bottom: 14%;
-  left: 5%;
-  width: 90%;
-  height: 82%;
-  object-fit: contain;
-  object-position: 50% 100%;
-  pointer-events: none;
-  filter: drop-shadow(0 4px 2px #00000059);
-  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.case img:not([src]) {
-  visibility: hidden;
-}
-:is(button, a):hover > .case img {
-  transform: translateY(-3px) scale(1.025);
-}
-[aria-pressed='true'] > .case {
-  box-shadow:
-    0 0 0 4px var(--rim),
-    0 0 0 7px var(--act),
-    inset 0 6px 12px #00000040;
 }
 
 /* Safari shows the root beside the loading screen until the page has its full width. */

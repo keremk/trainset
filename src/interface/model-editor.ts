@@ -1,5 +1,5 @@
-import { catalog, isVehicle, isEngine } from '../railway/catalog.ts';
-import { choiceList, catalogKey, modelDescription, modelName } from '../railway/choices.ts';
+import { catalog, isVehicle, isEngine, listed } from '../railway/catalog.ts';
+import { catalogKey, layoutChoices, modelDescription, modelName } from '../railway/choices.ts';
 import {
   millimetres,
   copyItem,
@@ -9,9 +9,13 @@ import {
   type Edit,
   type Workshop,
 } from '../railway/layout.ts';
+import { setOf } from '../catalog/sets.ts';
+import type { LayoutModels } from '../catalog/layout-models.ts';
+import { tile, type Draw } from '../catalog/tile.ts';
+import { productNote, productOf } from '../maerklin/products.ts';
 import { dimensions } from '../world/plots.ts';
+import { setTitle } from '../railway/projects.ts';
 import type { Studio } from '../render/studio.ts';
-import type { Portraits } from '../render/portraits.ts';
 import { FinishControls } from './finish-controls.ts';
 import { sameFinish } from '../railway/finish.ts';
 import type { UiDialogElement } from './controls.ts';
@@ -22,12 +26,15 @@ interface Callbacks {
   close: (edit?: Edit) => void;
   toast: (message: string) => void;
   place: (item: Item) => void;
+  ready: (model: string, then: () => void) => void;
 }
+
+const escaped = (text: string) => new Option(text).innerHTML;
 
 export class ModelEditor {
   private db: Workshop;
   private studio: Studio;
-  private portraits: Portraits;
+  private draw: Draw;
   private hooks: Callbacks;
   private draft!: Item;
   private start!: Item;
@@ -44,10 +51,12 @@ export class ModelEditor {
   private save = $<UiDialogElement>('save-dialog');
   private discard = $<UiDialogElement>('discard-dialog');
 
-  constructor(db: Workshop, studio: Studio, portraits: Portraits, hooks: Callbacks) {
+  private models: LayoutModels;
+  constructor(db: Workshop, models: LayoutModels, studio: Studio, draw: Draw, hooks: Callbacks) {
     this.db = db;
+    this.models = models;
     this.studio = studio;
-    this.portraits = portraits;
+    this.draw = draw;
     this.hooks = hooks;
     $('back-to-layout').onclick = () => this.leave(() => hooks.close());
     $('finish-tab').onclick = () => this.tab(true);
@@ -69,7 +78,7 @@ export class ModelEditor {
     const end = () => {
       this.editing = undefined;
     };
-    this.controls = new FinishControls(studio, portraits, {
+    this.controls = new FinishControls(studio, draw, {
       change: (item, field) => this.change(item, field),
       select: () => this.tab(true),
       draw: hooks.redraw,
@@ -89,7 +98,7 @@ export class ModelEditor {
         this.db.commit({ type: 'save', item: this.draft, name: this.name.value });
         this.saved = this.draft;
         this.save.open = false;
-        this.hooks.toast('Saved “' + this.name.value.trim() + '” to My variants');
+        this.hooks.toast('“' + this.name.value.trim() + '” is now among your models');
         this.others();
       } catch (error) {
         $('save-error').textContent = (error as Error).message;
@@ -102,15 +111,12 @@ export class ModelEditor {
       const el = $('other-models'),
         rest = el.scrollWidth - el.scrollLeft - el.clientWidth;
       if (el.scrollWidth <= el.clientWidth + 1) {
-        const all = choiceList(this.db).filter(
+        const all = layoutChoices(this.db, this.models).filter(
           (o) => catalog[o.model].kind === catalog[this.draft.model].kind,
         );
         const next =
           (all.findIndex((o) => o.id === (this.variant ?? catalogKey(this.draft))) + 1) % all.length;
-        const button = Array.from(el.querySelectorAll('button')).find(
-          (b) => b.dataset.entry === all[next].id,
-        );
-        button?.click();
+        el.querySelector<HTMLElement>(`[data-entry="${CSS.escape(all[next].id)}"] button`)?.click();
       } else
         el.scrollTo({
           left: rest > 3 ? el.scrollLeft + el.clientWidth * 0.86 : 0,
@@ -194,23 +200,18 @@ export class ModelEditor {
     const list = $('other-models'),
       kind = catalog[this.draft.model].kind;
     list.replaceChildren();
-    const choices = choiceList(this.db).filter(
+    const choices = layoutChoices(this.db, this.models).filter(
       (o) => catalog[o.model].kind === kind && o.id !== (this.variant ?? catalogKey(this.draft)),
     );
     $('other-heading').textContent = 'Other ' + (kind === 'People' ? 'figures' : kind.toLowerCase());
     for (const other of choices) {
-      const b = document.createElement('button');
-      b.innerHTML = '<span class="case"><img alt=""></span><span class="name"></span>';
-      b.dataset.entry = other.id;
-      b.querySelector('.name')!.textContent = other.name;
-      b.title = other.name;
-      b.onclick = () =>
+      const t = tile(other, 78, this.draw);
+      t.querySelector('button')!.onclick = () =>
         this.leave(() => {
           const target = this.db.current.train.find((c) => c.id === this.target?.id);
-          this.open(other, target, this.at);
+          this.hooks.ready(other.model, () => this.open(other, target, this.at));
         });
-      this.portraits.fill(b.querySelector('img')!, other);
-      list.append(b);
+      list.append(t);
     }
     list.scrollLeft = 0;
     this.resize();
@@ -249,31 +250,34 @@ export class ModelEditor {
     const edit = this.command();
     const applying = edit?.type === 'finish';
     $('editing').textContent = !edit
-      ? 'Add to my layout'
+      ? 'Paint this model'
       : applying
         ? 'Editing this ' + noun
         : edit.type === 'insert'
-          ? 'Add to my train'
-          : 'Replace ' + (isEngine(item.model) ? 'locomotive' : modelName(target!).toLowerCase());
+          ? 'Paint this model'
+          : 'Replace ' + (isEngine(item.model) ? 'locomotive' : modelName(target!));
     $('model-name').textContent = item.name ?? modelName(item);
-    $('trail').textContent =
-      (staticCopy || target === item ? 'On layout' : 'Catalog') + '    /    ' + kind;
-    $('number-control').hidden = !isVehicle(item.model);
+    // Models from files have no plate for a number of your own.
+    $('number-control').hidden = !isVehicle(item.model) || listed.has(item.model);
     const apply = $<HTMLButtonElement>('apply-model');
     apply.textContent = !edit
-      ? 'Place on layout'
+      ? 'Place on the layout'
       : applying
         ? 'Apply to this ' + noun
         : edit.type === 'insert'
-          ? 'Add to train'
-          : 'Replace ' + (isEngine(item.model) ? 'locomotive' : modelName(target!).toLowerCase());
+          ? 'Add to the train'
+          : 'Replace ' + (isEngine(item.model) ? 'locomotive' : modelName(target!));
     $('forget-variant').hidden = !this.variant;
+    $('trail').textContent = (staticCopy ? 'On the table' : target === item ? 'In the train' : 'Your models') + '    /    ' + kind;
     this.studio.open(this.draft, target?.id);
     this.controls.open(this.draft);
     const rows = [
       ['Scale', 'H0 · 1:87'],
-      ['Source', 'Falkenried original'],
+      ['From', escaped(setTitle(setOf(item.model)))],
     ];
+    const product = productOf(item.model);
+    if (product)
+      rows.push(['Article', product.article], ['Railway', product.railway], ['Era', product.era]);
     if ('length' in spec)
       rows.splice(
         1,
@@ -302,7 +306,8 @@ export class ModelEditor {
       modelDescription(item) +
       '</p><dl>' +
       rows.map(([a, b]) => '<div><dt>' + a + '</dt><dd>' + b + '</dd></div>').join('') +
-      '</dl><p>Approximate dimensions. Fit with real products is unverified.</p>';
+      '</dl>' +
+      (product ? productNote(product) : '<p>Approximate dimensions. Fit with real products is unverified.</p>');
     this.tab(true);
     this.update();
     this.others();

@@ -1,7 +1,7 @@
-import { roof } from '../shared/roof.js';
+import { roof, tiles } from '../shared/roof.js';
 import { skins, ink } from '../shared/skin.js';
 import { bracket } from '../shared/temple.js';
-export const info = { kind: 'building', name: 'Bell tower', about: 'Bronze temple bell with its striking log under a heavy tiled roof', color: 0x5a4431, paints: [{ name: 'Roof tiles', color: ink.tileDark }] };
+export const info = { kind: 'building', type: 'worship', name: 'Bell tower', about: 'Bronze temple bell with its striking log under a heavy tiled roof', color: 0x5a4431, paints: [{ name: 'Roof tiles', colors: tiles(ink.tileDark) }] };
 export default function (kit) {
   const b = kit.batch('Bell tower'), S = skins(kit), wood = 0x5a4431;
   kit.wall(b, ink.stone, [0, 0.5, 0], [5.2, 1, 5.2], kit.finish.stone);

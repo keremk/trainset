@@ -19,6 +19,7 @@ import {
 
 function snowSkin() {
   const m = new T.MeshStandardMaterial({ roughness: 0.88, vertexColors: true });
+  m.userData.snow = 1;
   m.onBeforeCompile = (shader) => {
     const vars = 'varying vec3 alpinePoint; varying float alpineUp;\n';
     shader.uniforms.alpineNoise = { value: grain };

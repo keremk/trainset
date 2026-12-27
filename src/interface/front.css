@@ -1,0 +1,580 @@
+/* Build. The table fills the page on one WebGL canvas behind this. The models for the layout stand
+   free in front of it, on the color of the layout. */
+#railway {
+  position: fixed;
+}
+#railway.building {
+  cursor: grab;
+}
+#railway.building:active {
+  cursor: grabbing;
+}
+#railway.holding {
+  cursor: move;
+}
+#railway.holding.blocked {
+  cursor: not-allowed;
+}
+#workshop {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: var(--bar) minmax(0, 1fr);
+  /* Not "hidden": focus on a model that has stepped aside would scroll the whole page. */
+  overflow: clip;
+  pointer-events: none;
+  isolation: isolate;
+}
+#board-view {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+#board-window {
+  position: absolute;
+  inset: 0;
+}
+.bar-tools .word {
+  padding: 0 14px;
+  font-weight: 620;
+}
+
+#front {
+  --h: 142px;
+  position: absolute;
+  z-index: 10;
+  inset: auto 0 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  color: var(--ink);
+  user-select: none;
+  transition:
+    translate 0.4s var(--ease),
+    opacity 0.3s;
+}
+#front::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -46px 0 0;
+  background:
+    radial-gradient(56% 58% at 50% 56%, color-mix(in srgb, var(--g0) 86%, transparent), transparent),
+    var(--g2);
+  mask: linear-gradient(transparent, #0003 34px, #000b 82px, #000 128px);
+}
+/* With a model in the hand the others step aside. */
+.carrying #front {
+  translate: 0 calc(100% - 64px);
+}
+.carrying #front * {
+  pointer-events: none;
+}
+.carrying .row {
+  opacity: 0.25;
+}
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0 34px;
+  min-height: calc(26px + var(--h) + 48px);
+  padding: 26px max(60px, var(--cut-r)) 0 max(60px, var(--cut-l));
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  transition: opacity 0.3s;
+  mask: linear-gradient(90deg, transparent, #000 60px calc(100% - 60px), transparent);
+}
+.row.few {
+  justify-content: center;
+}
+.row .model > button:first-child {
+  cursor: grab;
+  /* Up is for pulling a model onto the table. */
+  touch-action: pan-x;
+}
+.row .about {
+  position: absolute;
+  top: calc(var(--at) - 14px);
+  right: -12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--g2) 82%, transparent);
+  opacity: 0;
+}
+.row .model:hover .about,
+.row .about:focus-visible {
+  opacity: 1;
+}
+.row .about:hover {
+  background: var(--g2);
+}
+#row-back,
+#row-on {
+  position: absolute;
+  z-index: 2;
+  top: calc(26px + var(--h) * 0.45);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--body);
+  box-shadow: 0 4px 16px #0006;
+  pointer-events: auto;
+}
+#row-back {
+  left: max(var(--cut-l), 14px);
+}
+#row-on {
+  right: max(var(--cut-r), 14px);
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 64px;
+  padding: 0 max(var(--cut-r), 22px) 0 max(var(--cut-l), 22px);
+  pointer-events: auto;
+}
+.types {
+  display: flex;
+  min-width: 0;
+  margin-left: 8px;
+  padding-left: 12px;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  border-left: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.types.long {
+  mask: linear-gradient(90deg, #000 calc(100% - 44px), transparent);
+}
+.types button {
+  flex: none;
+  height: 44px;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: var(--quiet);
+  font-size: 14px;
+  font-weight: 540;
+}
+.types button:hover {
+  color: var(--ink);
+  background: none;
+}
+.types [aria-pressed='true'] {
+  color: var(--ink);
+  font-weight: 640;
+}
+
+/* The train that is being put together */
+#coupled {
+  position: relative;
+  height: 0;
+  transition: height 0.35s var(--ease);
+}
+.car {
+  position: absolute;
+  display: block;
+  pointer-events: auto;
+  touch-action: pan-y;
+  transition:
+    left 0.45s var(--ease),
+    top 0.45s var(--ease),
+    filter 0.15s;
+}
+.car:is(:hover, :active) {
+  background: none;
+  transform: none;
+}
+.car:hover {
+  filter: brightness(1.12);
+}
+.car[aria-pressed='true'] {
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 5px #fffc);
+}
+.car img {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
+/* Nothing yet, instead of an empty frame, while a picture is being drawn */
+.car img:not([src]) {
+  visibility: hidden;
+}
+.car.in {
+  animation: couple 0.55s var(--ease);
+}
+@keyframes couple {
+  from {
+    translate: 140px -6px;
+    opacity: 0;
+  }
+}
+.tail {
+  position: absolute;
+  color: var(--quiet);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.joint {
+  position: absolute;
+  z-index: 90;
+  bottom: 2px;
+  width: 4px;
+  height: calc(100% - 8px);
+  border-radius: 2px;
+  background: var(--act);
+}
+.ghost {
+  position: fixed;
+  z-index: 60;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.ghost b {
+  display: none;
+}
+
+/* Beside what is chosen on the table or in the train */
+#tag {
+  position: absolute;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  padding: 5px;
+  translate: -50% -100%;
+  border-radius: 13px;
+  color: var(--letter);
+  background: var(--body);
+  box-shadow: 0 10px 30px #0008;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+#tag b {
+  max-width: 260px;
+  padding: 0 10px 0 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 640;
+}
+#tag button {
+  height: 38px;
+  min-width: 38px;
+  padding: 0 13px;
+  border-radius: 9px;
+  font-weight: 600;
+}
+#tag button:has(svg) {
+  padding: 0 9px;
+}
+#tag .go {
+  color: var(--on);
+  background: var(--act);
+}
+#tag .go:hover {
+  background: color-mix(in srgb, var(--act) 86%, #fff);
+}
+/* The name of what the mouse points at */
+#label {
+  position: absolute;
+  z-index: 10;
+  width: max-content;
+  max-width: 260px;
+  padding: 5px 12px;
+  overflow: hidden;
+  translate: -50% -100%;
+  border-radius: 10px;
+  color: var(--letter);
+  background: var(--body);
+  box-shadow: 0 4px 14px #0007;
+  font-size: 15px;
+  font-weight: 620;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#rotation-handle {
+  position: absolute;
+  z-index: 11;
+  width: 42px;
+  height: 42px;
+  margin: -21px 0 0 -21px;
+  border-radius: 50%;
+  color: var(--letter);
+  background: var(--body);
+  box-shadow: 0 6px 18px #0008;
+  touch-action: none;
+  cursor: grab;
+  pointer-events: auto;
+}
+#rotation-handle:active {
+  cursor: grabbing;
+}
+#whole-table {
+  position: absolute;
+  z-index: 11;
+  top: 16px;
+  left: max(var(--cut-l), 16px);
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  color: var(--letter);
+  background: var(--body);
+  box-shadow: 0 4px 16px #0006;
+  pointer-events: auto;
+}
+#say {
+  position: fixed;
+  z-index: 50;
+  top: calc(var(--bar) + 20px);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: max-content;
+  /* Beside the button for the whole table */
+  max-width: calc(100vw - 2 * (max(var(--cut-l), 16px) + 86px));
+  padding: 12px 20px;
+  translate: -50%;
+  border-radius: 24px;
+  color: var(--letter);
+  background: var(--body);
+  box-shadow: 0 12px 34px #0007;
+  font-weight: 600;
+  pointer-events: auto;
+}
+#say button {
+  flex: none;
+  margin: -6px -12px -6px 0;
+  padding: 6px 12px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 45%, transparent);
+  font-weight: 660;
+}
+#storage-warning {
+  position: fixed;
+  z-index: 40;
+  top: calc(var(--bar) + 8px);
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 10px 18px;
+  translate: -50%;
+  border-radius: 14px;
+  color: var(--warn);
+  background: var(--raise);
+  box-shadow: var(--lift);
+  font-weight: 600;
+  text-align: center;
+}
+
+/* Everything for the layout slides up over the table. */
+.sheet {
+  --pad: 44px;
+  --lead: color-mix(in srgb, var(--g1) 72%, var(--g2));
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: color-mix(in srgb, var(--ink) 34%, transparent) transparent;
+  color: var(--ink);
+  background: radial-gradient(90% 70% at 50% 34%, var(--g0), var(--g1) 52%, var(--g2));
+  visibility: hidden;
+  translate: 0 103%;
+  user-select: none;
+  pointer-events: auto;
+  transition:
+    translate 0.5s var(--ease),
+    visibility 0s 0.5s;
+}
+.browsing .sheet {
+  visibility: visible;
+  translate: 0 0;
+  transition: translate 0.5s var(--ease);
+}
+.sheet .in {
+  max-width: 1500px;
+  margin: auto;
+  padding: 0 max(var(--cut-r), var(--pad)) 90px max(var(--cut-l), var(--pad));
+}
+.flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 84px;
+}
+.flow .group {
+  max-width: 100%;
+}
+
+@media (max-width: 1390px) {
+  .types {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .bar-tools .word {
+    display: none;
+  }
+}
+@media (hover: none) {
+  .row .about {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  #front {
+    --h: 104px;
+  }
+  .tail {
+    display: none;
+  }
+  .row {
+    gap: 0 24px;
+    padding: 20px 24px 0;
+    min-height: calc(20px + var(--h) + 48px);
+    mask: none;
+  }
+  #row-back,
+  #row-on,
+  .line .kinds small {
+    display: none;
+  }
+  .line {
+    gap: 0;
+    height: 62px;
+    padding: 0 8px;
+  }
+  .line .pill {
+    padding: 0 12px;
+  }
+  .line .pill span {
+    display: none;
+  }
+  /* Only the magnifier, until it's used */
+  .line .find:not(.filled, :focus-within) {
+    width: 44px;
+    padding: 0 12px;
+    background: none;
+  }
+  .line .find:not(.filled, :focus-within) input {
+    width: 0;
+    opacity: 0;
+  }
+  .line:has(.find:is(.filled, :focus-within)) .kinds {
+    display: none;
+  }
+  .line .find:is(.filled, :focus-within) {
+    flex: 1;
+  }
+  /* The handle beside the model turns it both ways. */
+  /* There is no pointer to rest on a model here, so its name is a tab above the actions. */
+  #tag b {
+    position: absolute;
+    bottom: calc(100% - 4px);
+    left: 12px;
+    padding: 4px 12px;
+    border-radius: 10px 10px 0 0;
+    background: var(--body);
+    font-size: 14px;
+  }
+  #tag .spare {
+    display: none;
+  }
+  #tag {
+    gap: 0;
+  }
+  #tag button {
+    padding: 0 clamp(5px, 2.3vw, 13px);
+    font-size: clamp(14px, 4vw, 16px);
+  }
+  #whole-table {
+    top: 13px;
+    left: 12px;
+  }
+  .sheet {
+    --pad: 18px;
+  }
+  .flow {
+    gap: 0;
+  }
+  #say {
+    top: calc(var(--bar) + 66px);
+    max-width: calc(100vw - 28px);
+  }
+}
+@media (max-width: 1160px) {
+  .sheet .sizes {
+    display: none;
+  }
+}
+@media (max-width: 1000px) {
+  .line .find,
+  .sheet .find {
+    flex: 0 1 210px;
+    min-width: 44px;
+  }
+  .sheet .lead .pill span {
+    display: none;
+  }
+}
+@media (max-width: 370px) {
+  .line {
+    padding: 0 4px;
+  }
+  .line .kinds {
+    gap: 0;
+  }
+  .line .kinds button {
+    padding: 0 5px;
+    font-size: 15px;
+  }
+  .line .pill {
+    padding: 0 9px;
+  }
+  .line .find:not(.filled, :focus-within) {
+    width: 36px;
+    min-width: 36px;
+    padding: 0 9px;
+  }
+}
+@media (max-height: 540px) {
+  #front::before {
+    inset-block: -20px 0;
+    mask: linear-gradient(transparent, #000b 40px, #000 70px);
+  }
+  .row {
+    gap: 0 24px;
+    padding-top: 10px;
+    min-height: calc(10px + var(--h) + 24px);
+  }
+  .row .model b {
+    -webkit-line-clamp: 1;
+    margin-top: 4px;
+    font-size: 13px;
+  }
+  #row-back,
+  #row-on {
+    top: calc(var(--h) * 0.4);
+  }
+  .line {
+    height: 48px;
+  }
+  .line .pill,
+  .line .find {
+    height: 38px;
+  }
+  .line .kinds button {
+    height: 40px;
+  }
+  .tail {
+    display: none;
+  }
+  #say {
+    top: calc(var(--bar) + 8px);
+    padding-block: 9px;
+  }
+}

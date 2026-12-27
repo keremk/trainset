@@ -1,7 +1,7 @@
 import { winter, garland } from '../shared/winter.js';
 import { folk } from '../shared/folk.js';
 import { joined } from '../shared/joined.js';
-export const info = { kind: 'building', name: 'Reindeer carousel', about: 'Wooden reindeer and horses under a striped roof', color: 0xb3261f, paints: [{ name: 'Gold', color: 0xd9a63a }] };
+export const info = { kind: 'building', type: 'fun', name: 'Reindeer carousel', about: 'Wooden reindeer and horses under a striped roof', color: 0xb3261f, paints: [{ name: 'Gold', color: 0xd9a63a }] };
 export default function (kit) {
   const b = joined(kit, 'Carousel'), F = winter(kit);
   // The whole platform turns, and every other animal goes up and down on its pole.

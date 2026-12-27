@@ -1,6 +1,6 @@
 import { winter } from '../shared/winter.js';
 import { joined } from '../shared/joined.js';
-export const info = { kind: 'building', name: 'Big wheel', about: 'Lit wheel that turns, with fourteen covered cabins', color: 0xf0ece2, paints: [{ name: 'Cabins', color: 0xb3261f }] };
+export const info = { kind: 'building', type: 'fun', name: 'Big wheel', about: 'Lit wheel that turns, with fourteen covered cabins', color: 0xf0ece2, paints: [{ name: 'Cabins', color: 0xb3261f }] };
 export default function (kit) {
   const b = joined(kit, 'Big wheel'), F = winter(kit), { boards, enamel, steel } = kit.finish, { TAU } = kit;
   const white = 0xf0ece2, red = 0xb3261f, gold = 0xd9a63a, R = 6.6, hub = 8.95, n = 14, dz = 0.75;

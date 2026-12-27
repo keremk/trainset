@@ -1,7 +1,7 @@
 // Turn a finished layout into a starter that is part of the app. "Export layout" in the
 // app gives the zip. The scenery goes to src/<id>, the project to src/project/<id>.ts:
 //   node tools/starter.mjs <file.zip> <id> "Name of the track" "One sentence about the track"
-// Then list it in src/railway/projects.ts. The tests name everything else that is missing.
+// Then list it in src/railway/projects.ts and run pnpm catalog <id>, which adds its models to the catalog. The tests name everything else that is missing.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { compose, draftId, readDraft } from '../src/project/draft.ts';
@@ -15,7 +15,7 @@ const quote = (text) =>
   text.includes("'") && !text.includes('"') ? JSON.stringify(text) : "'" + JSON.stringify(text).slice(1, -1).replace(/\\"/g, '"').replaceAll("'", "\\'") + "'";
 export function write(value, indent = '', path = '', lead = 0) {
   // Vehicles that come with the scenery files
-  if (typeof value === 'string') return /service\.\d+$/.test(path) && value.startsWith('made/') ? `made(${quote(value.slice(5))})` : quote(value);
+  if (typeof value === 'string') return /service\.\d+$/.test(path) && value.startsWith('made/') ? `own(${quote(value.slice(5))})` : quote(value);
   if (typeof value === 'number' && value > 255 && Number.isInteger(value) && colored.test(path))
     return '0x' + value.toString(16).padStart(6, '0');
   if (typeof value === 'number') return String(+value.toFixed(6));
@@ -60,7 +60,7 @@ import type { PiecePlan, Project } from './format.ts';
 import type { VehicleId } from '../railway/catalog.ts';
 
 // Vehicles that come with the scenery files
-const made = (name: string) => ('made/' + name) as VehicleId;
+const own = (name: string) => ('${id}/' + name) as VehicleId;
 const track: PiecePlan = ${write(track)};
 
 export const ${name}: Project = ${write({ ...settings, track: 0 })};

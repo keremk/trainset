@@ -12,7 +12,7 @@ Use `pnpm dev` for the local links. The same query strings work after the name o
 2. Select **Crossover** and **Trace route**. Drag the marker along the elevation profile. At the centre of the X, tap a rail and use **Other level**. There is no junction there. The change between lines takes place at the station.
 3. Choose **Show scenery**. In the overhead view, compare the exposed supports with the snowy banks and masonry viaduct. Switch to **Follow** and step forward three vehicles from the Allegra cab to the first panorama car. Use **Track plan** to return to the bare table.
 4. Choose **High siding**. If the panel says **Next route**, the last vehicle still needs to clear the switches. Let the train run or press **Go to approach** to reposition it. A siding run stops and reverses automatically.
-5. Choose **Build** to replace the engine, assemble a different train or add scenery. **On layout** lists the individual chalets, skiers and passengers. Select a skier to move or rotate it. **Restore starting layout** only resets the active layout.
+5. Choose **Build** to replace the engine, assemble a different train or add scenery. Click a skier on the table to move or turn it. **Restore starting layout** only resets the active layout.
 
 | View | What to look for |
 | --- | --- |
@@ -28,7 +28,7 @@ The starter train has a three-part red Allegra, a first-class panorama car and a
 
 | Suggested service | Assemble it in Build |
 | --- | --- |
-| Bernina tourist service | Allegra ABe 8/12 + Allegra centre car + Allegra driving car + Bernina Panorama 1 + Bernina Panorama 2 |
+| Bernina tourist service | Allegra ABe 8/12 + Allegra center car + Allegra driving car + Bernina Panorama 1 + Bernina Panorama 2 |
 | Regional | RhB Ge 4/4 III + two or more RhB Regio cars |
 | InterCity | SBB Re 460 + SBB IC2000 double-deck coaches |
 

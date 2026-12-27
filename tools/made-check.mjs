@@ -72,7 +72,7 @@ const cases = {
     assert.deepEqual(report.problems, []);
     assert.deepEqual(black, [], 'Triangles with a corner without a normal');
     for (const id of [layout, ...(layout.others ?? [])].flatMap((train) => train.service ?? []))
-      if (id.startsWith('made/')) assert.ok(models.includes(id.slice(5)), id);
+      if (id.startsWith(layout.id + '/')) assert.ok(models.includes(id.slice(layout.id.length + 1)), id);
     assert.ok(report.drawn.calls < 750, 'Draw calls: ' + report.drawn.calls);
   }]])),
   'the example of the motion guide': [small, examples, ({ report, models, placed }) => {
@@ -322,6 +322,7 @@ export default function (kit) {
       'a part inside itself': attempt((_, m) => (m[0].inside = 0)),
       'a way without an end': attempt((_, m) => (m.find((o) => o.travel).travel.length = Infinity)),
       'smoke that is nowhere': attempt((w) => (w.drifts[0].points[1] = NaN)),
+      'a part on a truck that is not there': attempt((w) => JSON.stringify(w, (k, v) => (v && typeof v === 'object' && 'geometry' in v ? ((v.truck = 2), v) : v))),
       'too much in the air': attempt((w) => (w.drifts[0].points = new Float32Array(4e6))),
     };
   }, { ...small, files: examples });

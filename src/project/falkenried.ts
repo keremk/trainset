@@ -21,8 +21,6 @@ export const falkenried: Project = {
   visitor: { service: ['branch', 'coach', 'coach'], speed: 18 },
   names: ['Goods train', 'Branch train'],
   ambience: 'meadow',
-  prefer: [],
-  first: 'cottage',
   theme: {
     body: '#1d3f2c',
     band: '#1d3f2c',
@@ -41,7 +39,6 @@ export const falkenried: Project = {
     on: '#17301f',
     tint: '#f2ca5c',
     rim: '#08130c',
-    floor: '#2c4934',
     'case-1': '#8aa58c',
     'case-2': '#557660',
     'case-3': '#36573f',

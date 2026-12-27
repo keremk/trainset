@@ -56,6 +56,9 @@ kit.put('nurse', { walk: { path: way, right: 0.5 }, start: 0.6 }); // starts fur
 
 `farmer` can be a figure from `kit.figure({ stance: [0.1, 0, 0] })` with nothing in the hands, or `passenger` from the app.
 
+Skaters, riders and animals walk like this too: any `person` model whose moving parts use `step`. The owner can choose and move all of them,
+and they take their way along.
+
 Anything else travels with `does: 'travel'` in a batch of `landscape.js`. Draw it around 0, 0, 0, with its front towards +z:
 
 - `path`: from `kit.path`, or a list of `[x, y, z]`. With `[x, z]` it follows the ground. `closed: true` for a circle.

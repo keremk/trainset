@@ -3,7 +3,7 @@ import { cowboy, lady } from '../shared/people.js';
 import { dog } from '../shared/animals.js';
 
 export const info = {
-  kind: 'building',
+  kind: 'building', type: 'home',
   name: 'Log ranch house',
   about: 'Lodgepole logs with white chinking, a stone chimney and a long porch',
   color: 0x7a5a3c,

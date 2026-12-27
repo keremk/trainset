@@ -2,6 +2,10 @@ import { tabler } from './tabler.ts';
 
 const drawing = {
   ...tabler,
+  up: tabler.chevronUp,
+  left: tabler.rotate,
+  right: '<path d="M19.95 11a8 8 0 1 0 -.5 4m.5 5v-5h-5"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.7v.1"/>',
   prev: '<path d="m15 6-6 6 6 6"/>',
   next: '<path d="m9 6 6 6-6 6"/>',
   free: '<ellipse cx="12" cy="12" rx="10" ry="4.3" transform="rotate(-34 12 12)"/><circle cx="12" cy="12" r="6.8"/><circle cx="19.3" cy="6.9" r="1.6" fill="currentColor"/>',
@@ -10,8 +14,8 @@ const drawing = {
   cab: '<path d="m8 3-5 18m13-18 5 18M6 17h12M7.5 12h9M9 8h6M10 5h4"/>',
   platform: '<path d="M2 9l10-6 10 6M5 8v12h14V8M9 20v-6h6v6"/><circle cx="12" cy="9" r="2"/>',
   piste: '<path d="m2 18 7-13 4 7 3-4 6 10H2Zm4-7 3 2 3-2m2 1 3 2 2-1"/>',
-  spot: '<path d="M3 8h4l2-3h6l2 3h4v11H3Z"/><circle cx="12" cy="13" r="3.6"/>',
   bridge: '<path d="M2 8h20M2 11h20M3 8V5m6 3V5m6 3V5m6 3V5M2 18c0-7 10-7 10 0 0-7 10-7 10 0M3 21h18"/>',
+  spot: '<path d="M3 8h4l2-3h6l2 3h4v11H3Z"/><circle cx="12" cy="13" r="3.6"/>',
   layout: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
   play: '<path stroke="none" fill="currentColor" d="M6.5 4.8q0-2 2-1l12 7q1.9 1.2 0 2.4l-12 7q-2 1-2-1Z"/>',
   pause:

@@ -1,9 +1,8 @@
 // Everyone and everything that moves by itself: people on a walk, koi in the pond.
-import { person } from './people.js';
-import { dressed } from './crowd.js';
+import { stand } from './crowd.js';
 
 // A walk there on one side of a way and back on the other, so that nobody meets anyone face to face.
-// "way" is a list of [x, z] or [x, y, z] in the middle of the way.
+// "way" is a list of [x, z] or [x, y, z] in the middle of the way. The road below it may be laid with slabs.
 export function there(kit, way, half) {
   const at = way.map((p) => (p.length === 3 ? p : [p[0], kit.y(p[0], p[1]) + 0.09, p[1]]));
   const side = (list) => list.map((p, i) => {
@@ -13,11 +12,10 @@ export function there(kit, way, half) {
   return [...side(at), ...side([...at].reverse())];
 }
 // People one behind the other on a walk. Two names in one place go side by side.
-export function promenade(kit, b, path, people, { speed = 0.85, start = 0, first = 0 } = {}) {
+export function promenade(kit, path, people, { speed = 0.85, start = 0, first = 0 } = {}) {
   people.forEach((who, i) => [who].flat().forEach((kind, k, all) => {
-    const look = dressed(kind, first + i * 2 + k), small = kind === 'child';
-    b.move({ does: 'travel', path, closed: true, speed, start: start + (i + 0.16 * Math.sin(i * 2.4)) / people.length, right: all.length > 1 ? (k - 0.5) * 0.66 : 0.18 * Math.sin(i * 1.7) }, () =>
-      person(kit, b, { ...look, prop: small || look.prop === 'phone' || look.prop === 'camera' ? undefined : look.prop, walk: true }));
+    const right = all.length > 1 ? (k - 0.5) * (kind === 'maiko' ? 1.56 : 0.72) : 0.18 * Math.sin(i * 1.7);
+    stand(kit, kind, { walk: { path, closed: true, speed, start: start + (i + 0.16 * Math.sin(i * 2.4)) / people.length, right } }, first + i * 2 + k);
   }));
 }
 // Koi that glide round a pond. "round" gives the way for a share of the pond's size: [x, y, z] at an angle.

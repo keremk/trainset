@@ -5,13 +5,16 @@ import { Batch, PI, TAU, clamp, lettering, random, smooth, texture, type V } fro
 import { granules, masonry, pebbles, timber } from '../world/materials.ts';
 import { person } from '../world/figures.ts';
 import type { Figure } from '../railway/figures.ts';
-import { catalog, isScenery, type ModelId } from '../railway/catalog.ts';
+import { builtIn, catalog, isScenery, type ModelId } from '../railway/catalog.ts';
+import { slots } from '../catalog/info.ts';
+import { partsFor } from '../railway/finish.ts';
+import { original } from '../railway/layout.ts';
 import { dimensions } from '../world/plots.ts';
 import { collector } from '../vehicles/swiss-gear.ts';
 import { finishes } from './finishes.ts';
 import { hull } from '../vehicles/swiss.ts';
 import { dress, night, time, type Dress } from './dress.ts';
-import { inside, Land, blend, noise, pathOf, rgb, soil, type GroundWish, type Leveled, type Paint, type Path } from './ground.ts';
+import { inside, Land, blend, noise, pathOf, paving, rgb, soil, type GroundWish, type Leveled, type Paint, type Path } from './ground.ts';
 import {
   door,
   fence,
@@ -35,8 +38,8 @@ import { drawGrass, drawTrees, regions, type Grown, type Tree, type Tuft } from 
 import type { Place, TrackView } from './track.ts';
 import { falling, flakes, pieces, smoke, type Drift } from '../motion/drift.ts';
 import type * as Air from '../motion/drift.ts';
-import { along, stride, travel, type Motion, type MotionWish, type Step, type TravelWish } from '../motion/motions.ts';
-import { finite, moves, type Moving, type Deck, type Lamp, type ModelInfo, type PlacedModel, type TrackStyle, type Trunk } from './wire.ts';
+import { along, nowhere, stride, travel, type Motion, type MotionWish, type TravelWish } from '../motion/motions.ts';
+import { finite, moves, type Moving, type Deck, type Lamp, type ModelInfo, type PlacedModel, type TrackStyle, type Truck, type Trunk } from './wire.ts';
 
 export interface Spot {
   x: number;
@@ -59,9 +62,12 @@ export interface PutWish {
   walk?: TravelWish['path'] | TravelWish;
   speed?: number;
   start?: number;
+  // Where the feet are, if it isn't on the land, a road or a deck
   y?: number;
   turn?: number;
   color?: Paint;
+  // Colors of its other painted parts, by their names in the model's file
+  paints?: Record<string, Paint>;
 }
 export interface ScatterWish {
   // Chance from 0 to 1 at a point
@@ -172,7 +178,7 @@ export class Kit {
   readonly hipRoof = hipRoof;
 
   readonly root = new T.Scene();
-  protected batches: [Batch, string, Moving?][] = [];
+  protected batches: [Batch, string, Moving?, Truck?][] = [];
   readonly notes = new Set<string>();
   readonly motions: Motion[] = [];
   readonly drifts: Drift[] = [];
@@ -183,10 +189,17 @@ export class Kit {
   }
 
   // Join many small pieces into a few meshes. Start one per thing that you build.
-  batch(name = 'Scenery') {
+  // On a vehicle that bends in the middle, "truck" says which truck carries it: 1 in front, -1 behind.
+  batch(name = 'Scenery', { truck }: { truck?: Truck } = {}) {
     const b = this.sheet();
-    this.batches.push([b, name]);
+    this.batches.push([b, name, undefined, this.carrier(truck)]);
     return b;
+  }
+  private carrier(truck?: Truck) {
+    if (truck === undefined) return;
+    if (truck !== 1 && truck !== -1) throw Error('truck is 1 for the front truck or -1 for the one behind.');
+    this.moves = true;
+    return truck;
   }
   protected sheet(motions = this.motions, ground?: (x: number, z: number) => number) {
     const b = new CheckedBatch();
@@ -199,10 +212,10 @@ export class Kit {
   // the axle or, on a rod, the crank pin. A wheel turns. A coupling rod goes round in a circle
   // and stays level. A link is the rod from the pin to the piston. A piston slides.
   moving(
-    wish: { x: number; y: number; radius: number; does?: Moving['does']; crank?: number; phase?: number; length?: number; rise?: number },
+    wish: { x: number; y: number; radius: number; does?: Moving['does']; crank?: number; phase?: number; length?: number; rise?: number; truck?: Truck },
     name = 'Moving part',
   ) {
-    const { x, y, radius, does = 'turn', crank = 0, phase = 0, length = 0, rise = 0 } = wish;
+    const { x, y, radius, does = 'turn', crank = 0, phase = 0, length = 0, rise = 0, truck } = wish;
     if (![x, y, radius, crank, phase, length, rise].every(Number.isFinite) || radius <= 0)
       throw Error('kit.moving needs x and y of the axle and the radius of the wheel, in metres.');
     if (!moves.includes(does)) throw Error('In kit.moving, does is one of: ' + moves.join(', ') + '.');
@@ -210,7 +223,7 @@ export class Kit {
     this.moves = true;
     if (does === 'link' && Math.abs(length) <= Math.abs(crank) + Math.abs(rise))
       throw Error('In kit.moving, a link needs its length, and it must be longer than crank and rise together.');
-    this.batches.push([b, name, { x, y, radius, does, crank, phase, length, rise }]);
+    this.batches.push([b, name, { x, y, radius, does, crank, phase, length, rise }, this.carrier(truck)]);
     return b;
   }
   add<O extends T.Object3D>(object: O, name?: string) {
@@ -310,8 +323,9 @@ export class Kit {
   }
   settle() {
     stride(this.motions);
-    for (const [batch, name, moving] of this.batches) {
+    for (const [batch, name, moving, truck] of this.batches) {
       const group = batch.build(this.root, name);
+      if (truck) for (const mesh of group.children) mesh.userData.carrier = truck;
       if (!moving) continue;
       group.position.set(moving.x, moving.y, 0);
       for (const mesh of group.children) mesh.userData.moving = moving;
@@ -330,9 +344,9 @@ export interface Taken {
   d: number;
   turn: number;
   y: number;
+  person: boolean;
   way?: ReturnType<typeof travel>;
 }
-const nowhere: Step = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, size: 1, walked: 0, pace: 0 };
 export class LandscapeKit extends Kit {
   readonly table;
   readonly track;
@@ -418,26 +432,55 @@ export class LandscapeKit extends Kit {
     const made = this.infos.get(model);
     if (made) return made.size;
     if (Object.hasOwn(catalog, model) && isScenery(model as ModelId)) return dimensions(model as never);
-    const known = [...this.infos.keys(), ...Object.keys(catalog).filter((id) => isScenery(id as ModelId))];
+    const known = [...this.infos.keys(), ...[...builtIn].filter((id) => isScenery(id as ModelId))];
     throw Error('There is no building or person "' + model + '". Use one of: ' + known.join(', '));
+  }
+  private lift?: { roads: number; at: (x: number, z: number) => number };
+  // Where somebody's feet are: people stand on top of a road.
+  private foot = (x: number, z: number) => {
+    if (this.under(x, z)) return this.y(x, z);
+    if (this.lift?.roads !== this.paths.length) this.lift = { roads: this.paths.length, at: paving(this.roads) };
+    return this.y(x, z) + this.lift!.at(x, z);
+  };
+  get roads() {
+    return this.paths.map(({ width, points }) => ({ width, points: points.map((p): [number, number] => [p.x, p.z]) }));
+  }
+  private partsPainted(model: string, paints: Record<string, Paint>): PlacedModel['paints'] {
+    const own = this.infos.get(model),
+      parts = own
+        ? own.paints.map(({ name }, i) => ({ id: slots[i], label: name }))
+        : partsFor({ ...original(model as ModelId) }).filter((p) => p.id !== 'body');
+    return Object.fromEntries(
+      Object.entries(paints).map(([name, color]) => {
+        const part = parts.find((p) => p.label.toLowerCase() === name.toLowerCase());
+        if (!part)
+          throw Error(
+            `"${model}" has no part named "${name}" to paint. ` +
+              (parts.length ? 'It has: ' + parts.map((p) => p.label).join(', ') + '.' : 'Name its parts in "paints" of its info.'),
+          );
+        return [part.id, hex(color)];
+      }),
+    );
   }
   // Stand a model on the land or a platform. The owner can move it later.
   put(model: string | Plot, wish?: PutWish) {
     const o = typeof model === 'string' ? { model, x: 0, z: 0, ...wish } : { ...model, ...wish };
     let way: ReturnType<typeof travel> | undefined;
+    const kind = this.infos.get(o.model)?.kind ?? (catalog[o.model as ModelId]?.kind === 'People' ? 'person' : 'building'),
+      height = kind === 'person' ? this.foot : this.y;
     if (o.walk) {
       // It sets off somewhere along its path.
       const more = 'path' in o.walk ? o.walk : { path: o.walk };
-      way = travel({ speed: o.speed, start: o.start, ...more }, this.y, 'walk');
+      way = travel({ speed: o.speed, start: o.start, ...more }, height, 'walk');
       const first = along(way, way.start * way.length, { ...nowhere });
       Object.assign(o, { x: first.x, z: first.z, turn: first.yaw });
+      wish = { ...wish, y: first.y };
     }
     const size = this.size(o.model),
-      own = this.infos.get(o.model),
-      kind = own?.kind ?? (catalog[o.model as ModelId].kind === 'People' ? 'person' : 'building');
+      own = this.infos.get(o.model);
     if (kind !== 'building' && kind !== 'person') throw Error('Only buildings and people can stand in the scenery.');
     const turn = o.turn ?? 0,
-      y = this.y(o.x, o.z);
+      y = wish?.y ?? height(o.x, o.z);
     const base = o.model.replace(/[^a-z]/gi, '').toLowerCase() || 'model';
     const n = (this.counts.get(base) ?? 0) + 1;
     this.counts.set(base, n);
@@ -449,9 +492,10 @@ export class LandscapeKit extends Kit {
       z: o.z,
       turn,
       ...(o.color === undefined ? {} : { color: hex(o.color) }),
+      ...(wish?.paints ? { paints: this.partsPainted(o.model, wish.paints) } : {}),
       ...(way ? { walk: way } : {}),
     });
-    this.taken.push({ name: own?.name ?? o.model, x: o.x, z: o.z, w: size[0], d: size[1], turn, y, ...(way ? { way } : {}) });
+    this.taken.push({ name: own?.name ?? o.model, x: o.x, z: o.z, w: size[0], d: size[1], turn, y, person: kind === 'person', ...(way ? { way } : {}) });
     return { x: o.x, y, z: o.z, turn };
   }
 
@@ -830,7 +874,7 @@ export class LandscapeKit extends Kit {
     const at = (x: number, z: number) => 'x ' + round(x) + ', z ' + round(z);
     for (const o of this.taken) if (o.way) problems.push(...this.walked(o, o.way.path));
     for (const o of this.taken) {
-      const person = Math.max(o.w, o.d) < 2.2,
+      const { person } = o,
         need = person ? 1.83 : 2.55;
       const c = Math.cos(o.turn),
         s = Math.sin(o.turn);
@@ -890,7 +934,7 @@ export class LandscapeKit extends Kit {
         return [name + ' walks into the way of trains at ' + at(i) + '. Keep the walk ' + round(1.6 + half) + ' m from the middle of the track.'];
       if (this.view.edge(x, z) < 0.3) return [name + ' walks off the table at ' + at(i) + '.'];
       if (this.pools.some((p) => y < p.y - 0.05 && inside(p.outline, x, z))) return [name + ' walks through the water at ' + at(i) + '.'];
-      const o = this.taken.find((t) => !t.way && Math.max(t.w, t.d) > 2.2 && Math.abs(t.y - y) < 2 && within(t, t.w, t.d, x, z, -0.2));
+      const o = this.taken.find((t) => !t.way && !t.person && Math.abs(t.y - y) < 2 && within(t, t.w, t.d, x, z, -0.2));
       if (o) return [name + ' walks through ' + o.name + ' at ' + at(i) + '.'];
     }
     return [];

@@ -2,7 +2,7 @@ import { wood, thing } from '../shared/western.js';
 import { cowboy } from '../shared/people.js';
 
 export const info = {
-  kind: 'building',
+  kind: 'building', type: 'work',
   name: 'Silver Lode mine',
   about: 'Timber headframe, a hoist house with a boiler and an ore bin',
   color: 0x6f5b45,

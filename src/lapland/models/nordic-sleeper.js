@@ -1,6 +1,6 @@
 import { auroraSides, underframe, NIGHT } from '../shared/aurora.js';
 import { winter } from '../shared/winter.js';
-export const info = { kind: 'wagon', name: 'Night train sleeper', about: 'Double-deck sleeping car with glowing windows', color: 0x14305e, paints: [{ name: 'Roof', color: 0x3c4148 }], length: 20, pivots: 13.6, axles: 4, axleSpan: 2.4, wheel: 0.46 };
+export const info = { kind: 'wagon', type: 'coach', name: 'Night train sleeper', about: 'Double-deck sleeping car with glowing windows', color: 0x14305e, paints: [{ name: 'Roof', color: 0x3c4148 }], length: 20, pivots: 13.6, axles: 4, axleSpan: 2.4, wheel: 0.46 };
 export default function (kit) {
   const b = kit.batch('Night train sleeper'), F = winter(kit), skin = kit.finish.paint, { satin, blackIron, glass, chrome, tinted } = kit.finish;
   const L = 9.72, W = 1.5;

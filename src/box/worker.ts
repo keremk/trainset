@@ -82,9 +82,11 @@ function describe(raw: unknown, file: string, root: T.Object3D): ModelInfo {
   const cab = Array.isArray(o.cab) ? o.cab : [];
   return {
     kind,
+    ...(typeof o.type === 'string' ? { type: words(o.type, 20, '') } : {}),
     name: words(o.name, 40, file.replace(/^models\/|\.js$/g, '')),
     about: words(o.about, 120, ''),
     color: color(o.color, 0xd8cdb8),
+    ...(Array.isArray(o.shades) ? { shades: o.shades.slice(0, 11).map((c) => color(c, 0x808080)) } : {}),
     paints: (Array.isArray(o.paints) ? o.paints : [])
       .slice(0, 3)
       .map((entry: { name?: unknown; color?: unknown; colors?: unknown }, i) => ({
@@ -354,6 +356,7 @@ async function build({ plan, places, files, unchecked }: Order): Promise<{ pack:
       fixtures: kit.fixtures,
       trunks: kit.trunks,
       water: kit.pools,
+      roads: kit.roads,
       lamps: kit.lamps,
       track: kit.style,
       report: {

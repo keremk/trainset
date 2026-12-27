@@ -1,6 +1,6 @@
 import { folk } from '../shared/folk.js';
 import { joined } from '../shared/joined.js';
-export const info = { kind: 'person', name: 'Visitor with bags', about: 'Strolls along with presents in paper bags', color: 0x9a3b34 };
+export const info = { kind: 'person', type: 'local', name: 'Visitor with bags', about: 'Strolls along with presents in paper bags', color: 0x9a3b34 };
 export default function (kit) {
   const b = joined(kit, 'Visitor');
   folk(kit, b, { size: 0.96, coat: 0x9a3b34, trousers: 0x3a3a44, hat: 0xece4d2, scarf: 0xece4d2, hair: 0x8a5a2c, longHair: true, hem: 0.44, mitts: 0xece4d2, handL: [0.32, 0.86, 0.1], handR: [-0.32, 0.86, 0.02], footL: [0.1, 0, 0.26], footR: [-0.1, 0.02, -0.24] });

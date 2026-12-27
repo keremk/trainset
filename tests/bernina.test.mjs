@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { catalog, swiss, isEngine, modelIds, isScenery } from '../src/railway/catalog.ts';
+import { builtIn, catalog, swiss, isEngine, modelIds, isScenery } from '../src/railway/catalog.ts';
 import { Workshop, original, initialLayout, readTrain, trainLength } from '../src/railway/layout.ts';
 import { track, railTop, consist, offsets, pose, truckPose } from '../src/railway/line.ts';
 import { activeProject, projects, startingTrain } from '../src/railway/projects.ts';
@@ -212,7 +212,9 @@ test('the L-shaped alpine table excludes the cutout, stream and rail cuts from p
   }
   for (const id of modelIds.filter(isScenery)) {
     const survey = plots.suggest(original(id), []);
-    assert.ok(!survey.issue, id + ' ' + survey.issue);
+    // The mountain leaves no room for some large buildings from other layouts.
+    if (builtIn.has(id)) assert.ok(!survey.issue, id + ' ' + survey.issue);
+    else assert.ok(!survey.issue || /no clear spot/.test(survey.issue), id + ' ' + survey.issue);
   }
   for (const z of [21, 29, 39, 47])
     assert.ok(plots.level(piste(z), z) > plots.level(piste(z + 2), z + 2));

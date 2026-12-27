@@ -1,7 +1,7 @@
 import { roof } from '../shared/roof.js';
 import { skins, ink } from '../shared/skin.js';
 import { shoji, railing, lattice } from '../shared/temple.js';
-export const info = { kind: 'building', name: 'Golden pavilion', about: 'Three-storey garden pavilion in gold leaf with a bronze phoenix', color: 0xc9952e, paints: [{ name: 'Timber', color: 0x4b3323 }, { name: 'Bark roof', color: 0x5f5140 }] };
+export const info = { kind: 'building', type: 'worship', name: 'Golden pavilion', about: 'Three-story garden pavilion in gold leaf with a bronze phoenix', color: 0xc9952e, paints: [{ name: 'Timber', color: 0x4b3323 }, { name: 'Bark roof', color: 0x5f5140 }] };
 export default function (kit) {
   const b = kit.batch('Pavilion'), S = skins(kit), gold = 0xc9952e, wood = 0x4b3323, white = 0xece5d4;
   const leaf = kit.material({ roughness: 0.36, metalness: 0.55, dress: { color: 'diffuseColor.rgb *= .86 + .24 * kNoise(floor(kPos.xy * 7. + kPos.zz * 7.)) * kSeen(.1) + .1 * kFbm(kPos.xy);', glow: 'totalEmissiveRadiance += diffuseColor.rgb * kNight * .2;' } });

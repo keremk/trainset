@@ -16,6 +16,11 @@ const center = new T.Vector3(),
   v = new T.Vector3(),
   delta = new T.Vector3();
 
+export interface Aim {
+  center: T.Vector3;
+  offset: T.Vector3;
+  fov: number;
+}
 type FollowShot = {
   heading: number;
   bearing: number;
@@ -64,7 +69,7 @@ export class Navigation {
   private positioned = false;
   private frames: Frame[] = [track(0)];
   private train: Train;
-  building = false;
+  private constructing = false;
   readonly bounds: { x: number; z: number };
   readonly cameras: Cameras;
   // Ground that can hide the train from a low camera
@@ -125,9 +130,18 @@ export class Navigation {
     c.zoomSpeed = 1.05;
     c.panSpeed = 0.89;
     c.screenSpacePanning = false;
-    c.addEventListener('start', () => {
-      this.touched = true;
+    // While building, a click is about a model. Only a drag that turns or moves the table, or the
+    // wheel, gives the camera to the user.
+    let grasp: { x: number; y: number } | undefined,
+      steering = false;
+    c.addEventListener('start', () => (this.building ? (steering = true) : this.own()));
+    c.addEventListener('end', () => (steering = false));
+    canvas.addEventListener('pointerdown', ({ clientX: x, clientY: y }) => (grasp = { x, y }));
+    canvas.addEventListener('pointermove', (e) => {
+      if (this.building && steering && grasp && Math.hypot(e.clientX - grasp.x, e.clientY - grasp.y) > 5) this.own();
     });
+    for (const end of ['pointerup', 'pointercancel']) window.addEventListener(end, () => (grasp = undefined));
+    canvas.addEventListener('wheel', () => this.building && this.own(), { passive: true });
     canvas.addEventListener('dblclick', (e) => this.inspect(e.clientX, e.clientY));
     canvas.addEventListener('pointerdown', (e) => {
       if (this.view === 'cab') {
@@ -168,6 +182,20 @@ export class Navigation {
     window.addEventListener('blur', () => this.panKeys.clear());
   }
 
+  // From now on the camera is where the user puts it.
+  private own() {
+    this.touched = true;
+    this.flight = undefined;
+  }
+  get building() {
+    return this.constructing;
+  }
+  set building(on: boolean) {
+    this.constructing = on;
+    // The wheel leads to what is under the pointer, so that it also gets to another part of the table.
+    this.controls.zoomToCursor = on;
+    this.panKeys.clear();
+  }
   resize(w: number, h: number) {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -295,17 +323,55 @@ export class Navigation {
     this.controls.update();
   }
 
+  // Move there without a cut
+  private flight?: { gone: number; from: Aim; to: Aim };
+  glide(center: T.Vector3, offset: T.Vector3, fov: number, quick = false) {
+    const { camera: cam, controls: c } = this,
+      from = { center: c.target.clone(), offset: cam.position.clone().sub(c.target), fov: cam.fov };
+    this.frameModel(center, offset, fov);
+    c.maxDistance = Math.max(c.maxDistance, offset.length() * 1.2);
+    cam.position.copy(center).add(offset);
+    c.update();
+    this.flight = undefined;
+    if (quick || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    this.flight = { gone: 0, from, to: { center: center.clone(), offset: offset.clone(), fov } };
+    this.fly(0);
+  }
+  private fly(dt: number) {
+    const { flight, camera: cam, controls: c } = this;
+    if (!flight) return;
+    flight.gone = Math.min(1, flight.gone + dt / 0.6);
+    const { from, to, gone } = flight,
+      t = 1 - (1 - gone) ** 3;
+    const range = from.offset.length() ** (1 - t) * to.offset.length() ** t;
+    c.target.lerpVectors(from.center, to.center, t);
+    v.copy(from.offset).normalize().lerp(delta.copy(to.offset).normalize(), t).setLength(range);
+    cam.position.copy(c.target).add(v);
+    cam.fov = from.fov + (to.fov - from.fov) * t;
+    cam.updateProjectionMatrix();
+    if (gone === 1) this.flight = undefined;
+  }
+  // Where the camera is or will be, to come back to it later
+  get aim(): Aim {
+    const { camera: cam, controls: c, flight } = this;
+    return flight?.to ?? { center: c.target.clone(), offset: cam.position.clone().sub(c.target), fov: cam.fov };
+  }
+
   key(code: string, down: boolean) {
     if (down) {
       if (this.view !== 'free' && this.view !== 'cab') this.mode('free');
+      if (this.building) this.own();
       this.panKeys.add(code);
-    } else this.panKeys.delete(code);
+      // On a Mac a key that is let go while Command is down never says so.
+    } else if (code.startsWith('Meta')) this.panKeys.clear();
+    else this.panKeys.delete(code);
   }
 
   mode(view: View, subject = 0) {
     const c = this.controls,
       cam = this.camera,
       was = this.view;
+    this.flight = undefined;
     // Flush damping when a user picks a fixed camera.
     c.enableDamping = false;
     c.update();
@@ -384,7 +450,7 @@ export class Navigation {
 
   // Use the camera for a picture from somewhere else, then give the owner their view back.
   borrow<R>(aspect: number, work: () => R): R {
-    const { camera: cam, controls: c, view, subject, touched, previous, trail, reach, pinned, building } = this,
+    const { camera: cam, controls: c, view, subject, touched, previous, trail, reach, pinned, constructing } = this,
       { cabPan, cabTilt, cabZoom, onChange } = this,
       axis = this.followAxis?.clone();
     const { fov, aspect: shape } = cam,
@@ -393,12 +459,12 @@ export class Navigation {
       turn = cam.quaternion.clone(),
       target = c.target.clone();
     this.onChange = () => {};
-    this.building = false;
+    this.constructing = false;
     cam.aspect = aspect;
     try {
       return work();
     } finally {
-      Object.assign(this, { view, subject, touched, previous, trail, reach, pinned, building });
+      Object.assign(this, { view, subject, touched, previous, trail, reach, pinned, constructing });
       Object.assign(this, { cabPan, cabTilt, cabZoom });
       Object.assign(this, { onChange, followAxis: axis });
       Object.assign(cam, { fov, aspect: shape });
@@ -449,8 +515,10 @@ export class Navigation {
     this.routeDistance = s;
     if (this.subject >= frames.length) this.subject = 0;
     const { position, distance } = this;
-    const horiz = (this.panKeys.has('KeyD') ? 1 : 0) - (this.panKeys.has('KeyA') ? 1 : 0);
-    const ahead = (this.panKeys.has('KeyW') ? 1 : 0) - (this.panKeys.has('KeyS') ? 1 : 0);
+    const pressed = (code: string) => (this.panKeys.has(code) ? 1 : 0);
+    const horiz = pressed('KeyD') - pressed('KeyA');
+    const ahead = pressed('KeyW') - pressed('KeyS');
+    const around = pressed('KeyE') - pressed('KeyQ');
     if (this.view === 'cab') {
       const { x, z, dx, dz } = position;
       cam.fov = (cam.aspect < 1 ? 79 : 68) + this.cabZoom;
@@ -495,6 +563,7 @@ export class Navigation {
       c.target.copy(center);
       this.previous = current;
     }
+    this.fly(dt);
     c.update();
     if (horiz || ahead) {
       cam.getWorldDirection(delta);
@@ -507,6 +576,10 @@ export class Navigation {
         .multiplyScalar(dt * (c.getDistance() * 0.517 + 2));
       c.target.add(delta);
       cam.position.add(delta);
+    }
+    if (around) {
+      v.subVectors(cam.position, c.target).applyAxisAngle(up, -1.3 * dt * around);
+      cam.position.copy(c.target).add(v);
     }
     const board = this.bounds;
     const tx = clamp(c.target.x, -board.x, board.x),

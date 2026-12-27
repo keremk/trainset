@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { catalog, modelIds } from '../src/railway/catalog.ts';
+import { builtIn, catalog, modelIds } from '../src/railway/catalog.ts';
 import { catalogChoices, catalogKey, modelName } from '../src/railway/choices.ts';
 import { figures } from '../src/railway/figures.ts';
 import {
@@ -28,13 +28,10 @@ const pose = { x: 5, y: 1, z: 25, yaw: 0.52 };
 test('the platform and winter figures are reusable from the catalog, even after the last one is removed', () => {
   const models = catalogChoices();
   assert.equal(new Set(models.map((m) => m.id)).size, models.length);
-  const people = models.filter((c) => catalog[c.model].kind === 'People');
-  assert.equal(
-    people.filter((c) => c.model !== 'skier' && c.model !== 'skiGuest').length,
-    Object.keys(figures).length,
-  );
-  assert.equal(people.filter((c) => c.model === 'skier').length, 1);
-  assert.equal(people.filter((c) => c.model === 'skiGuest').length, 1);
+  const people = models.filter((c) => catalog[c.model].kind === 'People' && builtIn.has(c.model));
+  const single = ['skier', 'skiGuest', 'cyclist', 'sheep', 'grazingSheep', 'lamb'];
+  assert.equal(people.filter((c) => !single.includes(c.model)).length, Object.keys(figures).length);
+  for (const id of single) assert.equal(people.filter((c) => c.model === id).length, 1);
   const platform = Object.entries(figures).map(([id, f]) => ({
     ...original(f.model),
     id,
@@ -52,12 +49,13 @@ test('the platform and winter figures are reusable from the catalog, even after 
     assert.equal(catalogKey(placed), entry.id);
     assert.equal(modelName(placed), entry.name);
     assert.equal(placed.color, partsFor(entry)[0].color);
-    const custom = repaint(placed, partsFor(entry)[2], { color: 0x328055, sheen: 'Satin' });
+    const part = partsFor(entry)[2],
+      custom = repaint(placed, part, { color: 0x328055, sheen: 'Satin' });
     app.commit({ type: 'finish', id: placed.id, item: custom });
     app.commit({ type: 'place', item: app.current.scenery.at(-1), pose: { ...pose, x: 7 } });
     app.commit({ type: 'remove', id: placed.id });
     const reloaded = new Workshop(base, storage).current.scenery.at(-1);
-    assert.deepEqual(reloaded.paints.hat, { color: 0x328055, sheen: 'Satin' });
+    assert.deepEqual(reloaded.paints[part.id], { color: 0x328055, sheen: 'Satin' });
     assert.equal(catalogKey(reloaded), entry.id);
     assert.equal(reloaded.pose.x, 7);
     assert.ok(catalogChoices().some((m) => m.id === entry.id));
@@ -90,10 +88,11 @@ test('every mask maps a source color to at most one editable region', () => {
   for (const model of models) {
     const parts = partsFor(model);
     assert.equal(parts[0].id, 'body');
-    assert.ok(parts.length >= 3 && parts.length <= 4);
+    // A model that comes as a file names its own parts, up to three besides the main color.
+    assert.ok(parts.length >= (builtIn.has(model.model) ? 3 : 1) && parts.length <= 4);
     assert.equal(new Set(parts.map((p) => p.id)).size, parts.length);
     const colors = parts.flatMap((p) => p.sources);
-    assert.equal(new Set(colors).size, colors.length, model.style ?? model.model);
+    if (builtIn.has(model.model)) assert.equal(new Set(colors).size, colors.length, model.style ?? model.model);
     assert.ok(treatments(model.model).length >= 2);
   }
 });
@@ -185,7 +184,8 @@ test('changing or resetting paint retains a starter pose and style and leaves it
 test('presets keep identifying details and produce ordinary, validated, independently editable items', () => {
   for (const id of modelIds) {
     const person = catalog[id].kind === 'People';
-    const item = person ? { ...original(id), paints: { skin: { color: 0x9f6b4a } } } : original(id);
+    const skin = person && partsFor(original(id)).some((p) => p.id === 'skin');
+    const item = skin ? { ...original(id), paints: { skin: { color: 0x9f6b4a } } } : original(id);
     if (item.number) item.number = '01 456';
     const before = structuredClone(item),
       parts = partsFor(item);
@@ -194,7 +194,7 @@ test('presets keep identifying details and produce ordinary, validated, independ
     for (const preset of list) {
       assert.ok(validPaint(preset.item), id + ' / ' + preset.name);
       assert.equal(preset.item.number, before.number);
-      if (person) assert.deepEqual(preset.item.paints.skin, before.paints.skin);
+      if (skin) assert.deepEqual(preset.item.paints.skin, before.paints.skin);
       assert.ok(preset.item.weather >= 0 && preset.item.weather <= 100);
       assert.deepEqual(item, before);
     }

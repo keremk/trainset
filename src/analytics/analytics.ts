@@ -24,7 +24,7 @@ const surface = 'layoutyard';
 const saveAs = 'layoutyard.analytics';
 
 export type Section =
-  | 'home' | 'layouts' | 'privacy' // The start page and the notice
+  | 'home' | 'layouts' | 'catalog' | 'privacy' // The start page, the shared catalog and the notice
   | 'run' | 'play' | 'build' | 'track' | 'parts' | 'waiting'; // Pages of a layout
 
 // Sent only after a Yes. Each one also carries the section and layout of its page. Never add

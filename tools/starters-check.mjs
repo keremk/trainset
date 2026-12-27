@@ -6,13 +6,14 @@ import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { starters } from '../src/railway/projects.ts';
+import { act, chosenPiece, onTable, overOpenGround } from './controls.mjs';
 import { serveSite } from './site.mjs';
 
 // What the pages must say
 const expected = {
-  lapland: { engine: 'Santa Express engine', parts: [/98 pieces/, /Nordic night train/] },
-  kyoto: { engine: 'Shinkansen N700S', parts: [/53 pieces/, /Doctor Yellow/] },
-  montana: { engine: 'Ten-wheeler No. 328', parts: [/103 pieces/, /Slatted cattle car/] },
+  lapland: { engine: 'Santa Express engine', parts: [/98 pieces/, /Nordic night train/], table: ['Red cabin', 'Reindeer', 'Skater', 'Winter stroller'] },
+  kyoto: { engine: 'Shinkansen N700S', parts: [/53 pieces/, /Doctor Yellow/], table: ['Townhouse', 'Bell tower', 'Lady in kimono', 'Passer-by'] },
+  montana: { engine: 'Ten-wheeler No. 328', parts: [/103 pieces/, /Slatted cattle car/], table: ['Silver Spur Saloon', 'Stagecoach', 'Grazing Hereford', 'Cowboy on horseback'] },
 };
 const made = Object.keys(starters).filter((id) => starters[id].scene.kind === 'made');
 assert.deepEqual(Object.keys(expected), made, 'Say here what the pages of every such starter must show');
@@ -65,12 +66,15 @@ const parts = (id, layout = starters[id]) => ({
     await ready(p);
     await p.waitForSelector('#workshop .project-switch');
     const saved = () => p.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
+    await p.click('#line [data-kind=Trains]');
     await p.waitForTimeout(800);
+    await p.locator('#coupled .car').nth(1).click();
     await p.keyboard.press('Delete');
     await p.waitForFunction((key) => localStorage.getItem(key), layout.save);
     const after = await saved();
-    // The second entry holds what the layout started from, for a later version of its scenery.
-    assert.ok(Object.keys(after).every((key) => [layout.save, layout.save + '.base'].includes(key)), Object.keys(after).join());
+    // The second entry holds what the layout started from, for a later version of its scenery. The third
+    // has the models at hand.
+    assert.ok(Object.keys(after).every((key) => [layout.save, layout.save + '.base', layout.save + '.models'].includes(key)), Object.keys(after).join());
     const cars = JSON.parse(after[layout.save]).train.map((c) => c.model);
     assert.equal(cars.length, layout.service.length - 1);
     await p.reload();
@@ -78,6 +82,55 @@ const parts = (id, layout = starters[id]) => ({
     await p.waitForTimeout(500);
     assert.deepEqual(JSON.parse((await saved())[layout.save]).train.map((c) => c.model), cars);
     await shot(p, id + '-build');
+  },
+  // Whatever came with the layout is chosen by a click, and moves only after "Move".
+  async table(open) {
+    const p = await open(origin + `/?layout=${id}&build`);
+    await ready(p);
+    await p.waitForSelector('#workshop .project-switch');
+    await p.waitForTimeout(1200);
+    const scenery = () =>
+        p.evaluate(({ save }) => {
+          const kept = JSON.parse(localStorage.getItem(save) ?? localStorage.getItem(save + '.base'));
+          return kept.scenery ?? kept;
+        }, layout),
+      poses = async () => JSON.stringify((await scenery()).map((s) => [s.id, s.pose]).sort());
+    for (const name of expected[id].table) {
+      const start = await poses();
+      await onTable(p, name);
+      await shot(p, `${id}-${name.toLowerCase().replace(/\W+/g, '-')}`);
+      // A drag on it only looks around.
+      const at = await chosenPiece(p);
+      await p.mouse.move(at.x, at.y);
+      await p.mouse.down();
+      await p.mouse.move(at.x + 70, at.y + 6, { steps: 8 });
+      await p.mouse.up();
+      assert.equal(await p.textContent('#tag b'), name);
+      assert.equal(await poses(), start, name + ' stays in its place');
+      await p.keyboard.press('0');
+      await p.waitForTimeout(900);
+      // Up, and back again
+      await p.keyboard.press('m');
+      await p.waitForSelector('#workshop.carrying');
+      await p.keyboard.press('Escape');
+      assert.equal(await p.locator('#workshop.carrying').count(), 0);
+      assert.equal(await poses(), start, name + ' went back');
+      // Up, and down somewhere else
+      await act(p, 'Move').click();
+      await p.waitForFunction(() => document.querySelector('#say').innerText.includes('should stand'));
+      await p.waitForTimeout(900);
+      const ground = await overOpenGround(p, { x: 0.45, y: 0.5 });
+      await p.mouse.click(ground.x, ground.y);
+      assert.equal(await p.locator('#workshop.carrying').count(), 0, name + ' was put down');
+      assert.equal(await p.textContent('#tag b'), name);
+      assert.notEqual(await poses(), start, name + ' has moved');
+      await shot(p, `${id}-${name.toLowerCase().replace(/\W+/g, '-')}-moved`);
+      await p.click('#undo');
+      assert.equal(await poses(), start, name + ' is where it was');
+      await p.keyboard.press('Escape');
+      await p.keyboard.press('0');
+      await p.waitForTimeout(900);
+    }
   },
   async track(open) {
     const p = await open(origin + `/?layout=${id}&track`);

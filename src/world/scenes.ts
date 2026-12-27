@@ -1,64 +1,17 @@
 // The small scenes of Falkenried that move: sheep beside the line, washing in a garden and a
 // cyclist on the lane.
 import * as T from 'three';
+import { catalog } from '../railway/catalog.ts';
 import type { Copy } from '../railway/layout.ts';
-import type { Figure } from '../railway/figures.ts';
-import { Batch, Surface, TAU, matte, random, satin, type V } from '../render/kit.ts';
+import { Batch, Surface, TAU, matte, random, type V } from '../render/kit.ts';
 import type { Life } from '../motion/life.ts';
-import { travel } from '../motion/motions.ts';
+import { along, nowhere, travel, type Travel } from '../motion/motions.ts';
 import { road } from './fields.ts';
-import { cyclist } from './figures.ts';
 import type { Ground } from './habitat.ts';
 import { contains, footprint, rectangle, type Plot } from './plots.ts';
 import { loft } from './sculpt.ts';
-
-const wool = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
-
-// Drawn at the size of a grown animal, facing +z
-function sheep(grazes: boolean) {
-  const b = new Batch(),
-    r = random(grazes ? 91 : 47),
-    dark = 0x3b322c;
-  b.joins = true;
-  b.ball(0xe8e8e8, [0, 0.63, -0.03], [0.29, 0.275, 0.5], wool);
-  // The curls of the fleece
-  for (let i = 0; i < 150; i++) {
-    const a = r() * TAU,
-      c = 1 - r() * 1.7,
-      q = Math.sqrt(1 - c * c),
-      s = 0.05 + r() * 0.03;
-    b.stone(new T.Color(0xffffff).multiplyScalar(0.7 + r() * 0.3), [Math.cos(a) * q * 0.275, 0.63 + c * 0.26, -0.03 + Math.sin(a) * q * 0.48], [s, s * 0.85, s], wool);
-  }
-  for (const x of [-0.13, 0.13])
-    for (const z of [-0.33, 0.27]) {
-      b.rod(dark, [x, 0.46, z], [x, 0.03, z + 0.02], 0.036, wool, 8);
-      b.ball(0x1f1a17, [x, 0.03, z + 0.03], [0.045, 0.035, 0.06], wool);
-    }
-  b.move({ does: 'sway', at: [0, 0.74, -0.5], axis: 'z', angle: 0.35, seconds: 1.3 }, () =>
-    b.ball(0xf4f1ea, [0, 0.62, -0.55], [0.06, 0.14, 0.055], wool),
-  );
-  const neck: V = [0, 0.7, 0.36],
-    // Down in the grass, or up
-    face: V = grazes ? [0, 0.27, 0.64] : [0, 0.92, 0.63];
-  const head = () => {
-    b.pipe(0xf6f3ec, [neck, [0, (neck[1] + face[1]) / 2 + 0.02, (neck[2] + face[2]) / 2 + 0.03], [0, face[1] + (grazes ? 0.08 : 0), face[2] - 0.04]], 0.13, wool);
-    b.stamp(face, [grazes ? 0.95 : 0.35, 0, 0], [1, 1, 1], () => {
-      b.ball(dark, [0, 0, 0.06], [0.098, 0.108, 0.19], wool);
-      b.ball(dark, [0, -0.025, 0.2], [0.068, 0.068, 0.085], wool);
-      b.ball(0xe9e6df, [0, 0.085, -0.03], [0.115, 0.075, 0.115], wool);
-      for (const s of [-1, 1]) {
-        b.ball(dark, [s * 0.135, 0.035, -0.035], [0.085, 0.026, 0.042], wool, [0, 0, s * -0.3]);
-        b.ball(0x0c0a09, [s * 0.071, 0.03, 0.08], [0.016, 0.018, 0.018], satin);
-      }
-    });
-  };
-  if (grazes)
-    b.move({ does: 'pose', at: neck, axis: 'x', angle: -1.05, seconds: 0.9, when: 'train', reach: 30, shadow: true }, () =>
-      b.move({ does: 'sway', at: neck, axis: 'x', angle: 0.13, seconds: 2.1 }, head),
-    );
-  else b.move({ does: 'sway', at: neck, axis: 'y', angle: 0.55, seconds: 7 }, head);
-  return b.build(new T.Group(), 'Sheep');
-}
+import { site, type Site } from './sites.ts';
+import { village } from './village.ts';
 
 // Where the plants grow anyway: never on a slope, a root or another animal
 function pasture(ground: Ground, count: number) {
@@ -79,44 +32,18 @@ function pasture(ground: Ground, count: number) {
   return spots;
 }
 
-function flock(scene: T.Scene, ground: Ground, life: Life) {
-  const spots = pasture(ground, 19),
-    r = random(88),
-    group = new T.Group();
-  group.name = 'Sheep';
-  const herds = [true, false].map((grazes) => {
-    const mine = spots.filter((_, i) => (i % 4 === 1) !== grazes),
-      herd = {};
-    const meshes = sheep(grazes).children.map((o) => {
-      const { geometry, material, castShadow } = o as T.Mesh,
-        mesh = new T.InstancedMesh(geometry, material, mine.length);
-      mesh.castShadow = castShadow;
-      mesh.receiveShadow = true;
-      mesh.userData.herd = herd;
-      group.add(mesh);
-      return mesh;
-    });
-    const places = mine.map(({ x, z, yaw, size }) =>
-      new T.Matrix4().compose(new T.Vector3(x, ground.at(x, z).y - 0.01, z), new T.Quaternion().setFromAxisAngle(T.Object3D.DEFAULT_UP, yaw), new T.Vector3(size, size, size)),
-    );
-    const tints = mine.map(() => new T.Color(0xcfc0a4).multiplyScalar(0.82 + r() * 0.2));
-    for (const mesh of meshes) {
-      places.forEach((m, i) => mesh.setMatrixAt(i, m));
-      if (mesh.material === wool) tints.forEach((c, i) => mesh.setColorAt(i, c));
-    }
-    return { mine, meshes, places };
+const tints = [0xc7b99d, 0xd2c5aa, 0xb8a98c, 0xcbbfa6];
+function flock(scene: T.Scene, ground: Ground) {
+  return pasture(ground, 19).map(({ x, z, yaw, size }, i) => {
+    const model = size < 0.7 ? 'lamb' : i % 4 === 1 ? 'sheep' : 'grazingSheep',
+      group = village[model]();
+    group.position.set(x, ground.at(x, z).y - 0.01, z);
+    group.rotation.y = yaw > Math.PI ? yaw - TAU : yaw;
+    scene.add(group);
+    const source = site(group, 'sheep-' + (i + 1), model);
+    delete source.base.style;
+    return { ...source, tint: tints[(i * 3) % 4] };
   });
-  scene.add(group);
-  life.adopt(group);
-  const gone = new T.Matrix4().makeScale(0, 0, 0);
-  // Nobody builds on a sheep.
-  return (plots: Plot[]) => {
-    for (const { mine, meshes, places } of herds)
-      for (const mesh of meshes) {
-        mine.forEach(({ x, z }, i) => mesh.setMatrixAt(i, plots.some((p) => contains(p, x, z, 0.7)) ? gone : places[i]));
-        mesh.instanceMatrix.needsUpdate = true;
-      }
-  };
 }
 
 const cloth = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, side: T.DoubleSide });
@@ -195,49 +122,27 @@ function washing(scene: T.Scene, ground: Ground, life: Life) {
   };
 }
 
-const rider: Figure = {
-  model: 'passenger',
-  coat: 0x4f6f52,
-  trousers: 0x4a3c2f,
-  hat: 0x8a6a45,
-  skin: 0xd6a07a,
-  hair: 0x5d3b22,
-  height: 1,
-  stance: [0.1, 0, 0],
-  headYaw: 0.1,
-  jaw: 0,
-  nose: 1,
-};
 // Along the lane from the river to the hills, and back
-function errand(scene: T.Scene, ground: Ground, life: Life) {
+function errand(scene: T.Scene, ground: Ground) {
   const points: T.Vector3[] = [];
   for (let x = -17.4; x < 24; x += 2.9) points.push(new T.Vector3(x, 0, 12.4 + Math.sin(x * 0.25) * 1.5));
   for (let z = 8.4; z >= -15; z -= 2.6) points.push(new T.Vector3(road(z), 0, z));
   const lane = new T.CatmullRomCurve3(points, false, 'centripetal').getSpacedPoints(180).map(({ x, z }): V => [x, ground.at(x, z).y, z]),
-    way = travel({ path: lane, ends: 'back', speed: 3.7, wait: 2.6, tilt: true, lean: 0.8, start: 0.3 });
-  const group = cyclist(scene, rider),
-    [x, y, z] = lane[0],
-    yaw = Math.atan2(lane[1][0] - x, lane[1][2] - z),
-    home = { x, y, z, yaw };
+    way = travel({ path: lane, ends: 'back', speed: 3.7, wait: 2.6, tilt: true, lean: 0.8, start: 0.55 });
+  const group = village.cyclist(),
+    { x, y, z, yaw } = along(way, way.start * way.length, { ...nowhere });
   group.position.set(x, y, z);
   group.rotation.y = yaw;
-  life.figure(group, way);
-  // A building on the lane ends the ride.
-  return (plots: Plot[]) => {
-    const blocked = lane.some(([u, , v]) => plots.some((p) => contains(p, u, v, 0.45)));
-    life.settle(group, home, blocked ? undefined : way);
-    group.visible = !plots.some((p) => contains(p, x, z, 1));
-    if (blocked) {
-      group.position.set(x, y, z);
-      group.rotation.set(0, yaw, 0);
-    }
-  };
+  scene.add(group);
+  const source = site(group, 'cyclist-1', 'cyclist');
+  delete source.base.style;
+  return { ...source, tint: catalog.cyclist.color, way };
 }
 
+// Those who can be picked up and put elsewhere, with the color of each and the way that it goes
+export const alive = (scene: T.Scene, ground: Ground): (Site & { tint: number; way?: Travel })[] => [...flock(scene, ground), errand(scene, ground)];
+
 export function scenes(scene: T.Scene, ground: Ground, life: Life) {
-  const clear = [flock(scene, ground, life), washing(scene, ground, life), errand(scene, ground, life)];
-  return (items: Copy[]) => {
-    const plots = items.filter((c) => c.pose).map((c) => footprint(c, c.pose!));
-    for (const f of clear) f(plots);
-  };
+  const clear = washing(scene, ground, life);
+  return (items: Copy[]) => clear(items.filter((c) => c.pose).map((c) => footprint(c, c.pose!)));
 }

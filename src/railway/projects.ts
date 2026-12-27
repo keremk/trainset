@@ -1,6 +1,7 @@
-import { catalog, isEngine, isVehicle, type ModelId, type VehicleId } from './catalog.ts';
+import { catalog, isEngine, isVehicle, type VehicleId } from './catalog.ts';
 import { initialLayout, type LayoutRules } from './layout.ts';
 import { gap, scale } from './line.ts';
+import { drafted, firstOf, makers, ownerSets, ranking } from '../catalog/sets.ts';
 import { bernina } from '../project/bernina.ts';
 import { falkenried } from '../project/falkenried.ts';
 import { kyoto } from '../project/kyoto.ts';
@@ -23,6 +24,7 @@ export function open(project: Project): OpenProject {
     line,
     rules: {
       key: project.save,
+      set: Object.hasOwn(starters, project.id) ? project.id : drafted,
       ...line.extent,
       length: line.capacity * unit,
       loop: line.shared === Infinity,
@@ -39,26 +41,19 @@ export function activeProject(query: URLSearchParams) {
   const id = query.get('layout');
   return id && Object.hasOwn(projects, id) ? id : 'falkenried';
 }
-const byRules = (rules: LayoutRules) =>
-  Object.values(projects).find((project) => project.rules.key === rules.key);
-export const firstBuilding = (rules: LayoutRules) => byRules(rules)?.first ?? 'cottage';
-// Models of this setting come first, group by group.
-export function preference(rules: LayoutRules) {
-  const groups = byRules(rules)?.prefer ?? [];
-  if (!groups.length) return;
-  return (model: ModelId) => {
-    const i = groups.findIndex((group) => group.includes(model));
-    return i < 0 ? groups.length : i;
-  };
-}
+export const firstBuilding = (rules: LayoutRules) => firstOf(rules.set);
+export const preference = (rules: LayoutRules) => ranking(rules.set);
+// The layout or the maker that a set of models comes from
+export const setTitle = (set: string) =>
+  set === drafted ? 'This layout' : (projects[set]?.title ?? makers[set]?.title ?? ownerSets.get(set) ?? 'Other layouts');
 
 // Table size in metres.
 export function tableSize({ line }: OpenProject) {
   const { x, z } = line.extent;
   return [(2 * x) / scale, (2 * z) / scale] as const;
 }
-// The first train as far as this page can draw it. Vehicles that come with the scenery are
-// known only once it has been built. The track page shows a similar train instead.
+// The first train as far as this page can draw it. The vehicles of an owner's layout are known
+// only once its scenery has been built. The track page shows a similar train instead.
 export function openingTrain({ service, rules }: OpenProject): VehicleId[] {
   const cars: VehicleId[] = [];
   let length = gap;

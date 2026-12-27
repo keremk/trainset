@@ -26,9 +26,9 @@ const result = await build({
       name: 'offline-start',
       enforce: 'pre',
       resolveId: (source, importer) =>
-        source === './media.ts' && importer?.endsWith('/src/start/start.ts')
+        importer && resolve(dirname(importer), source) === resolve('src/start/media.ts')
           ? resolve('src/start/media-offline.ts')
-          : /\/analytics\.ts$/.test(source) && importer && resolve(dirname(importer), source) === resolve('src/analytics/analytics.ts')
+          : importer && resolve(dirname(importer), source) === resolve('src/analytics/analytics.ts')
             ? resolve('src/analytics/analytics-offline.ts')
             : null,
     },

@@ -2,7 +2,7 @@ import { wood, falseFront, railing, porchPost, thing, FLOOR } from '../shared/we
 import { cowboy, lady } from '../shared/people.js';
 
 export const info = {
-  kind: 'building',
+  kind: 'building', type: 'town',
   name: 'Grand Montana Hotel',
   about: 'The best beds between Helena and the Divide',
   color: 0xb6a273,

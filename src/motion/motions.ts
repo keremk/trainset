@@ -263,6 +263,7 @@ export interface Step {
   walked: number;
   pace: number;
 }
+export const nowhere: Step = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, size: 1, walked: 0, pace: 0 };
 const point = (t: Travel, s: number, k: number) => {
   const n = t.path.length / 3 - 1,
     u = clamp((s / t.length) * n, 0, n),

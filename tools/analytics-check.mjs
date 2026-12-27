@@ -80,6 +80,8 @@ try {
   await v.page.waitForTimeout(800);
   assert.equal(v.requests(), 0, 'Page views wait for the answer');
   await v.page.click('#open-yard');
+  // The page changes in a view transition, a frame after the click.
+  await v.page.waitForSelector('#start.yard');
   await v.open('/?layout=bernina&track&cam=1,2');
   await v.sent('$pageview', 2);
   for (const e of v.events) assert.equal(e.event, '$pageview');
@@ -119,10 +121,8 @@ try {
   await v.page.click('#enter-build');
   props = await v.sent('$pageview', 3);
   assert.equal(props.section, 'build');
-  await v.page.click('#append');
-  await v.page.click('#collection button >> nth=0');
-  const accept = v.page.locator('#accept');
-  if (await accept.count()) await accept.click();
+  await v.page.click('#line [data-kind=Trains]');
+  await v.page.click('#row .model[data-entry=timber] > button:first-child');
   props = await v.sent('layout_edited');
   assert.equal(props.layout, 'falkenried');
   assert.ok(!JSON.stringify(v.events).includes('secret garden'), 'A request never leaves the browser');
@@ -198,7 +198,7 @@ try {
     for (const [name, query, main] of [
       ['start', '/', '[data-coach=lapland] .go .main'],
       ['run', '/?layout=lapland&view=follow&still', '#play'],
-      ['build', '/?layout=falkenried&build', '#append'],
+      ['build', '/?layout=falkenried&build', '#row .model > button:first-child'],
       ['track', '/?layout=bernina&track', '#play'],
       ['parts', '/?layout=montana&parts', '#to-track'],
       ['privacy', '/?privacy'],

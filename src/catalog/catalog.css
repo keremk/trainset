@@ -1,0 +1,599 @@
+/* The catalog has the colors of the app, over every layout: ivory paper, dark lettering, the green
+   of a coach and a little brass. The models stand on it as they do in front of a table. */
+[data-livery='yard'] {
+  --body: #efe9da;
+  --band: #e6dfcd;
+  --lining: #b98a1f;
+  --letter: #1f2521;
+  --soft: #666a5e;
+  --sel: #1d4130;
+  --sel-on: #fbf6e6;
+  --panel: #f2ede1;
+  --well: #fffdf6;
+  --raise: #fbf8f0;
+  --edge: #1f252124;
+  --ink: #1f2521;
+  --mute: #666a5e;
+  --act: #1d4130;
+  --on: #fbf6e6;
+  --tint: #1d4130;
+  --rim: #d8d0bb;
+  --g0: #fbf8f0;
+  --g1: #f2ede1;
+  --g2: #e6dfcd;
+  --quiet: #5f6358;
+  --brass: #b98a1f;
+  --lead: #f6f2e7;
+}
+:root.at-catalog,
+:root.at-catalog body {
+  height: 100%;
+  background: #efe9da;
+}
+:root.at-catalog {
+  color-scheme: light;
+}
+.yard {
+  --pad: max(var(--cut-r), clamp(16px, 3vw, 44px));
+  --pad-l: max(var(--cut-l), clamp(16px, 2.2vw, 34px));
+  display: grid;
+  grid-template: var(--bar) minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100dvh;
+  color: var(--ink);
+  background: radial-gradient(80% 90% at 58% 30%, var(--g0), var(--g1) 56%, var(--g2));
+  color-scheme: light;
+  user-select: none;
+}
+dialog.yard {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+}
+dialog.yard:not([open]) {
+  display: none;
+}
+dialog.yard::backdrop {
+  background: #0006;
+}
+dialog.yard[open] {
+  animation: arrive 0.36s var(--ease);
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 40px;
+  }
+}
+.yard > header {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 max(var(--cut-r), 20px) 0 var(--pad-l);
+  background: var(--body);
+  box-shadow: inset 0 -3px var(--brass);
+}
+.yard > header :is(h1, .sign) {
+  margin-right: 12px;
+  font-size: clamp(21px, 1.95vw, 28px);
+  font-weight: 660;
+  font-stretch: 118%;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+}
+.yard > header a {
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.yard > header > .home {
+  display: none;
+}
+.yard > header > a:not(.sign, .pill, .home) {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 13px;
+  border-radius: 11px;
+  font-weight: 600;
+}
+.yard > header > a:not(.sign, .pill, .home):hover {
+  background: #1f252114;
+}
+.yard > header > a[aria-current] {
+  text-decoration: underline;
+  text-decoration-color: var(--brass);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 7px;
+}
+.yard > header .find {
+  flex: 0 1 460px;
+  height: 44px;
+  margin-inline: auto;
+  border-radius: 22px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.goal {
+  overflow: hidden;
+  color: var(--mute);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.yard .pill {
+  align-items: center;
+  max-width: 340px;
+}
+a.pill {
+  display: flex;
+}
+.pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pill.full {
+  color: var(--on);
+}
+
+.hall {
+  position: relative;
+  display: grid;
+  grid-template-columns: 252px minmax(0, 1fr);
+  min-height: 0;
+}
+#index {
+  min-height: 0;
+  padding: 26px 18px 40px var(--pad-l);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+#index h3 {
+  margin: 24px 0 5px;
+  color: var(--mute);
+  font-size: 14px;
+  font-weight: 560;
+}
+#index button {
+  justify-content: space-between;
+  gap: 10px;
+  width: calc(100% + 16px);
+  min-height: 34px;
+  margin-inline: -8px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-size: 15px;
+  line-height: 1.2;
+  text-align: left;
+}
+#index small {
+  color: var(--mute);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+#index .k {
+  min-height: 39px;
+  font-size: 17px;
+  font-weight: 620;
+}
+#index .sub {
+  padding-left: 22px;
+}
+#index .more {
+  color: var(--act);
+  font-weight: 620;
+}
+#index [aria-pressed='true'] {
+  color: var(--act);
+  font-weight: 680;
+}
+#index [aria-pressed='true'] span {
+  text-decoration: underline;
+  text-decoration-color: var(--brass);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 6px;
+}
+#results {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 var(--pad) 60px 26px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #1f252140 transparent;
+}
+#results .lead {
+  margin: 0 calc(-1 * var(--pad)) 0 -26px;
+  padding-left: 26px;
+}
+#results .lead h2 {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 30px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#results .count {
+  flex: none;
+  margin-left: 6px;
+  color: var(--mute);
+}
+.doors {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  padding: 24px 0 10px;
+}
+.door {
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 230px;
+  border-radius: 16px;
+}
+.door:is(:hover, :active) {
+  background: none;
+  transform: none;
+}
+.door > i {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  pointer-events: none;
+}
+.door b {
+  margin-top: 18px;
+  font-size: 20px;
+  font-stretch: 117%;
+  font-weight: 640;
+  letter-spacing: -0.02em;
+}
+.door small {
+  color: var(--mute);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+@media (hover: hover) {
+  .door:hover > i > i {
+    translate: 0 -6px;
+  }
+}
+.wall {
+  position: relative;
+}
+.wall > * {
+  right: 0;
+  left: 0;
+}
+.wall .line {
+  display: flex;
+  align-items: flex-start;
+  gap: 40px;
+  height: auto;
+  padding: 0;
+}
+.wall .strip {
+  right: calc(-1 * var(--pad));
+  left: -26px;
+  padding: 0 var(--pad) 0 26px;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  mask: linear-gradient(90deg, #000 calc(100% - 130px), transparent);
+}
+.wall .band {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-top: 26px;
+}
+.band h2 {
+  flex: none;
+  font-size: 20px;
+}
+.band small {
+  color: var(--mute);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.band p {
+  min-width: 0;
+  margin-left: 10px;
+  overflow: hidden;
+  color: var(--mute);
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.band button {
+  flex: none;
+  height: 40px;
+  margin-left: auto;
+  padding: 0 12px;
+  border-radius: 9px;
+  color: var(--act);
+  font-weight: 640;
+}
+.model .add {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--at) - 6px);
+  right: -10px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--on);
+  background: var(--act);
+  box-shadow: 0 5px 14px #0004;
+  opacity: 0;
+  scale: 0.8;
+  transition: 0.18s var(--ease);
+}
+.model:hover .add,
+.model .add:is(:focus-visible, [aria-pressed='true']) {
+  opacity: 1;
+  scale: 1;
+}
+.model .add:hover {
+  background: color-mix(in srgb, var(--act) 86%, #fff);
+}
+.model .add[aria-pressed='true'] {
+  right: -4px;
+  width: 28px;
+  height: 28px;
+  color: var(--act);
+  background: var(--well);
+  box-shadow: 0 1px 5px #0003;
+}
+.add[aria-pressed='true'] svg {
+  width: 16px;
+  height: 16px;
+}
+.note-bar {
+  position: absolute;
+  z-index: 50;
+  top: 18px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 28px);
+  padding: 12px 20px;
+  translate: -50%;
+  border-radius: 24px;
+  color: var(--on);
+  background: var(--act);
+  box-shadow: 0 12px 34px #0004;
+  font-weight: 600;
+}
+.hall .nothing {
+  justify-content: flex-start;
+  padding: 60px 0;
+}
+
+/* Which layout the models are for */
+#where .modal {
+  width: min(720px, calc(100vw - 24px));
+}
+#tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+#tables button {
+  display: grid;
+  align-content: start;
+  justify-content: stretch;
+  gap: 2px;
+  padding: 12px;
+  border-radius: 14px;
+  background: #1f25210a;
+  text-align: left;
+}
+#tables button:hover {
+  background: #1f252117;
+}
+#tables [aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--act);
+}
+#tables span {
+  display: grid;
+  place-items: center;
+  height: 92px;
+  margin-bottom: 8px;
+}
+#tables img {
+  max-width: 100%;
+  max-height: 92px;
+  filter: drop-shadow(0 6px 7px #0004);
+}
+#tables small {
+  color: var(--mute);
+  font-size: 15px;
+}
+
+@media (max-width: 1100px) {
+  .hall {
+    grid-template-columns: 214px minmax(0, 1fr);
+  }
+  .goal {
+    display: none;
+  }
+}
+@media (max-width: 960px) {
+  div.yard > header > a:not(.sign, .pill, .home) {
+    display: none;
+  }
+  div.yard > header .choose span {
+    max-width: 26vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 760px) {
+  #tables {
+    grid-template-columns: 1fr;
+  }
+  #tables button {
+    grid-template-columns: 96px 1fr;
+    align-content: center;
+    column-gap: 14px;
+    padding: 9px 12px;
+  }
+  #tables span {
+    grid-row: 1 / 3;
+    height: 58px;
+    margin: 0;
+  }
+  #tables img {
+    max-height: 58px;
+  }
+  #tables b {
+    align-self: end;
+  }
+  .yard > header {
+    gap: 8px;
+    padding: 0 12px 0 14px;
+  }
+  .yard > header :is(h1, .sign) {
+    margin: 0;
+    font-size: 20px;
+  }
+  .yard > header > a:not(.sign, .pill, .home),
+  .yard > header .sign,
+  .yard .leave span {
+    display: none;
+  }
+  /* The page needs a second line: it says which layout gets the models. */
+  div.yard {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  div.yard > header {
+    flex-wrap: wrap;
+    padding-block: 7px 10px;
+  }
+  .yard > header > .home {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-left: -8px;
+  }
+  div.yard > header .find {
+    flex-basis: calc(100% - 60px);
+  }
+  div.yard > header .choose {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    justify-content: space-between;
+  }
+  div.yard > header .choose span {
+    max-width: none;
+  }
+  .yard > header .pill {
+    padding: 0 13px;
+  }
+  .yard > header .find {
+    flex: 1;
+  }
+  .hall {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  /* The index lies flat above the models: first the kinds, then what is in the chosen one. */
+  #index {
+    display: flex;
+    gap: 2px;
+    padding: 8px 10px 0;
+    overflow: auto hidden;
+  }
+  #index h3 {
+    display: none;
+  }
+  #index button {
+    flex: none;
+    gap: 5px;
+    width: auto;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 9px;
+    white-space: nowrap;
+  }
+  #index .k {
+    font-size: 16px;
+  }
+  #index .more {
+    display: none;
+  }
+  #results {
+    padding: 0 18px 40px;
+  }
+  #results .lead {
+    margin: 0 -18px;
+    padding: 10px 18px;
+  }
+  #results .lead h2 {
+    font-size: 24px;
+  }
+  .doors {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding-top: 6px;
+  }
+  .door {
+    height: 160px;
+  }
+  .door b {
+    margin-top: 10px;
+    font-size: 17px;
+  }
+  .wall .line {
+    gap: 22px;
+  }
+  .wall .strip {
+    left: -18px;
+    padding: 0 18px;
+  }
+  .band p {
+    display: none;
+  }
+}
+@media (hover: none) {
+  .model .add {
+    top: calc(var(--at) - 14px);
+    right: -12px;
+    width: 32px;
+    height: 32px;
+    color: var(--act);
+    background: var(--well);
+    box-shadow: 0 1px 6px #0004;
+    opacity: 1;
+    scale: 1;
+  }
+  .model .add[aria-pressed='true'] {
+    right: -12px;
+    color: var(--on);
+    background: var(--act);
+  }
+}
+/* The camera of a phone on its side takes room at the ends. */
+@media (max-height: 540px) and (min-width: 761px) {
+  #index {
+    padding-top: 12px;
+  }
+  #index button {
+    width: 100%;
+    margin-inline: 0;
+    padding-left: 0;
+  }
+  #index .sub {
+    padding-left: 14px;
+  }
+}

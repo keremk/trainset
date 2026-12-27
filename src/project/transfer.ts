@@ -1,6 +1,7 @@
 // Export a layout as one zip file, and import it again in any browser. The file in the zip has
 // everything the layout needs: track, scenery code with its motion, recordings, the owner's
 // changes from Build and the pictures for the start page. What connects it to an AI app stays here.
+import { modelsName, readNote } from '../catalog/layout-models.ts';
 import { readDraft, saveName, type Draft } from './draft.ts';
 import { encodedLimit, slots } from './sounds.ts';
 import { add, copyId, type Kept } from './store.ts';
@@ -13,6 +14,8 @@ interface Extras extends Pick<Kept, 'pictures' | 'working'> {
   // What the owner changed in Build, and the version of the scenery it was changed from
   arrangement?: string;
   baseline?: string;
+  // The models that the owner added to the layout from the catalog, or took away
+  models?: string;
 }
 export type Exported = Pick<Kept, 'pictures' | 'working'> & { draft: Draft };
 
@@ -23,6 +26,7 @@ export function pack({ draft, pictures, working }: Exported, storage?: Pick<Stor
     working: working?.revision === draft.revision ? undefined : working,
     arrangement: storage?.getItem(saveName(draft.id)) ?? undefined,
     baseline: storage?.getItem(saveName(draft.id) + '.base') ?? undefined,
+    models: storage?.getItem(modelsName(saveName(draft.id))) ?? undefined,
   };
   return zip(nameOf(draft) + ending, JSON.stringify({ ...draft, ...extras }));
 }
@@ -88,7 +92,7 @@ export async function unwrap(data: Uint8Array<ArrayBuffer>): Promise<unknown> {
 const picture = /^data:image\/(webp|png);base64,[A-Za-z\d+/]+={0,2}$/;
 // Check everything that comes from a file. Without a valid extra, the layout still works.
 export function readLayout(value: unknown): Extras & { draft: Draft } {
-  const { arrangement, baseline, pictures, working, ...rest } = (value ?? {}) as Extras;
+  const { arrangement, baseline, models, pictures, working, ...rest } = (value ?? {}) as Extras;
   const draft = readDraft(rest);
   const text = (v: unknown) => (typeof v === 'string' && v.length < 2_000_000 ? v : undefined);
   const attempt = <T>(read: () => T) => {
@@ -106,6 +110,7 @@ export function readLayout(value: unknown): Extras & { draft: Draft } {
       const { scenery } = JSON.parse(text(baseline)!) as { scenery: { id: unknown }[] };
       return changes && scenery.every(({ id }) => /^[a-z]+-[1-9]\d{0,14}$/.test(String(id))) ? baseline : undefined;
     }),
+    models: text(models) && JSON.stringify(readNote(models)),
     pictures: attempt(() => {
       const { window, table, top, revision } = pictures!;
       return Number.isInteger(revision) && [window, table, top].every((p) => picture.test(p))
@@ -123,7 +128,7 @@ export function readLayout(value: unknown): Extras & { draft: Draft } {
 
 export async function importLayout(file: File) {
   if (file.size > largest) throw Error('This file is too large to be a layout.');
-  const { draft, arrangement, baseline, ...extras } = readLayout(await unwrap(new Uint8Array(await file.arrayBuffer())));
+  const { draft, arrangement, baseline, models, ...extras } = readLayout(await unwrap(new Uint8Array(await file.arrayBuffer())));
   // Even the first import on a new device must be independent of the original chat link.
   draft.id = copyId();
   try {
@@ -134,6 +139,7 @@ export async function importLayout(file: File) {
   try {
     if (baseline) localStorage.setItem(saveName(draft.id) + '.base', baseline);
     if (arrangement) localStorage.setItem(saveName(draft.id), arrangement);
+    if (models) localStorage.setItem(modelsName(saveName(draft.id)), models);
   } catch {
     /* private mode */
   }

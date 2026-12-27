@@ -4,9 +4,10 @@
 // travel as uv, which a finish without a picture has no other use for.
 const PLAIN = ['matte', 'satin', 'enamel', 'metal', 'blackIron'];
 
-export function joined(kit, name) {
+// "more" are other finishes that may lose their pattern, on things as small as a parasol in a hand.
+export function joined(kit, name, more = []) {
   const b = kit.batch(name), add = b.add, { matte } = kit.finish;
-  const known = new Map(PLAIN.map((finish) => [kit.finish[finish], new Map()]));
+  const known = new Map([...PLAIN.map((finish) => kit.finish[finish]), ...more].map((finish) => [finish, new Map()]));
   const skin = kit.material({
     dress: {
       common: 'varying vec2 vLook;',

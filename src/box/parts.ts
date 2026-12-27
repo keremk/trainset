@@ -5,7 +5,7 @@ import { Batch, PI, Surface, enamel, lettering, matte, metal, satin, type Color,
 import { brick, limestone, pane, roofTiles } from '../world/buildings.ts';
 import { curtains } from '../world/joinery.ts';
 import { dress } from './dress.ts';
-import { inside, rgb, type Land, type Paint, type Path } from './ground.ts';
+import { crown, inside, rgb, type Land, type Paint, type Path } from './ground.ts';
 import type { OnTrack, Place, TrackView } from './track.ts';
 import type { Deck } from './wire.ts';
 
@@ -421,7 +421,7 @@ export function road(out: T.Object3D, track: TrackView, land: Land, path: Path, 
       const x = p.x - p.dz * o * half,
         z = p.z + p.dx * o * half;
       const near = track.near(x, z, 4);
-      let y = land.at(x, z) + 0.045 + 0.05 * (1 - o * o);
+      let y = land.at(x, z) + crown(Math.abs(o));
       if (near && Math.abs(near.y - y) < 1.6)
         y += (near.y - 0.085 - y) * (1 - Math.min(1, Math.max(0, (near.distance - 1.9) / 1.9)));
       s.points.push(x, y, z);

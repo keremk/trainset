@@ -1,6 +1,6 @@
 import { winter, wreath, icicles, garland } from '../shared/winter.js';
 import { joined } from '../shared/joined.js';
-export const info = { kind: 'building', name: 'Lapland church', about: 'Red timber church with white corners and a shingled spire', color: 0x8c2a20, paints: [{ name: 'Trim', color: 0xf1ece0 }] };
+export const info = { kind: 'building', type: 'worship', name: 'Lapland church', about: 'Red timber church with white corners and a shingled spire', color: 0x8c2a20, paints: [{ name: 'Trim', color: 0xf1ece0 }] };
 export default function (kit) {
   const b = joined(kit, 'Church'), F = winter(kit), { boards, stone, matte, satin, metal, blackIron } = kit.finish, { PI } = kit;
   const red = 0x8c2a20, white = 0xf1ece0, [w, h, d] = [8.4, 4.6, 12];

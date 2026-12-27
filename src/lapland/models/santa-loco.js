@@ -1,6 +1,6 @@
 import { winter, garland, wreath, star } from '../shared/winter.js';
 export const info = {
-  kind: 'locomotive', name: 'Santa Express engine', about: 'Red and gold steam engine with a wreath on its smokebox', color: 0xa31d1a,
+  kind: 'locomotive', type: 'steam', name: 'Santa Express engine', about: 'Red and gold steam engine with a wreath on its smokebox', color: 0xa31d1a,
   paints: [{ name: 'Gold', color: 0xd9a63a }, { name: 'Frame and cab roof', color: 0x1f3d2c }],
   length: 10.2, pivots: 4, axles: 4, axleSpan: 1.9, wheel: 0.72, gear: false, cab: [-1.2, 3.35, 1.5, 0], headlight: 4.95, chimney: [3.35, 4.2], sound: 'steam', number: '1225',
 };

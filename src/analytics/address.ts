@@ -2,7 +2,7 @@
 // link from an AI app carries a key after the #. Neither may leave the browser.
 
 // Views of the app, worth knowing. Camera positions and the like are left out.
-const flags = ['layouts', 'privacy', 'design', 'track', 'parts', 'build', 'run', 'model', 'place'];
+const flags = ['layouts', 'catalog', 'privacy', 'design', 'track', 'parts', 'build', 'run', 'model', 'place'];
 const campaign = /^utm_(source|medium|campaign|content|term)$/;
 
 export type IsStarter = (id: string) => boolean;

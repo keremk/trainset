@@ -5,7 +5,7 @@ import { format, type PiecePlan, type Project } from './format.ts';
 import type { VehicleId } from '../railway/catalog.ts';
 
 // Vehicles that come with the scenery files
-const own = (...names: string[]) => names.map((name) => ('made/' + name) as VehicleId);
+const own = (...names: string[]) => names.map((name) => ('kyoto/' + name) as VehicleId);
 const track: PiecePlan = {
   system: 'maerklin-c',
   title: 'Double Loop',
@@ -74,8 +74,6 @@ export const kyoto: Project = {
       backwards: true,
     },
   ],
-  prefer: [],
-  first: 'cottage',
   theme: {
     body: '#22396b',
     band: '#1c2740',
@@ -94,7 +92,6 @@ export const kyoto: Project = {
     on: '#1a1a1a',
     tint: '#e79eb5',
     rim: '#080c13',
-    floor: '#6d6c6e',
     'case-1': '#eceaee',
     'case-2': '#c0bdc1',
     'case-3': '#848385',
@@ -181,7 +178,6 @@ export const kyoto: Project = {
         limit: 431.246,
         upright: { fit: [162.864, 128.96], from: [0.63, 0.76, 0.16] },
       },
-      arrange: { height: [270.595, 348.314, 265.382], wide: [0, -0.4, 0], tall: [0, -0.4, 0] },
       floor: -4.86,
       ceiling: 43,
     },
@@ -199,7 +195,7 @@ export const kyoto: Project = {
     },
     {
       kind: 'building',
-      name: 'Five-storey pagoda',
+      name: 'Five-story pagoda',
       note: 'On the hill, with stone steps up from the vermilion gate',
     },
     {

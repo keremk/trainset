@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { modelIds } from '../src/railway/catalog.ts';
 import { limits, reserved } from '../src/project/draft.ts';
 import { format } from '../src/project/format.ts';
 import { projects, starters } from '../src/railway/projects.ts';
@@ -42,6 +43,7 @@ for (const layout of made) {
     assert.ok(files.includes('landscape.js') && files.length <= limits.files);
     assert.ok(files.every((name) => readFileSync(dir + name, 'utf8').length <= limits.file));
     for (const id of [layout, ...(layout.others ?? [])].flatMap((train) => train.service ?? []))
-      if (id.startsWith('made/')) assert.ok(files.includes('models/' + id.slice(5) + '.js'), id);
+      if (id.startsWith(layout.id + '/')) assert.ok(files.includes('models/' + id.slice(layout.id.length + 1) + '.js'), id);
+      else assert.ok(modelIds.includes(id), id);
   });
 }

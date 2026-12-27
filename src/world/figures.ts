@@ -564,6 +564,19 @@ export function person(scene: T.Scene, x: number, z: number, yaw: number, y: num
   return g;
 }
 
+export const rider: Figure = {
+  model: 'passenger',
+  coat: 0x4f6f52,
+  trousers: 0x4a3c2f,
+  hat: 0x8a6a45,
+  skin: 0xd6a07a,
+  hair: 0x5d3b22,
+  height: 1,
+  stance: [0.1, 0, 0],
+  headYaw: 0.1,
+  jaw: 0,
+  nose: 1,
+};
 // Someone on a bicycle, drawn on the move. The feet go round with the cranks.
 export function cyclist(parent: T.Object3D, figure: Figure) {
   const b = new Batch(),

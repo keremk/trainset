@@ -4,7 +4,8 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Spot } from '../track/design.ts';
 import type { PiecePlan } from '../project/format.ts';
-import type { EngineSound } from '../project/sounds.ts';
+import type { ModelInfo, Slot } from '../catalog/info.ts';
+import type { Way } from './ground.ts';
 import type { Drift } from '../motion/drift.ts';
 import type { Motion, Travel } from '../motion/motions.ts';
 
@@ -70,6 +71,8 @@ export interface Moving {
   // How far the piston lies above the axle
   rise: number;
 }
+// The truck that carries a part: 1 in front, -1 behind
+export type Truck = 1 | -1;
 export interface WireMesh {
   name: string;
   geometry: number;
@@ -85,6 +88,7 @@ export interface WireMesh {
   // Drawn more thinly from this many metres away
   fade?: number;
   moving?: Moving;
+  truck?: Truck;
   // The list of motions that its corners belong to. Meshes of the same copies share a herd.
   rig?: number;
   herd?: number;
@@ -99,29 +103,7 @@ export interface Wired {
   drifts: Drift[];
 }
 
-export interface ModelInfo {
-  kind: 'building' | 'person' | 'locomotive' | 'wagon';
-  name: string;
-  about: string;
-  // The color that changes in the finish editor, and the other painted parts
-  color: number;
-  paints: { name: string; colors: number[] }[];
-  // Width and depth on the ground, in metres
-  size: [number, number];
-  number: string;
-  // Vehicles only
-  length: number;
-  pivots: number;
-  axles: number;
-  axleSpan: number;
-  wheel: number;
-  gear: boolean;
-  cab: [number, number, number, number];
-  headlight: number;
-  // Where steam comes out: forward and up
-  chimney?: [number, number];
-  sound?: EngineSound;
-}
+export type { ModelInfo };
 export interface PlacedModel {
   id: string;
   model: string;
@@ -130,6 +112,8 @@ export interface PlacedModel {
   z: number;
   turn: number;
   color?: number;
+  // The other painted parts
+  paints?: Partial<Record<Slot, number>>;
   walk?: Travel;
 }
 export interface TrackStyle {
@@ -186,6 +170,8 @@ export interface Pack {
   trunks: Trunk[];
   // Water, where nothing can stand
   water: { outline: [number, number][]; y: number }[];
+  // Roads lie on top of the land.
+  roads: Way[];
   lamps: Lamp[];
   track: TrackStyle;
   report: Report;
@@ -302,6 +288,7 @@ export function tidy(root: T.Object3D, region = 60) {
       Array.isArray(o.material) ||
       o.customDepthMaterial ||
       o.userData.moving ||
+      o.userData.carrier ||
       count > 30_000 ||
       o.matrixWorld.determinant() < 0 ||
       Object.values(g.attributes).some((a) => a instanceof T.InterleavedBufferAttribute)
@@ -516,6 +503,7 @@ export function wire(root: T.Object3D, live: Live, transfers: Set<ArrayBuffer>, 
       ...(o.userData.plants ? { plants: true } : {}),
       ...(o.userData.fade ? { fade: o.userData.fade as number } : {}),
       ...(o.userData.moving ? { moving: o.userData.moving as Moving } : {}),
+      ...(o.userData.carrier ? { truck: o.userData.carrier as Truck } : {}),
       ...(g.userData.motions && g.getAttribute('mover')
         ? {
             rig: numbered(rigs, g.userData.motions),
@@ -533,7 +521,8 @@ export interface Weight {
   calls: number;
   triangles: number;
 }
-// What the parts cost to draw. The names are those of models, and of meshes in the scenery.
+// What the parts cost to draw. The names are those of models, and of meshes in the scenery. The app
+// draws all copies of a model together, so a crowd takes no more calls than one person.
 export function weigh(scene: Wired, models: { name: string; body: Wired; copies: number }[]) {
   const by = new Map<string, Weight>();
   let bytes = 0;
@@ -549,7 +538,7 @@ export function weigh(scene: Wired, models: { name: string; body: Wired; copies:
         corners = g.index?.length ?? g.attributes.position.array.length / 3;
       let w = by.get(name);
       if (!w) by.set(name, (w = { name, calls: 0, triangles: 0 }));
-      w.calls += (Array.isArray(m.material) ? m.material.length : 1) * copies;
+      w.calls += copies && (Array.isArray(m.material) ? m.material.length : 1);
       w.triangles += (corners / 3) * (m.copies?.count ?? 1) * copies;
     }
   };

@@ -4,7 +4,7 @@ import * as T from 'three';
 import { icon } from '../src/interface/icons.ts';
 import { catalogChoices } from '../src/railway/choices.ts';
 import { figureFor } from '../src/railway/figures.ts';
-import { peopleShelf } from '../src/railway/catalog.ts';
+import { peopleModels } from '../src/railway/catalog.ts';
 import { person } from '../src/world/figures.ts';
 import { makeWorkshopReflections } from '../src/render/light.ts';
 import { studioLight } from '../src/render/portraits.ts';
@@ -44,7 +44,7 @@ scene.add(floor);
 const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 16);
 camera.position.set(0, 1.56, 6);
 camera.lookAt(0, 0.894, 0);
-const entries = catalogChoices(peopleShelf).map((entry) => {
+const entries = catalogChoices(peopleModels).map((entry) => {
   const model = entry.model;
   if (model !== 'passenger' && model !== 'porter' && model !== 'master')
     throw Error('Expecting a figure');

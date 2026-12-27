@@ -1,75 +1,148 @@
-# Building Falkenried
+# Build
 
-**Train, model and scenery editors · 21 December 2026**
+**Placing models, assembling trains and painting · 27 December 2026**
 
-After [starting the project](../README.md#start-here), open [the train builder](http://127.0.0.1:5187/?build), [the model inspector](http://127.0.0.1:5187/?model=engine) or [the scenery editor](http://127.0.0.1:5187/?place=cottage). The three illustrations below are the original design studies. Compare them with the first browser captures of [the train](images/live-train.png), [the inspector](images/live-model.png) and [the cottage preview](images/live-place.png). The screens have kept this structure and now take their colors from the layout. See [the interface guide](interface.md).
+After [starting the project](../README.md#start-here), open [Build at Falkenried](http://127.0.0.1:5187/?build), [a cottage in the hand](http://127.0.0.1:5187/?place=cottage) or [the tank engine on the paint bench](http://127.0.0.1:5187/?model=engine). The colors come from the layout. See [the interface guide](interface.md).
 
-## One table, two modes
+**Run** has the driving controls, cameras and track board. [Play](../README.md#play) hands over every train. **Build** pauses the clock in place. Switching back restores the previous camera, speed, direction and play or pause state. If you were following a car that moved in the train, the camera follows it to its new position.
 
-**Run** has the driving controls, cameras and track board. [Play](../README.md#play) hands over every train. **Build** pauses the clock in place and frames the selected miniature. Switching back restores the previous camera mode, speed, direction and play or pause state. If you were following a car that moved in the train, the camera follows its identity to the new position. A single undo history covers applied changes to the layout.
+## Look around and choose
 
-For a quick trial, add a second tanker with **+**, choose **Edit**, paint it cream and give it a new number. Save a variant called “Dairy wagon” and apply the finish. Move it ahead of the red one and replace the locomotive with the blue electric. Choose **Run**. Both tankers keep their finishes. The dairy wagon remains available in the catalog even if you remove the copy on the train.
+Dragging, scrolling and the letter keys always look around, also with a model in the hand and wherever the drag starts. A model only moves after **Move** or M. So there is nothing to switch.
 
-## 1 · Assemble a train
+![The bell tower of Kyoto chosen on the table, with its actions above it and the round handle beside it](images/build-choose.jpg)
 
-![A selected red tank wagon at Falkenried, with the catalog beside the layout and the train in order below](images/builder-train.png)
+| You do | What happens |
+| --- | --- |
+| Drag, scroll, W A S D | You look around. |
+| Point at a model | An outline and its name show what a click would choose. |
+| Click it | It's chosen. Its actions appear above it: **Move**, turn, **Paint** and **Take off**. |
+| **Move** or M, or take a new model | It's in your hand and follows the pointer. |
+| Click the table | It stands there and stays chosen, so you can turn it. |
+| Escape | A model that was moved goes back, a new one goes away. |
+| Click open ground | Nothing is chosen anymore. |
 
-**Catalog** shows what you can use. Search by name, or jump to Locomotives, Wagons, Buildings and People with the buttons above the list. A tanker appears once, with a count such as “2 on layout.” This is a count of virtual copies. Physical ownership and purchasing can come later.
+Whatever can be placed can be chosen: buildings, people, animals and carts, also those that came with the layout. Track, water, bridges, platforms and trees belong to the land. They have no name under the pointer, and trees make room when you build. Small things such as lamps, benches and lanterns aren't models of their own.
 
-**On layout** lists individual copies with their car position or location. Two identical tankers have two entries. Select either one to bring it into view.
+| To get around | |
+| --- | --- |
+| Turn the table | Drag, or Q and E |
+| Move over the table | W A S D, or drag with the right button |
+| Zoom | Scroll or pinch. It goes to what is under the pointer. |
+| Whole table, chosen model | 0, Home. The button at the top left also shows the whole table. |
+| Day and dusk | L |
 
-**My train** shows the actual order from engine to tail. Select a car in the strip or on the rails and both views highlight it. On a phone the train strip sits just above the catalog. The menu provides tap controls for every operation that uses dragging.
+On a touch screen one finger turns the table, two move and zoom, and a tap is a click.
 
-| I want to… | Interaction | Result |
-| --- | --- | --- |
-| Switch engines | Select the engine, choose **Replace**, preview another locomotive and confirm. | The engine stays at the same point on the route. The cars keep their order and recouple to fit the new length. |
-| Replace the red tanker | Select it, choose **Replace**, then preview a goods van. | Only that slot changes. The other cars keep their finishes. **Cancel** brings the tanker back. |
-| Add a second tanker | Choose **+** at the tail or between cars, then pick the tanker. | The new copy gets its own identity. The existing tanker is untouched. |
-| Change the order | Drag a car to a gap or use **Move earlier** and **Move later**. | The strip and the train update together. The engine stays at the head in the first version. |
-| Take a car off | Choose **Remove from train**. | The remaining cars close the gap. The catalog still holds the model. **Undo** restores the car and its customizations. |
+The camera comes closer by itself only from the view of the whole table, and goes back when the model is down. Once you have moved it, it stays where you put it.
 
-The replacement picker shows only matching types. The preview updates the train length in model millimetres beside **My train** on larger screens. **Details** also shows the resulting train length. The builder rejects a train that would overlap its own tail. This is a geometric check on the current virtual loop. Physical fit remains unverified.
+## Models in front
 
-## 2 · Inspect and personalize a single model
+![Build in Kyoto in Spring: the whole table with its stations, homes and shops standing in front of it](images/build-front.jpg)
 
-![The tank engine in its Branch service finish, showing four paint regions and the soot slider](images/finish-editor.webp)
+The models for a layout stand in front of its table, without frames or boxes. Three things put a model there:
 
-Click an editable surface such as the cab roof, or choose its name under **Parts**. The swatches and sheen controls follow the selection. **Presets** offers three coordinated treatments for each model type. Weathering applies to the whole miniature, with different effects on different surfaces. [See finish examples and shortcuts](finishes.md).
+- It was made for this layout.
+- The layout uses it. It stays when the last copy leaves the table.
+- You added it from the catalog.
 
-Double-click or double-tap a detail to make it the center of rotation. Shift-drag or use two fingers to pan. **Home** or the target button frames the miniature again.
+Each model is there once, however many copies stand on the table. Take as many as you like.
 
-Open a catalog item to rotate and zoom around it on a neutral background. Check its dimensions, source and available finishes. A wagon opened from the catalog offers **Add to train**. If you arrived through **Replace**, the button names the target, such as **Replace tank wagon**. Browsing alone leaves the table unchanged.
+| To find a model | |
+| --- | --- |
+| By kind | **Trains**, **Buildings** and **People** below the row, each with its number of models. Where there is room, types such as **Homes** narrow it further. |
+| By name | Press **/** or use **Find a model**. It looks through all three kinds, and offers the catalog for what isn't here. |
+| All at once | **All** lifts everything into view, sorted by type, in three sizes. |
 
-Open **Edit** on a placed item to work on that copy. For example, paint the second tanker cream and change its number. **Save as variant** adds a named cream tanker to the catalog for later use. Use **Apply to this wagon** to change the second tanker on the track. The first tanker stays red. The original catalog model remains available.
+The round **i** on a model opens its card: the model in 3D beside a traveler for scale, its facts and its actions. **Remove from this layout** is there for a model that came from the catalog and isn't on the table. It stays in the catalog.
 
-Keep the model's real-world identity separate from its paint. A future manufacturer part number and verified dimensions belong in **Details**. A decorative number painted on the body is editable.
+## Place buildings and people
 
-## 3 · Place buildings and people
+![A family house in the hand over Kyoto, with the ground lit wherever the house fits](images/build-place.jpg)
 
-![A cottage preview beside the station with a highlighted footprint, rotation handle and Place action](images/builder-place.png)
+Click a model, or pull it up onto the table. The ground lights up wherever it fits, and the row steps aside. The model stands on the ground under the pointer. Next to a track or a wall it slides along. Where it has no room it's red, and a click says what is in the way. Click, tap or press Enter to put it down. Escape or **Put back** returns it. Feet follow the ground, a platform or the loading dock.
 
-Try [the cottage](http://127.0.0.1:5187/?place=cottage) first. The gold border shows its footprint, with a small triangle at the entrance. The model stays in preview until you confirm it. Tap a clearing, drag the cottage or use the arrow keys to position it. Turn it toward the station and choose **Place**. Switch to **People** and try [a stationmaster](http://127.0.0.1:5187/?place=master). A figure's feet follow the ground, station platform or loading dock. To see the scene from the driver's seat, choose **Run** and use the cab camera (3).
+The model keeps its direction until you turn it, with R or the arrows beside its name. The lit ground follows. Two new models start differently: one that fits nowhere in its usual direction, and one that follows a model you just took off. That one stands as the old one stood.
+
+To see the place from another side, just look around. The model stays in your hand, and only a click puts it down.
+
+Click a model on the table to choose it.
 
 | Goal | Controls |
 | --- | --- |
-| Start from the catalog | Choose **Place scenery** or press P in Build. Alternatively, drag a catalog model onto the table, use its **+** button or customize it in the inspector and choose **Place on layout**. |
-| Get a clear view | Drag empty space to orbit, right-drag to pan and pinch or scroll to zoom. Use **View whole layout** (0) to reach another corner, **Focus on selection** (Home) to check a doorway, and the chevron to collapse the catalog. L toggles dusk. |
-| Turn a model | The curved arrow turns by 15° per click, as does R. Hold Shift to reverse. Drag the handle to turn in 5° steps, or hold Shift while dragging for 1° steps. The arrow keys nudge relative to the camera. Shift with an arrow moves 5 cm in full-size railway units. |
-| Confirm or cancel | **Place** adds a new copy. **Apply** moves an existing copy. Enter confirms a valid preview. The close button or Escape cancels. A red outline explains a conflict. **Find space** previews a clear location at the current angle. |
-| Change an existing copy | Select it on the table or under **On layout**. Use **Move**, **Edit**, or the menu for **Rotate**, **Duplicate** and **Remove from layout**. In the full-table view you can also drag a placed piece directly. A single click on Rotate for a selected, placed model applies a valid turn immediately. Undo reverses it. |
-| Recover a mistake | The header arrows or Ctrl/⌘ + Z and Shift + Ctrl/⌘ + Z undo and redo changes. Use **?** and **Restore starting layout** to recover the original train and village. Saved variants survive a reset. |
+| Move it | Choose **Move** or press M, then click its new place. The arrow keys nudge it relative to the camera, with Shift in steps of 5 cm in full-size railway units. Enter puts it down. |
+| Turn it | R or the arrows in its actions turn it by 15°, with Shift the other way. Drag the round handle at its foot for 5° steps, with Shift for 1°. |
+| Paint it | **Paint** opens the [paint bench](#paint-a-model) for this copy. **Save as variant** there keeps the paint for more of them. |
+| Take it off | **Take off** or Delete. The message offers **Undo**. |
+| Put a different one there | Take it off, then take the other one from the front. It starts in the same direction, so it fits into a row of houses. |
+| Go back | The header arrows or Ctrl/⌘ + Z, with Shift to redo. **?** has **Restore starting layout** for the original train and scenery. Painted variants survive it. |
 
-The nine buildings are the cottage, goods shed, signal box, water tower, village inn, chapel, station, village house and timber mill. The seven figures are the Stationmaster, Porter, Attendant, Passenger, Traveler, Visitor and Commuter. Try [the Visitor](http://127.0.0.1:5187/?model=visitor) or compare the poses on the [development review page](http://127.0.0.1:5187/tools/figures.html). Duplicating an original miniature preserves its particular design and finish. Removing the last one leaves the catalog and any saved variants available.
+The search for free ground checks the table edge, track, siding, water, slope, platform edges, fixtures and neighboring models. It allows people under an overhang and leaves extra room between roofs. These checks use approximate footprints. Inspect tight fits from several angles. A large building may have no free spot on a small table. A message says so and the layout stays as it is.
 
-The editor checks the table edge, track, siding, water, slope, platform edges, fixtures and neighboring models. It allows people under an overhang and leaves extra room between roofs. These checks use approximate footprints. Inspect tight fits from several angles. Track, benches, lamps, platforms, the loading dock and the parked wagon remain fixed. People are still miniatures.
+Track, benches, lamps, platforms, the loading dock and the parked wagon at Falkenried are fixed.
 
-## Current boundaries and next steps
+### Those who are on their way
 
-The [layout](../src/railway/layout.ts) holds one ordered train, individual scenery copies and reusable variants. It saves in this browser under `falkenried.layout.v1`. The loader upgrades older layouts in memory and writes the new format after an edit. Reopening restores the last applied layout. Undo and redo start afresh. Model drafts, camera position and driving state stay in memory.
+Everyone stands still while you build. In Run they go on. Someone who walks a route takes it along to a new place, if there is room for it. Otherwise they stand still there. Someone also stands still when a building blocks the way, and walks on once it's gone. A copy from the front of the table always stands still.
 
-The [train and inspector checks](../tools/builder-check.mjs) exercise replacements, independent finishes, variants and running. The [placement checks](../tools/placement-check.mjs) cover drag and tap placement, blocked locations, editing, reload, old saves, restoration of the hillside and the offline file. The [asset guide](assets.md) explains how to extend the catalog and which visual checks still need human review.
+## Assemble a train
 
-[The latest measurements](finishes.md#motion-and-performance) include the detailed scenery, figures and camera changes. The two checks below record earlier milestones.
+![The trains of Kyoto in Spring above the coupled train, with a coach chosen](images/build-train.jpg)
+
+**Trains** shows the coupled train below the vehicles that can join it. They stand at one scale, so a tank engine is shorter than an express coach.
+
+| Goal | Controls |
+| --- | --- |
+| Add a car | Click it to couple it at the end, or drag it to its place in the train. |
+| Change the engine | Click another engine. It takes the place of the old one, and the cars keep their order. |
+| Change the order | Drag a car within the train, or choose it and use the arrows. The engine stays at the head. |
+| Swap a car for another model | Choose it, then **Paint**. Pick another car in the strip of models, then **Replace**. |
+| Take a car off | Choose it, then **Take off** or press Delete. The others close the gap. |
+
+You can also choose a car on the rails. Two identical tankers are two cars, each with its own paint and number. Build refuses a train that would overlap its own tail. This is a geometric check on the virtual loop. Physical fit remains unverified.
+
+## Paint a model
+
+![The tank engine in its Branch service finish, showing four paint regions and the soot slider](images/finish-editor.webp)
+
+**Paint** in the actions of a model on the table opens that copy. **Paint** on the card of a model starts from the original.
+
+Click a surface such as the cab roof, or choose its name under **Parts**. The swatches and sheen follow. **Presets** offers three coordinated treatments for each model. Weathering applies to the whole miniature, with different effects on different surfaces. [See finish examples and shortcuts](finishes.md). Double-click or double-tap a detail to turn around it. Shift-drag or use two fingers to pan. **Home** or the target button frames the miniature again.
+
+**Apply** changes only the copy you opened. **Save as variant** keeps the paint under a name as a model of its own, which stands in front with the others. Paint the second tanker cream, call it “Dairy wagon”, and couple as many as you like. The first tanker stays red.
+
+A model's real identity is separate from its paint. The article number and dimensions of a product are facts on its card. A number painted on the body is editable.
+
+## The catalog
+
+![The catalog over Kyoto in Spring, in the colors of the app: the index on the left and buildings by type](images/catalog.jpg)
+
+The catalog has every model of every maker, for all layouts. It always wears the colors of the app. There are two ways in:
+
+- **From the catalog** or **Catalog** in Build, Run and Play. The layout waits underneath. **Back to Kyoto in Spring**, Escape or the back button of the browser returns to it. What you added stands in front, marked **New**.
+- As a page of its own, from the start page or `?catalog`. The button at the top right says which layout gets the models. `?catalog=kyoto/pagoda` leads straight to one model.
+
+It opens with the four kinds and a row for every maker and layout. The index on the left goes by kind and type, maker and layout. Each line shows how many models it leads to, and combinations add up: **Wagons**, then **Märklin**. A search starts from the whole catalog and looks at names, article numbers, railways, types, countries and eras. The index then shows where the finds are.
+
+**+** adds a model to the layout without leaving the catalog. Click a model for its card, with scale, article, railway and era where they are known. **Place on the layout** and **Add to the train** go straight to the table.
+
+| Maker | Models |
+| --- | --- |
+| Märklin | After real products, with article numbers and sources |
+| Layout Yard Originals | Those of the five starters |
+| My creations | Those that came with your own layouts. They stay in your browser. |
+
+Falkenried brought nine buildings, seven figures, a cyclist and its sheep. Try [the Visitor](http://127.0.0.1:5187/?model=visitor) or compare the poses on the [development review page](http://127.0.0.1:5187/tools/figures.html).
+
+## What is stored
+
+The [layout](../src/railway/layout.ts) holds one ordered train, individual scenery copies and painted variants. Falkenried saves in this browser under `falkenried.layout.v1`. The loader upgrades older layouts in memory and writes the new format after an edit. The models that you added or removed are a note of their own beside it, under the same name with `.models` at the end. Undo and redo start afresh with every visit. Unfinished paint, camera position and driving state stay in memory.
+
+The [builder check](../tools/builder-check.mjs) exercises the row, the catalog, painting, variants and trains. The [placement check](../tools/placement-check.mjs) covers looking around, choosing, taking, placing, moving, people on their way, blocked ground, reload, old saves, restoration of the hillside and the offline file. The [asset guide](assets.md) explains how to extend the catalog.
+
+## Measurements
+
+[The latest measurements](finishes.md#motion-and-performance) include the detailed scenery, figures and camera changes. The two checks below record earlier milestones, with the first version of these screens: [the train](images/builder-train.png), [the paint bench](images/builder-model.png) and [the placement view](images/builder-place.png) as designed, and [as](images/live-train.png) [first](images/live-model.png) [built](images/live-place.png).
 
 ### Builder performance check
 
@@ -107,4 +180,4 @@ The portable file grew from about 238 kB to 261 kB compressed. The extra code in
 
 Try named revisions so two layouts of the same station can be compared side by side. Consider groups for the platform, benches, signs and lamps when the track itself becomes editable.
 
-Later, the [assistant](vision.md) can use the same controls. For “Make this a passenger train,” preview the proposed changes in the train strip, show which freight cars would come off, and let the user adjust the order before applying the whole change in one undoable step.
+Later, the [assistant](vision.md) can use the same commands. For “Make this a passenger train,” preview the proposed train in front of the table, show which freight cars would come off, and let the user adjust the order before applying the whole change in one undoable step.

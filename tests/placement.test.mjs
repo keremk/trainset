@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BufferGeometry, Float32BufferAttribute } from 'three';
-import { buildingShelf, peopleShelf, modelIds, isScenery } from '../src/railway/catalog.ts';
+import { buildingModels, peopleModels, modelIds, isScenery } from '../src/railway/catalog.ts';
 import { initialLayout, original, storageKey, Workshop } from '../src/railway/layout.ts';
 import { board } from '../src/railway/line.ts';
 import { Ground, plantWoodland, railwayDistance, stride } from '../src/world/habitat.ts';
 import { channel } from '../src/world/fields.ts';
+import { OpenGround } from '../src/render/open-ground.ts';
 import {
   Plots,
   dimensions,
@@ -53,20 +54,28 @@ function memory(data) {
 }
 
 test('every scenery model has a measured footprint, a usable starting location and a free duplicate', () => {
-  const models = [...buildingShelf, ...peopleShelf];
+  const models = [...buildingModels, ...peopleModels];
   assert.deepEqual(models.slice().sort(), modelIds.filter(isScenery).sort());
   assert.throws(() => dimensions('engine'));
   for (const id of models) {
     const item = original(id);
     assert.ok(dimensions(id).every((n) => n > 0));
     const a = plots.suggest(item, base.scenery);
+    // A station that is 43 metres long was made for a much larger table.
+    if (a.issue && Math.max(...dimensions(id)) > 30) {
+      assert.match(a.issue, /no clear spot/);
+      continue;
+    }
     assert.equal(a.issue, '', id);
     const copy = { ...item, id: 'piece-1', pose: a.pose };
     assert.equal(plots.validate(copy, base.scenery), '');
     const others = [...base.scenery, copy];
     const b = plots.suggest(item, others, a.pose, step);
-    assert.equal(b.issue, '', id);
-    assert.equal(b.pose.yaw, step);
+    // Two of the largest don't always fit side by side, or only at another angle.
+    if (Math.min(...dimensions(id)) < 12) assert.equal(b.issue, '', id);
+    if (b.issue) continue;
+    const turned = (b.pose.yaw - step) / (Math.PI / 4);
+    assert.ok(Math.abs(turned - Math.round(turned)) < 1e-9 && (turned === 0 || Math.max(...dimensions(id)) > 12), id);
     assert.ok(!overlaps(a.plot, b.plot));
     assert.deepEqual(plots.suggest(item, others, a.pose, step), b);
   }
@@ -75,6 +84,40 @@ test('every scenery model has a measured footprint, a usable starting location a
     for (let i = 0; i < 24; i++)
       assert.equal(plots.inspect(item, base.scenery, x, z, i * step).issue, '');
   }
+});
+
+test('a model in the hand slides along the free ground without turning or leaving the pointer', async () => {
+  const open = new OpenGround(plots, board);
+  const search = (yaw, anyway) => new Promise((done) => open.search(home, base.scenery, yaw, anyway, done));
+  const [w, d] = dimensions('cottage'),
+    reach = Math.min(w, d) / 2 + open.step * 0.75;
+  for (const yaw of [0, step * 2]) {
+    const spots = await search(yaw, false);
+    assert.ok(spots.length > 20 && spots.every((s) => s.yaw === yaw));
+    let slid = 0,
+      refused = 0;
+    for (let x = -board.x + 1; x < board.x; x += 3.1)
+      for (let z = -board.z + 1; z < board.z; z += 3.3) {
+        const at = open.near(home, base.scenery, spots, { x, z }, yaw),
+          there = plots.inspect(home, base.scenery, x, z, yaw);
+        if (!there.issue) assert.deepEqual(at, { x, z, yaw });
+        else if (!at) refused++;
+        else {
+          slid++;
+          assert.equal(at.yaw, yaw);
+          assert.equal(plots.inspect(home, base.scenery, at.x, at.z, yaw).issue, '');
+          assert.ok(Math.hypot(at.x - x, at.z - z) <= reach);
+        }
+      }
+    assert.ok(slid > 10 && refused > 10);
+  }
+  // What fits only at an angle starts at that angle, but only when it's new.
+  const narrow = { inspect: (item, others, x, z, yaw) => ({ issue: yaw === Math.PI / 2 && Math.abs(x) < 9 ? '' : 'Too narrow' }) },
+    tight = new OpenGround(narrow, { x: 20, z: 20 });
+  const first = (anyway) => new Promise((done) => tight.search(home, [], 0, anyway, done));
+  assert.equal((await first(false)).length, 0);
+  const [spot] = await first(true);
+  assert.equal(spot.yaw, Math.PI / 2);
 });
 
 test('rotated clearance tests use all four axes including thin, crossing shapes', () => {

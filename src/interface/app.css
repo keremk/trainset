@@ -1,4 +1,4 @@
 @import './style.css';
-@import './builder.css';
+@import '../catalog/models.css';
+@import './front.css';
 @import './inspector.css';
-@import './placement.css';

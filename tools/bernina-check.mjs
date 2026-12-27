@@ -9,7 +9,7 @@ import { makeRoute } from '../src/track/plan.ts';
 import { unit } from '../src/track/running.ts';
 import { projects } from '../src/railway/projects.ts';
 import { Yard, otherRoute } from '../src/play/yard.ts';
-import { controls } from './controls.mjs';
+import { act, controls, inFront, onTable, overOpenGround } from './controls.mjs';
 
 const dir = '.local/bernina';
 const shots = process.argv.includes('--shots');
@@ -47,12 +47,16 @@ const table = () => p.waitForSelector('#show-scenery');
 const click = (s) => p.locator(s).click();
 const ui = () => controls(p);
 const cam = (id) => '[data-cam="' + id + '"]';
-const entry = (id) => '.tile[data-entry="' + id + '"]';
 const selected = async (s) => assert.equal(await p.getAttribute(s, 'aria-pressed'), 'true', s);
 const state = async (id) =>
   p.evaluate((k) => JSON.parse(localStorage.getItem(k)), projects[id].rules.key);
-const train = () =>
-  p.locator('.side-view').evaluateAll((elements) => elements.map((i) => i.dataset.model));
+// The train that stands in front in Build, from the locomotive on
+const train = async () => {
+  await p.click('#line [data-kind=Trains]');
+  return p.locator('#coupled .car').evaluateAll((all) =>
+    all.sort((a, b) => b.style.zIndex - a.style.zIndex).map((n) => JSON.parse(n.dataset.finish)[0]),
+  );
+};
 const shot = async (label) => {
   if (shots) await p.screenshot({ path: dir + '/' + label + '.png', animations: 'disabled' });
 };
@@ -78,7 +82,7 @@ async function controlsFit() {
           el.getClientRects().length &&
           el.getBoundingClientRect().width &&
           !el.closest(
-            '[hidden],.hidden,#collection,#place-items,#other-models,.library,.train-strip,.inspector,.product,.pop,.modal,[inert]',
+            '[hidden],.hidden,#row,#coupled,.types,#other-models,.inspector,.product,.pop,.modal,[inert]',
           ),
       )
       .flatMap((el) => {
@@ -252,29 +256,25 @@ try {
   await settled();
   assert.deepEqual(await train(), projects.bernina.service);
   await shot('builder');
-  await click('#layout-tab');
-  await click(entry('ski-8'));
+  // Someone on the slope can be chosen where they stand.
+  await onTable(p, 'Skier');
+  await act(p, 'Paint').click();
   await settled();
-  assert.ok(
-    await p.isVisible('#car-tools:not(.outside)'),
-    'Skier near the far corner should be in frame.',
-  );
-  await shot('far-skier');
-  await click('#catalog-tab');
+  await shot('skier');
+  await click('#back-to-layout');
 
-  await click(entry('re460'));
+  await (await inFront(p, 're460')).click();
+  await (await inFront(p, 'intercity')).click();
   await settled();
   await shot('re460');
-  await click('#apply-model');
-  await click(entry('intercity'));
-  await click('#apply-model');
   const formation = ['re460', ...projects.bernina.service.slice(1), 'intercity'];
   assert.deepEqual(await train(), formation);
-  await click(entry('skier'));
-  await click('#apply-model');
-  assert.ok(await p.isEnabled('#accept-site'), await p.textContent('#plot-problem'));
-  await click('#accept-site');
-  await click('#exit-placement');
+  await (await inFront(p, 'skier')).click();
+  await p.waitForSelector('#workshop.carrying');
+  await p.waitForTimeout(900);
+  const at = await overOpenGround(p);
+  await p.mouse.click(at.x, at.y);
+  await p.waitForSelector('#workshop:not(.carrying)');
   const saved = await state('bernina');
   assert.equal(saved.scenery.at(-1).model, 'skier');
   assert.deepEqual(
@@ -334,14 +334,13 @@ try {
     await controlsFit();
     await shot('build-' + width);
     if (width === 393) {
-      await p.tap('#enter-placement');
-      await settled();
-      assert.equal(
-        await p.locator('#place-items [data-entry]').first().getAttribute('data-entry'),
-        'chalet',
-      );
-      await p.tap('#accept-site');
-      await p.tap('#exit-placement');
+      await (await inFront(p, 'chalet')).tap();
+      await p.waitForSelector('#workshop.carrying');
+      await p.waitForTimeout(900);
+      for (let i = 0; i < 40 && (await p.locator('#workshop.carrying').count()); i++) {
+        await p.touchscreen.tap(60 + ((i * 97) % 270), 260 + ((i * 151) % 380));
+        await p.waitForTimeout(60);
+      }
       assert.equal((await state('bernina')).scenery.at(-1).model, 'chalet');
     }
   }
@@ -364,8 +363,7 @@ try {
   await settled();
   assert.equal((await marks()).length, 5);
   await click('#enter-build');
-  await click(entry('albula'));
-  await click('#apply-model');
+  await (await inFront(p, 'albula')).click();
   await click('#workshop [data-track]');
   await table();
   await click('#show-scenery');

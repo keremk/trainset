@@ -1,6 +1,6 @@
 // The start page: a train of coaches, one for each layout. It shows finished
 // pictures and clips, so it never loads the 3D scenes.
-import { layoutUrl } from '../interface/layouts.ts';
+import { catalogPage, layoutUrl } from '../interface/layouts.ts';
 import { icon } from '../interface/icons.ts';
 import { recognize } from '../project/connected.ts';
 import { open, projects, starters, tableSize } from '../railway/projects.ts';
@@ -50,6 +50,7 @@ const helpText = `
     <div><dt>Run the train</dt><dd>Ride along, change cameras and set the speed</dd></div>
     <div><dt>Sound</dt><dd>In Run, use the speaker or M to listen and T to blow the whistle or horn</dd></div>
     <div><dt>Build</dt><dd>Change the train, paint models and place scenery</dd></div>
+    <div><dt>Catalog</dt><dd>See every model. All of them work on every layout</dd></div>
     <div><dt>Track plan</dt><dd>See the bare track and its heights</dd></div>
     <div><dt>Turn a layout</dt><dd>Drag the table, or use ← and → on it</dd></div>
     <div><dt>Next coach</dt><dd>Scroll sideways, or use ← and →</dd></div>
@@ -151,7 +152,7 @@ export async function start(query: URLSearchParams) {
   <header>
     <h1 class="mark">Layout Yard</h1>
     <button type="button" id="leave-yard">Back to the train</button>
-    <a id="open-catalog">Catalog</a>
+    <a id="open-catalog" href="${catalogPage()}">Catalog</a>
     <button type="button" id="open-help">Help</button>
     <button type="button" class="design-new" data-design>Design<span>with AI</span></button>
   </header>
@@ -266,9 +267,6 @@ export async function start(query: URLSearchParams) {
           behavior: calm ? 'instant' : 'smooth',
         });
     }
-    // Only a layout with scenery has a catalog.
-    const shown = coachOf[id]?.stage === 'finished' ? id : 'falkenried';
-    $<HTMLAnchorElement>('#open-catalog').href = layoutUrl(shown, 'build');
   }
   function go(id: string, behavior: ScrollBehavior = calm ? 'instant' : 'smooth') {
     const coach = coaches[stops.indexOf(id)];

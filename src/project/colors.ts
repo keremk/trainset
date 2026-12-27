@@ -84,7 +84,6 @@ export function themeOf(colors: Colors): Theme {
     on: readable(contrast(act, white) >= 3.6 ? white : mix(panel, black, 0.3), act, 4.5),
     tint: readable(mix(act, white, 0.15), mix(panel, white, 0.13), 4.5),
     rim: mix(panel, black, 0.7),
-    floor: mix(backdrop, black, 0.52),
     'case-1': mix(backdrop, white, 0.3),
     'case-2': mix(backdrop, black, 0.16),
     'case-3': mix(backdrop, black, 0.42),

@@ -5,6 +5,7 @@ uniform vec2 size;
 uniform float corner;
 uniform float scale;
 uniform float blocked;
+uniform float snow;
 
 float sdRoundedBox(vec2 p, vec2 b, vec4 r) {
     r.xy = (p.x > 0.0) ? r.xy : r.zw;
@@ -24,8 +25,8 @@ void main(){
     float triangle=max(-q.y, q.y+abs(q.x)*0.79-0.32*scale);
     float nose=1.0-smoothstep(0.0, pixel, triangle);
     float core=max(stroke,nose);
-    vec3 tint=mix(vec3(1.,.36,.018),vec3(1.,.026,.018),blocked);
-    vec3 light=mix(tint*2.4,tint*4.85+vec3(.18,.06,.02),core);
-    float fill=0.11*blocked*(1.0-smoothstep(0.0,pixel,dist));
-    gl_FragColor=vec4(light, clamp(core+halo*0.49+fill,0.0,1.0));
+    // White light can't be seen on snow.
+    vec3 light=mix(mix(vec3(3.4),vec3(.01,.16,.95),snow),vec3(3.8,.12,.07),blocked);
+    float fill=mix(mix(0.13,0.22,snow),0.2,blocked)*(1.0-smoothstep(0.0,pixel,dist));
+    gl_FragColor=vec4(light, clamp(core+halo*mix(0.2,0.45,snow*(1.0-blocked))+fill,0.0,1.0));
 }

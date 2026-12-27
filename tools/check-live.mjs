@@ -1,6 +1,6 @@
 // Public smoke test. All edits happen in a fresh, disposable browser context.
 import assert from 'node:assert/strict';
-import { coachAtRest } from './controls.mjs';
+import { coachAtRest, overOpenGround, say } from './controls.mjs';
 import { chromium } from 'playwright-core';
 import { storageKey } from '../src/railway/layout.ts';
 
@@ -87,10 +87,12 @@ try {
   };
   await page.goto('https://www.layoutyard.com' + deepLink);
   assert.equal(page.url(), origin + deepLink);
-  await page.waitForSelector('#accept-site:enabled');
-  assert.equal(await page.textContent('#plot-name'), 'Cottage');
+  await page.waitForSelector('#workshop.carrying');
+  assert.match(await say(page), /^Cottage/);
   assert.equal(await saved(), null);
-  await page.click('#accept-site');
+  await page.waitForTimeout(1200);
+  const ground = await overOpenGround(page);
+  await page.mouse.click(ground.x, ground.y);
   const copy = (await saved()).scenery.at(-1);
   assert.equal(copy.model, 'cottage');
   await page.goto(origin + '/');

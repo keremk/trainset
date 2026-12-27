@@ -4,7 +4,7 @@ import type { PiecePlan, Project } from './format.ts';
 import type { VehicleId } from '../railway/catalog.ts';
 
 // Vehicles that come with the scenery files
-const made = (name: string) => ('made/' + name) as VehicleId;
+const made = (name: string) => ('lapland/' + name) as VehicleId;
 const track: PiecePlan = {
   system: 'maerklin-c',
   title: 'Polar Circle',
@@ -271,8 +271,6 @@ export const lapland: Project = {
       backwards: false,
     },
   ],
-  prefer: [],
-  first: 'cottage',
   theme: {
     body: '#17304f',
     band: '#12233a',
@@ -291,7 +289,6 @@ export const lapland: Project = {
     on: '#ffffff',
     tint: '#e49e9c',
     rim: '#050b11',
-    floor: '#121a26',
     'case-1': '#677384',
     'case-2': '#202e42',
     'case-3': '#16202e',
@@ -394,7 +391,6 @@ export const lapland: Project = {
         limit: 618.54,
         upright: { fit: [234.9, 140.94], from: [0.63, 0.76, 0.16] },
       },
-      arrange: { height: [289.052, 499.59, 380.64], wide: [0, -0.4, 0], tall: [0, -0.4, 0] },
       floor: -4.86,
       ceiling: 43,
     },
