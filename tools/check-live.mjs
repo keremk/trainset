@@ -127,7 +127,9 @@ try {
   await moving();
   for (let i = 0; i < 3; i++) await page.click('#next');
   assert.equal(await page.textContent('#carname'), 'Bernina Panorama 1');
-  assert.deepEqual((await saved()).scenery.at(-1), copy);
+  // The copy is still there while another layout is open.
+  const kept = await page.evaluate((id) => JSON.parse(localStorage.getItem('layoutyard.project.' + id)), own);
+  assert.deepEqual(kept.scenery.at(-1), copy);
   assert.deepEqual(errors, []);
   console.log(
     'High Crossing opened from All layouts. Follow ran on the Allegra and switched to a panorama coach.',
