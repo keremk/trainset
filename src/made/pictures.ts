@@ -68,7 +68,7 @@ function cutOut({ renderer, scene }: Page, camera: T.Camera, w: number, h: numbe
 
 const pause = () => new Promise<void>((done) => setTimeout(done, 350));
 const saved = (canvas: HTMLCanvasElement) => canvas.toDataURL('image/webp', 0.82);
-export async function portray(id: string, page: Page, project: OpenProject, revision: number) {
+export async function portray(id: string, page: Page, project: OpenProject, revision: number, shows?: number) {
   const { nav } = page,
     { x: wide, z: deep } = project.line.extent;
   const first = project.look.cameras.shots[0]?.id ?? 'follow';
@@ -120,5 +120,5 @@ export async function portray(id: string, page: Page, project: OpenProject, revi
   high.updateMatrixWorld();
   const top = saved(cutOut(page, high, Math.round((wide + 1) * 10), Math.round((deep + 1) * 10)));
   page.settle();
-  await keep({ id, pictures: { window, table, top, revision } }, { create: false });
+  await keep({ id, pictures: { window, table, top, revision, ...(shows === undefined ? {} : { shows }) } }, { create: false });
 }

@@ -17,7 +17,7 @@ export function switchView(
   track: boolean,
   { front, route, pending, direction, paused, speed, dusk, framing }: Handoff,
 ) {
-  const params = new URLSearchParams({ layout: id, front: front.toFixed(5) });
+  const params = new URLSearchParams({ layout: nameNow(id), front: front.toFixed(5) });
   if (track) params.set('track', '');
   else if (framing) {
     params.set('view', 'layout');
@@ -35,6 +35,26 @@ export function switchView(
   location.search = params.toString();
 }
 
+// The first change to a starter makes the owner's own copy, and the page goes on as that one.
+const renamed = new Map<string, string>();
+export const nameNow = (id: string) => renamed.get(id) ?? id;
+export function goOnAs(id: string, copy: string) {
+  renamed.set(id, copy);
+  for (const old of document.querySelectorAll('.project-switch span')) old.textContent = projects[copy].title;
+  for (const group of document.querySelectorAll('.layout-menu ui-menu-radio-group')) {
+    group.innerHTML = entries();
+    group.setAttribute('value', copy);
+  }
+  document.title = document.title.replace(projects[id].title, () => projects[copy].title);
+  const url = new URL(location.href);
+  url.searchParams.set('layout', copy);
+  try {
+    history.replaceState(null, '', url.href.replace(/=(?=&|$)/g, ''));
+  } catch {
+    /* A local file may refuse a new address. */
+  }
+}
+
 export type Mode = 'build' | 'run' | 'play' | 'track' | 'parts';
 const modes: Record<Mode, string> = {
   build: 'build',
@@ -50,18 +70,20 @@ export const startPage = (id: string) => location.pathname + '#' + id;
 export const catalogPage = (model = '') => '?catalog' + (model && '=' + model);
 export const allLayouts = (id: string) => '?layouts#' + id;
 
+const entries = () =>
+  Object.keys(projects)
+    .map(
+      (key) =>
+        `<ui-menu-radio-item value="${key}">${projects[key].title}<small>${Object.hasOwn(starters, key) ? projects[key].place : 'My layout'}</small></ui-menu-radio-item>`,
+    )
+    .join('');
 // The name of the layout is also the way to every other one.
 export function brand(id: string, mode: Mode) {
   const menu = mode + '-layouts';
   return `<button type="button" class="home" title="Start page" aria-label="Start page">${icon('back')}</button>
     <h1><ui-menu-trigger for="${menu}"><button type="button" class="project-switch" title="Change layout"><span>${projects[id].title}</span>${icon('down')}</button></ui-menu-trigger></h1>
     <ui-menu id="${menu}"><ui-menu-content class="pop layout-menu" align="start" side-offset="8">
-      <ui-menu-radio-group value="${id}">${Object.keys(projects)
-        .map(
-          (key) =>
-            `<ui-menu-radio-item value="${key}">${projects[key].title}<small>${Object.hasOwn(starters, key) ? projects[key].place : 'My layout'}</small></ui-menu-radio-item>`,
-        )
-        .join('')}</ui-menu-radio-group>
+      <ui-menu-radio-group value="${id}">${entries()}</ui-menu-radio-group>
       <ui-menu-separator></ui-menu-separator>
       ${mode === 'track' ? '' : `<ui-menu-item value="track">${icon('cab')}Track plan</ui-menu-item>`}
       ${projects[id].line.single || mode === 'parts' ? '' : `<ui-menu-item value="parts">${icon('list')}Parts and budget</ui-menu-item>`}
@@ -81,14 +103,14 @@ export function connectBrand(
   // Run and Play share a page.
   now = () => mode,
   // Over this layout, where the page can do that. Elsewhere Build opens with it.
-  catalog = () => leave(layoutUrl(id, 'build') + '&catalog'),
+  catalog = () => leave(layoutUrl(nameNow(id), 'build') + '&catalog'),
 ) {
-  root.querySelector<HTMLElement>('.home')!.onclick = () => leave(startPage(id));
+  root.querySelector<HTMLElement>('.home')!.onclick = () => leave(startPage(nameNow(id)));
   const menu = root.querySelector<UiMenuElement>('#' + mode + '-layouts')!;
   menu.addEventListener('action', (e) => {
-    if (e.detail.value === 'track') track ? track() : leave(layoutUrl(id, 'track'));
-    if (e.detail.value === 'parts') leave(layoutUrl(id, 'parts'));
-    if (e.detail.value === 'all') leave(allLayouts(id));
+    if (e.detail.value === 'track') track ? track() : leave(layoutUrl(nameNow(id), 'track'));
+    if (e.detail.value === 'parts') leave(layoutUrl(nameNow(id), 'parts'));
+    if (e.detail.value === 'all') leave(allLayouts(nameNow(id)));
     if (e.detail.value === 'catalog') catalog();
   });
   menu.querySelector('ui-menu-radio-group')!.addEventListener('valuechange', (e) => {

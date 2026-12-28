@@ -28,8 +28,9 @@ function vapour() {
 // Keep steam in the scene's alpha channel so distant leaves never imprint
 // their circles of confusion or contact shadows on the nearer translucent steam.
 // The depth test still hides steam behind the cab and other solid objects.
+let shared: T.ShaderMaterial | undefined;
 function mistMaterial() {
-  return new T.ShaderMaterial({
+  return (shared ??= new T.ShaderMaterial({
     uniforms: { mist: { value: vapour() } },
     vertexShader: `
       attribute vec4 centre;
@@ -55,7 +56,7 @@ function mistMaterial() {
     blendDst: T.OneFactor,
     blendSrcAlpha: T.ZeroFactor,
     blendDstAlpha: T.OneMinusSrcAlphaFactor,
-  });
+  }));
 }
 
 export class Exhaust {
@@ -64,6 +65,7 @@ export class Exhaust {
   private centres = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4);
   private bases = new T.InstancedBufferAttribute(new Float32Array(count * 2), 2);
   private geometry = new T.InstancedBufferGeometry();
+  private plume: T.Mesh;
   private rng = random(711);
   private puffs = Array.from({ length: count }, () => ({
     x: 0,
@@ -82,12 +84,16 @@ export class Exhaust {
     this.geometry.setAttribute('centre', this.centres);
     this.geometry.setAttribute('basis', this.bases);
     this.geometry.instanceCount = 0;
-    const plume = new T.Mesh(this.geometry, mistMaterial());
+    const plume = (this.plume = new T.Mesh(this.geometry, mistMaterial()));
     plume.name = 'Chimney exhaust';
     plume.frustumCulled = false;
     plume.renderOrder = 10;
     plume.raycast = () => {};
     scene.add(plume);
+  }
+  remove() {
+    this.plume.removeFromParent();
+    this.geometry.dispose();
   }
 
   reset() {

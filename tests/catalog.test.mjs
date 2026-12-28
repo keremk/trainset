@@ -11,7 +11,7 @@ import { readType, types } from '../src/catalog/types.ts';
 import { products } from '../src/maerklin/products.ts';
 import { builtIn, catalog, enlist, isEngine, isVehicle, modelIds } from '../src/railway/catalog.ts';
 import { catalogChoices, choiceList, layoutChoices } from '../src/railway/choices.ts';
-import { initialLayout, original, readSave, Workshop } from '../src/railway/layout.ts';
+import { hasEngine, initialLayout, original, readSave, Workshop } from '../src/railway/layout.ts';
 import { openingTrain, projects, setTitle, starters } from '../src/railway/projects.ts';
 import { digest, sets } from '../tools/catalog.mjs';
 
@@ -65,29 +65,30 @@ test('a save from before the shared catalog keeps its models', () => {
   const old = JSON.stringify(now).replaceAll('"kyoto/', '"made/');
   assert.ok(old.includes('"made/pagoda"'));
   assert.deepEqual(JSON.parse(readSave(old, rules)), now);
-  assert.deepEqual(shop('kyoto', JSON.parse(old)).current.train, now.train);
+  assert.deepEqual(shop('kyoto', JSON.parse(old)).current.trains, now.trains);
   // An owner's own layout still calls its models this.
   assert.equal(readSave(old, { set: 'made' }), old);
 });
 
 test('a layout can use models of any other layout, and does without one that is gone', () => {
   const office = shop('falkenried');
-  office.commit({ type: 'replace', id: office.current.train[0].id, item: original('montana/tenwheeler') });
-  office.commit({ type: 'insert', at: 1, item: original('kyoto/n700-mid') });
+  office.commit({ type: 'replace', id: office.current.trains[0].cars[0].id, item: original('montana/tenwheeler') });
+  office.commit({ type: 'insert', train: 'train-1', at: 1, item: original('kyoto/n700-mid') });
   office.commit({ type: 'place', item: original('lapland/christmas-tree'), pose: { x: 5, y: 0, z: 5, yaw: 0 } });
   const again = shop('falkenried', office.current);
   assert.deepEqual(again.current, office.current);
   assert.ok(!again.warning);
 
   const saved = structuredClone(office.current);
-  saved.train[1].model = 'my-old-layout/railcar';
+  saved.trains[0].cars[1].model = 'my-old-layout/railcar';
   saved.scenery.at(-1).model = 'my-old-layout/barn';
   const rest = shop('falkenried', saved);
   assert.match(rest.warning, /left out/);
-  assert.deepEqual(rest.current.train.map((c) => c.id), saved.train.filter((_, i) => i !== 1).map((c) => c.id));
+  assert.deepEqual(rest.current.trains[0].cars.map((c) => c.id), saved.trains[0].cars.filter((_, i) => i !== 1).map((c) => c.id));
   assert.ok(!rest.current.scenery.some((c) => c.model.startsWith('my-old-layout/')));
-  saved.train[0].model = 'my-old-layout/engine';
-  assert.ok(isEngine(shop('falkenried', saved).current.train[0].model));
+  saved.trains[0].cars[0].model = 'my-old-layout/engine';
+  // Its cars wait for another engine.
+  assert.ok(!hasEngine(shop('falkenried', saved).current.trains[0].cars));
 });
 
 test('the Märklin models follow products with a source', () => {

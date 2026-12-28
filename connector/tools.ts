@@ -176,14 +176,16 @@ const summary = (state: { draft: { revision: number; track?: { revision: number 
 function settingProblems({ setting, track }: { setting: Setting; track?: { plan: PiecePlan } }, files: string[]) {
   const problems = new Set<string>();
   const cars = (list: string[] | undefined) => {
-    for (const [i, id] of (list ?? []).entries()) {
+    for (const id of list ?? []) {
       if (id.startsWith('made/')) {
         const file = 'models/' + id.slice(5) + '.js';
         if (!files.includes(file)) problems.add(`"${id}" is left out until you write ${file}.`);
       } else if (!Object.hasOwn(catalog, id) || !isVehicle(id as ModelId))
         problems.add(`There is no vehicle "${id}", so it is left out. The guide topic "models" lists them. Your own start with made/.`);
-      else if (!i && !isEngine(id as VehicleId)) problems.add(`"${id}" can't pull a train. Start with a locomotive.`);
     }
+    // Only the scenery itself knows which of its own vehicles are locomotives.
+    if (list?.length && !list.some((id) => id.startsWith('made/') || (Object.hasOwn(catalog, id) && isEngine(id as VehicleId))))
+      problems.add(`The train ${list.map((id) => '"' + id + '"').join(', ')} has no locomotive, so an electric one takes the place of the first car.`);
   };
   cars(setting.train);
   const loops = track ? separateLoops(trackOf(track.plan)).map((l) => l.id) : [];
@@ -532,7 +534,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
         description: z.string().max(160).optional().describe('One sentence for the start page'),
         place: name.optional(),
         era: name.optional(),
-        train: z.array(z.string().max(48)).min(1).max(16).optional().describe('Vehicles from front to back: ids from the guide topic "models", or made/<name> for vehicles in your own files'),
+        train: z.array(z.string().max(48)).min(1).max(16).optional().describe('Vehicles from front to back: ids from the guide topic "models", or made/<name> for vehicles in your own files. Locomotives can stand anywhere in the train. One at the back faces backwards and pushes.'),
         speed: z.number().min(5).max(200).optional().describe('km/h'),
         ambience: z.enum(ambiences).optional().describe('Built-in background sound. Every AI app can choose one. See the sounds guide for optional custom effects.'),
         others: z

@@ -48,7 +48,7 @@ test('an exported layout comes back whole', async () => {
 
 test('scenery that works is not in the file twice', async () => {
   const draft = example();
-  const value = await unwrap(await bytes(await pack({ draft, working: { track: 3, revision: 4, files } })));
+  const value = await unwrap(await bytes(await pack({ id: draft.id, draft, working: { track: 3, revision: 4, files } })));
   assert.deepEqual(value, draft);
 });
 
@@ -64,7 +64,7 @@ test('other programs open the zip, and what they pack can be imported', { skip: 
     // The command-line unzip of macOS can't write other letters. Finder can.
     const draft = example({ title: 'Canyon, 1900' }),
       name = nameOf(draft) + '.layout.json';
-    writeFileSync(join(folder, 'a.zip'), await bytes(await pack({ draft })));
+    writeFileSync(join(folder, 'a.zip'), await bytes(await pack({ id: draft.id, draft })));
     execFileSync('unzip', ['-q', 'a.zip', '-d', 'out'], { cwd: folder });
     assert.deepEqual(readdirSync(join(folder, 'out')), ['Canyon 1900.layout.json']);
     assert.deepEqual(JSON.parse(readFileSync(join(folder, 'out', name), 'utf8')), draft);
@@ -80,7 +80,7 @@ test('other programs open the zip, and what they pack can be imported', { skip: 
 });
 
 test('a damaged or foreign file is refused with a reason', async () => {
-  const good = await bytes(await pack({ draft: example() }));
+  const good = await bytes(await pack({ id: 'a-loop-1234', draft: example() }));
   const changed = good.slice();
   changed[200] ^= 255;
   for (const bad of [changed, good.slice(0, -30), good.slice(0, 40)]) await assert.rejects(unwrap(bad), /damaged/);

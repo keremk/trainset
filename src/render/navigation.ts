@@ -92,7 +92,7 @@ export class Navigation {
   private scene: T.Scene;
   private onChange: (v: View, car: number) => void;
   // A tap on a train that the camera doesn't follow yet: its number and the car
-  onRide?: (train: number, car: number, twice: boolean) => void;
+  onRide?: (train: Train, car: number, twice: boolean) => void;
   private pinned?: T.Vector3;
   private lastTap = 0;
   private tapPoint = new T.Vector2();
@@ -213,13 +213,11 @@ export class Navigation {
     return this.cameras.shots.find((shot) => shot.id === this.view);
   }
   // Follow another train from now on, with camera work that knows its way.
-  board(train: Train, number: number, follow?: Navigation['follow']) {
+  board(train: Train, follow?: Navigation['follow']) {
     this.train = train;
-    this.number = number;
     this.follow = follow;
     this.subject = Math.min(this.subject, train.stock.length - 1);
   }
-  private number = 0;
   // Look at an event. The next touch gives the camera back.
   film(target: T.Vector3, eye: T.Vector3, fov: number) {
     if (this.view !== 'free') this.mode('free');
@@ -233,10 +231,9 @@ export class Navigation {
     cam.lookAt(target);
   }
   private rideOf(hit: T.Object3D | null) {
-    while (hit && hit.userData.vehicle === undefined && hit.userData.ride === undefined) hit = hit.parent;
+    while (hit && hit.userData.vehicle === undefined) hit = hit.parent;
     if (!hit) return;
-    const [train, car] = (hit.userData.ride as [number, number] | undefined) ?? [0, hit.userData.vehicle as number];
-    return { part: hit, train, car };
+    return { part: hit, train: hit.userData.train as Train, car: hit.userData.vehicle as number };
   }
   // The train at a point of the canvas, unless something stands in front of it
   pick(x: number, y: number, trains: readonly Train[]) {
@@ -274,7 +271,7 @@ export class Navigation {
     // Ascend from the clicked rivet, wheel or pane to the travelling car.
     const ride = this.rideOf(hit.object),
       part = ride?.part;
-    if (ride && ride.train !== this.number) {
+    if (ride && ride.train !== this.train) {
       this.onRide?.(ride.train, ride.car, true);
       return;
     }
@@ -514,29 +511,30 @@ export class Navigation {
     this.frames = frames;
     this.routeDistance = s;
     if (this.subject >= frames.length) this.subject = 0;
-    const { position, distance } = this;
+    const { distance } = this;
     const pressed = (code: string) => (this.panKeys.has(code) ? 1 : 0);
     const horiz = pressed('KeyD') - pressed('KeyA');
     const ahead = pressed('KeyW') - pressed('KeyS');
     const around = pressed('KeyE') - pressed('KeyQ');
     if (this.view === 'cab') {
-      const { x, z, dx, dz } = position;
+      // Each engine has a seat position and a clear sight line through its own window.
+      const { seat, frame, offset, way } = this.train.cab,
+        [forward, y, across, yaw] = seat,
+        { x, z, dx, dz } = frame;
       cam.fov = (cam.aspect < 1 ? 79 : 68) + this.cabZoom;
       cam.updateProjectionMatrix();
       this.cabPan = clamp(this.cabPan - horiz * dt, -PI, PI);
       this.cabTilt = clamp(this.cabTilt + ahead * dt, -1.23, 0.84);
-      // Each engine has a seat position and a clear sight line through its own window.
-      const [forward, y, across, yaw] = this.train.seat;
       cam.position.set(
         x + forward * dx + dz * across,
-        y + (position.y ?? railTop) - railTop + forward * Math.sin(position.pitch ?? 0),
+        y + (frame.y ?? railTop) - railTop + forward * Math.sin(frame.pitch ?? 0),
         z + forward * dz - dx * across,
       );
-      const look = (this.train.path ?? track)(distance + Math.max(12, forward + 8));
+      const look = (this.train.path ?? track)(s - offset + way * Math.max(12, forward + 8));
       v.set(look.x - cam.position.x, 0, look.z - cam.position.z)
         .normalize()
         .applyAxisAngle(up, this.cabPan + yaw);
-      v.y = Math.tan(-0.169 + this.cabTilt + (position.pitch ?? 0));
+      v.y = Math.tan(-0.169 + this.cabTilt + (frame.pitch ?? 0));
       c.target.copy(cam.position).addScaledVector(v, 15);
       cam.lookAt(c.target);
       return;

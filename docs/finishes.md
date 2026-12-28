@@ -14,7 +14,7 @@ The first inspector repainted one family of shades on each model. That was a use
 2. Pick a swatch, open the palette, or enter a three- or six-digit hex color. The first swatch restores the original color of that part. **Auto** keeps its original sheen. Try **Matte** on walls and fabric, **Satin** on painted boards, or **Gloss** on a polished locomotive.
 3. **Presets** shows three previews of the actual model. Each preset is one undoable edit. You can adjust any part afterward. Presets keep vehicle numbers and skin tones.
 4. Choose a weathering effect and drag the percentage. Selecting another effect at zero starts at 45% so you can see it. Bring it back to zero for clean paint.
-5. Toggle **Show original** and **Show edits** at the same camera angle. **Reset all** restores the factory colors, lettering and finish. You can undo it. **Save as variant** keeps a reusable copy. **Apply** changes the selected copy on the table.
+5. Toggle **Show original** and **Show edits** at the same camera angle. **Reset all** restores the factory colors, lettering and finish. You can undo it. **Save as variant** keeps a reusable model in **My creations**, for all layouts. **Apply** changes the selected copy on the table.
 
 | Model | Independent controls on an example | Presets | Weathering |
 | --- | --- | --- | --- |

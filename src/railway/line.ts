@@ -120,6 +120,23 @@ export function consist(
   });
 }
 
+// A vehicle that looks to the end of its train. Its wheels lie the other way round, and it sees the
+// rails from the other side.
+const mirrors = new Map<Car, Car>();
+export function mirrored(car: Car): Car {
+  if (!('axleCenter' in car) || !car.axleCenter) return car;
+  let other = mirrors.get(car);
+  if (!other) mirrors.set(car, (other = { ...car, axleCenter: -car.axleCenter } as unknown as Car));
+  return other;
+}
+export const backwards = (path: Path): Path => (s) => facingBack(path(-s));
+export const facingBack = ({ line: _, ...f }: Frame): Frame => ({
+  ...f,
+  dx: -f.dx,
+  dz: -f.dz,
+  ...(f.pitch === undefined ? {} : { pitch: -f.pitch }),
+});
+
 // The leading axle swings under the cylinders. Find the point on the curved rail
 // whose projection onto the locomotive's longitudinal axis is in the pilot slot.
 export function pilotPose(s: number, frame: Frame) {

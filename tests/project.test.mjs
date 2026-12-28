@@ -7,7 +7,8 @@ import { contrast, themeOf } from '../src/project/colors.ts';
 import { recovery } from '../src/made/recovery.ts';
 import { align, merge, reconcile } from '../src/made/reconcile.ts';
 import { design } from '../src/track/design.ts';
-import { initialLayout } from '../src/railway/layout.ts';
+import { initialLayout, original } from '../src/railway/layout.ts';
+import { openingLayout, projects } from '../src/railway/projects.ts';
 
 const ring = (inset, w = 2800, h = 1500) => [
   [inset, inset],
@@ -140,27 +141,49 @@ test('a model that stays in its place keeps its name when others are added befor
 });
 
 test('new scenery keeps what the owner moved, painted and removed', () => {
-  const train = initialLayout([], ['engine', 'coach']).train;
-  const before = { train, scenery: [copy('a', 'cottage', 0, 0), copy('b', 'station', 30, 0), copy('c', 'shop', 60, 0), copy('d', 'house', 90, 0)] };
+  const { trains } = initialLayout([], ['engine', 'coach']),
+    { rules } = projects.falkenried;
+  const before = { trains, scenery: [copy('a', 'cottage', 0, 0), copy('b', 'station', 30, 0), copy('c', 'shop', 60, 0), copy('d', 'house', 90, 0)] };
   const saved = {
-    version: 2,
-    train,
+    version: 3,
+    trains,
     scenery: [copy('a', 'cottage', 5, 5), copy('b', 'station', 30, 0, { color: 123 }), copy('d', 'house', 90, 0), copy('piece-1', 'cottage', -40, 0)],
-    variants: [],
   };
   const base = {
     ...before,
-    version: 2,
-    variants: [],
+    version: 3,
     scenery: [copy('a', 'cottage', 0, 0), copy('b', 'station', 32, 1), copy('c', 'shop', 60, 0), copy('d', 'house', 91, 0), copy('e', 'mill', 120, 0)],
   };
-  const next = merge(saved, before, base, () => true, (item) => item.pose);
+  const next = merge(saved, before, base, () => true, (item) => item.pose, rules);
   const at = Object.fromEntries(next.scenery.map((c) => [c.id, c]));
   assert.deepEqual([at.a.pose.x, at.a.pose.z], [5, 5], 'moved by the owner');
   assert.deepEqual([at.b.color, at.b.pose.x], [123, 32], 'painted by the owner, moved by the model');
   assert.ok(!at.c, 'removed by the owner');
   assert.equal(at.d.pose.x, 91, 'left alone, so it follows the model');
   assert.ok(at.e && at['piece-1'], 'new on either side');
+});
+
+test('a new design keeps the trains that the owner changed, added and took off', () => {
+  const { rules } = projects.lapland,
+    start = openingLayout(projects.lapland),
+    [first, second] = start.trains,
+    engine = (id, model = 'shunter') => ({ ...original(model), id }),
+    on = second.stand.on;
+  const design = { ...start, trains: [{ ...first, cars: [engine('car-1', 'electric'), engine('car-2', 'coach')] }, { ...second, cars: [engine('car-3', 'branch')] }] };
+  const go = (trains, base = design) => merge({ ...start, trains }, start, base, (model) => model !== 'timber', () => undefined, rules).trains;
+  const models = (trains) => trains.map((t) => [t.id, ...t.cars.map((c) => c.model)]);
+  assert.deepEqual(models(go(start.trains)), models(design.trains), 'untouched trains follow the design');
+  // A longer first train renames the cars of the next one. That is no change.
+  const longer = [{ ...first, cars: [...first.cars, engine('car-40', 'coach')] }, { ...second, cars: second.cars.map((c, i) => ({ ...c, id: 'car-' + (50 + i) })) }];
+  assert.deepEqual(models(go(longer)), [['train-1', ...longer[0].cars.map((c) => c.model)], ['train-2', 'branch']]);
+  // One of the owner's own, and none on the loop that they cleared
+  const own = { id: 'train-3', cars: [engine('car-1')], stand: { on, front: 500, facing: -1 } };
+  const kept = go([first, own]);
+  assert.deepEqual(models(kept), [['train-1', 'electric', 'coach'], ['train-3', 'shunter']]);
+  assert.equal(new Set(kept.flatMap((t) => t.cars.map((c) => c.id))).size, 3);
+  // A loop or a model that is gone takes its train along.
+  assert.equal(go([...start.trains, { ...own, stand: { ...own.stand, on: 'old-loop' } }]).length, 2);
+  assert.equal(go([...start.trains, { ...own, cars: [engine('car-90', 'timber')] }]).length, 2);
 });
 
 test('values of the wrong kind can’t stop the start page or hang a drawing', () => {
@@ -206,7 +229,8 @@ test('a parked wagon without a place of its own keeps its name', () => {
 
 test('a preview and a failed baseline write both leave the previous arrangement intact', () => {
   const base = initialLayout([], ['engine']);
-  const before = { train: base.train, scenery: [copy('station-1', 'station', 0, 0)] };
+  // The baseline of an earlier version of the app
+  const before = { train: base.trains[0].cars, scenery: [copy('station-1', 'station', 0, 0)] };
   const saved = { ...base, scenery: [copy('station-1', 'station', 0, 0, { color: 123 })] };
   const entries = { railway: JSON.stringify(saved), 'railway.base': JSON.stringify(before) };
   const original = { ...entries };
@@ -217,7 +241,7 @@ test('a preview and a failed baseline write both leave the previous arrangement 
       entries[key] = value;
     },
   };
-  const next = reconcile(store, { key: 'railway' }, base, {}, () => true);
+  const next = reconcile(store, { ...projects.falkenried.rules, key: 'railway' }, base, {}, () => true);
   next.setItem('railway', 'a preview edit');
   assert.deepEqual(entries, original);
   assert.throws(next.commit, /Storage full/);

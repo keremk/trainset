@@ -99,3 +99,24 @@ export const pictured = (root) =>
     }
     return false;
   });
+
+// What the owner's own copy holds. A starter stays as it is, so there is nothing to see until the first
+// change makes a copy, and the page goes on under its name.
+export const savedLayout = (page) =>
+  page.evaluate(() => {
+    const id = new URLSearchParams(location.search).get('layout');
+    return id?.startsWith('copy-') ? JSON.parse(localStorage.getItem('layoutyard.project.' + id)) : null;
+  });
+export const ownKey = (page) => page.evaluate(() => 'layoutyard.project.' + new URLSearchParams(location.search).get('layout'));
+// The finishes that the owner saved, for all layouts
+export const savedPaint = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('layoutyard.creations.v1'))?.items ?? []);
+// Another engine for the train in front: one goes off, and the next one takes its place.
+export async function swapEngine(page, id, tap = false) {
+  const press = (target) => (tap ? target.tap() : target.click());
+  const model = await inFront(page, id);
+  const first = await page.locator('#coupled .car').evaluateAll((all) => all.sort((a, b) => b.style.zIndex - a.style.zIndex)[0].dataset.car);
+  const engine = page.locator('#coupled .car[data-car="' + first + '"]');
+  if ((await engine.getAttribute('aria-pressed')) !== 'true') await press(engine);
+  await press(act(page, 'Take off'));
+  await press(model);
+}

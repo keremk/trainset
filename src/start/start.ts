@@ -1,6 +1,6 @@
 // The start page: a train of coaches, one for each layout. It shows finished
 // pictures and clips, so it never loads the 3D scenes.
-import { catalogPage, layoutUrl } from '../interface/layouts.ts';
+import { catalogPage, layoutUrl, startPage } from '../interface/layouts.ts';
 import { icon } from '../interface/icons.ts';
 import { recognize } from '../project/connected.ts';
 import { open, projects, starters, tableSize } from '../railway/projects.ts';
@@ -35,7 +35,9 @@ interface Coach {
   belt?: boolean;
   stage: Stage;
   // Made with an AI app or imported, and kept in this browser. Without a draft there is nothing to export.
-  own?: 'draft' | 'empty';
+  own?: 'layout' | 'empty';
+  // The owner's own copies of this starter
+  copies?: { id: string; title: string }[];
 }
 const drawnTrack = 'drawn';
 
@@ -55,9 +57,10 @@ const helpText = `
     <div><dt>Turn a layout</dt><dd>Drag the table, or use ← and → on it</dd></div>
     <div><dt>Next coach</dt><dd>Scroll sideways, or use ← and →</dd></div>
     <div><dt>Design with AI</dt><dd>Turn your own drawing into a layout with Claude, ChatGPT or Codex</dd></div>
-    <div><dt>My layouts</dt><dd>The ones you made or imported. Export one as a zip file, then import it in any browser</dd></div>
+    <div><dt>My layouts</dt><dd>The ones you made or imported, and your copies of the starters. Export one as a zip file, then import it in any browser</dd></div>
+    <div><dt>Your own copy</dt><dd>Change a starter in Build, and it becomes your own layout. The starter stays as it is</dd></div>
   </dl>
-  <p>This browser saves your changes for each layout separately.</p>
+  <p>This browser keeps your layouts.</p>
   ${privacyLinks()}`;
 
 const starterCoach = (id: keyof typeof starters): Coach => {
@@ -65,22 +68,37 @@ const starterCoach = (id: keyof typeof starters): Coach => {
   const base = { id, title, description, place, era, track: track.title, size: tableSize(projects[id]) };
   return { ...base, art: artwork(id), ...framing[id], stage: 'finished' };
 };
-// Layouts that an AI app made for the owner, newest first. Reading them needs the track
+// The owner's layouts, newest first: copies of starters, and those that an AI app made. Reading them needs the track
 // code, so people without any never load it.
 async function ownCoaches(): Promise<Coach[]> {
   const { list } = await import('../project/store.ts');
   const all = await list();
   if (!all.length) return [];
   all.forEach(recognize);
-  const [{ compose }, { planPicture }] = await Promise.all([
+  const [{ compose }, { planPicture }, { isCopy, projectOf }] = await Promise.all([
     import('../project/draft.ts'),
     import('../track/drawing.ts'),
+    import('../project/copies.ts'),
   ]);
   return all.flatMap((own): Coach[] => {
     const { id, draft, pictures } = own;
+    if (isCopy(own)) {
+      const { from } = own.copy,
+        project = (projects[id] = open(projectOf(own))),
+        { title, description, place, era, track } = project,
+        // Until it has pictures of its own, it looks like the starter.
+        art = pictures ? { still: pictures.window, turns: [pictures.table], top: pictures.top, thumb: pictures.top } : artwork(from);
+      return [
+        {
+          ...{ id, title, description, place, era, art, own: 'layout', stage: 'finished', track: track.title, size: tableSize(project) },
+          ...framing[from as keyof typeof starters],
+          ...(pictures ? { focus: 50, zoom: 1.05 } : {}),
+        },
+      ];
+    }
     const nothing = { still: '', turns: [], top: '', thumb: '' };
     const waiting: Coach = {
-      ...{ id, own: draft ? 'draft' : 'empty', title: draft?.title ?? 'New layout', place: draft?.setting.place ?? '', era: '' },
+      ...{ id, own: draft ? 'layout' : 'empty', title: draft?.title ?? 'New layout', place: draft?.setting.place ?? '', era: '' },
       description: 'Your AI app is working on the first track. It appears here as soon as it’s ready.',
       ...{ art: nothing, focus: 50, zoom: 1, stage: 'waiting' },
     };
@@ -94,7 +112,7 @@ async function ownCoaches(): Promise<Coach[]> {
       const { title, description, place, era, track } = project;
       return [
         {
-          ...{ id, own: 'draft', title, place, era, stage, track: track.title, size: tableSize(project) },
+          ...{ id, own: 'layout', title, place, era, stage, track: track.title, size: tableSize(project) },
           description:
             built
               ? description
@@ -121,6 +139,7 @@ export async function start(query: URLSearchParams) {
   root.id = 'start';
   const own = await ownCoaches();
   const all = [...own, ...(Object.keys(starters) as (keyof typeof starters)[]).map(starterCoach)];
+  for (const starter of all) if (!starter.own) starter.copies = own.filter(({ id }) => projects[id]?.from === starter.id);
   if (own.length) {
     const { installThemes } = await import('../project/theme.ts');
     installThemes(Object.values(projects), projects.falkenried.theme);
@@ -139,7 +158,7 @@ export async function start(query: URLSearchParams) {
   const owner = ({ id, title, own }: Coach) =>
     own
       ? `<div class="owner"><span class="tag">My layout</span>${
-          own === 'draft'
+          own === 'layout'
             ? `<button type="button" data-export="${id}" aria-label="Export layout: ${title}">${icon('export')}<span>Export<span> layout</span></span></button>`
             : ''
         }<button type="button" data-delete="${id}" aria-label="Delete layout: ${title}">${icon('delete')}Delete</button></div>`
@@ -194,6 +213,7 @@ export async function start(query: URLSearchParams) {
         <p>${description}</p>
         <dl>${facts.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>
         <div class="go"><a class="main" href="${layoutUrl(id, to)}">${main}</a>${links}</div>
+        ${coach.copies?.length ? `<p class="copies">Your ${coach.copies.length > 1 ? 'copies' : 'copy'}: ${coach.copies.map((c) => `<a href="${startPage(c.id)}">${c.title}</a>`).join(', ')}</p>` : ''}
         ${
           stage === 'finished'
             ? `<div class="table" style="--zoom:${zoom}">

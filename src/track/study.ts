@@ -5,7 +5,7 @@ import { Drive, freight, mm } from './drive.ts';
 import { fitNotes } from './notes.ts';
 import { labelAt, preview, type View } from './scene.ts';
 import panel from './panel.html?raw';
-import { initialLayout, type Vehicle } from '../railway/layout.ts';
+import { vehicles, type Formation, type Rails } from '../railway/layout.ts';
 import { projects } from '../railway/projects.ts';
 import type { Track } from './network.ts';
 import { configure, setStart, serviceSpeed } from './running.ts';
@@ -13,7 +13,8 @@ import { scale } from '../railway/line.ts';
 import { privacyLinks } from '../analytics/analytics.ts';
 
 export function study(options?: {
-  train: Vehicle[];
+  // The first one that uses the timetable's rails runs here. Trains on other loops keep it company.
+  trains: readonly Formation[];
   track: Track;
   // Kilometres per hour of this layout's train
   speed: number;
@@ -35,7 +36,9 @@ export function study(options?: {
   const position = get('position') as UiSliderElement;
   const views = document.querySelectorAll<HTMLButtonElement>('[data-view]');
   const routes = document.querySelectorAll<HTMLButtonElement>('[data-route]');
-  const train = options?.train ?? initialLayout([], freight).train;
+  const tracks: Record<string, Rails> = options ? projects[options.id].rules.tracks : {},
+    main = Object.values(tracks)[0]?.share,
+    train = options ? (options.trains.find(({ stand }) => !stand || tracks[stand.on]?.share === main) ?? options.trains[0]).cars : vehicles(freight);
   configure(drive, train);
   const query = new URLSearchParams(location.search);
   const speed = serviceSpeed(query, options?.speed ?? 49);
@@ -67,7 +70,7 @@ export function study(options?: {
   });
   let study: ReturnType<typeof preview>;
   try {
-    study = preview(canvas, drive, train, options && projects[options.id]);
+    study = preview(canvas, drive, train, options && projects[options.id], options?.trains);
   } catch (error) {
     get('error').hidden = false;
     throw error;

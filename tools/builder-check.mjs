@@ -7,11 +7,10 @@ import { preview } from 'vite';
 import { catalog, isVehicle, listed, originalTrain } from '../src/railway/catalog.ts';
 import { catalogChoices } from '../src/railway/choices.ts';
 import { setOf } from '../src/catalog/sets.ts';
-import { storageKey } from '../src/railway/layout.ts';
 import { projects } from '../src/railway/projects.ts';
 import { partsFor, treatments } from '../src/railway/finish.ts';
 import { modelsName } from '../src/catalog/layout-models.ts';
-import { act, controls, cutout, inFront, onTable, pictured, say } from './controls.mjs';
+import { act, controls, cutout, inFront, onTable, pictured, savedLayout, savedPaint, say, swapEngine } from './controls.mjs';
 
 const dir = '.local/builder';
 const shots = process.argv.includes('--shots');
@@ -43,9 +42,10 @@ const models = () =>
     all.sort((a, b) => b.style.zIndex - a.style.zIndex).map((n) => JSON.parse(n.dataset.finish)[0]),
   );
 const chosenCar = () => p.locator('#coupled .car[aria-pressed=true]').getAttribute('data-car');
-const state = () => p.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+const state = () => savedLayout(p);
+const said = async () => (await say(p)).replace(/\s+/g, ' ');
 const motion = () => p.getAttribute('#dot0', 'transform');
-// Changing wheelbase can round a midpoint either way on the two-decimal map.
+// Measuring again can round a midpoint either way on the two-decimal map.
 // For example at 32.555 m the same stop displays x = 6.45 or 6.44.
 function assertSameStop(before, after) {
   const marker = (value) => {
@@ -431,6 +431,96 @@ async function overlays() {
   await click('#enter-build');
 }
 
+// Choose, start, couple, turn and take off trains, and let all of them drive.
+async function severalTrains() {
+  p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  monitor(p);
+  const cars = () => p.locator('#coupled .car').evaluateAll((all) => all.sort((a, b) => b.style.zIndex - a.style.zIndex).map((n) => { const f = JSON.parse(n.dataset.finish); return f[0] + (f.at(-1) ? '<' : ''); }));
+  const names = () => p.locator('.trains [data-train]').evaluateAll((all) => all.map((b) => (b.ariaPressed === 'true' ? '*' : '') + b.textContent.trim()));
+  await p.goto(url + '?layout=lapland&build');
+  await ready();
+  await trains();
+  await settle();
+  assert.deepEqual(await names(), ['*Santa Express', 'Night train']);
+  await p.locator('.trains [data-train]').nth(1).click();
+  assert.deepEqual(await names(), ['Santa Express', '*Night train']);
+  assert.equal((await cars())[0], 'lapland/nordic-loco');
+  assert.equal(await state(), null, 'Looking changes nothing');
+  // An engine at the back faces back, and R turns it.
+  const before = await cars();
+  await pick('lapland/nordic-loco');
+  assert.deepEqual(await cars(), [...before, 'lapland/nordic-loco<']);
+  assert.match(await said(), /facing back\. R turns it\.$/);
+  await p.keyboard.press('r');
+  assert.deepEqual(await cars(), [...before, 'lapland/nordic-loco']);
+  await p.keyboard.press('r');
+  await settle();
+  await shot('engine-at-the-back');
+  // A new train by keys, one with the mouse, and one that is given up
+  await click('.trains [data-does=start]');
+  assert.match(await say(p), /click the lit track/);
+  await pick('lapland/santa-loco');
+  await p.keyboard.press('ArrowLeft');
+  assert.match(await say(p), /^New train with Santa Express engine: arrow keys move it, Enter puts it down/);
+  await settle();
+  await shot('free-track');
+  await p.keyboard.press('Enter');
+  assert.deepEqual(await cars(), ['lapland/santa-loco']);
+  await pick('lapland/santa-coach');
+  await pick('lapland/tree-wagon');
+  assert.deepEqual(await cars(), ['lapland/santa-loco', 'lapland/santa-coach', 'lapland/tree-wagon']);
+  assert.deepEqual(await names(), ['Santa Express', 'Night train', '*Santa Express engine']);
+  await click('.trains [data-does=start]');
+  await p.keyboard.press('Escape');
+  assert.equal((await names()).length, 3);
+  await click('.trains [data-does=scrap]');
+  assert.equal(await said(), 'Santa Express engine is off the table Undo');
+  assert.equal((await names()).length, 2);
+  await click('#say button');
+  assert.equal((await names()).length, 3);
+  // The train on the table is chosen by a click, too.
+  await onTable(p, 'Night train sleeper');
+  assert.deepEqual(await names(), ['Santa Express', '*Night train', 'Santa Express engine']);
+  await p.keyboard.press('Escape');
+  await settle();
+  await shot('three-trains');
+  const saved = await state();
+  assert.deepEqual(saved.trains.map((t) => t.cars.length), [5, 6, 3]);
+  await p.reload();
+  await ready();
+  assert.deepEqual((await state()).trains, saved.trains);
+  // All of them drive in Run, and in Play they are at hand.
+  await click('#run-tab');
+  const board = p.locator('#desk [data-train]');
+  await p.waitForFunction(() => document.querySelectorAll('#desk [data-train]').length === 3);
+  const dots = () => p.locator('#traffic .train > :last-child, #dot0').evaluateAll((all) => all.map((n) => n.getAttribute('transform') ?? n.getAttribute('cx') + ' ' + n.getAttribute('cy')));
+  const from = await dots();
+  assert.equal(from.length, 3);
+  // One may have to wait at a signal first.
+  const moved = new Set();
+  for (let i = 0; i < 40 && moved.size < 3; i++) {
+    await p.waitForTimeout(1000);
+    (await dots()).forEach((at, i) => at !== from[i] && moved.add(i));
+  }
+  assert.equal(moved.size, 3, 'Every train drives');
+  assert.equal(await board.count(), 3);
+  await shot('three-in-run');
+  // The last train can't go.
+  await click('#enter-build');
+  await trains();
+  await click('.trains [data-does=scrap]');
+  await click('.trains [data-does=scrap]');
+  assert.equal(await p.locator('.trains [data-does=scrap]').count(), 0);
+  // The starter still has its two trains, and it knows the copy.
+  await p.goto(url + '?layout=lapland&build');
+  await ready();
+  assert.match(await said(), /^You have your own copy of this layout: My Christmas in Lapland/);
+  await trains();
+  assert.deepEqual(await names(), ['*Santa Express', 'Night train']);
+  await p.close();
+  console.log('Several trains: choose, turn, add, couple, remove, run and the starter behind the copy passed');
+}
+
 try {
   browser = await chromium.launch({ channel: 'chrome', headless: true });
   p = await browser.newPage({ viewport: { width: 1487, height: 1058 } });
@@ -525,11 +615,22 @@ try {
   console.log('Models in front, catalog, canvas selection and inspection passed');
 
   // Another engine takes over, a car joins with a click. Neither resets the route.
-  const start = await motion();
+  const standing = () => p.locator('#dots circle:not(#dot0)').evaluateAll((all) => all.map((n) => n.getAttribute('transform')));
+  const start = await standing();
+  await click(car('car-1'));
+  await act(p, 'Take off').click();
+  assert.equal(await said(), 'Tank engine is off the train. The cars stay parked until they get an engine. Undo');
+  assert.match(await p.textContent('#coupled .tail'), /It needs an engine to run/);
   await pick('shunter');
-  assert.equal(await say(p), 'Shunter pulls the train');
-  assert.equal((await state()).train[0].model, 'shunter');
-  assert.equal(await motion(), start);
+  assert.equal(await said(), 'Shunter took its place');
+  // The first change went into a copy. The starter is as it was.
+  assert.match(p.url(), /layout=copy-/);
+  assert.equal(await p.locator('#workshop .project-switch').innerText(), 'My Falkenried');
+  assert.equal(await p.title(), 'My Falkenried — Layout Yard');
+  assert.equal(await p.evaluate((key) => localStorage.getItem(key), projects.falkenried.rules.key), null);
+  assert.equal((await state()).trains[0].cars[0].model, 'shunter');
+  // The cars stay where they stand, and the shorter engine comes up to them.
+  assert.deepEqual(await standing(), start);
   await settle();
   await shot('shunter');
   await pick('timber');
@@ -556,24 +657,25 @@ try {
   await click('#save-variant');
   await p.fill('#variant-name', 'Dairy wagon');
   await click('#save-dialog [type=submit]');
-  assert.equal((await state()).train.length, 4, 'saving a variant must leave the train alone');
+  assert.equal((await state()).trains[0].cars.length, 4, 'saving a variant must leave the train alone');
   await click('#apply-model');
   assert.deepEqual(await models(), ['shunter', 'tank', 'van', 'coach', 'tank']);
   const edited = await state();
-  const second = edited.train[4];
+  const second = edited.trains[0].cars[4];
   assert.equal(second.number, '42 001');
   assert.equal(second.weather, 42);
   assert.equal(second.color, 0xe6d6ad);
   assert.equal(second.paints.trim.sheen, 'Satin');
   assert.equal(second.patina, 'Soot');
-  assert.equal(edited.train[1].paints, undefined);
-  assert.equal(edited.train[1].number, '24 136');
-  assert.equal(edited.train[1].color, catalog.tank.color);
-  assert.notEqual(edited.train[1].id, second.id);
+  assert.equal(edited.trains[0].cars[1].paints, undefined);
+  assert.equal(edited.trains[0].cars[1].number, '24 136');
+  assert.equal(edited.trains[0].cars[1].color, catalog.tank.color);
+  assert.notEqual(edited.trains[0].cars[1].id, second.id);
   await settle();
   await shot('assembled');
   // The painted model stands in front with the others.
-  await paint(edited.variants[0].id);
+  const [dairy] = await savedPaint(p);
+  await paint(dairy.id);
   assert.equal(await p.inputValue('#model-number'), '42 001');
   await click('[data-part="trim"]');
   assert.equal(await ui().value('#patina'), 'Soot');
@@ -584,12 +686,12 @@ try {
   await act(p, 'Paint').click();
   await p.fill('#model-number', '42 002');
   await click('#apply-model');
-  assert.equal((await state()).train[4].number, '42 002');
-  assert.equal((await state()).variants[0].number, '42 001');
+  assert.equal((await state()).trains[0].cars[4].number, '42 002');
+  assert.equal((await savedPaint(p))[0].number, '42 001');
   console.log('Replacements, painting, variant and independent numbering passed');
 
   // Drag within the train in front, step by step, and off it
-  const order = async () => (await state()).train.map((c) => c.id);
+  const order = async () => (await state()).trains[0].cars.map((c) => c.id);
   const drag = async (from, to, dx) => {
     // With many models the row is wider than the window.
     await p.locator(from).scrollIntoViewIfNeeded();
@@ -612,7 +714,7 @@ try {
   assert.equal((await models()).length, 4);
   assert.equal(await say(p).then((text) => text.replace(/\s+/g, ' ')), 'Tank wagon is off the train Undo');
   await click('#say button');
-  assert.equal((await state()).train[1].number, '42 002');
+  assert.equal((await state()).trains[0].cars[1].number, '42 002');
   await click('#redo');
   assert.equal((await models()).length, 4);
   await click('#undo');
@@ -623,7 +725,7 @@ try {
   await (await inFront(p, 'coach')).click();
   assert.deepEqual((await models()).slice(4), ['van', 'coach', 'coach']);
   await click('#undo');
-  await pick('branch');
+  await swapEngine(p, 'branch');
   assert.equal((await models())[0], 'branch');
   const saved = await state();
   // The scenery goes on while the train is paused. Here it rests, so that the pictures settle.
@@ -634,14 +736,14 @@ try {
   await trains();
   assert.deepEqual(
     await models(),
-    saved.train.map((c) => c.model),
+    saved.trains[0].cars.map((c) => c.model),
   );
   await settle();
   await shot('restored');
   console.log('Reordering, inserting, removing and reload passed');
   await p.keyboard.press('b');
   assert.equal(await p.getAttribute('[data-cam][aria-pressed=true]', 'data-cam'), 'follow');
-  assert.equal(await p.locator('#dots circle').count(), saved.train.length);
+  assert.equal(await p.locator('#dots circle').count(), saved.trains[0].cars.length);
   const position = await motion();
   await p.waitForFunction(
     (value) => document.getElementById('dot0').getAttribute('transform') !== value,
@@ -650,16 +752,16 @@ try {
   await p.keyboard.press('ArrowRight');
   await p.keyboard.press('Space');
   await settle();
-  const stopped = await motion();
   await p.keyboard.press('b');
   await trains();
   if ((await p.locator(car(second.id)).getAttribute('aria-pressed')) !== 'true') await click(car(second.id));
   await act(p, 'Move back in the train').click();
-  await pick('electric');
+  const stopped = await standing();
+  await swapEngine(p, 'electric');
   assert.equal((await models())[0], 'electric');
   await click('#run-tab');
   await settle();
-  assertSameStop(stopped, await motion());
+  (await standing()).forEach((at, i) => assertSameStop(stopped[i], at));
   assert.equal(await p.textContent('#direction'), 'Paused');
   assert.equal(await p.textContent('#carname'), 'Tank wagon');
   await p.keyboard.press('ArrowLeft');
@@ -719,7 +821,7 @@ try {
   await click('#reset-layout');
   await trains();
   assert.deepEqual(await models(), originalTrain);
-  assert.equal((await state()).variants[0].name, 'Dairy wagon');
+  assert.equal((await savedPaint(p))[0].name, 'Dairy wagon');
   await click('#undo');
   assert.equal((await models())[0], 'electric');
   console.log('Run controls, pause and restore passed');
@@ -753,7 +855,7 @@ try {
   assert.equal((await models())[0], 'shunter');
   await (await inFront(p, 'timber')).tap();
   assert.equal((await models())[4], 'timber');
-  await tap(car((await state()).train[4].id));
+  await tap(car((await state()).trains[0].cars[4].id));
   await act(p, 'Move forward in the train').tap();
   assert.equal((await models())[3], 'timber');
   await act(p, 'Take off').tap();
@@ -764,6 +866,7 @@ try {
   await p.close();
 
   await phones();
+  await severalTrains();
   p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   monitor(p);
   await p.route(/^https?:/, (request) => request.abort());

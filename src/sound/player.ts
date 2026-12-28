@@ -3,8 +3,9 @@
 import type { Camera } from 'three';
 import type { Recordings, SoundSlot } from '../project/sounds.ts';
 import { slots } from '../project/sounds.ts';
-import type { OpenProject } from '../railway/projects.ts';
+import { originOf, type OpenProject } from '../railway/projects.ts';
 import type { Driver } from '../railway/driver.ts';
+import { isEngine } from '../railway/catalog.ts';
 import { crashSounds, type CrashSound } from './crash.ts';
 import { joinLoop, matchLevel, pace, position, rolling, signalFor } from './mix.ts';
 
@@ -95,14 +96,14 @@ function voice(context: AudioContext, output: AudioNode, sample: Ready, loop: bo
   };
 }
 
-// What the sound follows. The first train is the one that Build knows.
+// What the sound follows
 export interface Traffic {
   readonly drivers: readonly Driver[];
   readonly selected: number;
   // The whole table stands still. A train that only pauses is quiet by itself.
   readonly still: boolean;
-  // The main train stands at a buffer stop until it turns back.
-  readonly waiting: boolean;
+  // The train that stands at a buffer stop until it turns back, or -1
+  readonly waiting: number;
 }
 export function railwaySound(
   project: OpenProject,
@@ -120,7 +121,7 @@ export function railwaySound(
 
   function sample(ctx: AudioContext, name: string, slot?: SoundSlot): Ready {
     const custom = slot && recordings?.[slot];
-    const asset = slot && builtIn(project.id + '-' + slot);
+    const asset = slot && builtIn(originOf(project) + '-' + slot);
     const key = slot && (custom || asset) ? slot + '/' + name : name;
     const existing = cache.get(key);
     if (existing) return existing;
@@ -152,22 +153,31 @@ export function railwaySound(
     filter.connect(ctx.destination);
     const { ambience } = project;
     const { drivers } = traffic,
-      original = drivers[0].train.items[0].model === project.service[0];
+      // The recordings of a layout belong to the engine that it came with.
+      own = project.service.find((model) => isEngine(model)),
+      { lead, items } = drivers[0].train,
+      original = lead >= 0 && items[lead].model === own;
     const landscape = () =>
-      ambience !== 'none' || recordings?.ambience || builtIn(project.id + '-ambience')
+      ambience !== 'none' || recordings?.ambience || builtIn(originOf(project) + '-ambience')
         ? voice(ctx, filter, sample(ctx, ambience, 'ambience'), true)
         : undefined;
-    const motor = (i: number) =>
-      voice(
+    const engineOf = (i: number) => drivers[i].train.engine;
+    // Cars without an engine have no motor and no horn.
+    const motor = (i: number) => {
+      const engine = engineOf(i);
+      return voice(
         ctx,
         filter,
-        sample(ctx, drivers[i].train.engine.sound, !i && original ? 'engine' : undefined),
+        engine ? sample(ctx, engine.sound, !i && original ? 'engine' : undefined) : Promise.resolve(undefined),
         true,
         i * 1.71,
       );
+    };
     const wheels = (i: number) => voice(ctx, filter, sample(ctx, 'wheels', 'wheels'), true, i * 2.37);
-    const whistle = (i: number) =>
-      sample(ctx, signalFor(drivers[i].train.engine.sound), !i && original ? 'horn' : undefined);
+    const whistle = (i: number): Ready => {
+      const engine = engineOf(i);
+      return engine ? sample(ctx, signalFor(engine.sound), !i && original ? 'horn' : undefined) : Promise.resolve(undefined);
+    };
     let background = landscape();
     const trains = drivers.map((driver, i) => ({
       driver,
@@ -198,15 +208,15 @@ export function railwaySound(
         // A shuttle reverses automatically after its stop. Play the brake only on arrival.
         const turns = t.direction !== driver.direction && driver.now > 1,
           stops = t.running && !driver.running && driver.now > 9;
-        if (i ? turns || stops : !waiting && (turns || stops || traffic.waiting)) {
+        if (waiting !== i && (turns || stops || traffic.waiting === i)) {
           air?.stop();
           air = voice(ctx, filter, brake, false);
           braking = i;
         }
         t.direction = driver.direction;
         t.running = driver.running;
-        const { motor: rate, wheels: clack, effort } = pace(train.engine.sound, driver.now);
-        const head = position(camera, train.frames[0]);
+        const { motor: rate, wheels: clack, effort } = pace(train.engine?.sound ?? 'electric', driver.now);
+        const head = position(camera, train.frames[Math.max(0, train.lead)]);
         const cars = rolling(camera, train.frames);
         // The train that the player drives is the loudest.
         const level = api.trains * (i === traffic.selected ? 1 : 0.58 / Math.sqrt(trains.length - 1));

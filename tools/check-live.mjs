@@ -1,8 +1,7 @@
 // Public smoke test. All edits happen in a fresh, disposable browser context.
 import assert from 'node:assert/strict';
-import { coachAtRest, overOpenGround, say } from './controls.mjs';
+import { coachAtRest, overOpenGround, savedLayout, say } from './controls.mjs';
 import { chromium } from 'playwright-core';
-import { storageKey } from '../src/railway/layout.ts';
 
 const origin = 'https://layoutyard.com';
 const get = (url) => fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
@@ -79,7 +78,7 @@ try {
   page.on('response', (r) => {
     if (r.status() >= 400) errors.push(r.status() + ' ' + r.url());
   });
-  const saved = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  const saved = () => savedLayout(page);
   const moving = async () => {
     const start = await page.getAttribute('#dot0', 'transform');
     await page.waitForFunction(
@@ -95,13 +94,18 @@ try {
   await page.waitForTimeout(1200);
   const ground = await overOpenGround(page);
   await page.mouse.click(ground.x, ground.y);
+  await page.waitForURL(/layout=copy-/);
   const copy = (await saved()).scenery.at(-1);
   assert.equal(copy.model, 'cottage');
+  // The change went into a copy of its own.
+  const own = new URL(page.url()).searchParams.get('layout');
+  assert.match(own, /^copy-/);
   await page.goto(origin + '/');
+  await page.click('#shelf [data-to=lapland]');
   await page.waitForSelector('[data-coach=lapland] video.playing');
-  await page.click('#shelf [data-to=falkenried]');
-  await coachAtRest(page, 'falkenried');
-  await page.click('[data-coach=falkenried] .go .main');
+  await page.click('#shelf [data-to=' + own + ']');
+  await coachAtRest(page, own);
+  await page.click('[data-coach=' + own + '] .go .main');
   await page.waitForSelector('#boot.ready', { state: 'attached' });
   assert.deepEqual((await saved()).scenery.at(-1), copy);
   await moving();

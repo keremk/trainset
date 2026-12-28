@@ -1,14 +1,17 @@
-import { catalog, isVehicle, isEngine, listed } from '../railway/catalog.ts';
+import { catalog, isVehicle, listed } from '../railway/catalog.ts';
 import { catalogKey, layoutChoices, modelDescription, modelName } from '../railway/choices.ts';
 import {
+  allCars,
   millimetres,
   copyItem,
   trainLength,
+  trainOf,
   type Copy,
   type Item,
   type Edit,
   type Workshop,
 } from '../railway/layout.ts';
+import { creations, isCreation } from '../catalog/creations.ts';
 import { setOf } from '../catalog/sets.ts';
 import type { LayoutModels } from '../catalog/layout-models.ts';
 import { tile, type Draw } from '../catalog/tile.ts';
@@ -26,6 +29,9 @@ interface Callbacks {
   close: (edit?: Edit) => void;
   toast: (message: string) => void;
   place: (item: Item) => void;
+  // How a vehicle joins the train that is being put together
+  couple: (item: Item, at?: number) => Edit;
+  forget: (id: string) => void;
   ready: (model: string, then: () => void) => void;
 }
 
@@ -87,7 +93,7 @@ export class ModelEditor {
     this.number.oninput = () => this.change({ ...this.draft, number: this.number.value }, 'number');
     this.number.onchange = end;
     $('save-variant').onclick = () => {
-      this.name.value = modelName(this.draft) + ' · ' + (this.db.current.variants.length + 1);
+      this.name.value = modelName(this.draft) + ' · ' + (creations.list().length + 1);
       $('save-error').hidden = true;
       this.save.open = true;
     };
@@ -95,10 +101,10 @@ export class ModelEditor {
     this.save.querySelector('form')!.onsubmit = (e) => {
       e.preventDefault();
       try {
-        this.db.commit({ type: 'save', item: this.draft, name: this.name.value });
+        this.models.add(creations.save(this.draft, this.name.value, this.db.rules));
         this.saved = this.draft;
         this.save.open = false;
-        this.hooks.toast('“' + this.name.value.trim() + '” is now among your models');
+        this.hooks.toast('“' + this.name.value.trim() + '” is now in My creations, for every layout');
         this.others();
       } catch (error) {
         $('save-error').textContent = (error as Error).message;
@@ -106,7 +112,10 @@ export class ModelEditor {
       }
     };
     $('forget-variant').onclick = () =>
-      this.leave(() => hooks.close({ type: 'forget', id: this.variant! }));
+      this.leave(() => {
+        hooks.close();
+        hooks.forget(this.variant!);
+      });
     $('more-models').onclick = () => {
       const el = $('other-models'),
         rest = el.scrollWidth - el.scrollLeft - el.clientWidth;
@@ -163,7 +172,7 @@ export class ModelEditor {
       };
     }
     if (!isVehicle(this.draft.model)) return undefined;
-    return { type: 'insert', at: this.at ?? this.db.current.train.length, item: this.draft };
+    return this.hooks.couple(this.draft, this.at);
   }
 
   private editing?: string;
@@ -208,7 +217,7 @@ export class ModelEditor {
       const t = tile(other, 78, this.draw);
       t.querySelector('button')!.onclick = () =>
         this.leave(() => {
-          const target = this.db.current.train.find((c) => c.id === this.target?.id);
+          const target = allCars(this.db.current).find((c) => c.id === this.target?.id);
           this.hooks.ready(other.model, () => this.open(other, target, this.at));
         });
       list.append(t);
@@ -227,14 +236,13 @@ export class ModelEditor {
   open(item: Item & { id?: string; name?: string }, target?: Copy, at?: number) {
     const spec = catalog[item.model];
     this.at = at;
-    this.variant = item.id?.startsWith('variant-') ? item.id : undefined;
+    this.variant = item.id && isCreation(item.id) ? item.id : undefined;
     this.start = this.draft = copyItem(item);
     this.saved = undefined;
     this.past = [];
     this.future = [];
     this.editing = undefined;
     const staticCopy = target && this.db.current.scenery.includes(target);
-    if (isEngine(item.model)) target = this.db.current.train[0];
     this.target = target;
     const kind = spec.kind;
     const noun =
@@ -255,7 +263,7 @@ export class ModelEditor {
         ? 'Editing this ' + noun
         : edit.type === 'insert'
           ? 'Paint this model'
-          : 'Replace ' + (isEngine(item.model) ? 'locomotive' : modelName(target!));
+          : 'Replace ' + modelName(target!);
     $('model-name').textContent = item.name ?? modelName(item);
     // Models from files have no plate for a number of your own.
     $('number-control').hidden = !isVehicle(item.model) || listed.has(item.model);
@@ -266,7 +274,7 @@ export class ModelEditor {
         ? 'Apply to this ' + noun
         : edit.type === 'insert'
           ? 'Add to the train'
-          : 'Replace ' + (isEngine(item.model) ? 'locomotive' : modelName(target!));
+          : 'Replace ' + modelName(target!);
     $('forget-variant').hidden = !this.variant;
     $('trail').textContent = (staticCopy ? 'On the table' : target === item ? 'In the train' : 'Your models') + '    /    ' + kind;
     this.studio.open(this.draft, target?.id);
@@ -293,9 +301,9 @@ export class ModelEditor {
     apply.disabled = false;
     $('edit-warning').hidden = true;
     try {
-      const changed = edit && this.db.preview(edit);
-      if (changed && 'length' in spec)
-        rows.push(['Train after edit', millimetres(trainLength(changed.train))]);
+      const changed = edit && this.db.preview(edit),
+        train = changed && (edit.type === 'insert' ? changed.trains.find((t) => t.id === edit.train) : trainOf(changed, target?.id ?? ''));
+      if (train) rows.push(['Train after edit', millimetres(trainLength(train.cars))]);
     } catch (error) {
       $('edit-warning').hidden = false;
       $('edit-warning').textContent = (error as Error).message;

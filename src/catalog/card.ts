@@ -7,7 +7,8 @@ import { modelDescription, type Choice } from '../railway/choices.ts';
 import { original } from '../railway/layout.ts';
 import { setTitle } from '../railway/projects.ts';
 import { typeOf } from './facets.ts';
-import { brandName, brandOf, setOf } from './sets.ts';
+import { isCreation } from './creations.ts';
+import { brandName, brandOf, mine, setOf } from './sets.ts';
 import { stillOf } from './stills.ts';
 import { picture, type Draw } from './tile.ts';
 import { typeName } from './types.ts';
@@ -32,15 +33,17 @@ export function factsOf(choice: Choice) {
   const { model } = choice,
     { kind } = catalog[model],
     set = setOf(model),
-    brand = brandOf(set),
+    painted = isCreation(choice.id),
+    brand = painted ? mine : brandOf(set),
     product = productOf(model),
     size = stillOf(choice)?.frame.size;
   const facts: [string, string][] = [
     ['Kind', typeName(kind, typeOf(choice), true)],
     ['Maker', brandName(brand)],
   ];
+  if (painted) facts.push(['Painted from', catalog[model].name]);
   if (product) facts.push(['Article', product.article], ['Railway', product.railway], ['Era', product.era]);
-  else facts.push(['Made for', setTitle(set)]);
+  else if (!painted) facts.push(['Made for', setTitle(set)]);
   if (isVehicle(model)) facts.push(['Length in H0', cm(catalog[model].length)]);
   else if (size) {
     facts.push(['Height in H0', cm(size[1])]);

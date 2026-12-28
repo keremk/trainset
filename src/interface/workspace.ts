@@ -113,7 +113,7 @@ export function workspace() {
     ${modal(
       'save-dialog',
       `<form>${modalHead('Save as variant', 'close-save', 'Cancel saving')}
-        <p>It joins the models of this layout. Copies on the table stay as they are.</p>
+        <p>It joins <b>My creations</b> in the catalog, for all your layouts. What stands on the table stays as it is.</p>
         <label class="control">Variant name<input id="variant-name" class="field-text" type="text" required maxlength="32" autocomplete="off"></label>
         <p id="save-error" class="warning" role="alert" hidden></p>
         <div class="actions"><button class="primary" type="submit">Save variant</button></div>
@@ -153,10 +153,17 @@ export function workspace() {
         <div><dt>Put it down / back</dt><dd>Click or Enter / Escape</dd></div>
         <div><dt>Look around with it</dt><dd>Drag, scroll or W A S D</dd></div>
       </dl>
+      <h3>Trains</h3>
+      <dl>
+        <div><dt>Choose a train</dt><dd>Click its name under Trains, or the train on the table</dd></div>
+        <div><dt>Couple an engine or a car</dt><dd>Click it, or drag it to its place</dd></div>
+        <div><dt>Swap one</dt><dd><b>Take off</b>, then click another</dd></div>
+        <div><dt>Turn one round</dt><dd>R</dd></div>
+        <div><dt>Change the order</dt><dd>Drag it within the train</dd></div>
+        <div><dt>Another train</dt><dd><b>New train</b>, then click the lit track</dd></div>
+      </dl>
       <h3>Everything else</h3>
       <dl>
-        <div><dt>Couple a vehicle</dt><dd>Click it under Trains</dd></div>
-        <div><dt>Change the order</dt><dd>Drag it within the train</dd></div>
         <div><dt>Find a model</dt><dd>/</dd></div>
         <div><dt>Undo / redo</dt><dd>⌘ or Ctrl + Z<br>Add Shift to redo</dd></div>
         <div><dt>Build / Run</dt><dd>B</dd></div>

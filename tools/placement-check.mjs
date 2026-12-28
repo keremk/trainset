@@ -11,7 +11,7 @@ import { builtIn, catalog, buildingModels, peopleModels } from '../src/railway/c
 import { storageKey, original } from '../src/railway/layout.ts';
 import { setOf } from '../src/catalog/sets.ts';
 import { modelsName } from '../src/catalog/layout-models.ts';
-import { act, chosenPiece, controls, inFront, onTable, overOpenGround, pictured, say } from './controls.mjs';
+import { act, chosenPiece, controls, inFront, onTable, overOpenGround, ownKey, pictured, savedLayout, savedPaint, say, swapEngine } from './controls.mjs';
 
 const dir = '.local/builder';
 const shots = process.argv.includes('--shots');
@@ -42,8 +42,10 @@ async function settle() {
   await p.waitForFunction(pictured, '#row');
   assert.deepEqual(failures, []);
 }
-async function go(path = '?build') {
-  await p.goto(url + path);
+// Without a path it opens what is open once more: the starter, or the copy that the first change made.
+async function go(path) {
+  const id = new URL(p.url()).searchParams.get('layout');
+  await p.goto(url + (path ?? (id ? '?layout=' + id + '&build' : '?build')));
   await p.waitForSelector('#boot.ready', { state: 'attached', timeout: 20000 });
   await settle();
 }
@@ -55,9 +57,12 @@ async function shot(name) {
 const ui = () => controls(p);
 const click = (selector) => p.locator(selector).click();
 const key = (k) => p.keyboard.press(k);
-const state = () => p.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+const state = () => savedLayout(p);
 const piece = async (id) => (await state()).scenery.find((s) => s.id === id);
-const last = async () => (await state()).scenery.at(-1);
+const last = async () => {
+  await p.waitForURL(/layout=copy-/);
+  return (await state()).scenery.at(-1);
+};
 const added = async () => ((await state())?.scenery ?? []).filter((s) => s.id.startsWith('piece-')).length;
 const chosen = () => p.textContent('#tag b');
 const holding = () => p.locator('#workshop.carrying').count();
@@ -75,6 +80,7 @@ async function place(id, where) {
   const at = await overOpenGround(p, where);
   await p.mouse.click(at.x, at.y);
   await p.waitForSelector('#workshop:not(.carrying)');
+  await p.waitForURL(/layout=copy-/);
   assert.equal(await added(), n + 1, id + ' was placed');
   await p.waitForSelector('#tag:not([hidden])');
   return last();
@@ -295,6 +301,7 @@ async function around() {
   const room = await p.evaluate(() => !document.querySelector('#railway').classList.contains('blocked'));
   await p.mouse.up();
   assert.equal(await holding(), room ? 0 : 1);
+  if (room) await p.waitForURL(/layout=copy-/);
   assert.equal(await added(), room ? 1 : 0);
   console.log('W A S D, Q and E, the wheel and drags look around, with and without a model in the hand');
 }
@@ -322,12 +329,15 @@ async function alive() {
   // A save from the time when the sheep were part of the land gets them, except where someone has built.
   const saved = await state(),
     sheep = saved.scenery.find((s) => s.id === 'sheep-3');
-  const old = { ...saved, scenery: [...saved.scenery.filter((s) => !/^(sheep|cyclist|piece)-/.test(s.id)), { ...original('porter'), id: 'piece-1', pose: sheep.pose }] };
+  const old = { version: 2, train: saved.trains[0].cars, variants: [], scenery: [...saved.scenery.filter((s) => !/^(sheep|cyclist|piece)-/.test(s.id)), { ...original('porter'), id: 'piece-1', pose: sheep.pose }] };
   await p.evaluate(([key, save]) => {
     localStorage.removeItem(key + '.base');
     localStorage.setItem(key, JSON.stringify(save));
   }, [storageKey, old]);
-  await go();
+  // It becomes a copy, like a change made today.
+  await go('?build');
+  assert.equal(await p.evaluate((key) => localStorage.getItem(key), storageKey), null);
+  assert.equal(await p.locator('#workshop .project-switch').innerText(), 'My Falkenried 2');
   assert.equal(await p.isVisible('#storage-warning'), false);
   const now = await state();
   assert.equal(now.scenery.filter((s) => s.id.startsWith('sheep-')).length, 18);
@@ -421,7 +431,7 @@ async function saves() {
   await p.fill('#variant-name', 'Green cottage');
   await click('#save-dialog [type=submit]');
   const saved = await state();
-  const custom = saved.variants[0];
+  const [custom] = await savedPaint(p);
   assert.ok(custom && custom.color !== original('cottage').color);
   assert.deepEqual(custom.paints.roof, { color: 0x484c50, sheen: 'Satin' });
   assert.equal(custom.patina, 'Moss');
@@ -441,34 +451,34 @@ async function saves() {
   assert.notDeepEqual(first.pose, second.pose);
   // A model from another layout, whose shape is built when it's first needed
   await p.evaluate(([key, ids]) => {
-    localStorage.setItem(key, JSON.stringify({ added: ids }));
+    const kept = JSON.parse(localStorage.getItem(key))?.added ?? [];
+    localStorage.setItem(key, JSON.stringify({ added: [...kept, ...ids] }));
     window.dispatchEvent(new StorageEvent('storage', { key }));
-  }, [modelsName(storageKey), ['lapland/candle-stall', 'kyoto/monk']]);
+  }, [modelsName(await ownKey(p)), ['lapland/candle-stall', 'kyoto/monk']]);
   const guest = await place('kyoto/monk');
   assert.equal(guest.model, 'kyoto/monk');
-  await (await inFront(p, 'electric')).click();
+  await swapEngine(p, 'electric');
   const layout = await state();
-  assert.equal(layout.train[0].model, 'electric');
+  assert.equal(layout.trains[0].cars[0].model, 'electric');
 
   // Load a real previous-format save with no positions or mill.
   const legacy = {
-    ...layout,
+    train: layout.trains[0].cars,
+    variants: [{ ...original('tank'), id: 'variant-1', name: 'Dairy wagon', color: 0xe6d6ad }],
     scenery: layout.scenery
       .filter((s) => !s.id.startsWith('piece-') && s.id !== 'mill-1')
       .map(({ pose, style, ...copy }) => copy),
   };
-  delete legacy.version;
   await p.evaluate(([key, save]) => localStorage.setItem(key, JSON.stringify(save)), [storageKey, legacy]);
   await go('?place=shed');
   assert.equal(await p.isVisible('#storage-warning'), false);
-  assert.deepEqual(await state(), legacy);
   await inHand();
   const spot = await overOpenGround(p);
   await p.mouse.click(spot.x, spot.y);
   const upgraded = await state();
-  assert.equal(upgraded.version, 2);
-  assert.deepEqual(upgraded.train, layout.train);
-  assert.deepEqual(upgraded.variants, layout.variants);
+  assert.equal(upgraded.version, 3);
+  assert.deepEqual(upgraded.trains, layout.trains);
+  assert.deepEqual((await savedPaint(p)).map((c) => c.name), ['Green cottage', 'Dairy wagon']);
   assert.ok((await piece('mill-1')).pose);
   // Run and come back. What was placed is still there.
   await click('#run-tab');
@@ -546,6 +556,7 @@ async function offline() {
   await inHand();
   const at = await overOpenGround(p);
   await p.mouse.click(at.x, at.y);
+  await p.waitForURL(/layout=copy-/);
   assert.equal((await last()).model, 'master');
   // Models of other layouts come from the catalog, which works without a network, too.
   await click('#line [data-does=catalog]');

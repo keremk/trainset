@@ -3,6 +3,7 @@ import type { Workshop } from './layout.ts';
 import { catalog, modelIds, type ModelId } from './catalog.ts';
 import { figures } from './figures.ts';
 import { original, type Copy, type Item } from './layout.ts';
+import { creations } from '../catalog/creations.ts';
 
 export type Choice = Copy & { name: string };
 
@@ -31,12 +32,11 @@ export function choiceList(office: Workshop, models?: readonly ModelId[]) {
   const choices = catalogChoices(models);
   const rank = preference(office.rules);
   choices.sort((a, b) => rank(a.model) - rank(b.model));
-  return [...choices, ...office.current.variants.filter((v) => !models || models.includes(v.model))];
+  return [...choices, ...creations.list(office.rules, office.base).filter((v) => !models || models.includes(v.model))];
 }
 
-// The models of this layout, each once, and what the owner painted
-export const layoutChoices = (office: Workshop, own: { has: (id: string) => boolean }) =>
-  choiceList(office).filter((c) => c.id.startsWith('variant-') || own.has(c.id));
+// The models of this layout, each once
+export const layoutChoices = (office: Workshop, own: { has: (id: string) => boolean }) => choiceList(office).filter((c) => own.has(c.id));
 
 export function modelDescription(item: Item) {
   const style = styleOf(item);

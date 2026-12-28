@@ -5,20 +5,22 @@ import { track } from '../analytics/analytics.ts';
 import { ensure, isReady } from '../catalog/bodies.ts';
 import { ModelCard, type Action } from '../catalog/card.ts';
 import { LayoutModels, modelsName } from '../catalog/layout-models.ts';
+import { creations, creationsKey, isCreation } from '../catalog/creations.ts';
 import { drafted, setOf } from '../catalog/sets.ts';
 import type { CatalogOverlay } from '../catalog/overlay.ts';
-import { isEngine, isVehicle, type Category } from '../railway/catalog.ts';
+import { catalog, isEngine, isVehicle, type Category } from '../railway/catalog.ts';
 import { choiceList, layoutChoices, modelName, type Choice } from '../railway/choices.ts';
-import type { Copy, Edit, Item, Layout, Workshop } from '../railway/layout.ts';
+import { trainColor, trainNames } from '../railway/driver.ts';
+import { allCars, hasEngine, leadOf, original, trainOf, type Copy, type Edit, type Formation, type Item, type Layout, type Stand, type Workshop } from '../railway/layout.ts';
 import type { Point } from '../railway/line.ts';
 import { activeProject, firstBuilding, projects } from '../railway/projects.ts';
+import type { Traffic } from '../railway/traffic.ts';
 import type { Navigation } from '../render/navigation.ts';
 import { isPerson, type Spot } from '../render/open-ground.ts';
 import { Portraits } from '../render/portraits.ts';
 import { Stage, type Free } from '../render/stage.ts';
 import { Studio } from '../render/studio.ts';
 import type { ModelLibrary } from '../vehicles/library.ts';
-import type { Train } from '../vehicles/train.ts';
 import { dimensions, type Plots, type Survey } from '../world/plots.ts';
 import { keyboardTaken, type UiDialogElement } from './controls.ts';
 import { Everything } from './everything.ts';
@@ -27,12 +29,15 @@ import { picture, scaleOf } from '../catalog/tile.ts';
 import { icon, type Icon } from './icons.ts';
 import { connectBrand } from './layouts.ts';
 import { ModelEditor } from './model-editor.ts';
+import { NewTrain } from './new-train.ts';
 import { $, workspace } from './workspace.ts';
 
 interface Actions {
   resize: () => void;
   run: (selected: string, playing: boolean) => void;
   track: () => void;
+  // Where the browser keeps something of this layout. It changes when a starter becomes the owner's copy.
+  saveAs: (name: string) => string;
   show: (layout: Layout, invalid?: string) => void;
   // Draw the table again, with new shadows if something moved
   redraw: (shadows?: boolean) => void;
@@ -55,6 +60,15 @@ interface Act {
   label: string;
   image?: Icon;
   run: () => void;
+}
+// The place of a vehicle that was taken off
+interface Vacancy {
+  train: string;
+  at: number;
+  kind: Category;
+  turned: boolean;
+  // The whole train went with it, and stood here.
+  stand?: Stand;
 }
 const preview = 'preview',
   step = Math.PI / 12,
@@ -89,6 +103,11 @@ export class Builder {
   private selected?: string;
   private inFront = false;
   private held?: Held;
+  // The train that is being put together, and a new one on its way to the track
+  private trainId = '';
+  private traffic: Traffic;
+  private starting: NewTrain;
+  private names?: readonly string[];
   // Whether the camera shows the whole table, as opposed to one part of it
   private whole = true;
   // The camera came closer by itself, and goes back when the model is down.
@@ -107,7 +126,7 @@ export class Builder {
     scene: Scene,
     renderer: WebGLRenderer,
     nav: Navigation,
-    train: Train,
+    traffic: Traffic,
     library: ModelLibrary,
     plots: Plots,
     hooks: Actions,
@@ -116,24 +135,43 @@ export class Builder {
     this.hooks = hooks;
     this.nav = nav;
     this.plots = plots;
+    this.traffic = traffic;
     this.canvas = renderer.domElement;
     const id = activeProject(new URLSearchParams(location.search));
     this.title = projects[id].title;
+    this.names = projects[id].names;
     const { draw } = (this.portraits = new Portraits(renderer, library));
-    let storage: Storage | undefined;
+    let storage: Pick<Storage, 'getItem' | 'setItem'> | undefined;
     try {
-      storage = localStorage;
+      const local = localStorage;
+      storage = {
+        getItem: (name) => local.getItem(hooks.saveAs(name)),
+        setItem: (name, value) => local.setItem(hooks.saveAs(name), value),
+      };
     } catch {
       /* private mode */
     }
-    const models = (this.models = new LayoutModels(db.rules.key, db.rules.set, storage));
+    const models = (this.models = new LayoutModels(db.rules.key, db.rules.set, storage, db.rules));
     models.count(db.current);
-    this.stage = new Stage(scene, this.canvas, nav, train, library, plots);
+    this.stage = new Stage(scene, this.canvas, nav, traffic, library, plots);
+    this.starting = new NewTrain(db, traffic, this.stage, {
+      say: (text, acts) => this.say(text, acts),
+      redraw: () => hooks.redraw(),
+      put: (item, { stand }) => this.commit({ type: 'add', item, stand }),
+      ended: () => {
+        this.canvas.classList.remove('holding');
+        this.showTag();
+      },
+    });
     this.studio = new Studio($('orbit-surface'), library, scene.environment, projects[id].bench);
-    const catalog = (kind?: Category, text?: string) => void this.openCatalog(kind, text);
+    const shop = (kind?: Category, text?: string) => void this.openCatalog(kind, text);
     this.front = new Front(this.title, draw, {
       choices: () => layoutChoices(db, models),
-      train: () => db.current.train,
+      trains: () => this.trainList,
+      train: () => this.train,
+      pick: (train) => this.pickTrain(train),
+      start: () => this.startTrain(),
+      scrap: (train) => this.commit({ type: 'scrap', id: train }),
       chosen: () => this.selected,
       take: (choice, e, pulled) => this.take(choice, e, pulled),
       couple: (choice, at) => this.couple(choice, at),
@@ -141,14 +179,14 @@ export class Builder {
       select: (car) => this.select(this.selected === car ? undefined : car, true),
       look: (choice) => this.look(choice),
       everything: () => this.showEverything(true),
-      catalog,
+      catalog: shop,
       changed: () => this.settle(),
     });
     this.everything = new Everything(draw, {
       choices: () => layoutChoices(db, models),
       fresh: (choice) => this.front.isFresh(choice.id),
       look: (choice) => this.look(choice),
-      catalog,
+      catalog: shop,
       close: () => this.showEverything(false),
     });
     this.card = new ModelCard($('board-view'), draw, {
@@ -161,6 +199,8 @@ export class Builder {
         this.exitViewer();
         this.take({ ...item, id: preview, name: modelName(item) });
       },
+      couple: (item, at) => this.coupling(item, at),
+      forget: (id) => this.forget(id),
       redraw: hooks.redraw,
       toast: (s) => this.say(s),
       ready: (model, then) => this.ready(model, then),
@@ -171,7 +211,7 @@ export class Builder {
     window.addEventListener('catalogchange', () => this.active && !this.inspecting && this.redrawModels());
     // The catalog page can add models from another tab.
     window.addEventListener('storage', (e) => {
-      if (e.key !== null && e.key !== modelsName(db.rules.key)) return;
+      if (e.key !== null && e.key !== hooks.saveAs(modelsName(db.rules.key)) && e.key !== creationsKey) return;
       models.read();
       if (this.active) this.redrawModels();
       void this.overlay?.then((o) => o.update());
@@ -179,7 +219,7 @@ export class Builder {
     $('run-tab').onclick = () => this.leave();
     $('play-tab').onclick = () => this.leave(true);
     $('build-tab').onclick = () => (this.inspecting ? this.editor.leave(() => this.exitViewer()) : this.back());
-    $('open-catalog').onclick = () => this.beforeSwitch(() => catalog());
+    $('open-catalog').onclick = () => this.beforeSwitch(() => shop());
     $('build-light').onclick = () => {
       $('daylight').click();
       this.light();
@@ -206,12 +246,23 @@ export class Builder {
       (url) => this.beforeSwitch(() => location.assign(url)),
       hooks.track,
       () => 'build',
-      () => this.beforeSwitch(() => catalog()),
+      () => this.beforeSwitch(() => shop()),
     );
   }
 
   // ---- Coming and going
 
+  // What the first change to a layout of the app does, and what it has done
+  aboutCopies(last?: { title: string; open: () => void }) {
+    if (!this.active || this.db.canUndo || this.held) return;
+    if (last) this.say(`You have your own copy of this layout: ${last.title}`, [{ label: 'Open it', run: last.open }], 9000);
+    else this.say('Your first change makes your own copy. The starter stays as it is.', [], 6000);
+  }
+  becameCopy(title: string) {
+    this.title = title;
+    this.news = `This is your own copy now: ${title}`;
+    if (this.active && $('say').hidden) this.say();
+  }
   open(modelId?: string | null, placeId?: string | null) {
     this.root.hidden = false;
     this.stock();
@@ -249,19 +300,22 @@ export class Builder {
   }
   private leave(playing = false) {
     this.beforeSwitch(() => {
-      const chosen = this.selected ?? this.db.current.train[0].id;
+      const { chosen: item } = this,
+        chosen = item && !item.pose ? item.id : this.train.cars[0].id;
       this.showEverything(false);
       this.select();
       this.hover();
       this.root.hidden = true;
       this.canvas.classList.remove('building');
       this.stage.mark();
+      this.stage.follow();
       this.hooks.run(chosen, playing);
     });
   }
   // One step back, whatever is open
   private back() {
     if (this.card.active) this.card.close();
+    else if (this.starting.active) this.starting.cancel();
     else if (this.held) this.putBack();
     else if (this.everything.active) this.showEverything(false);
     else if (this.front.searching) this.front.clear();
@@ -354,12 +408,12 @@ export class Builder {
   // Where the pointer is, whatever it's doing
   private mouse?: { x: number; y: number };
   // The last thing that was taken off. What comes next often goes there, and stands the way it stood.
-  private gone?: Copy;
+  private gone?: { piece: Copy } | { car: Vacancy };
   private take(choice: Choice, e?: MouseEvent, pulled = false) {
     if (e) this.pointer = { x: e.clientX, y: e.clientY, down: pulled };
     this.ready(choice.model, () => {
       const hand = e instanceof PointerEvent && e.pointerType !== 'touch' && !!(e.detail || pulled);
-      this.hold({ item: { ...choice, id: preview }, name: choice.name, yaw: this.gone && kindOf(this.gone) === kindOf(choice) ? this.gone.pose!.yaw : 0, drag: pulled && this.pointer?.down ? 'pull' : undefined, keys: e && !e.detail && !pulled ? (this.mouse ?? true) : undefined });
+      this.hold({ item: { ...choice, id: preview }, name: choice.name, yaw: this.gone && 'piece' in this.gone && kindOf(this.gone.piece) === kindOf(choice) ? this.gone.piece.pose!.yaw : 0, drag: pulled && this.pointer?.down ? 'pull' : undefined, keys: e && !e.detail && !pulled ? (this.mouse ?? true) : undefined });
       if ((hand || pulled) && this.pointer) this.follow(this.pointer.x, this.pointer.y);
     });
   }
@@ -488,6 +542,7 @@ export class Builder {
   }
   private putBack(quiet = false) {
     const { held } = this;
+    this.starting.cancel();
     if (!held) return;
     this.release();
     if (held.moving) {
@@ -530,7 +585,8 @@ export class Builder {
   }
   private turn(backwards = false) {
     const by = backwards ? -step : step,
-      { held, piece } = this;
+      { held, piece, chosen } = this;
+    if (!held && chosen && !piece) return void this.commit({ type: 'turn', id: chosen.id });
     if (held) {
       held.yaw = turned((held.at?.pose.yaw ?? held.yaw) + by);
       held.spots = undefined;
@@ -571,7 +627,11 @@ export class Builder {
         mine.far = true;
         this.hover();
       }
-      const { held } = this;
+      const { held, starting } = this;
+      if (starting.active) {
+        if (e.pointerType === 'mouse' && !e.buttons && e.target === canvas) starting.follow(e.clientX, e.clientY);
+        return;
+      }
       if (!held) return void (e.buttons || this.lookUnder());
       if (held.drag === 'turn') return;
       // Not while the table turns, on the way to a button, or with another finger or button in use
@@ -592,6 +652,7 @@ export class Builder {
       if (held?.drag === 'turn') return;
       if (held?.drag) return this.put();
       if (!last) return;
+      if (this.starting.active) return last.far ? undefined : this.starting.put(e.clientX, e.clientY);
       if (held) {
         if (!held.keys && !(last.far && e.pointerType === 'touch')) this.follow(e.clientX, e.clientY);
         return last.far ? undefined : this.put();
@@ -653,7 +714,7 @@ export class Builder {
     this.looks ||= requestAnimationFrame(() => {
       this.looks = 0;
       if (!this.active || this.press?.far) return;
-      this.hover(this.over && !this.busy && !this.held && this.mouse ? this.stage.hit(this.mouse.x, this.mouse.y) : undefined);
+      this.hover(this.over && !this.busy && !this.held && !this.starting.active && this.mouse ? this.stage.hit(this.mouse.x, this.mouse.y) : undefined);
     });
   }
   // An outline and the name say what a click would choose.
@@ -688,8 +749,8 @@ export class Builder {
   // ---- What is chosen
 
   private find(id?: string): Copy | undefined {
-    const { scenery, train } = this.db.current;
-    return id === undefined ? undefined : (scenery.find((c) => c.id === id && c.pose) ?? train.find((c) => c.id === id));
+    const { scenery } = this.db.current;
+    return id === undefined ? undefined : (scenery.find((c) => c.id === id && c.pose) ?? allCars(this.db.current).find((c) => c.id === id));
   }
   private get piece() {
     return this.db.current.scenery.find((c) => c.id === this.selected && c.pose);
@@ -704,6 +765,14 @@ export class Builder {
     const was = this.selected;
     this.selected = id;
     this.inFront = front;
+    // A click on a train opens it for coupling, and its cars come to the front.
+    const train = id === undefined ? undefined : trainOf(this.db.current, id);
+    if (train && (train.id !== this.train.id || this.front.kind !== 'Trains')) {
+      if (train.id !== this.train.id) this.gone = undefined;
+      this.trainId = train.id;
+      if (this.front.kind === 'Trains') this.front.draw(true);
+      else if (!this.front.searching) this.front.show('Trains');
+    }
     if (was !== id && !this.held) this.say();
     if (id !== undefined && id === this.pointed) this.hover();
     this.showTag();
@@ -712,13 +781,15 @@ export class Builder {
   }
   private showTag() {
     const { tag, chosen, handle, piece } = this;
-    if (!this.held) this.stage.mark(chosen);
-    handle.hidden = !piece || !!this.held;
-    tag.hidden = !chosen || !!this.held;
+    const busy = !!this.held || this.starting.active;
+    if (!busy) this.stage.mark(chosen);
+    this.markTrain();
+    handle.hidden = !piece || busy;
+    tag.hidden = !chosen || busy;
     if (tag.hidden) return;
     const item = chosen!,
-      train = this.db.current.train,
-      i = train.findIndex((c) => c.id === item.id);
+      cars = trainOf(this.db.current, item.id)?.cars ?? [],
+      i = cars.findIndex((c) => c.id === item.id);
     type Tag = { label: string; word?: string; image?: Icon; run: (e: MouseEvent) => void; main?: boolean; off?: boolean; spare?: boolean };
     const paint: Tag = { label: 'Paint', word: 'Paint', run: () => this.inspect(item, item) },
       off: Tag = { label: 'Take off', word: 'Take off', run: () => this.commit({ type: 'remove', id: item.id }) };
@@ -730,14 +801,17 @@ export class Builder {
           paint,
           off,
         ]
-      : i > 0
-        ? [
-            paint,
-            { label: 'Move forward in the train', image: 'back', off: i === 1, run: () => this.commit({ type: 'move', id: item.id, to: i - 1 }) },
-            { label: 'Move back in the train', image: 'forward', off: i === train.length - 1, run: () => this.commit({ type: 'move', id: item.id, to: i + 1 }) },
-            off,
-          ]
-        : [paint];
+      : [
+          paint,
+          ...(cars.length > 1
+            ? ([
+                { label: 'Move forward in the train', image: 'back', off: !i, run: () => this.commit({ type: 'move', id: item.id, to: i - 1 }) },
+                { label: 'Move back in the train', image: 'forward', off: i === cars.length - 1, run: () => this.commit({ type: 'move', id: item.id, to: i + 1 }) },
+              ] satisfies Tag[])
+            : []),
+          { label: 'Turn it round (R)', image: 'reverse', run: () => this.turn() },
+          off,
+        ];
     const name = document.createElement('b');
     name.textContent = this.nameOf(item);
     tag.replaceChildren(
@@ -822,18 +896,88 @@ export class Builder {
     } else this.settle(true);
   }
 
-  // ---- The train
+  // ---- The trains
 
-  private couple(choice: Choice, at = this.db.current.train.length) {
+  // The one that is being put together
+  private get train(): Formation {
+    const { trains } = this.db.current;
+    return trains.find((t) => t.id === this.trainId) ?? trains[0];
+  }
+  private get trainList() {
+    const { trains } = this.db.current;
+    return trainNames(trains, this.db.base, this.names).map((name, i) => ({ id: trains[i].id, name, color: trainColor(i) }));
+  }
+  private pickTrain(id: string) {
+    this.putBack(true);
+    if (id !== this.train.id) this.gone = undefined;
+    this.trainId = id;
+    this.select();
+    this.front.draw(true);
+    this.showTag();
+    this.hooks.redraw(false);
+  }
+  // Lines along the train that is open for coupling, when there is more than one to mix up
+  private markTrain() {
+    const { trains } = this.db.current,
+      i = trains.indexOf(this.train),
+      on = this.front.kind === 'Trains' && trains.length > 1 && !this.held && !this.starting.active;
+    this.stage.follow(on ? this.traffic.trainOf(this.train.id) : undefined, trainColor(i));
+  }
+  // Another train begins with an engine like the one that pulls this train.
+  private startTrain(item?: Item) {
+    this.putBack(true);
+    this.card.close();
+    this.showEverything(false);
+    const engines = [this.train, ...this.db.current.trains].flatMap(({ cars }) => (hasEngine(cars) ? [cars[leadOf(cars)].model] : [])),
+      model = item?.model ?? engines[0] ?? layoutChoices(this.db, this.models).find((c) => isEngine(c.model))?.model ?? 'tank';
+    this.ready(model, () => {
+      this.select();
+      this.hover();
+      if (this.front.kind !== 'Trains') this.front.show('Trains');
+      this.starting.hold(item ?? original(model));
+      this.canvas.classList.toggle('holding', this.starting.active);
+      // The arrow keys and Enter are for the train now.
+      this.canvas.focus({ preventScroll: true });
+      this.showTag();
+      if (this.starting.active && !this.whole) this.seeTable();
+    });
+  }
+  // Where a vehicle joins: in the place of one that was just taken off, or else at the end. An
+  // engine goes to the front of cars that have none.
+  private coupling(item: Item, at?: number): Edit {
+    const { id, cars } = this.train,
+      gone = this.gone && 'car' in this.gone ? this.gone.car : undefined;
+    if (at === undefined && gone?.kind === catalog[item.model].kind) {
+      if (gone.stand) return { type: 'add', item, stand: gone.stand, turned: gone.turned };
+      if (gone.train === id) return { type: 'insert', train: id, at: Math.min(gone.at, cars.length), item, turned: gone.turned };
+    }
+    return { type: 'insert', train: id, at: at ?? (isEngine(item.model) && !hasEngine(cars) ? 0 : cars.length), item };
+  }
+  private couple(choice: Choice, at?: number) {
     if (!isVehicle(choice.model)) return;
+    // A new train waits for its place. This one stands there instead.
+    if (this.starting.active)
+      return this.ready(choice.model, () => {
+        if (this.starting.active) this.starting.hold(choice);
+        this.canvas.focus({ preventScroll: true });
+      });
     this.ready(choice.model, () => {
-      const { train } = this.db.current,
-        engine = isEngine(choice.model);
+      const engine = isEngine(choice.model),
+        back = engine && hasEngine(this.train.cars),
+        cmd = this.coupling(choice, at),
+        swapped = at === undefined && !!this.gone && 'car' in this.gone && this.gone.car.kind === catalog[choice.model].kind;
       this.showEverything(false);
-      const done = this.commit(engine ? { type: 'replace', id: train[0].id, item: choice } : { type: 'insert', at, item: choice }, true);
+      // An engine is chosen right away, because it may have to be turned.
+      this.inFront = true;
+      const done = this.commit(cmd, !engine);
       if (!done) return;
       if (this.front.kind !== 'Trains' || this.front.searching) this.front.show('Trains');
-      this.say(choice.name + (engine ? ' pulls the train' : ' joined the train'));
+      const car = this.find(this.selected),
+        turned = engine && car && 'turned' in car;
+      this.say(
+        choice.name +
+          (swapped ? ' took its place' : back ? ' joined the train' + (turned ? ', facing back. R turns it.' : '') : engine ? ' pulls the train' : ' joined the train'),
+      );
     });
   }
 
@@ -847,11 +991,11 @@ export class Builder {
   // What can be done with a model on its card
   private actions(choice: Choice): Action[] {
     const { models } = this,
-      own = choice.id.startsWith('variant-') || models.has(choice.id),
-      foreign = own && !choice.id.startsWith('variant-') && setOf(choice.model) !== drafted;
+      painted = isCreation(choice.id),
+      foreign = models.has(choice.id) && (painted || setOf(choice.model) !== drafted);
     return [
       {
-        label: isVehicle(choice.model) ? (isEngine(choice.model) ? 'Let it pull the train' : 'Add to the train') : 'Place on the layout',
+        label: isVehicle(choice.model) ? 'Add to the train' : 'Place on the layout',
         main: true,
         run: () => {
           this.card.close();
@@ -861,24 +1005,59 @@ export class Builder {
           this.bring(choice);
         },
       },
-      { label: 'Paint', run: () => (this.card.close(), this.inspect(choice)) },
-      ...(choice.id.startsWith('variant-')
-        ? [{ label: 'Delete this painted model', quiet: true, run: () => (this.card.close(), this.commit({ type: 'forget', id: choice.id })) }]
-        : foreign && !models.copies(choice.id)
-          ? [
-              {
-                label: 'Remove from this layout',
-                quiet: true,
-                run: () => {
-                  models.remove(choice.id);
-                  this.card.close();
-                  this.redrawModels();
-                  this.say(`${choice.name} is still in the catalog`);
-                },
+      ...(isEngine(choice.model)
+        ? [
+            {
+              label: 'Start a new train',
+              run: () => {
+                models.add(choice.id);
+                this.startTrain(choice);
               },
-            ]
-          : []),
+            },
+          ]
+        : []),
+      { label: 'Paint', run: () => (this.card.close(), this.inspect(choice)) },
+      ...(foreign && !models.copies(choice.id)
+        ? [
+            {
+              label: 'Remove from this layout',
+              quiet: true,
+              run: () => {
+                models.remove(choice.id);
+                this.card.close();
+                this.redrawModels();
+                this.say(`${choice.name} is still in the catalog`);
+              },
+            },
+          ]
+        : []),
+      ...(painted ? [{ label: 'Delete this painted model', quiet: true, run: () => (this.card.close(), this.forget(choice.id)) }] : []),
     ];
+  }
+  // A finish that the owner saved leaves the catalog. What is painted that way keeps its paint.
+  private forget(id: string) {
+    const here = this.models.has(id);
+    try {
+      const restore = creations.forget(id);
+      // Copies on the table keep their paint.
+      this.models.count(this.db.current);
+      this.models.remove(id);
+      this.redrawModels();
+      if (restore)
+        this.say('The painted model was deleted', [
+          {
+            label: 'Undo',
+            run: () => {
+              restore();
+              if (here) this.models.add(id);
+              this.redrawModels();
+              this.say('It’s back');
+            },
+          },
+        ], 5200);
+    } catch (error) {
+      this.say((error as Error).message);
+    }
   }
   // The most direct way to have a model on the layout
   private bring(choice: Choice) {
@@ -895,7 +1074,7 @@ export class Builder {
           added: () => news().length,
           draw: this.portraits.draw,
           use: (choice) => ({
-            label: isVehicle(choice.model) ? (isEngine(choice.model) ? 'Let it pull the train' : 'Add to the train') : 'Place on the layout',
+            label: isVehicle(choice.model) ? 'Add to the train' : 'Place on the layout',
             run: () => {
               this.front.show(kindOf(choice));
               this.bring(choice);
@@ -980,7 +1159,10 @@ export class Builder {
   // ---- Changes
 
   private commit(cmd: Edit, quiet = false) {
-    const before = this.db.current;
+    const before = this.db.current,
+      home = cmd.type === 'remove' ? trainOf(before, cmd.id) : undefined,
+      stand = home && this.traffic.standOf(home.id),
+      list = this.trainList;
     try {
       this.db.commit(cmd);
     } catch (error) {
@@ -991,33 +1173,60 @@ export class Builder {
     }
     this.stock();
     const layout = this.db.current;
-    this.gone = cmd.type === 'remove' ? before.scenery.find((c) => c.id === cmd.id && c.pose) : undefined;
+    this.gone = cmd.type === 'remove' ? this.vacancy(cmd.id, before, stand) : undefined;
+    const news = allCars(layout).find((c) => !allCars(before).some((o) => o.id === c.id));
+    if (news) this.trainId = trainOf(layout, news.id)!.id;
     track('layout_edited', { what: cmd.type });
     const inFront = this.front.kind === 'Trains' && this.inFront;
     if (cmd.type === 'place') this.selected = layout.scenery.at(-1)!.id;
-    else if (cmd.type === 'remove' || cmd.type === 'reset') this.selected = undefined;
-    else if (cmd.type === 'insert' && !quiet) this.selected = layout.train[cmd.at].id;
-    else if (cmd.type === 'relocate' || cmd.type === 'finish' || cmd.type === 'move') this.selected = cmd.id;
-    this.inFront = inFront && !!this.selected && layout.train.some((c) => c.id === this.selected);
+    else if (cmd.type === 'remove' || cmd.type === 'reset' || cmd.type === 'scrap') this.selected = undefined;
+    else if (cmd.type === 'insert' || cmd.type === 'add') this.selected = quiet ? this.selected : news?.id;
+    else this.selected = cmd.id;
+    this.inFront = inFront && cmd.type !== 'add' && !!this.selected && allCars(layout).some((c) => c.id === this.selected);
     this.hooks.show(layout);
     this.refresh();
     if (quiet) return true;
     const name = (id: string) => {
-      const item = [...before.scenery, ...before.train].find((c) => c.id === id);
+      const item = [...before.scenery, ...allCars(before)].find((c) => c.id === id);
       return item ? this.nameOf(item) : 'It';
     };
-    if (cmd.type === 'remove') this.say(`${name(cmd.id)} is off the ${before.train.some((c) => c.id === cmd.id) ? 'train' : 'table'}`, [{ label: 'Undo', run: () => this.history(false) }], 5200);
+    const undo = [{ label: 'Undo', run: () => this.history(false) }];
+    if (cmd.type === 'remove') {
+      const rest = home && layout.trains.find((t) => t.id === home.id);
+      this.say(
+        `${name(cmd.id)} is off the ${rest ? 'train' : 'table'}` + (rest && hasEngine(home.cars) && !hasEngine(rest.cars) ? '. The cars stay parked until they get an engine.' : ''),
+        undo,
+        5200,
+      );
+    } else if (cmd.type === 'scrap') this.say(`${list.find((t) => t.id === cmd.id)?.name ?? 'The train'} is off the table`, undo, 5200);
+    else if (cmd.type === 'add')
+      this.say(
+        cmd.stand.on.startsWith('line:') ? `${this.nameOf(cmd.item)} waits on this siding in Run. In Play you can drive it.` : `${this.nameOf(cmd.item)} is on the track. Click a car to couple it.`,
+        [],
+        4600,
+      );
     else if (cmd.type === 'finish') this.say('New paint is on');
     else if (cmd.type === 'replace') this.say(`${name(cmd.id)} was replaced`);
-    else if (cmd.type === 'forget') this.say('The painted model was deleted');
     else if (cmd.type === 'reset') this.say('The layout is as it came');
     return true;
+  }
+  // What went, so that the next model can take its place
+  private vacancy(id: string, before: Layout, stand?: Stand): Builder['gone'] {
+    const piece = before.scenery.find((c) => c.id === id && c.pose);
+    if (piece) return { piece };
+    const home = trainOf(before, id);
+    if (!home) return;
+    const at = home.cars.findIndex((c) => c.id === id),
+      { model, turned } = home.cars[at];
+    return {
+      car: { train: home.id, at, kind: catalog[model].kind, turned: !!turned, ...(home.cars.length > 1 ? {} : { stand }) },
+    };
   }
   private history(redo: boolean) {
     if (this.inspecting) return this.editor.step(redo);
     this.putBack(true);
     if (redo ? !this.db.canRedo : !this.db.canUndo) return;
-    const before = this.db.current.scenery;
+    const { scenery: before, trains } = this.db.current;
     this.gone = undefined;
     if (redo) this.db.redo();
     else this.db.undo();
@@ -1027,7 +1236,10 @@ export class Builder {
     // An undone move or a restored piece is chosen, even after a deletion.
     const changed = layout.scenery.filter((s) => s.pose && !before.includes(s));
     if (changed.length === 1) this.selected = changed[0].id;
-    if (![...layout.scenery, ...layout.train].some((c) => c.id === this.selected)) this.selected = undefined;
+    if (![...layout.scenery, ...allCars(layout)].some((c) => c.id === this.selected)) this.selected = undefined;
+    // The train that has changed comes to the front.
+    const other = layout.trains.find((t) => !trains.includes(t));
+    if (other) this.trainId = other.id;
     this.refresh();
     this.say(redo ? 'Done again' : 'Undone');
   }
@@ -1045,9 +1257,12 @@ export class Builder {
   // ---- Words
 
   private hush = 0;
+  // What waits until the message before it was read
+  private news = '';
   private say(text = '', acts: readonly Act[] = [], time = acts.length ? 0 : 2600) {
     const el = $('say');
     window.clearTimeout(this.hush);
+    if (!text && !this.held && !this.starting.active) [text, time, this.news] = [this.news, 5200, ''];
     el.hidden = !text;
     if (!text) return;
     const words = document.createElement('span');
@@ -1066,7 +1281,7 @@ export class Builder {
         return b;
       }),
     );
-    if (time) this.hush = window.setTimeout(() => (el.hidden = true), time);
+    if (time) this.hush = window.setTimeout(() => this.say(), time);
   }
   private warning() {
     $('storage-warning').hidden = !this.db.warning;
@@ -1093,7 +1308,7 @@ export class Builder {
     if (this.inspecting || this.card.active) return;
     if (key === '/' && !e.repeat) return done(() => (this.everything.active ? this.everything.focus() : (this.putBack(), this.front.focus())));
     if (this.everything.active) return;
-    const { held, chosen, piece } = this,
+    const { held, chosen, piece, starting } = this,
       button = e.target instanceof HTMLButtonElement;
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'].includes(code)) return done(() => this.nav.key(code, true));
     if (code === 'KeyM' && piece && !held && !e.repeat) return done(() => this.move(piece));
@@ -1101,9 +1316,15 @@ export class Builder {
     if (code === 'KeyL' && !e.repeat) return done(() => $('build-light').click());
     if (key === '0') return done(() => this.seeTable());
     if (key === 'Home' && !button) return done(() => this.seeSelection());
+    if (starting.active) {
+      if (key === 'Enter' && !button) return done(() => starting.put());
+      if (key.startsWith('Arrow') && !button)
+        return done(() => starting.step(key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0, key === 'ArrowDown' ? 1 : key === 'ArrowUp' ? -1 : 0, this.mouse));
+      return;
+    }
     if (key === 'Enter' && held && !button) return done(() => this.put());
     if ((key === 'Delete' || key === 'Backspace') && chosen && !held && !e.repeat)
-      return chosen.pose || this.db.current.train[0] !== chosen ? done(() => this.commit({ type: 'remove', id: chosen.id })) : undefined;
+      return done(() => this.commit({ type: 'remove', id: chosen.id }));
     if (key.startsWith('Arrow') && (held || piece)) {
       // In the row of models the arrows move the focus, as anywhere else.
       if (button && !held) return;

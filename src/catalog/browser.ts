@@ -7,6 +7,7 @@ import { catalogChoices, type Choice } from '../railway/choices.ts';
 import { setTitle } from '../railway/projects.ts';
 import { ModelCard, type Action } from './card.ts';
 import { arrange, entryOf, facetLabel, find, kinds, noFilter, options, type Entry, type Facet, type Filter } from './facets.ts';
+import { creations, isCreation } from './creations.ts';
 import type { LayoutModels } from './layout-models.ts';
 import { brandAbout, brandName, makers, mine, setOf, starterSets } from './sets.ts';
 import { HEIGHTS, pickSize, picture, scaleOf, size, sizeButtons, tile, widthOf, type Draw } from './tile.ts';
@@ -125,7 +126,7 @@ export class CatalogBrowser {
 
   // Read the catalog again: at the start, and when models of the owner's layouts arrive
   read() {
-    this.entries = catalogChoices().map(entryOf);
+    this.entries = [...catalogChoices(), ...creations.list(this.hooks.target()?.models.rules)].map(entryOf);
     this.enter();
     this.draw(false);
   }
@@ -150,12 +151,17 @@ export class CatalogBrowser {
     this.wall.redraw();
     this.card.write();
   }
-  toast(message: string) {
+  toast(message: string, undo?: () => void) {
     const bar = this.$('.note-bar');
     bar.textContent = message;
+    if (undo) {
+      const back = document.createElement('button');
+      Object.assign(back, { type: 'button', textContent: 'Undo', onclick: undo });
+      bar.append(' ', back);
+    }
     bar.hidden = false;
     window.clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => (bar.hidden = true), 3200);
+    this.toastTimer = window.setTimeout(() => (bar.hidden = true), undo ? 6000 : 3200);
   }
   // The catalog closes. What was looked for stays for the next time.
   dispose() {
@@ -376,18 +382,38 @@ export class CatalogBrowser {
   private actions(choice: Choice): Action[] {
     const target = this.hooks.target(),
       { label, run } = this.hooks.use(choice);
-    if (!target) return [{ label: 'Add to a layout', main: true, run: () => void this.put(choice) }];
+    const drop: Action[] = isCreation(choice.id) ? [{ label: 'Delete this painted model', quiet: true, run: () => this.forget(choice) }] : [];
+    if (!target) return [{ label: 'Add to a layout', main: true, run: () => void this.put(choice) }, ...drop];
     if (!target.models.has(choice.id))
       return [
         { label: 'Add to ' + target.title, main: true, run: () => void this.put(choice) },
         { label, run },
+        ...drop,
       ];
     return [
       { label, main: true, run },
       ...(target.models.copies(choice.id) || setOf(choice.model) === target.models.own
         ? []
         : [{ label: 'Remove from ' + target.title, quiet: true, run: () => void this.put(choice) }]),
+      ...drop,
     ];
+  }
+  // A finish that the owner saved leaves the catalog. What is painted that way keeps its paint.
+  private forget(choice: Choice) {
+    try {
+      const restore = creations.forget(choice.id);
+      this.last = undefined;
+      this.card.close();
+      this.read();
+      if (restore)
+        this.toast(`“${choice.name}” was deleted`, () => {
+          restore();
+          this.read();
+          this.toast('It’s back');
+        });
+    } catch (error) {
+      this.toast((error as Error).message);
+    }
   }
   open(choice: Choice) {
     this.last = choice.id;

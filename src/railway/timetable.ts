@@ -1,10 +1,13 @@
-// The trains as Run knows them. The main train takes the routes of the timetable. Others keep to
-// their loops. Each has its own speed, and stops and sets off without the others.
+// The trains as Run knows them. One train alone takes the routes of the timetable, or goes round
+// its own loop. Trains that share rails obey the signals. Each has its own speed, and stops and
+// sets off without the others.
 import { mm } from '../track/drive.ts';
 import { unit, type Route } from '../track/network.ts';
-import { RouteService, halfEngine, topSpeed } from '../track/running.ts';
+import { RouteService, halfEngine, placed, topSpeed } from '../track/running.ts';
+import type { Dispatcher, Runner } from '../play/dispatcher.ts';
+import { reversedRoute, type Way } from '../play/yard.ts';
 import type { Train } from '../vehicles/train.ts';
-import { trainName, type Driver } from './driver.ts';
+import type { Driver } from './driver.ts';
 import { wrap, type Movement } from './line.ts';
 import type { OpenProject } from './projects.ts';
 
@@ -15,7 +18,7 @@ export interface Table {
 // A train on a loop of its own
 export interface Other {
   train: Train;
-  // Where the middle of its engine is along its loop, in scene metres
+  // Where the middle of its first vehicle is along its loop, in scene metres
   front: number;
   length: number;
   speed: number;
@@ -26,32 +29,63 @@ export interface Other {
   plan: Route;
   backwards: boolean;
 }
+// The front buffers on a route of the plan, in table millimetres, and which way they look
+export interface Place {
+  route: Route;
+  front: number;
+  facing: Way;
+}
 export interface Scheduled extends Driver {
-  // The buffers of the engine on a route of the plan, in table millimetres, and which way they look
-  readonly place: { route: Route; front: number; facing: 1 | -1 };
-  // Move the train along its course.
-  seek(distance: number): void;
+  readonly place: Place;
+  // Whether somebody stopped this train. It can also stand because the whole table does.
+  paused: boolean;
+  // Move the train along its course. It stays where it is if another one stands there, and says false.
+  seek(distance: number): boolean;
 }
 
-class MainTrain implements Scheduled {
+abstract class Timed implements Scheduled {
   readonly train: Train;
   readonly top: number;
-  private project: OpenProject;
-  private table: Table;
+  // Trains get new names when others come and go.
+  name: string;
+  abstract speed: number;
+  abstract direction: number;
+  abstract paused: boolean;
+  abstract readonly distance: number;
+  abstract readonly place: Place;
+  abstract readonly course: { route: Route; distance: number };
+  protected table: Table;
+  constructor(table: Table, train: Train, name: string, top: number) {
+    this.table = table;
+    this.train = train;
+    this.name = name;
+    this.top = top;
+  }
+  get running() {
+    return !this.table.still && !this.paused;
+  }
+  set running(on) {
+    this.paused = !on;
+    if (on) this.table.still = false;
+  }
+  get now() {
+    return this.running ? this.speed : 0;
+  }
+  get note(): string {
+    return '';
+  }
+  abstract seek(distance: number): boolean;
+}
+
+export class MainTrain extends Timed {
   private motion: Movement;
   private service?: RouteService;
   private only: Route;
-  constructor(project: OpenProject, table: Table, motion: Movement, train: Train) {
-    this.project = project;
-    this.table = table;
+  constructor(table: Table, motion: Movement, only: Route, train: Train, name: string, usual: number) {
+    super(table, train, name, topSpeed(usual));
     this.motion = motion;
-    this.train = train;
-    this.top = topSpeed(project.speed);
     this.service = motion instanceof RouteService ? motion : undefined;
-    this.only = project.line.route(project.line.routes[0].id);
-  }
-  get name() {
-    return trainName(this.train.items, this.project.names?.[0], this.project.service[0]);
+    this.only = only;
   }
   get speed() {
     return this.motion.speed;
@@ -65,12 +99,11 @@ class MainTrain implements Scheduled {
   set direction(value) {
     this.motion.direction = value;
   }
-  get running() {
-    return !this.table.still && !this.motion.paused;
+  get paused() {
+    return this.motion.paused;
   }
-  set running(on) {
-    this.motion.paused = !on;
-    if (on) this.table.still = false;
+  set paused(on) {
+    this.motion.paused = on;
   }
   get now() {
     if (!this.running) return 0;
@@ -96,21 +129,15 @@ class MainTrain implements Scheduled {
   seek(distance: number) {
     if (this.service) this.service.seek(distance);
     else this.motion.distance = distance;
+    return true;
   }
 }
-class OtherTrain implements Scheduled {
-  readonly train: Train;
-  readonly name: string;
-  readonly top: number;
-  readonly note = '';
-  private table: Table;
-  private other: Other;
-  constructor(table: Table, other: Other, name?: string) {
-    this.table = table;
+
+export class LoopTrain extends Timed {
+  readonly other: Other;
+  constructor(table: Table, other: Other, name: string) {
+    super(table, other.train, name, topSpeed(Math.max(other.speed, 45)));
     this.other = other;
-    this.train = other.train;
-    this.name = trainName(other.train.items, name);
-    this.top = topSpeed(Math.max(other.speed, 45));
   }
   get speed() {
     return this.other.speed;
@@ -124,15 +151,11 @@ class OtherTrain implements Scheduled {
   set direction(value) {
     this.other.direction = value;
   }
-  get running() {
-    return !this.table.still && !this.other.paused;
+  get paused() {
+    return this.other.paused;
   }
-  set running(on) {
-    this.other.paused = !on;
-    if (on) this.table.still = false;
-  }
-  get now() {
-    return this.running ? this.other.speed : 0;
+  set paused(on) {
+    this.other.paused = on;
   }
   get distance() {
     return this.other.front;
@@ -150,7 +173,132 @@ class OtherTrain implements Scheduled {
   seek(distance: number) {
     const { length } = this.other;
     this.other.front = ((distance % length) + length) % length;
+    return true;
   }
+}
+
+// A train that shares rails with others. The signal box moves it.
+export class SharedTrain extends Timed {
+  readonly runner: Runner;
+  speed: number;
+  paused = false;
+  protected box: Dispatcher;
+  constructor(table: Table, box: Dispatcher, runner: Runner, train: Train, name: string, usual: number) {
+    super(table, train, name, topSpeed(Math.max(usual, 45)));
+    this.box = box;
+    this.runner = runner;
+    this.speed = usual;
+  }
+  get direction(): number {
+    return this.runner.gear;
+  }
+  // Trains on one loop go the same way round, or they would meet head-on.
+  set direction(value) {
+    const way = (value < 0 ? -this.runner.facing : this.runner.facing) as Way;
+    for (const o of this.box.runners) if (o.party === this.runner.party && !o.passes) o.gear = (way * o.facing) as Way;
+  }
+  get together(): boolean {
+    return this.box.runners.some((o) => o !== this.runner && !o.passes && o.party === this.runner.party);
+  }
+  get now() {
+    return this.running ? this.runner.kmh : 0;
+  }
+  get note(): string {
+    if (!this.running) return '';
+    const { state, shuttle } = this.runner;
+    if (state === 'signal') return 'Red signal';
+    if (state === 'waiting' || state === 'buffers') return shuttle ? 'Reversing' : 'Track taken';
+    return '';
+  }
+  get distance() {
+    return this.runner.distance;
+  }
+  get course() {
+    return this.box.courseOf(this.runner);
+  }
+  get place() {
+    const { runner } = this,
+      { route, distance } = this.course,
+      middle = distance / unit,
+      half = runner.half * mm;
+    // The course runs the way that the train looks. A place is on the plan.
+    return runner.facing > 0
+      ? { route, front: middle + half, facing: 1 as const }
+      : { route: this.box.yard.route(this.box.leading(runner)), front: route.length - middle - half, facing: -1 as const };
+  }
+  seek(distance: number) {
+    const { runner, box } = this,
+      { route, front, facing } = this.place,
+      moved = (distance - this.course.distance) / unit,
+      { low, chain } = runner;
+    runner.place(route, front + (facing > 0 ? moved - runner.size : -moved), facing);
+    const free = box.fits(runner);
+    if (!free) Object.assign(runner, { low, chain });
+    runner.speed = 0;
+    runner.granted = runner.sight = false;
+    runner.cleared.clear();
+    runner.look();
+    return free;
+  }
+}
+
+// A train that stays where it is: without an engine, or on a siding that the timetable never uses.
+export class ParkedTrain extends SharedTrain {
+  readonly parked: string;
+  private why: string;
+  constructor(table: Table, box: Dispatcher, runner: Runner, train: Train, name: string, usual: number, parked: string) {
+    super(table, box, runner, train, name, usual);
+    this.why = train.lead < 0 ? 'No engine' : 'Parked';
+    this.parked = parked;
+  }
+  get running() {
+    return false;
+  }
+  set running(_on) {}
+  get direction() {
+    return 1;
+  }
+  set direction(_way) {}
+  get now() {
+    return 0;
+  }
+  get note() {
+    return this.why;
+  }
+  get together() {
+    return false;
+  }
+  seek() {
+    return false;
+  }
+}
+
+// Let a train go round a loop that it has for itself. The front buffers begin at a place on the plan.
+export function lap(
+  project: Pick<OpenProject, 'line'>,
+  train: Train,
+  id: string,
+  { front, facing }: { front: number; facing: number },
+  speed: number,
+): Other {
+  const plan = project.line.route(id),
+    length = plan.length * unit,
+    backwards = facing < 0,
+    route = backwards ? reversedRoute(plan) : plan,
+    world = placed(project.line),
+    round = (s: number, all: number) => ((s % all) + all) % all;
+  train.path = (s) => world(route.at(round(s * mm, route.length)));
+  return {
+    train,
+    front: round((backwards ? plan.length - front : front) * unit - halfEngine(train.items), length),
+    length,
+    speed,
+    direction: 1,
+    paused: false,
+    route,
+    plan,
+    backwards,
+  };
 }
 
 // A paused train stays where it is, but its steam still rises.
@@ -160,14 +308,3 @@ export function runOthers(others: readonly Other[], dt: number, time: number) {
     o.train.update(o.front, time, dt);
   }
 }
-
-export const timetable = (
-  project: OpenProject,
-  table: Table,
-  motion: Movement,
-  train: Train,
-  others: readonly Other[],
-): Scheduled[] => [
-  new MainTrain(project, table, motion, train),
-  ...others.map((other, i) => new OtherTrain(table, other, project.names?.[i + 1])),
-];

@@ -4,9 +4,10 @@ import { modal, modalHead, type UiDialogElement } from '../interface/controls.ts
 import { icon } from '../interface/icons.ts';
 import { catalogPage as address, layoutUrl } from '../interface/layouts.ts';
 import { installThemes } from '../project/theme.ts';
-import { isEngine, isVehicle } from '../railway/catalog.ts';
+import { isVehicle } from '../railway/catalog.ts';
 import { projects } from '../railway/projects.ts';
 import { CatalogBrowser } from './browser.ts';
+import { creationsKey } from './creations.ts';
 import { lastPlace, places as readPlaces, rememberPlace, type Place } from './targets.ts';
 import type { Draw } from './tile.ts';
 
@@ -83,7 +84,7 @@ export async function catalogPage(query: URLSearchParams) {
     changed: drawGoal,
     draw: async (...args) => (await (paint ??= import('./painter.ts').then(({ painter }) => painter())))(...args),
     use: (choice) => ({
-      label: isVehicle(choice.model) ? (isEngine(choice.model) ? 'Let it pull the train' : 'Add to the train') : 'Place on the layout',
+      label: isVehicle(choice.model) ? 'Add to the train' : 'Place on the layout',
       run: async () => {
         if (!goal && !(await ask())) return;
         goal!.models.add(choice.id);
@@ -113,7 +114,8 @@ export async function catalogPage(query: URLSearchParams) {
     drawGoal();
   });
   // The layout is open in another tab, too.
-  window.addEventListener('storage', () => {
+  window.addEventListener('storage', (e) => {
+    if (e.key === creationsKey) browser.read();
     for (const { models } of places) models.read();
     drawGoal();
     browser.update();

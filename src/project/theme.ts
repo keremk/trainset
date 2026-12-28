@@ -57,7 +57,7 @@ const rule = (selector: string, theme: Theme, ground: Ground) =>
 let sheet: HTMLStyleElement | undefined;
 export function installThemes(projects: Iterable<Project>, fallback: Theme) {
   if (!sheet) document.head.prepend((sheet = document.createElement('style')));
-  const all = [...projects].map(({ id, theme }) => ({ id, theme, ground: grounds[id] ?? groundOf(theme) }));
+  const all = [...projects].map(({ id, from, theme }) => ({ id, theme, ground: grounds[from ?? id] ?? groundOf(theme) }));
   sheet.textContent =
     rule(':root', fallback, all.find((p) => p.theme === fallback)?.ground ?? groundOf(fallback)) +
     all.map(({ id, theme, ground }) => rule(`[data-livery='${id}']`, theme, ground)).join('');

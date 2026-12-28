@@ -1,4 +1,4 @@
-import { initialLayout, trainLength as lengthOf } from '../railway/layout.ts';
+import { trainLength as lengthOf, vehicles } from '../railway/layout.ts';
 import { scale } from '../railway/line.ts';
 import type { Route, Track } from './network.ts';
 import { network } from './plan.ts';
@@ -7,7 +7,7 @@ import { network } from './plan.ts';
 // Its order, colours and wheelbases live outside the track description.
 export const mm = 1000 / scale;
 export const freight = ['shunter', 'tank', 'van'] as const;
-export const trainLength = lengthOf(initialLayout([], freight).train) * mm;
+export const trainLength = lengthOf(vehicles(freight)) * mm;
 export const bufferMargin = 36;
 
 export class Drive {

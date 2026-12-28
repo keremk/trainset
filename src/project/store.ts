@@ -1,12 +1,16 @@
-// Layouts made with an AI model are kept in this browser. Accounts can replace this file later.
+// The owner's layouts are kept in this browser: copies of starters, and those made with an AI model. Accounts can replace this file later.
 import type { Measured } from '../catalog/owners.ts';
+import type { Copied } from './copies.ts';
 import { saveName, type Draft } from './draft.ts';
 
 export const copyId = () => 'copy-' + [...crypto.getRandomValues(new Uint8Array(16))].map((n) => n.toString(16).padStart(2, '0')).join('');
 
 export interface Kept {
   id: string;
+  // Made with an AI model or imported
   draft?: Draft;
+  // Or the owner's own copy of a layout that comes with the app
+  copy?: Copied;
   // Scenery that reached a frame on this track, even while the next draft is unfinished.
   working?: { track: number; revision: number; files: Draft['files'] };
   // Lets this browser follow the draft while a design tool works on it
@@ -15,7 +19,7 @@ export interface Kept {
   // The owner's own drawing, to compare with the track
   sketch?: string;
   // Small pictures for the start page, made from the finished scene
-  pictures?: { window: string; table: string; top: string; revision: number };
+  pictures?: { window: string; table: string; top: string; revision: number; shows?: number };
   // What the catalog of the other layouts says about the models of this one
   models?: Measured;
 }
@@ -75,7 +79,7 @@ export async function keep({ id, ...change }: Omit<Kept, 'saved'>, { create = tr
         if (current?.draft?.revision !== change.working.revision) return;
         // Share the same file objects until a new draft arrives.
         store.put({ ...current, working: { ...change.working, files: current.draft.files } });
-      } else store.put({ ...current, id, ...change, saved: change.models && current ? current.saved : Date.now() });
+      } else store.put({ ...current, id, ...change, saved: (change.models || change.copy) && current ? current.saved : Date.now() });
     };
     return request;
   });

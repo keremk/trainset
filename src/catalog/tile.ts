@@ -4,11 +4,11 @@
 import { catalog, isVehicle, listed } from '../railway/catalog.ts';
 import type { Choice } from '../railway/choices.ts';
 import type { Item } from '../railway/layout.ts';
-import type { Frame, View } from '../render/photographer.ts';
+import type { Frame, Sitter, View } from '../render/photographer.ts';
 import { stillOf } from './stills.ts';
 
 // Draws what has no finished picture
-export type Draw = (item: Item, view?: View, site?: string) => Promise<{ url: string; frame: Frame }>;
+export type Draw = (item: Sitter, view?: View, site?: string) => Promise<{ url: string; frame: Frame }>;
 type Scale = (frame: Frame) => number;
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 

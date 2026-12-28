@@ -11,9 +11,9 @@ export async function exportOwn(id: string, say: Say) {
   // A Run tab can receive new recordings while the start page is open. Read the
   // current copy here instead of retaining every layout's audio on the start page.
   const kept = await load(id).catch(() => undefined);
-  if (!kept?.draft) return location.reload();
+  if (!kept?.draft && !kept?.copy) return location.reload();
   try {
-    const name = await exportLayout({ ...kept, draft: kept.draft });
+    const name = await exportLayout(kept);
     if (!name) return;
     track('layout_file', { action: 'downloaded' });
     say(`Exported as ${name}. Bring it back any time with Import a layout.`);
@@ -25,9 +25,10 @@ export async function exportOwn(id: string, say: Say) {
 
 export async function importOwn(file: File, say: Say) {
   try {
-    const { id, track: plan, approved, files } = await importLayout(file);
+    const { id, draft } = await importLayout(file);
     track('layout_file', { action: 'opened' });
-    location.assign(layoutUrl(id, plan && approved === plan.revision && Object.keys(files).length ? 'run' : 'track'));
+    const finished = !draft || (draft.track && draft.approved === draft.track.revision && Object.keys(draft.files).length);
+    location.assign(layoutUrl(id, finished ? 'run' : 'track'));
   } catch (e) {
     say((e as Error).message);
   }
@@ -36,14 +37,14 @@ export async function importOwn(file: File, say: Say) {
 export async function askDelete(root: HTMLElement, id: string) {
   const kept = await load(id).catch(() => undefined);
   if (!kept) return location.reload();
-  const { draft } = kept;
+  const { draft = kept.copy } = kept;
   root.querySelector('#manage')?.remove();
   root.insertAdjacentHTML(
     'beforeend',
     modal(
       'manage',
       modalHead(`Delete ${draft?.title ?? 'New layout'}?`, 'close-manage', 'Close') +
-        `<p>${draft ? 'Its track, scenery, sounds and your own changes are removed from this browser.' : 'It is removed from this browser.'} You can’t undo this.</p>
+        `<p>${kept.copy ? 'Your copy and all your changes are removed from this browser. The starter stays.' : draft ? 'Its track, scenery, sounds and your own changes are removed from this browser.' : 'It is removed from this browser.'} You can’t undo this.</p>
         ${draft ? '<p>To keep a copy, export it first.</p>' : ''}
         <p id="manage-reply" role="status"></p>
         <div class="actions">${draft ? '<button type="button" id="export-first">Export layout</button>' : ''}<button type="button" id="keep-it">Keep it</button><button type="button" id="delete-it">Delete layout</button></div>`,

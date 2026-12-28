@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BufferGeometry, Float32BufferAttribute } from 'three';
 import { buildingModels, peopleModels, modelIds, isScenery } from '../src/railway/catalog.ts';
-import { initialLayout, original, storageKey, Workshop } from '../src/railway/layout.ts';
+import { initialLayout, original, storageKey, variantsIn, Workshop } from '../src/railway/layout.ts';
+import { Creations } from '../src/catalog/creations.ts';
 import { board } from '../src/railway/line.ts';
 import { Ground, plantWoodland, railwayDistance, stride } from '../src/world/habitat.ts';
 import { channel } from '../src/world/fields.ts';
@@ -175,7 +176,7 @@ test('place, paint, turn, relocate, undo, redo and remove edit just the requeste
   const a = app.current.scenery.at(-1);
   assert.deepEqual(a, proposed.scenery.at(-1));
   assert.notEqual(a.pose, pose);
-  assert.equal(app.current.train, base.train);
+  assert.equal(app.current.trains, base.trains);
   const second = plots.suggest(home, app.current.scenery, pose, step);
   app.commit({ type: 'place', item: a, pose: second.pose });
   const b = app.current.scenery.at(-1);
@@ -205,18 +206,20 @@ test('place, paint, turn, relocate, undo, redo and remove edit just the requeste
   reload.commit({ type: 'reset' });
   assert.deepEqual(reload.current, base);
 });
-test('an original may be removed, saved as a template, painted independently, and used again', () => {
+test('an original may be removed, saved in the catalog, painted independently, and used again', () => {
   const store = memory();
   const app = new Workshop(base, store, plots.validate);
   const item = base.scenery[1];
-  app.commit({ type: 'save', name: 'Off-duty', item: { ...item, color: 0x882235 } });
+  const shelf = new Creations(),
+    here = { set: 'falkenried', home: 'falkenried' };
+  shelf.save({ ...item, color: 0x882235 }, 'Off-duty', here);
   app.commit({ type: 'remove', id: item.id });
   const restored = new Workshop(base, store, plots.validate);
   assert.equal(
     restored.current.scenery.some((c) => c.id === item.id),
     false,
   );
-  const variant = restored.current.variants[0];
+  const [variant] = shelf.list(here, base);
   assert.equal(variant.pose, undefined);
   assert.equal(variant.style, item.id);
   const add = { type: 'place', item: variant, pose: item.pose };
@@ -229,13 +232,13 @@ test('an original may be removed, saved as a template, painted independently, an
   assert.notEqual(restored.current.scenery.at(-1).id, copy.id);
   assert.equal(restored.canRedo, false);
   restored.commit({ type: 'reset' });
-  assert.equal(restored.current.variants.length, 1);
+  assert.equal(shelf.list(here, base).length, 1);
   assert.equal(restored.current.scenery[1].color, person.color);
 });
 
-test('older local saves keep train, variants and custom finishes while gaining starter positions', () => {
-  const saved = structuredClone(base);
-  delete saved.version;
+test('older local saves keep the train and custom finishes while gaining starter positions', () => {
+  const { trains, scenery } = structuredClone(base),
+    saved = { train: trains[0].cars, scenery };
   saved.train[0] = { id: 'car-1', ...original('electric'), number: 'E 12' };
   saved.scenery = saved.scenery.filter((s) => s.id !== 'mill-1').map(({ style, pose, ...c }) => c);
   saved.scenery[1].color = 0x535933;
@@ -243,10 +246,10 @@ test('older local saves keep train, variants and custom finishes while gaining s
   const store = memory(saved);
   const app = new Workshop(base, store, plots.validate);
   assert.equal(app.warning, '');
-  assert.equal(app.current.version, 2);
+  assert.equal(app.current.version, 3);
   assert.equal(store.writes, 0);
-  assert.deepEqual(app.current.train, saved.train);
-  assert.deepEqual(app.current.variants, saved.variants);
+  assert.deepEqual(app.current.trains[0].cars, saved.train);
+  assert.deepEqual(variantsIn(JSON.stringify(saved), { set: 'falkenried' }), saved.variants);
   assert.deepEqual(app.current.scenery[1], { ...base.scenery[1], color: 0x535933 });
   assert.deepEqual(app.current.scenery[2], base.scenery[2]);
   app.commit({ type: 'remove', id: 'station-1' });

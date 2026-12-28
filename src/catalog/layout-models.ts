@@ -1,8 +1,10 @@
 // The models of one layout: what stands in front of its table while building. Each is there once,
 // however many copies stand on the table. It's what was made for the layout, what the layout uses
 // and what the owner added from the catalog.
-import type { Item, Layout } from '../railway/layout.ts';
+import { allCars, type Item, type Layout, type LayoutRules, type Variant } from '../railway/layout.ts';
 import { catalogKey } from '../railway/choices.ts';
+import { sameFinish } from '../railway/finish.ts';
+import { creations } from './creations.ts';
 import { drafted, ownerSets, setOf } from './sets.ts';
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -33,9 +35,11 @@ export class LayoutModels {
   // The name of the layout's changes in storage, and the set of models that was made for it
   readonly save: string;
   readonly own: string;
-  constructor(save: string, own: string, storage?: Store) {
+  readonly rules?: Pick<LayoutRules, 'set' | 'home'>;
+  constructor(save: string, own: string, storage?: Store, rules?: Pick<LayoutRules, 'set' | 'home'>) {
     this.save = save;
     this.own = own;
+    this.rules = rules;
     this.storage = storage;
     this.read();
   }
@@ -64,11 +68,13 @@ export class LayoutModels {
     }
   }
 
-  // What stands on the layout now
-  count(layout: Pick<Layout, 'train' | 'scenery'>) {
+  // What stands on the layout now. A copy with a finish that the owner saved counts for that one, whatever
+  // its number, so the model that was painted doesn't turn up beside it.
+  count(layout: Pick<Layout, 'trains' | 'scenery'>, saved: readonly Variant[] = creations.list(this.rules)) {
     this.counts.clear();
-    for (const item of [...(layout.train as Item[]), ...layout.scenery]) {
-      const id = this.name(catalogKey(item));
+    for (const item of [...(allCars(layout) as Item[]), ...layout.scenery]) {
+      const painted = saved.find((c) => sameFinish({ ...c, number: item.number, style: item.style }, item)),
+        id = painted?.id ?? this.name(catalogKey(item));
       this.counts.set(id, (this.counts.get(id) ?? 0) + 1);
     }
   }

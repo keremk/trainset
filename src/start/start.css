@@ -216,6 +216,19 @@
   background: color-mix(in srgb, var(--sel) 86%, #fff);
 }
 
+/* From a starter to what the owner has made of it */
+.below .copies {
+  position: relative;
+  z-index: 3;
+  padding-top: 6px;
+  font-size: 15px;
+}
+.copies a {
+  color: var(--letter);
+  font-weight: 640;
+  text-underline-offset: 3px;
+}
+
 /* The whole table under the window, overlapping its lower edge */
 .table {
   position: absolute;

@@ -56,15 +56,20 @@ Select **Plan** in the track preview and scrub along the elevation profile. Pres
 | Choose what stands there | Point at a building, person, animal or cart to see its name, and click it. Click open ground to let go. |
 | Work on it | **Move** (M) takes it up, and a click puts it down. The other actions turn it (R), paint it, or take it off (Delete). To put a different one there, take it off and pick the other one from the front. |
 | Find a model | **Trains**, **Buildings** and **People** below the row, **Find a model** (/), or **All** for everything at once. |
-| Assemble a train | Under **Trains**, click a vehicle to couple it, or drag it to its place. An engine takes the place of the old one. Drag a car within the train to reorder it. |
+| Choose a train | Under **Trains**, click its name above the coupled cars, or any of its cars on the table. |
+| Assemble a train | Click a vehicle to couple it, or drag it to its place. Engines work like cars: put them in front, at the back or in between, and take them off. **R** turns a car around. |
+| Change the engine | Take it off, then click another one. It goes in the same place. |
+| Add a train | **New train** lights the free track. Click where it should stand. All trains drive in Run and in Play. |
 | Bring more models | **From the catalog**. Browse by kind, maker or layout, or search. **+** adds a model to this layout. |
 | Look at a model up close | The **i** beside it. Drag to turn it. A traveler shows the size. |
 | Paint a model | Choose **Paint**, then a part, a color and sheen. **Presets** has three schemes per model. **Apply** changes only that copy. Try a slate roof with cream woodwork on [the house](http://127.0.0.1:5187/?model=house). |
-| Keep a favorite finish | **Save as variant** makes it a model of its own, in front with the others. |
+| Keep a favorite finish | **Save as variant** puts it in **My creations** in the catalog, for all your layouts. |
 | Undo and redo | Use the header arrows, Ctrl or ⌘ + Z, and Shift for redo. The paint bench has its own history. |
-| Leave or start over | B switches between **Build** and **Run**. **?** has help and **Restore starting layout**, which keeps your variants. |
+| Leave or start over | B switches between **Build** and **Run**. **?** has help and **Restore starting layout**. |
 
-Applied edits and saved variants are stored locally for this browser and address. The development server, preview server and standalone file have separate storage. A warning appears if storage fails. Undo history lasts for this session. Each layout has its own save and one train that you drive. A layout from an AI app can have more trains on separate loops. The editor can move buildings, people, animals and carts. The railway and landscape remain fixed, including platforms, the ski lift and the parked timber wagon at Falkenried. Switching layouts or opening the separate track preview reloads the page and clears in-memory undo history.
+The first change to a starter makes [your own copy](docs/builder.md#your-own-copy), such as “My Falkenried”. The starter stays as it is, and later versions of the app leave the copy alone.
+
+Applied edits and saved variants are stored locally for this browser and address. The development server, preview server and standalone file have separate storage. A warning appears if storage fails. Undo history lasts for this session. Each layout has its own save. The editor can move buildings, people, animals and carts. The railway and landscape remain fixed, including platforms, the ski lift and the parked timber wagon at Falkenried. Switching layouts or opening the separate track preview reloads the page and clears in-memory undo history.
 
 ## Run
 

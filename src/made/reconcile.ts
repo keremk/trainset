@@ -1,15 +1,48 @@
 // The owner changes a layout in Build while an AI model goes on designing it. A new version
 // of the scenery must keep what the owner did, and still bring everything that is new.
-import type { Copy, Layout, LayoutRules, Pose, Vehicle } from '../railway/layout.ts';
-import { readSave, sameSpot } from '../railway/layout.ts';
+import type { Copy, Formation, Layout, LayoutRules, Pose } from '../railway/layout.ts';
+import { check, isEarlier, readSave, sameSpot, widen } from '../railway/layout.ts';
 import { catalog } from '../railway/catalog.ts';
 import { footprint, overlaps, type Plots } from '../world/plots.ts';
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 const plainCopy = (c: Copy) => JSON.stringify({ ...c, pose: undefined });
 const same = (a: Copy, b: Copy) => plainCopy(a) === plainCopy(b) && sameSpot(a, b);
-const sameTrain = (a: Vehicle[], b: Vehicle[]) =>
-  a.length === b.length && a.every((car, i) => plainCopy(car) === plainCopy(b[i]));
+// Cars are numbered through all trains, so another car in one train renames those of the next.
+const sameTrain = (a: Formation, b: Formation) =>
+  a.cars.length === b.cars.length && a.cars.every((car, i) => plainCopy({ ...car, id: '' }) === plainCopy({ ...b.cars[i], id: '' }));
+
+// The owner's trains stay, as long as they can run here. Those that nobody touched follow the design.
+function mergeTrains(saved: Formation[], before: readonly Formation[], base: readonly Formation[], fits: (train: Formation) => boolean) {
+  const trains: Formation[] = [],
+    find = (list: readonly Formation[], id: string) => list.find((t) => t.id === id);
+  for (const now of base) {
+    const was = find(before, now.id),
+      kept = find(saved, now.id);
+    if (!was) trains.push(now);
+    // The owner took it away.
+    else if (!kept) continue;
+    else if (sameTrain(kept, was)) trains.push(now);
+    else {
+      const own: Formation = { ...now, cars: kept.cars };
+      trains.push(fits(own) ? own : now);
+    }
+  }
+  let train = Math.max(...[...saved, ...base].map(({ id }) => Number(id.slice(6))));
+  for (const own of saved)
+    if (!find(before, own.id) && fits(own)) trains.push(find(trains, own.id) ? { ...own, id: 'train-' + ++train } : own);
+  if (!trains.length) return base.slice();
+  const taken = new Set<string>();
+  let car = Math.max(...[...trains, ...base].flatMap(({ cars }) => cars.map(({ id }) => Number(id.slice(4)))));
+  return trains.map((t) => ({
+    ...t,
+    cars: t.cars.map((c) => {
+      const id = taken.has(c.id) ? 'car-' + ++car : c.id;
+      taken.add(id);
+      return id === c.id ? c : { ...c, id };
+    }),
+  }));
+}
 
 // The scenery numbers its models in the order they are placed. A new one at the start would
 // shift the numbers, so a model on the same spot as before keeps the name it had.
@@ -39,11 +72,12 @@ export function align(scenery: Copy[], before: readonly Copy[]) {
 export function merge(
   saved: Layout,
   // What the saved changes were made to
-  before: Pick<Layout, 'train' | 'scenery'>,
+  before: Pick<Layout, 'trains' | 'scenery'>,
   base: Layout,
   known: (model: string) => boolean,
   // A place on the new land, or nothing if there is no room any more
   settle: (item: Copy, others: Copy[]) => Pose | undefined,
+  rules: LayoutRules,
 ): Layout {
   const old = new Map(before.scenery.map((c) => [c.id, c])),
     mine = new Map(saved.scenery.map((c) => [c.id, c]));
@@ -76,8 +110,23 @@ export function merge(
       if (now) scenery.push({ ...item, pose: now.pose });
     }
   }
-  const train = sameTrain(saved.train, before.train) || !saved.train.every((c) => known(c.model)) ? base.train : saved.train;
-  return { version: 2, train, scenery, variants: saved.variants.filter((v) => known(v.model)) };
+  const trains = mergeTrains(
+    saved.trains,
+    before.trains,
+    base.trains,
+    ({ cars, stand }) => cars.every((c) => known(c.model)) && (!stand || Object.hasOwn(rules.tracks, stand.on)),
+  );
+  // On another track there may be less room. The train that came last goes first.
+  for (;; trains.pop()) {
+    const layout: Layout = { version: 3, trains, scenery };
+    try {
+      check({ ...layout, scenery: base.scenery }, base, rules);
+      return layout;
+    } catch (e) {
+      if (trains.length < 2) return { ...layout, trains: base.trains };
+      console.warn('A train had to leave', e);
+    }
+  }
 }
 
 export function reconcile(
@@ -96,25 +145,30 @@ export function reconcile(
     },
     noted = read(name),
     saved = read(rules.key),
-    before = noted ?? (always && saved ? JSON.stringify({ train: base.train, scenery: base.scenery.filter(always) }) : null);
+    before = noted ?? (always && saved ? JSON.stringify({ trains: base.trains, scenery: base.scenery.filter(always) }) : null);
   if (before)
     try {
       align(base.scenery, JSON.parse(before).scenery);
     } catch (e) {
       console.warn('Could not read the earlier version', e);
     }
-  const now = JSON.stringify({ train: base.train, scenery: base.scenery });
+  const now = JSON.stringify({ trains: base.trains, scenery: base.scenery });
+  // The first releases had one train that could be changed.
+  const read3 = (text: string): Layout => {
+    const saved = JSON.parse(text);
+    return isEarlier(saved) ? widen(saved, base) : saved;
+  };
   let arrangement = saved;
   // The oldest saves hold only colors, without a version. Workshop knows how to read them.
   if (saved?.includes('"version":') && before && before !== now)
     try {
-      const next = merge(JSON.parse(saved), JSON.parse(before), base, known, (item, others) => {
+      const next = merge(read3(saved), read3(before), base, known, (item, others) => {
         const { x, z, yaw } = item.pose!;
         const survey = plots.inspect(item, others, x, z, yaw, item.id);
         if (!survey.issue) return survey.pose;
         const near = plots.suggest(item, others, { x, z }, yaw);
         return near.issue ? undefined : near.pose;
-      });
+      }, rules);
       arrangement = JSON.stringify(next);
     } catch (e) {
       console.warn('Could not carry changes over', e);

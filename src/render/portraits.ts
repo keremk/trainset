@@ -1,10 +1,9 @@
 import * as T from 'three';
 import { ensure, isReady } from '../catalog/bodies.ts';
 import { stillOf } from '../catalog/stills.ts';
-import type { Item } from '../railway/layout.ts';
 import type { ModelLibrary } from '../vehicles/library.ts';
 import { makeWorkshopReflections } from './light.ts';
-import { Photographer, type Frame, type View } from './photographer.ts';
+import { Photographer, type Frame, type Sitter, type View } from './photographer.ts';
 
 export function modelBounds(root: T.Group) {
   const box = new T.Box3(),
@@ -49,9 +48,9 @@ export class Portraits {
     this.library = library;
   }
   // With a site, the picture shows the piece that stands there, not the one from the catalog.
-  draw = (item: Item, view: View = 'stand', site?: string): Promise<Drawn> => {
-    const { model, style, color, weather, number, paints, patina } = item,
-      key = JSON.stringify([model, style, color, weather, number, paints, patina, view, site]);
+  draw = (item: Sitter, view: View = 'stand', site?: string): Promise<Drawn> => {
+    const { model, style, color, weather, number, paints, patina, turned } = item,
+      key = JSON.stringify([model, style, color, weather, number, paints, patina, view, site, turned]);
     let picture = this.cache.get(key);
     if (picture) return picture;
     picture = this.queue.then(() => this.make(item, view, site));
@@ -65,11 +64,11 @@ export class Portraits {
     }
     return picture;
   };
-  private async make(item: Item, view: View, site?: string): Promise<Drawn> {
+  private async make(item: Sitter, view: View, site?: string): Promise<Drawn> {
     if (!isReady(item.model)) await ensure([item.model]);
     const photographer = (this.photographer ??= new Photographer(this.renderer, makeWorkshopReflections(this.renderer), this.library));
     // Paint leaves the shape and its shadow as they are, so the finished picture lends them.
-    const still = site ? undefined : stillOf(item, view),
+    const still = site || item.turned ? undefined : stillOf(item, view),
       url = await still?.url();
     if (still && url) {
       const image = new Image();

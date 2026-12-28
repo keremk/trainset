@@ -62,7 +62,7 @@ export function proposal(panel: HTMLElement, { draft, track, scenery }: Proposal
   panel.querySelector<HTMLButtonElement>('#export-layout')!.onclick = async () => {
     try {
       // This page can hold a newer draft than a browser without free space could save.
-      const name = await exportLayout({ ...(await load(draft.id).catch(() => undefined)), draft });
+      const name = await exportLayout({ ...(await load(draft.id).catch(() => undefined)), id: draft.id, draft });
       if (name) exported.textContent = `Exported as ${name}.`;
     } catch (e) {
       console.warn(e);

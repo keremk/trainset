@@ -2,7 +2,8 @@
 // It is outside the production build.
 import * as T from 'three';
 import type { ModelInfo } from '../../src/box/wire.ts';
-import { ensure, filesOf } from '../../src/catalog/bodies.ts';
+import { ensure } from '../../src/catalog/bodies.ts';
+import { filesOf } from '../../src/catalog/texts.ts';
 import { pack, stillName } from '../../src/catalog/stills.ts';
 import { build } from '../../src/made/box.ts';
 import type { PiecePlan } from '../../src/project/format.ts';

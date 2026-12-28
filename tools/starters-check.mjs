@@ -6,7 +6,7 @@ import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { starters } from '../src/railway/projects.ts';
-import { act, chosenPiece, onTable, overOpenGround } from './controls.mjs';
+import { act, chosenPiece, onTable, overOpenGround, ownKey, savedLayout } from './controls.mjs';
 import { serveSite } from './site.mjs';
 
 // What the pages must say
@@ -17,7 +17,9 @@ const expected = {
 };
 const made = Object.keys(starters).filter((id) => starters[id].scene.kind === 'made');
 assert.deepEqual(Object.keys(expected), made, 'Say here what the pages of every such starter must show');
-const chosen = made.filter((id) => process.argv.length < 3 || process.argv.includes(id));
+const asked = process.argv.slice(2).filter((word) => !word.startsWith('--'));
+const chosen = made.filter((id) => !asked.length || asked.includes(id));
+assert.ok(chosen.length, 'Choose from ' + made.join(', '));
 const dir = '.local/starters';
 await mkdir(dir, { recursive: true });
 const { origin, close } = await serveSite();
@@ -60,7 +62,7 @@ const parts = (id, layout = starters[id]) => ({
     }
     await shot(p, id + '-ride');
   },
-  // A change in Build stays, under a name of its own
+  // The first change in Build makes a copy, and it stays.
   async build(open) {
     const p = await open(origin + `/?layout=${id}&build`);
     await ready(p);
@@ -70,17 +72,20 @@ const parts = (id, layout = starters[id]) => ({
     await p.waitForTimeout(800);
     await p.locator('#coupled .car').nth(1).click();
     await p.keyboard.press('Delete');
-    await p.waitForFunction((key) => localStorage.getItem(key), layout.save);
+    await p.waitForURL(/layout=copy-/);
     const after = await saved();
-    // The second entry holds what the layout started from, for a later version of its scenery. The third
-    // has the models at hand.
-    assert.ok(Object.keys(after).every((key) => [layout.save, layout.save + '.base', layout.save + '.models'].includes(key)), Object.keys(after).join());
-    const cars = JSON.parse(after[layout.save]).train.map((c) => c.model);
+    // The starter has no entry, and the copy may have a second one with the models at hand.
+    const name = await ownKey(p);
+    assert.ok(Object.keys(after).every((key) => [name, name + '.models'].includes(key)), Object.keys(after).join());
+    assert.equal(await p.locator('#workshop .project-switch').innerText(), 'My ' + layout.title);
+    const cars = JSON.parse(after[name]).trains[0].cars.map((c) => c.model);
     assert.equal(cars.length, layout.service.length - 1);
     await p.reload();
     await ready(p);
     await p.waitForTimeout(500);
-    assert.deepEqual(JSON.parse((await saved())[layout.save]).train.map((c) => c.model), cars);
+    assert.deepEqual((await savedLayout(p)).trains[0].cars.map((c) => c.model), cars);
+    // Its land and its models are there without the starter.
+    assert.equal(await p.isVisible('#storage-warning'), false);
     await shot(p, id + '-build');
   },
   // Whatever came with the layout is chosen by a click, and moves only after "Move".
@@ -89,12 +94,18 @@ const parts = (id, layout = starters[id]) => ({
     await ready(p);
     await p.waitForSelector('#workshop .project-switch');
     await p.waitForTimeout(1200);
-    const scenery = () =>
-        p.evaluate(({ save }) => {
-          const kept = JSON.parse(localStorage.getItem(save) ?? localStorage.getItem(save + '.base'));
-          return kept.scenery ?? kept;
-        }, layout),
-      poses = async () => JSON.stringify((await scenery()).map((s) => [s.id, s.pose]).sort());
+    // A copy to look at: only a change makes one.
+    await p.click('#line [data-kind=Trains]');
+    await p.locator('#coupled .car').first().click();
+    await p.keyboard.press('Delete');
+    await p.waitForURL(/layout=copy-/);
+    await p.click('#undo');
+    await p.keyboard.press('Escape');
+    // The table as it was: the train in front takes some of its room.
+    await p.click('#line [data-kind=Buildings]');
+    await p.keyboard.press('0');
+    await p.waitForTimeout(1200);
+    const poses = async () => JSON.stringify((await savedLayout(p)).scenery.map((s) => [s.id, s.pose]).sort());
     for (const name of expected[id].table) {
       const start = await poses();
       await onTable(p, name);

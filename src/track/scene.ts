@@ -4,9 +4,9 @@ import { makeWorkshopReflections } from '../render/light.ts';
 import { studioLight } from '../render/portraits.ts';
 import { Train } from '../vehicles/train.ts';
 import { ModelLibrary } from '../vehicles/library.ts';
-import type { Vehicle } from '../railway/layout.ts';
+import type { Formation, Vehicle } from '../railway/layout.ts';
 import type { OpenProject } from '../railway/projects.ts';
-import { otherTrains } from '../vehicles/others.ts';
+import { loopTrains } from '../vehicles/others.ts';
 import { mm, type Drive } from './drive.ts';
 import { baseY, placed, trackHeight, unit, halfEngine } from './running.ts';
 import { along, type Run } from './network.ts';
@@ -37,13 +37,13 @@ function consist(scene: T.Scene, drive: Drive, items: Vehicle[]) {
 }
 
 // Trains on the other loops go as far as the main one does.
-function company(scene: T.Scene, project: OpenProject | undefined) {
+function company(scene: T.Scene, project: OpenProject | undefined, trains: readonly Formation[]) {
   if (!project) return () => {};
   const { center } = project.line,
     group = new T.Scene();
   group.position.set(center.x, -baseY * mm, center.z);
   group.scale.setScalar(mm);
-  const others = otherTrains(group, new ModelLibrary([]), project),
+  const others = loopTrains(group, new ModelLibrary([]), project, trains),
     starts = others.map((o) => o.front);
   if (others.length) scene.add(group);
   return (moved: number) =>
@@ -53,7 +53,7 @@ function company(scene: T.Scene, project: OpenProject | undefined) {
     });
 }
 
-export function preview(canvas: HTMLCanvasElement, drive: Drive, items: Vehicle[], project?: OpenProject) {
+export function preview(canvas: HTMLCanvasElement, drive: Drive, items: Vehicle[], project?: OpenProject, trains: readonly Formation[] = []) {
   const scene = new T.Scene();
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -92,7 +92,7 @@ export function preview(canvas: HTMLCanvasElement, drive: Drive, items: Vehicle[
   controls.screenSpacePanning = true;
   const { trace, pick, mark } = buildTable(scene, track);
   const train = consist(scene, drive, items),
-    escort = company(scene, project);
+    escort = company(scene, project, trains);
   let view: View = 'table',
     dirty = true;
   const offset = new T.Vector3();

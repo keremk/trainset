@@ -2,15 +2,15 @@
 // Run keeps its own positions, so leaving Play brings back the timetable untouched.
 import * as T from 'three';
 import { mm } from '../track/drive.ts';
-import { unit, type Route, type Run } from '../track/network.ts';
+import { separateLoops, unit } from '../track/network.ts';
 import { topSpeed } from '../track/running.ts';
-import type { OpenProject } from '../railway/projects.ts';
+import { originOf, type OpenProject } from '../railway/projects.ts';
 import type { VehicleId } from '../railway/catalog.ts';
 import { trainLength } from '../railway/layout.ts';
-import { railTop, type Frame } from '../railway/line.ts';
+import { facingBack, railTop, type Frame } from '../railway/line.ts';
 import { trainName, type Driver } from '../railway/driver.ts';
 import type { Scheduled } from '../railway/timetable.ts';
-import { extraTrain } from '../vehicles/others.ts';
+import { guestTrain } from '../vehicles/others.ts';
 import type { ModelLibrary } from '../vehicles/library.ts';
 import type { Train } from '../vehicles/train.ts';
 import { clamp } from '../render/kit.ts';
@@ -18,7 +18,7 @@ import { Dispatcher, type Contact, type Obstacle, type PlayEvent, type Runner } 
 import { Effects, type Burst, type Litter } from './effects.ts';
 import { Pileup, type Lying } from './pileup.ts';
 import type { Signalling } from './signalling.ts';
-import { reversedRoute, type Points, type Signal, type Way } from './yard.ts';
+import { type Points, type Signal, type Way } from './yard.ts';
 
 export interface CrashReport {
   title: string;
@@ -68,7 +68,10 @@ export class PlayDriver implements Driver {
     return this.runner.running;
   }
   set running(on) {
-    if (this.runner.state !== 'wreck') this.runner.running = on;
+    if (this.runner.state !== 'wreck') this.runner.running = on && !this.parked;
+  }
+  get parked() {
+    return this.train.lead < 0 ? 'These cars need an engine. Add one in Build.' : undefined;
   }
   get now() {
     return this.runner.kmh;
@@ -76,6 +79,7 @@ export class PlayDriver implements Driver {
   get note() {
     const { state, running } = this.runner;
     if (state === 'wreck') return 'Off the rails';
+    if (this.parked) return 'No engine';
     if (!running) return '';
     return state === 'signal' ? 'Red signal' : state === 'waiting' ? 'Track taken' : state === 'buffers' ? 'End of track' : '';
   }
@@ -83,12 +87,15 @@ export class PlayDriver implements Driver {
     return this.runner.distance;
   }
   get course() {
-    return this.play.courseOf(this.runner);
+    return this.play.box.courseOf(this.runner);
   }
 }
 
-const litterOf = ({ id, ambience }: OpenProject): Litter =>
-  id === 'lapland' ? 'presents' : id === 'kyoto' ? 'petals' : ambience === 'alpine' ? 'snow' : ambience === 'prairie' ? 'planks' : 'coal';
+const litterOf = (project: OpenProject): Litter => {
+  const id = originOf(project),
+    { ambience } = project;
+  return id === 'lapland' ? 'presents' : id === 'kyoto' ? 'petals' : ambience === 'alpine' ? 'snow' : ambience === 'prairie' ? 'planks' : 'coal';
+};
 
 interface Tape {
   t: number;
@@ -123,7 +130,6 @@ export class Play {
   private played = 0;
   private idle = 0;
   private home: { from: { p: T.Vector3; q: T.Quaternion }[]; to: { p: T.Vector3; q: T.Quaternion }[]; landed: boolean[] } | undefined;
-  private courses = new Map<string, Route>();
 
   constructor(scene: T.Scene, library: ModelLibrary, project: OpenProject, signals: Signalling, hooks: PlayHooks) {
     this.scene = scene;
@@ -146,33 +152,15 @@ export class Play {
     return Math.max(land, deck ? deck.y - 0.1 : -1e3);
   }
 
-  // In Run the trains only pass by. The points lie as the timetable needs them, and the signals
-  // show where the trains are.
-  follow(trains: readonly Scheduled[]) {
-    const { box } = this,
-      { yard } = box;
-    if (box.runners.length !== trains.length || trains.some(({ train }, i) => box.runners[i].stock !== train.stock)) {
-      box.runners = [];
-      for (const { train } of trains) box.add(train.stock);
-    }
-    trains.forEach(({ place, direction }, i) => {
-      const runner = box.runners[i];
-      this.stand(runner, place);
-      runner.gear = direction < 0 ? -1 : 1;
-      if (!runner.home || runner.home.route !== place.route)
-        yard.arrange(place.route.path.map((run) => run.id), place.route.closed);
-      runner.home = { route: place.route, low: runner.low, facing: runner.facing };
-    });
-    box.watch();
-  }
-  private stand(runner: Runner, { route, front, facing }: Scheduled['place']) {
-    runner.place(route, facing > 0 ? front - runner.size : front, facing);
-  }
-
   // Trains begin where Run left them. A layout where no two trains can meet gets a visitor.
   enter(trains: readonly Scheduled[]) {
     const { box } = this;
-    this.follow(trains);
+    box.runners = [];
+    for (const { train, place } of trains) {
+      const { route, front, facing } = place,
+        runner = box.add(train.stock);
+      runner.settle(route, facing > 0 ? front - runner.size : front, facing);
+    }
     this.active = true;
     this.phase = 'driving';
     this.idle = 0;
@@ -184,6 +172,7 @@ export class Play {
     this.paths = trains.map(({ train }) => train.path);
     this.drivers = trains.map(({ train, name, speed, direction }, i) => {
       const runner = box.runners[i];
+      runner.gear = direction < 0 ? -1 : 1;
       runner.moving = (runner.facing * (direction < 0 ? -1 : 1)) as Way;
       runner.speed = 0;
       runner.running = false;
@@ -194,7 +183,7 @@ export class Play {
     const meet = regions.some(
       (runs) => box.runners.filter((runner) => runs.includes(runner.chain[0].run)).length > 1,
     );
-    if (!meet) this.invite(trains.length, trains[0]);
+    if (!meet) this.invite(trains[0]);
     for (const { train, runner } of this.drivers) {
       train.path = runner.path;
       train.show(true);
@@ -206,19 +195,12 @@ export class Play {
   }
   private paths: Train['path'][] = [];
   private surface = (_x: number, _z: number) => -1e3;
-  private invite(number: number, { place: { route }, speed }: Scheduled) {
+  private invite({ place: { route }, speed }: Scheduled) {
     const { project, box } = this,
       { low } = box.runners[0],
       wish = project.visitor,
       fallback = [...project.service].slice(0, 3) as VehicleId[];
-    this.guest ??= extraTrain(
-      this.scene,
-      this.library,
-      project,
-      wish?.service ?? fallback,
-      route.length * unit * 0.36,
-      number,
-    );
+    this.guest ??= guestTrain(this.scene, this.library, project, wish?.service ?? fallback, route.length * unit * 0.36);
     const runner = box.add(this.guest.stock),
       most = route.length - trainLength(this.guest.items) * mm;
     const wishes = route.closed ? [low + route.length / 2] : [most * 0.9, most * 0.1, low + route.length / 2];
@@ -235,7 +217,8 @@ export class Play {
       this,
       this.guest,
       runner,
-      trainName(this.guest.items, project.names?.[number]),
+      // The visitor's name comes after those of the layout's own trains.
+      trainName(this.guest.items, project.names?.[1 + separateLoops(project.line).length]),
       wish?.speed ?? speed,
     );
     if (this.drivers.some((d) => d.name === driver.name)) Object.assign(driver, { name: driver.name + ' 2' });
@@ -260,32 +243,6 @@ export class Play {
     this.box.runners = [];
     this.box.auto = false;
     this.drivers = [];
-  }
-
-  // Which rails lie ahead of a train and where it is on them
-  courseOf(runner: Runner) {
-    const { yard } = this.box,
-      centre = runner.facing > 0 ? runner.high - runner.half * mm : runner.low + runner.half * mm,
-      part = runner.chain.find(({ run, at }) => centre <= at + run.length) ?? runner.chain.at(-1)!;
-    const route = this.route(part.run, runner.facing);
-    let before = 0;
-    for (const run of yard.route(part.run).path) {
-      if (run === part.run) break;
-      before += run.length;
-    }
-    const s = before + centre - part.at;
-    return { route, distance: (runner.facing > 0 ? s : route.length - s) * unit };
-  }
-  private route(run: Run, facing: Way) {
-    const key = [run.id, facing, this.box.yard.version].join('/');
-    let route = this.courses.get(key);
-    if (!route) {
-      if (this.courses.size > 60) this.courses.clear();
-      route = this.box.yard.route(run);
-      if (facing < 0) route = reversedRoute(route);
-      this.courses.set(key, route);
-    }
-    return route;
   }
 
   turn(points: Points) {
@@ -497,7 +454,7 @@ export class Play {
       if (power > 0.14 && !this.covered(x, z, y - 2)) this.boom('knock', { x, y: y - (type === 'thud' ? 1.2 : 0), z }, power);
     }
     if (this.impact.strength > 0.25 && this.since > 0.6 && this.since < 7 && Math.floor(this.clock * 9) !== Math.floor((this.clock - dt) * 9)) {
-      const engine = pile.cars.find((car) => car.model.kind === 'Locomotives')!,
+      const engine = pile.cars.find((car) => car.model.kind === 'Locomotives') ?? pile.cars[0],
         { x, y, z } = pile.lying(engine);
       if (!this.covered(x, z, y)) this.boom('smoke', { x, y: y + 2.4, z }, 0.3);
     }
@@ -521,7 +478,10 @@ export class Play {
       if (!this.wrecked.has(runner)) continue;
       const frames: Frame[] = [];
       for (const car of pile.cars)
-        if (car.train === runner.id) frames.push(lay(train.cars[car.car], pile.lying(car)));
+        if (car.train === runner.id) {
+          frames.push(lay(train.cars[car.car], pile.lying(car)));
+          train.face(car.car);
+        }
       train.lie(frames);
     }
   }
@@ -544,7 +504,7 @@ export class Play {
         car.quaternion.fromArray(frame.cars, i + 3).slerp(turn.fromArray(next.cars, i + 3), k);
         i += width;
       }
-      train.lie(train.cars.map(frameOf));
+      train.lie(framesOf(train));
     }
   }
   watchAgain() {
@@ -648,7 +608,7 @@ export class Play {
         }
         i++;
       }
-      train.lie(train.cars.map(frameOf));
+      train.lie(framesOf(train));
     }
     this.effects.update(dt);
     if (landed.some((done) => !done)) return;
@@ -747,6 +707,8 @@ function frameOf(car: T.Object3D): Frame {
   const flat = Math.hypot(f.x, f.z) || 1;
   return { x: car.position.x, y: car.position.y, z: car.position.z, dx: f.x / flat, dz: f.z / flat, pitch: Math.asin(clamp(f.y, -1, 1)) };
 }
+// Where the vehicles of a train lie, looking to its front
+const framesOf = ({ cars, items }: Train) => cars.map((car, i) => (items[i].turned ? facingBack(frameOf(car)) : frameOf(car)));
 function lay(car: T.Object3D, { x, y, z, dx, dy, dz, roll }: Lying): Frame {
   f.set(dx, dy, dz).normalize();
   r.set(-f.z, 0, f.x).normalize();

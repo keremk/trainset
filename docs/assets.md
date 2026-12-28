@@ -4,7 +4,7 @@ A cream tanker, a timber wagon and an electric locomotive are three different am
 
 | What changes | Start here | What you still need to do |
 | --- | --- | --- |
-| Paint, wear or running number | [Model inspector](http://127.0.0.1:5187/?model=tank) | Change the finish and **Save as variant**. No code or new geometry is needed. It then stands in front with the other models, ready for the railway. |
+| Paint, wear or running number | [Model inspector](http://127.0.0.1:5187/?model=tank) | Change the finish and **Save as variant**. No code or new geometry is needed. It then stands in front with the other models and in **My creations**, ready for every layout. |
 | A different two-axle freight body | [Timber wagon](../src/vehicles/timber.ts) and [wagon recipes](../src/vehicles/wagons.ts) | Describe the body, load, fittings and lettering. The recipe supplies the wheels, brakes, springs, cross members, buffers and animation. |
 | A related steam engine | [Branch engine](../src/vehicles/branch.ts) | Start with the tank engine's boiler, motion and cab. Replace the parts that change the silhouette, here the tanks, spark arrestor, coal rails and toolboxes. |
 | A different wheel arrangement or power source | [Shunter](../src/vehicles/shunter.ts) or [Electric](../src/vehicles/electric.ts) | Reuse the [footplate, lamps, vents, steps and plates](../src/vehicles/motor-parts.ts). Build the new body, wheel mounting and moving parts. Test each cab view. |
@@ -58,7 +58,8 @@ Register the engine in [catalog.ts](../src/railway/catalog.ts) and the engine fa
 - The cab tuple records forward distance from the center, eye height above the scene origin, lateral offset toward the camera side and initial yaw in radians. Other geometry uses the local rail-head origin. Check this distinction when framing a new window.
 - The headlight offset positions the evening beam. Only engines with a chimney emit steam. Set the chimney position from the actual outlet.
 - Both the station close-up and the shadow cache have framing assumptions. Revisit them for large overhangs or unusually tall stock. The cached shadow region includes an 8 m safety margin around each vehicle center.
-- The current locomotive rig assumes one powered vehicle. A future double-headed train needs two independent animated rigs, even if they share the same geometry.
+- A train can have several engines, and an engine can be turned around. Each gets a rig of its own, even if they share the same geometry. Check the new one at the back of a train, too.
+- Once released, a model of a starter keeps its name, size and shape. [Copies of the starters](architecture.md#starters-and-copies) use it.
 
 ## When adding scenery
 

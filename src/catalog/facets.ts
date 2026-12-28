@@ -3,6 +3,7 @@ import { productOf } from '../maerklin/products.ts';
 import { catalog, type Category } from '../railway/catalog.ts';
 import { modelDescription, type Choice } from '../railway/choices.ts';
 import { setTitle } from '../railway/projects.ts';
+import { isCreation } from './creations.ts';
 import { brandName, brandOf, brandRank, eras, mine, origins, setOf, setOrder, yard } from './sets.ts';
 import { builtInTypes, typeName, typeRank } from './types.ts';
 
@@ -38,12 +39,13 @@ export function entryOf(choice: Choice): Entry {
   const { id, model } = choice,
     { kind } = catalog[model],
     set = setOf(model),
-    brand = brandOf(set),
+    painted = isCreation(id),
+    brand = painted ? mine : brandOf(set),
     product = productOf(model),
     type = typeOf(choice);
   const country = product ? product.country : origins[set]?.country,
     era = erasOf(product?.era ?? origins[set]?.era);
-  const values = { kind, type: kind + '/' + type, brand, set: brand === yard || brand === mine ? set : '' };
+  const values = { kind, type: kind + '/' + type, brand, set: !painted && (brand === yard || brand === mine) ? set : '' };
   const words = [
     choice.name,
     kind,
@@ -56,7 +58,7 @@ export function entryOf(choice: Choice): Entry {
     product?.article,
     product?.title,
     product?.railway,
-    id.startsWith('variant-') ? 'painted variant ' + catalog[model].name : '',
+    painted ? 'painted variant ' + catalog[model].name : '',
   ]
     .join(' ')
     .toLocaleLowerCase();

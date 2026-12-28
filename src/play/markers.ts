@@ -1,7 +1,7 @@
 // Signs over the scene in Play: points and signals to tap, and the name of every train. They
 // follow the camera, and hide where a hill or the edge of the window is in the way.
 import * as T from 'three';
-import { trainColor } from '../railway/driver.ts';
+import { headOf, trainColor } from '../railway/driver.ts';
 import { clamp } from '../render/kit.ts';
 import { worst } from '../interface/board.ts';
 import type { PlayDriver } from './play.ts';
@@ -112,7 +112,7 @@ export function markers(
       count++;
       taken.length = 0;
       tags.forEach((tag, i) => {
-        const { x, y = 0.6, z } = drivers[i].train.frames[0];
+        const { x, y = 0.6, z } = headOf(drivers[i].train);
         tag.at.set(x, y, z);
       });
       [...marks, ...tags].forEach((mark, i) => {

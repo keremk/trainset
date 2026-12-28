@@ -244,7 +244,7 @@ try {
     const baseline = localStorage.getItem(name + '.base');
     const base = JSON.parse(baseline);
     base.scenery[0].color = 0x1432cd;
-    const saved = JSON.stringify({ ...base, version: 2, variants: [] });
+    const saved = JSON.stringify(base);
     localStorage.setItem(name, saved);
     return [saved, baseline];
   }, storage);

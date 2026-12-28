@@ -68,11 +68,30 @@ world/ ──────────→ Three.js scene ←───────
 
 ### The first editable layout
 
-The [catalog](../src/railway/catalog.ts) defines the reusable models of every layout. [Layout data](../src/railway/layout.ts) holds ordered vehicles, scenery copies and saved variants. Two tankers can reference the same catalog key while retaining different IDs, colors, weathering and painted numbers. The leftmost item in the train must be an engine. The remaining items must be wagons. The train and its coupling gaps must fit on the loop at Falkenried or on the shared approach before the junction at High Crossing.
+The [catalog](../src/railway/catalog.ts) defines the reusable models of every layout. [Layout data](../src/railway/layout.ts) holds the trains with their ordered vehicles, and the scenery copies. Two tankers can reference the same catalog key while retaining different IDs, colors, weathering and painted numbers. A train is any row of engines and wagons, and each can be turned around. The first train stands where the timetable starts. Every other one has a `stand`: a track, the place of its front and the way it faces. The trains and their gaps must fit on their loop, or on the shared approach before the junction at High Crossing.
 
-The editor uses the same validated commands for preview and commit. A preview returns a proposed layout without writing storage. Accepting it adds one entry to the undo history. Cancel restores the committed layout. The [inspector](../src/interface/model-editor.ts) has its own draft and local undo while a model is open. Saving a variant adds a reusable template. Placing or modifying a copy is a separate action. A future assistant could propose these same commands.
+The editor uses the same validated commands for preview and commit. A preview returns a proposed layout without writing storage. Accepting it adds one entry to the undo history. Cancel restores the committed layout. The [inspector](../src/interface/model-editor.ts) has its own draft and local undo while a model is open. Saving a variant adds a reusable template to [the owner's creations](../src/catalog/creations.ts), which belong to the catalog and not to a layout. Placing or modifying a copy is a separate action. A future assistant could propose these same commands.
 
-The browser stores the last committed data under `falkenried.layout.v1` for Falkenried, `layoutyard.bernina.v1` for Bernina Pass, `layoutyard.kyoto.v1` for Kyoto in Spring, `layoutyard.montana.v1` for Montana Steam, 1905 and `layoutyard.lapland.v1` for Christmas in Lapland. The keys stay stable across versions. The current payload carries `version: 2`. For older saves the loader matches scenery finishes to the original positions by ID, includes the newly editable timber mill and retains the train and variants. It writes the updated format on the next committed change. The loader checks model keys, IDs, field ranges, positions, siding and train before rendering. Unreadable data stays untouched and a warning explains that the fresh layout lasts for this session. Undo holds up to 80 revisions in memory. Camera state, speed, unsaved drafts and generated meshes stay out of storage.
+The payload carries `version: 3`. Older saves held one train and the variants. The loader keeps that train and gives the other loops the trains they start with. For the oldest ones it also matches scenery finishes to the original positions by ID. The loader checks model keys, IDs, field ranges, positions, siding and trains before rendering. Unreadable data stays untouched and a warning explains that the fresh layout lasts for this session. Undo holds up to 80 revisions in memory. Camera state, speed, unsaved drafts and generated meshes stay out of storage.
+
+### Starters and copies
+
+A starter is part of the app and can change with it. What someone builds is theirs. So the first committed change on a starter makes a [copy](../src/project/copies.ts), and the page goes on under its name without a reload.
+
+| What | Where a copy has it | When the app changes the starter |
+| --- | --- | --- |
+| Trains, scenery, paint | Its save, `layoutyard.project.copy-…` | Nothing changes |
+| Track, light, colors, views, text | `copy.project` in IndexedDB | Nothing changes |
+| Land of Lapland, Kyoto and Montana | The scenery code in `copy.project.scene.files` | Nothing changes |
+| Land of Falkenried and Bernina Pass | The app, because it's written in TypeScript | It would change |
+| Models | The catalog | The better model is there, too |
+
+Two rules follow for anyone who works on the starters:
+
+1. **A model never leaves, and never gets another size or shape.** Give the new one a name of its own. [A list](../tests/starter-models.json) with the size of each model guards this in `pnpm test`.
+2. **The land of Falkenried and Bernina Pass stays as it is.** To change it, keep the old one in the app for the copies that were made of it.
+
+Until there were copies, changes to a starter were saved under its own key, such as `falkenried.layout.v1`. When the app finds such a save, it makes a copy of it. Unreadable ones are kept under the same key with `.damaged` at the end.
 
 The [train](../src/vehicles/train.ts) reuses the unchanged cars. After an edit it recomputes offsets from the vehicle lengths, updates the couplings and uses the same distance along the line. The map and cameras use that same list. A cab viewpoint belongs to a specific locomotive. Steam emission depends on a chimney. The electric engine's trucks have their own poses on curves.
 
@@ -178,7 +197,7 @@ At that resolution, Chrome 159 on an Apple M2 averaged 57.5 fps before the chang
 
 ## Play
 
-Run follows a timetable: each train keeps to its loop or to the chosen route, so nothing can go wrong. Each train has its own pause. Only Build and a link with `still` stop the whole table. Play replaces the timetable with one driver for each train on the same track. Run keeps its own positions meanwhile.
+Run follows [a timetable](../src/railway/timetable.ts): each train keeps to its loop or to the chosen route, so nothing can go wrong. [Traffic](../src/railway/traffic.ts) knows where each one stands and where another has room. A train that is alone on its rails follows the line as it always did. As soon as two share rails, the dispatcher below drives them with its automatic signals. When every stretch is taken they close up on sight, at 25 km/h. Each train has its own pause. Only Build and a link with `still` stop the whole table. Play replaces the timetable with one driver for each train on the same track. Run keeps its own positions meanwhile.
 
 | File | What it does |
 | --- | --- |

@@ -66,6 +66,8 @@ export interface Fleet {
   // Whether the whole table stands still until somebody starts a train
   readonly still: boolean;
   readonly auto: boolean;
+  // Whether the selected train has the timetable for itself
+  readonly timetabled: boolean;
   // The route of the timetable, and the one that follows as soon as the points are clear
   readonly route?: { name: string; next?: string; over?: readonly string[] };
 }
@@ -198,11 +200,9 @@ export function desk(
      </div>
      <div id="animation-hint" class="hint" aria-live="polite"></div>
    </div>
-   <p id="route-help">${
-     fleet.drivers.length > 1 ? 'Choose a train above the speed, or tap one in the scene. ' : ''
-   }In Run, tap the track board to move the train${
+   <p id="route-help">Choose a train above the speed, or tap one in the scene. In Run, tap the track board to move it${
      projects[id].line.routes.length > 1 ? ', or tap points on it to change the route' : ''
-   }. In Play you drive every train, and set the points and signals. Trains can crash there.</p>
+   }. Trains on the same track go the same way, and signals keep them apart. In Play you drive every train, and set the points and signals. Trains can crash there.</p>
    <dl>${help(views.length)
      .map(([action, key]) => '<div><dt>' + action + '</dt><dd>' + key + '</dd></div>')
      .join('')}</dl>
@@ -287,13 +287,13 @@ export function desk(
     plan.trains(drivers, selected, playing);
     slider.max = driver().top;
     const { engine } = driver().train,
-      whistle = signalFor(engine.sound) !== 'horn',
+      whistle = !!engine && signalFor(engine.sound) !== 'horn',
       signal = $('signal');
     signal.title = whistle ? 'Blow the whistle (T)' : 'Sound the horn (T)';
     signal.setAttribute('aria-label', signal.title);
     $('auto').hidden = $('halt').hidden = !playing;
     root.querySelector<HTMLElement>('.run-route')!.hidden = playing;
-    const back = playing ? 'Put all trains back to the start (Home)' : fleet.selected ? 'Bring the train to the front (Home)' : home;
+    const back = playing ? 'Put all trains back to the start (Home)' : fleet.timetabled ? home : 'Let the train go forward (Home)';
     $('restart').title = back;
     $('restart').setAttribute('aria-label', back);
     // Another train may stand still, or have a name of its own.
@@ -373,7 +373,7 @@ export function desk(
     changeButton('sound', on ? 'sound' : 'muted', on ? 'Mute sound (M)' : 'Turn on sound (M)');
     $('sound').setAttribute('aria-pressed', String(on));
     $('mix-toggle').textContent = on ? 'Mute sound' : 'Enable sound';
-    $<HTMLButtonElement>('signal').disabled = !on || fleet.still;
+    $<HTMLButtonElement>('signal').disabled = !on || fleet.still || !driver().train.engine;
   }
   sound.notice = (message) => {
     showSound();
@@ -442,6 +442,8 @@ export function desk(
     $('auto').setAttribute('aria-pressed', String(fleet.auto));
   }
   $('play').onclick = () => {
+    const { parked } = driver();
+    if (parked) return tell(parked, 4600);
     driver().running = !driver().running;
     sync();
   };
@@ -451,9 +453,14 @@ export function desk(
     sync();
   });
   $('reverse').onclick = () => {
+    const { parked, together, name } = driver();
+    if (parked) return tell(parked, 4600);
     driver().direction *= -1;
     sync();
-    tell((fleet.drivers.length > 1 ? driver().name + ': ' : '') + (driver().direction === -1 ? 'Reverse' : 'Forward'));
+    tell(
+      (together ? 'All trains on this track: ' : fleet.drivers.length > 1 ? name + ': ' : '') +
+        (driver().direction === -1 ? 'Reverse' : 'Forward'),
+    );
   };
   $('restart').onclick = () => {
     hooks.restart();
@@ -626,7 +633,7 @@ export function desk(
       subject = car;
       current = v;
       const place = shot(v)?.train;
-      $('bring').hidden = !place || fleet.playing || fleet.selected > 0;
+      $('bring').hidden = !place || fleet.playing || !fleet.timetabled;
       $('bring').textContent = place?.label ?? '';
       $('subject').hidden = v !== 'follow';
       const { stock } = driver().train;
@@ -639,7 +646,6 @@ export function desk(
     },
     update() {
       updateRoute();
-      if (!fleet.playing) return;
       // Trains also stop by themselves, for example after a crash.
       if (wasRunning !== driver().running) sync();
       showSpeed();

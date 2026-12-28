@@ -155,6 +155,15 @@ export class RouteService extends Movement {
     configure(this.drive, items);
     this.distance = this.drive.front * unit - this.half;
   }
+  // Put the front buffers on a route of the timetable.
+  stand(route: Route, front: number) {
+    const d = this.drive;
+    d.route = route;
+    d.pending = undefined;
+    d.wait = 0;
+    d.seek(front / route.length);
+    this.distance = d.front * unit - this.half;
+  }
   seek(s: number) {
     this.drive.seek(((s + this.half) * mm) / this.drive.route.length);
     this.distance = this.drive.front * unit - this.half;

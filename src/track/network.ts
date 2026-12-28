@@ -245,7 +245,10 @@ export function compile(plan: PiecePlan) {
     return { ...advance(part.start, part.shape, s - part.s), ...profile(run, s) };
   }
   function route(id: string): Route {
-    const service = [...plan.routes, ...(plan.circuits ?? [])].find((r) => r.id === id);
+    const service =
+      [...plan.routes, ...(plan.circuits ?? [])].find((r) => r.id === id) ??
+      // A single line, for a train that stands where no route goes
+      (id.startsWith('line:') && Object.hasOwn(byId, id.slice(5)) ? { over: [id.slice(5)] } : undefined);
     if (!service) throw Error('Unknown route ' + id);
     const path = service.over.map((line) => byId[line]);
     const length = path.reduce((s, run) => s + run.length, 0);

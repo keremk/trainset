@@ -23,6 +23,8 @@ export interface Frame {
   // Where the back and the front of a vehicle stand on the rails
   ends?: readonly [back: number, y: number, front: number, y2: number];
 }
+// A vehicle can look to the end of its train.
+export type Sitter = Item & { turned?: true };
 export interface Picture {
   canvas: HTMLCanvasElement;
   frame: Frame;
@@ -71,7 +73,7 @@ export class Photographer {
   }
 
   // The model with its shadow. More rays make a smoother shadow and take longer.
-  shoot(item: Item, view: View, rays = 84, site?: string): Picture {
+  shoot(item: Sitter, view: View, rays = 84, site?: string): Picture {
     return this.studio(item, view, site, (set) => {
       const { w, h } = set,
         shadow = this.shadow(set, rays),
@@ -116,7 +118,7 @@ export class Photographer {
   }
 
   // Put the model up, and leave the renderer as it was, because the layout is drawn with it, too.
-  private studio<R>(item: Item, view: View, site: string | undefined, work: (set: Setting) => R): R {
+  private studio<R>(item: Sitter, view: View, site: string | undefined, work: (set: Setting) => R): R {
     const { renderer, scene, target, floor } = this,
       { root, finish } = this.library.display(item, site);
     const { shadowMap } = renderer,
@@ -131,6 +133,7 @@ export class Photographer {
         exposure: renderer.toneMappingExposure,
         clear: renderer.autoClear,
       };
+    if (item.turned) root.rotation.y = Math.PI;
     scene.add(root);
     try {
       const set = this.arrange(item, view, root);

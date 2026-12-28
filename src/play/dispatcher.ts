@@ -4,7 +4,7 @@ import { consist, offsets, type Frame } from '../railway/line.ts';
 import type { Car } from '../railway/catalog.ts';
 import { bufferMargin, mm } from '../track/drive.ts';
 import { unit, type RailPoint, type Route, type Run } from '../track/network.ts';
-import { fouling, turnedPoint, type Aspect, type Points, type Signal, type Way, type Yard } from './yard.ts';
+import { fouling, reversedRoute, turnedPoint, type Aspect, type Points, type Signal, type Way, type Yard } from './yard.ts';
 
 export type State = 'running' | 'stopped' | 'signal' | 'waiting' | 'buffers' | 'wreck';
 export type PlayEvent =
@@ -30,6 +30,9 @@ interface Claim {
 const kmh = mm / 3.6;
 // A train stops this far from a red signal, in table millimetres.
 const sight = 70;
+// In Run a train stays this far behind another one, and goes no faster than this when it closes up.
+const distanceKept = 120;
+const onSight = 25;
 // Below this closing speed in km/h buffers meet buffers and nothing breaks.
 export const gentle = 9;
 export const halfWidth = 1.36;
@@ -62,6 +65,24 @@ export class Runner {
   cleared = new Set<string>();
   overrun = '';
   granted = false;
+  // In Run. A timetable moves this train and the signals only see it.
+  passes = false;
+  // Trains with the same name share rails.
+  party = '';
+  // All blocks are taken, so it closes up to the train ahead without a clear signal.
+  sight = false;
+  // The only train that can move here. It turns back at whatever is in its way.
+  shuttle = false;
+  private patience = 0;
+  waits(dt: number, most: number) {
+    this.patience += dt;
+    if (this.patience < most) return false;
+    this.patience = 0;
+    return true;
+  }
+  goes() {
+    this.patience = 0;
+  }
   home?: { route: Route; low: number; facing: Way };
   private box: Dispatcher;
 
@@ -219,6 +240,10 @@ export class Dispatcher {
   // Signals that keep trains apart by themselves
   auto = false;
   events: PlayEvent[] = [];
+  // In Run trains keep their distance, whatever the signals say. Nothing can crash.
+  safe = false;
+  // In Run, the lines that trains go around on. One that waits beside them stays clear of the points.
+  loops?: (run: Run) => boolean;
   private claims = new Map<Runner, Claim>();
 
   constructor(yard: Yard, scene: (p: RailPoint) => Frame) {
@@ -309,12 +334,37 @@ export class Dispatcher {
   }
   private red(signal: Signal, runner: Runner, way: Way) {
     if (signal.held) return true;
-    if (!this.auto || runner.cleared.has(signal.id)) return false;
+    if (!this.auto || runner.shuttle || runner.cleared.has(signal.id)) return false;
     const claim = this.block(signal.run, signal.s, way);
-    if (!this.free(claim, runner)) return true;
+    if (!this.free(claim, runner)) return !runner.sight;
+    if (runner.sight) this.see(runner);
     runner.cleared.add(signal.id);
     this.extend(runner, claim);
     return false;
+  }
+  // The way is free again, so signals count for this train like for any other.
+  private see(runner: Runner) {
+    runner.sight = false;
+    runner.granted = true;
+  }
+  // How far it is to the next train, or to points that one stands on
+  private clearance(runner: Runner, run: Run, s: number, way: Way, reach: number) {
+    let best = Infinity;
+    const others = this.runners.filter((o) => o !== runner && o.chain.length).map((o) => this.occupied(o));
+    for (const { run: now, from, to, away } of this.yard.ahead(run, s, way, reach)) {
+      const joint = this.yard.joint(now, way);
+      for (const { spans, joints } of others) {
+        for (const span of spans) {
+          if (span.run !== now) continue;
+          const near = way > 0 ? span.a : span.b,
+            far = way > 0 ? span.b : span.a;
+          if ((far - from) * way > 1) best = Math.min(best, away + Math.max(0, (near - from) * way));
+        }
+        if (joints.has(joint)) best = Math.min(best, Math.max(0, away + Math.abs(to - from) - fouling));
+      }
+      if (best < Infinity) break;
+    }
+    return best;
   }
 
   private drive(runner: Runner, dt: number) {
@@ -325,21 +375,27 @@ export class Dispatcher {
       runner.overrun = '';
     }
     const way = runner.moving,
-      full = runner.target * kmh,
+      full = (runner.sight ? Math.min(runner.target, onSight) : runner.target) * kmh,
       goes = runner.running && way === wanted;
     if (!goes && !runner.speed) {
       runner.state = 'stopped';
       return;
     }
     const { run, s } = runner.lead(way);
-    if (this.auto && !runner.speed && !runner.granted) {
+    if (this.auto && !runner.shuttle && (runner.sight || (!runner.speed && !runner.granted))) {
       const claim = this.block(run, s, way);
-      if (!this.free(claim, runner)) {
+      if (this.free(claim, runner)) {
+        // Right before a signal the free way ends there. Then the way behind it counts.
+        if (!runner.sight || (this.nextSignal(run, s, way)?.away ?? Infinity) > 400) {
+          this.see(runner);
+          this.extend(runner, claim);
+        }
+      } else if (!runner.sight) {
         runner.state = 'waiting';
+        // On a short loop every train can wait for the next one. Then the first of them closes up.
+        if (this.safe && !this.runners.some((o) => o.speed && o.party === runner.party) && runner.waits(dt, 1.2)) runner.sight = true;
         return;
       }
-      runner.granted = true;
-      this.extend(runner, claim);
     }
     // Express trains accelerate and brake harder, or they would never fit on a table.
     const usual = Math.max(full, runner.speed),
@@ -348,6 +404,10 @@ export class Dispatcher {
       braking = runner.speed ** 2 / (2 * down);
     let stop = this.buffers(run, s, way, braking + 700),
       reason: State = 'buffers';
+    if (this.safe) {
+      const room = Math.max(0, this.clearance(runner, run, s, way, braking + 700) - distanceKept);
+      if (room < stop) [stop, reason] = [room, 'waiting'];
+    }
     let from = { run, s },
       away = 0;
     for (;;) {
@@ -379,11 +439,16 @@ export class Dispatcher {
     if (stop < 0.6) {
       runner.speed = 0;
       runner.state = goes ? reason : 'stopped';
+      if (!goes) return;
+      if (runner.shuttle && runner.waits(dt, 1.8)) runner.gear = -runner.gear as Way;
+      // A held signal keeps its train. Behind any other one it can close up.
+      else if (this.safe && reason === 'signal' && !runner.sight && !this.runners.some((o) => o.speed && o.party === runner.party) && runner.waits(dt, 1.2)) runner.sight = true;
       return;
     }
     if (runner.speed < 0.5 && !goes) runner.speed = 0;
     runner.state = runner.speed ? 'running' : 'stopped';
     if (!distance) return;
+    runner.goes();
     const before = runner.lead(way);
     runner.move(way, distance);
     const after = runner.lead(way);
@@ -406,11 +471,11 @@ export class Dispatcher {
       this.survey();
       const before = this.runners.map(({ low, chain }) => ({ low, chain: [...chain] }));
       for (const runner of this.runners) {
-        if (runner.state === 'wreck') continue;
+        if (runner.state === 'wreck' || runner.passes) continue;
         this.drive(runner, dt / parts);
         runner.look();
       }
-      if (this.meet(wreckage, before)) break;
+      if (!this.safe && this.meet(wreckage, before)) break;
     }
     this.show();
   }
@@ -499,7 +564,7 @@ export class Dispatcher {
             const { run, s } = runner.lead(way);
             return this.nextSignal(run, s, way)?.signal === signal;
           });
-          if (!next?.cleared.has(signal.id) && !this.free(this.block(signal.run, signal.s, way), next)) aspect = 'red';
+          if (!next?.cleared.has(signal.id) && !this.free(this.block(signal.run, signal.s, way), next)) aspect = next?.sight || next?.shuttle ? 'yellow' : 'red';
         }
         signal[side] = aspect;
       }
@@ -522,25 +587,83 @@ export class Dispatcher {
     this.auto = auto;
   }
 
+  private courses = new Map<string, Route>();
+  // The line under the middle of its first vehicle
+  private under(runner: Runner) {
+    const centre = runner.facing > 0 ? runner.high - runner.half * mm : runner.low + runner.half * mm;
+    return { centre, part: runner.chain.find(({ run, at }) => centre <= at + run.length) ?? runner.chain.at(-1)! };
+  }
+  leading = (runner: Runner) => this.under(runner).part.run;
+  // Which rails lie ahead of a train and where it is on them
+  courseOf(runner: Runner) {
+    const { yard } = this,
+      { centre, part } = this.under(runner),
+      { path } = yard.route(part.run),
+      route = this.course(part.run, runner.facing);
+    let before = 0;
+    for (const run of path) {
+      if (run === part.run) break;
+      before += run.length;
+    }
+    const s = before + centre - part.at;
+    return { route, distance: (runner.facing > 0 ? s : route.length - s) * unit };
+  }
+  private course(run: Run, facing: Way) {
+    const key = [run.id, facing, this.yard.version].join('/');
+    let route = this.courses.get(key);
+    if (!route) {
+      if (this.courses.size > 60) this.courses.clear();
+      route = this.yard.route(run);
+      if (facing < 0) route = reversedRoute(route);
+      this.courses.set(key, route);
+    }
+    return route;
+  }
+
+  // Let the points lie as the trains stand on them.
+  fit(runner: Runner) {
+    for (const [i, { run }] of runner.chain.entries()) {
+      const next = runner.chain[i + 1]?.run;
+      if (!next) break;
+      const fork = this.yard.fork(run.line.to, 1);
+      if (fork) this.yard.turn(fork, fork.legs.indexOf(next));
+      this.yard.trail(run, 1);
+    }
+  }
+  // Whether a train can stand where it is, with some room on both sides
+  fits(runner: Runner, margin = 170) {
+    const { loops } = this;
+    if (loops && !loops(runner.lead(runner.facing).run) && this.fouls(runner, loops)) return false;
+    const claim = this.occupied(runner);
+    for (const span of claim.spans) {
+      span.a -= margin;
+      span.b += margin;
+    }
+    runner.look();
+    return !this.runners.some(
+      (o) => o !== runner && o.chain.length && o.state !== 'wreck' && (clash(claim, this.occupied(o)) || this.contact(runner, o)),
+    );
+  }
+  // A train that stands so close to points that another one can't pass on the other leg
+  fouls = (runner: Runner, over: (run: Run) => boolean) =>
+    runner.spans().some(
+      ({ run, a, b }) =>
+        over(run) ||
+        (a < fouling && !!this.yard.fork(run.line.from, 1)?.legs.some((leg) => leg !== run && over(leg))) ||
+        (run.length - b < fouling && !!this.yard.fork(run.line.to, -1)?.legs.some((leg) => leg !== run && over(leg))),
+    );
   // A free place for a train, as near as possible to where it wants to be
-  findRoom(runner: Runner, route: Route, wish: number, facing: Way) {
+  findRoom(runner: Runner, route: Route, wish: number, facing: Way, margin?: number) {
     const { length, closed } = route,
       least = closed ? 0 : 5,
       most = closed ? length : length - bufferMargin - runner.size;
     if (most < least) return undefined;
-    const others = this.runners.filter((o) => o !== runner && o.chain.length && o.state !== 'wreck');
     const old = { low: runner.low, chain: runner.chain, facing: runner.facing };
     for (let d = 0; d <= length; d += 60)
       for (const at of d ? [wish + d, wish - d] : [wish]) {
         if (!closed && (at < least || at > most)) continue;
         runner.place(route, at, facing);
-        const claim = this.occupied(runner);
-        for (const span of claim.spans) {
-          span.a -= 170;
-          span.b += 170;
-        }
-        runner.look();
-        if (!others.some((o) => clash(claim, this.occupied(o)) || this.contact(runner, o))) return runner.low;
+        if (this.fits(runner, margin)) return runner.low;
       }
     Object.assign(runner, old);
     return undefined;
@@ -558,13 +681,7 @@ export class Dispatcher {
     const low = this.findRoom(runner, home.route, home.low, home.facing);
     if (low === undefined) runner.place(home.route, home.low, home.facing);
     // The points under it have to match.
-    for (const [i, { run }] of runner.chain.entries()) {
-      const next = runner.chain[i + 1]?.run;
-      if (!next) break;
-      const fork = this.yard.fork(run.line.to, 1);
-      if (fork) this.yard.turn(fork, fork.legs.indexOf(next));
-      this.yard.trail(run, 1);
-    }
+    this.fit(runner);
     runner.moving = runner.facing;
     runner.look();
   }

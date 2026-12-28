@@ -174,6 +174,8 @@ export type Theme = Record<(typeof themeTokens)[number], string>;
 export interface Project {
   format: typeof format;
   id: string;
+  // The starter that the owner's copy was made from. Its sounds and its models are shared.
+  from?: string;
   revision: number;
   title: string;
   description: string;

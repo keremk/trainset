@@ -1,9 +1,9 @@
 import './interface/livery.css';
-import { activeProject, open, openingTrain, projects, type OpenProject } from './railway/projects.ts';
+import { activeProject, open, openingLayout, projects, starters, type OpenProject } from './railway/projects.ts';
 import { installThemes } from './project/theme.ts';
 import type { Kept } from './project/store.ts';
 import { enlistOwners } from './catalog/owners.ts';
-import { initialLayout, readTrain } from './railway/layout.ts';
+import { allCars, readTrains } from './railway/layout.ts';
 import { layoutUrl, switchView } from './interface/layouts.ts';
 import { trackPage } from './analytics/analytics.ts';
 
@@ -62,21 +62,21 @@ async function openTrack(project: OpenProject, kept?: Kept) {
     import('./track/study.ts'),
     theme(import('./track/study.css?inline')),
   ]);
-  const base = initialLayout([], openingTrain(project));
-  let train = base.train;
+  const base = openingLayout(project);
+  let { trains } = base;
   try {
-    train = readTrain(localStorage.getItem(project.rules.key), base, project.rules);
+    trains = readTrains(localStorage.getItem(project.rules.key), base, project.rules);
   } catch {
     /* private mode */
   }
-  // The train may have vehicles from any layout.
+  // The trains may have vehicles from any layout.
   const { ensure } = await import('./catalog/bodies.ts');
-  await ensure([...train.map((car) => car.model), ...[...(project.others ?? []), project.visitor].flatMap((t) => t?.service ?? [])]);
+  await ensure(allCars({ trains }).map((car) => car.model));
   study({
     id: project.id,
     track: project.line,
     speed: project.speed,
-    train,
+    trains,
     scenery: (d, speed, framing) =>
       switchView(project.id, false, {
         front: d.front,
@@ -149,6 +149,27 @@ async function openWaiting(kept: Kept, joining = false) {
   }, joining);
 }
 
+// Changes were kept with the starters themselves once. They become the owner's own copies.
+async function adoptSaves() {
+  try {
+    const old =
+      Object.values(starters).some(({ save }) => localStorage.getItem(save) !== null) ||
+      Object.keys(localStorage).some((key) => key.startsWith('layoutyard.project.') && localStorage.getItem(key)!.includes('"variants":[{'));
+    // Most visitors have none, and don't load what follows.
+    if (!old) return;
+    const { adoptEdits } = await import('./project/copies.ts');
+    const copies = await adoptEdits(localStorage),
+      // Older links to the first starter don't name it.
+      copy = copies.get(query.get('layout') ?? (inside ? activeProject(query) : ''));
+    if (!copy) return;
+    query.set('layout', copy.id);
+    history.replaceState(null, '', '?' + query.toString().replace(/=(?=&|$)/g, ''));
+  } catch (e) {
+    // Private mode, or no room. The starters work without it.
+    console.warn(e);
+  }
+}
+
 async function openPage() {
   let kept: Kept | undefined;
   const invited = invitation.exec(location.hash);
@@ -166,12 +187,16 @@ async function openPage() {
     trackPage('waiting', id);
     return openWaiting({ id, key, saved: 0 }, true);
   }
+  await adoptSaves();
   const wanted = query.get('layout');
   if (inside && wanted && !Object.hasOwn(projects, wanted)) {
     const { load, watchRemoval } = await import('./project/store.ts');
     watchRemoval(wanted);
     kept = await load(wanted).catch(() => undefined);
-    if (kept?.draft?.track) {
+    if (kept?.copy) {
+      const { isCopy, projectOf } = await import('./project/copies.ts');
+      if (isCopy(kept)) projects[wanted] = open(projectOf(kept));
+    } else if (kept?.draft?.track) {
       const { compose } = await import('./project/draft.ts');
       projects[wanted] = open(compose(kept.draft));
     }
@@ -192,7 +217,7 @@ async function openPage() {
     await follow(undefined, openCatalog);
     return;
   }
-  const waiting = kept && !kept.draft?.track;
+  const waiting = kept && !kept.copy && !kept.draft?.track;
   const building = ['build', 'model', 'place'].some((name) => query.has(name));
   trackPage(
     waiting ? 'waiting' : query.has('parts') ? 'parts' : query.has('track') ? 'track' : building ? 'build' : query.has('play') ? 'play' : 'run',

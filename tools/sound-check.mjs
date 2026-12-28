@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { projects } from '../src/railway/projects.ts';
-import { controls } from './controls.mjs';
+import { controls, swapEngine } from './controls.mjs';
 import { serveSite } from './site.mjs';
 
 const { origin, close } = await serveSite();
@@ -136,8 +136,7 @@ try {
       await audible(3);
       await keys('b');
       await silent();
-      await page.click('#line [data-kind=Trains]');
-      await page.click('#row .model[data-entry=shunter] > button:first-child');
+      await swapEngine(page, 'shunter');
       await page.click('#run-tab');
       await audible(3);
       assert.ok(requests.includes('diesel') && requests.includes('horn'));

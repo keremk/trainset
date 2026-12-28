@@ -1,13 +1,13 @@
 // Photograph a whole layout on a transparent ground for the start page.
 // tools/start-media.mjs drives this page. It is outside the production build.
 import * as T from 'three';
-import { openingTrain, projects } from '../../src/railway/projects.ts';
-import { initialLayout, type Copy } from '../../src/railway/layout.ts';
+import { openingLayout, projects } from '../../src/railway/projects.ts';
+import { type Copy } from '../../src/railway/layout.ts';
 import { Movement } from '../../src/railway/line.ts';
 import { RouteService } from '../../src/track/running.ts';
 import { Train } from '../../src/vehicles/train.ts';
 import { runOthers } from '../../src/railway/timetable.ts';
-import { framesOf, otherTrains } from '../../src/vehicles/others.ts';
+import { framesOf, loopTrains } from '../../src/vehicles/others.ts';
 import { ModelLibrary } from '../../src/vehicles/library.ts';
 import { Ground, plantWoodland } from '../../src/world/habitat.ts';
 import { clearings } from '../../src/world/settlement.ts';
@@ -59,18 +59,18 @@ const railway =
       ? await (await import('../../src/made/scene.ts')).made(scene, project, true)
       : meadow();
 if ('outcome' in railway && railway.outcome && 'error' in railway.outcome) throw Error(railway.outcome.error);
-const initial = initialLayout(railway.scenery, openingTrain(project));
+const initial = openingLayout(project, railway.scenery);
 railway.library.repaint(initial.scenery);
 railway.grade(initial.scenery);
-const service = line.single ? undefined : new RouteService(initial.train, new URLSearchParams(), line);
+const service = line.single ? undefined : new RouteService(initial.trains[0].cars, new URLSearchParams(), line);
 const motion = service ?? new Movement();
 // Park the steam train by its station.
 if (!service) motion.distance = 60;
 const sun = bakeScenery(scene, renderer, light.sun, !line.single);
-const train = new Train(scene, railway.library, initial.train);
+const train = new Train(scene, railway.library, initial.trains[0].cars);
 train.path = service?.path;
 train.update(motion.distance, 0, 0);
-const others = otherTrains(scene, railway.library, project);
+const others = loopTrains(scene, railway.library, project, initial.trains);
 runOthers(others, 0, 0);
 interior(false);
 scene.background = null;

@@ -2,6 +2,7 @@
 // everything the layout needs: track, scenery code with its motion, recordings, the owner's
 // changes from Build and the pictures for the start page. What connects it to an AI app stays here.
 import { modelsName, readNote } from '../catalog/layout-models.ts';
+import { readCopy, type Copied } from './copies.ts';
 import { readDraft, saveName, type Draft } from './draft.ts';
 import { encodedLimit, slots } from './sounds.ts';
 import { add, copyId, type Kept } from './store.ts';
@@ -17,18 +18,20 @@ interface Extras extends Pick<Kept, 'pictures' | 'working'> {
   // The models that the owner added to the layout from the catalog, or took away
   models?: string;
 }
-export type Exported = Pick<Kept, 'pictures' | 'working'> & { draft: Draft };
+export type Exported = Pick<Kept, 'id' | 'pictures' | 'working' | 'draft' | 'copy'>;
+// A copy of a starter has its own kind of file. Its models come with the app.
+const copyFormat = 'layoutyard/copy@1';
 
-export function pack({ draft, pictures, working }: Exported, storage?: Pick<Storage, 'getItem'>) {
+export function pack({ id, draft, copy, pictures, working }: Exported, storage?: Pick<Storage, 'getItem'>) {
   const extras: Extras = {
     pictures,
     // The last scenery that worked, if the newest doesn't
-    working: working?.revision === draft.revision ? undefined : working,
-    arrangement: storage?.getItem(saveName(draft.id)) ?? undefined,
-    baseline: storage?.getItem(saveName(draft.id) + '.base') ?? undefined,
-    models: storage?.getItem(modelsName(saveName(draft.id))) ?? undefined,
+    working: working?.revision === draft?.revision ? undefined : working,
+    arrangement: storage?.getItem(saveName(id)) ?? undefined,
+    baseline: storage?.getItem(saveName(id) + '.base') ?? undefined,
+    models: storage?.getItem(modelsName(saveName(id))) ?? undefined,
   };
-  return zip(nameOf(draft) + ending, JSON.stringify({ ...draft, ...extras }));
+  return zip(nameOf((draft ?? copy)!) + ending, JSON.stringify({ ...(draft ?? { format: copyFormat, ...copy }), ...extras }));
 }
 // Letters of any language, but nothing that a file system could object to
 export const nameOf = ({ title }: Pick<Draft, 'title'>) =>
@@ -51,7 +54,7 @@ export async function exportLayout(layout: Exported) {
     /* private mode */
   }
   const file = await pack(layout, storage),
-    name = nameOf(layout.draft) + '.zip';
+    name = nameOf((layout.draft ?? layout.copy)!) + '.zip';
   const page = window as { showSaveFilePicker?: SavePicker };
   let handle: FileSystemFileHandle | undefined;
   try {
@@ -91,9 +94,10 @@ export async function unwrap(data: Uint8Array<ArrayBuffer>): Promise<unknown> {
 
 const picture = /^data:image\/(webp|png);base64,[A-Za-z\d+/]+={0,2}$/;
 // Check everything that comes from a file. Without a valid extra, the layout still works.
-export function readLayout(value: unknown): Extras & { draft: Draft } {
-  const { arrangement, baseline, models, pictures, working, ...rest } = (value ?? {}) as Extras;
-  const draft = readDraft(rest);
+export function readLayout(value: unknown): Extras & { draft?: Draft; copy?: Copied } {
+  const { arrangement, baseline, models, pictures, working, ...rest } = (value ?? {}) as Extras & { format?: string };
+  const copy = rest.format === copyFormat ? readCopy(rest) : undefined,
+    draft = copy ? undefined : readDraft(rest);
   const text = (v: unknown) => (typeof v === 'string' && v.length < 2_000_000 ? v : undefined);
   const attempt = <T>(read: () => T) => {
     try {
@@ -104,7 +108,7 @@ export function readLayout(value: unknown): Extras & { draft: Draft } {
   };
   const changes = text(arrangement);
   return {
-    draft,
+    ...(copy ? { copy } : { draft }),
     arrangement: changes,
     baseline: attempt(() => {
       const { scenery } = JSON.parse(text(baseline)!) as { scenery: { id: unknown }[] };
@@ -128,20 +132,21 @@ export function readLayout(value: unknown): Extras & { draft: Draft } {
 
 export async function importLayout(file: File) {
   if (file.size > largest) throw Error('This file is too large to be a layout.');
-  const { draft, arrangement, baseline, models, ...extras } = readLayout(await unwrap(new Uint8Array(await file.arrayBuffer())));
+  const { draft, copy, arrangement, baseline, models, ...extras } = readLayout(await unwrap(new Uint8Array(await file.arrayBuffer())));
   // Even the first import on a new device must be independent of the original chat link.
-  draft.id = copyId();
+  const id = copyId();
+  if (draft) draft.id = id;
   try {
-    await add({ id: draft.id, draft, ...extras });
+    await add({ id, ...(copy ? { copy } : { draft }), ...extras });
   } catch {
     throw Error('This browser could not save the layout. Check available storage and try again.');
   }
   try {
-    if (baseline) localStorage.setItem(saveName(draft.id) + '.base', baseline);
-    if (arrangement) localStorage.setItem(saveName(draft.id), arrangement);
-    if (models) localStorage.setItem(modelsName(saveName(draft.id)), models);
+    if (baseline) localStorage.setItem(saveName(id) + '.base', baseline);
+    if (arrangement) localStorage.setItem(saveName(id), arrangement);
+    if (models) localStorage.setItem(modelsName(saveName(id)), models);
   } catch {
     /* private mode */
   }
-  return draft;
+  return { id, draft };
 }

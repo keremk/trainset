@@ -9,7 +9,7 @@ import { makeRoute } from '../src/track/plan.ts';
 import { unit } from '../src/track/running.ts';
 import { projects } from '../src/railway/projects.ts';
 import { Yard, otherRoute } from '../src/play/yard.ts';
-import { act, controls, inFront, onTable, overOpenGround } from './controls.mjs';
+import { act, controls, inFront, onTable, overOpenGround, ownKey, savedLayout, swapEngine } from './controls.mjs';
 
 const dir = '.local/bernina';
 const shots = process.argv.includes('--shots');
@@ -48,8 +48,10 @@ const click = (s) => p.locator(s).click();
 const ui = () => controls(p);
 const cam = (id) => '[data-cam="' + id + '"]';
 const selected = async (s) => assert.equal(await p.getAttribute(s, 'aria-pressed'), 'true', s);
-const state = async (id) =>
-  p.evaluate((k) => JSON.parse(localStorage.getItem(k)), projects[id].rules.key);
+// The starters stay as they are. A change goes into a copy.
+const untouched = async () => {
+  for (const id of ['bernina', 'falkenried']) assert.equal(await p.evaluate((key) => localStorage.getItem(key), projects[id].rules.key), null);
+};
 // The train that stands in front in Build, from the locomotive on
 const train = async () => {
   await p.click('#line [data-kind=Trains]');
@@ -171,7 +173,7 @@ try {
   await p.keyboard.press('Escape');
   await p.waitForSelector('#build-layouts ui-menu-content', { state: 'hidden' });
   assert.deepEqual(await train(), projects.falkenried.service);
-  assert.equal(await state('falkenried'), null);
+  await untouched();
   // Changing the layout stays in Build. The same menu leads to its track plan.
   await change('build', /Bernina Pass/);
   await p.waitForURL(/layout=bernina&build/);
@@ -263,7 +265,7 @@ try {
   await shot('skier');
   await click('#back-to-layout');
 
-  await (await inFront(p, 're460')).click();
+  await swapEngine(p, 're460');
   await (await inFront(p, 'intercity')).click();
   await settled();
   await shot('re460');
@@ -275,13 +277,14 @@ try {
   const at = await overOpenGround(p);
   await p.mouse.click(at.x, at.y);
   await p.waitForSelector('#workshop:not(.carrying)');
-  const saved = await state('bernina');
+  const saved = await savedLayout(p),
+    own = await ownKey(p);
   assert.equal(saved.scenery.at(-1).model, 'skier');
   assert.deepEqual(
-    saved.train.map((c) => c.model),
+    saved.trains[0].cars.map((c) => c.model),
     formation,
   );
-  assert.equal(await state('falkenried'), null);
+  await untouched();
   await click('#workshop [data-track]');
   await table();
   await click('[data-view=follow]');
@@ -309,7 +312,7 @@ try {
   assert.equal(await p.locator('#map .points').count(), 0);
   await click('#enter-build');
   assert.deepEqual(await train(), projects.falkenried.service);
-  assert.deepEqual(await state('bernina'), saved);
+  assert.deepEqual(await p.evaluate((key) => JSON.parse(localStorage.getItem(key)), own), saved);
   console.log(
     'Swiss replacements, wagon insertion, skier placement, persistence and Single Loop passed.',
   );
@@ -341,7 +344,7 @@ try {
         await p.touchscreen.tap(60 + ((i * 97) % 270), 260 + ((i * 151) % 380));
         await p.waitForTimeout(60);
       }
-      assert.equal((await state('bernina')).scenery.at(-1).model, 'chalet');
+      assert.equal((await savedLayout(p)).scenery.at(-1).model, 'chalet');
     }
   }
   console.log('Touch controls passed at phone and tablet sizes.');
@@ -363,13 +366,13 @@ try {
   await settled();
   assert.equal((await marks()).length, 5);
   await click('#enter-build');
-  await (await inFront(p, 'albula')).click();
+  await swapEngine(p, 'albula');
   await click('#workshop [data-track]');
   await table();
   await click('#show-scenery');
   await ready();
   await settled();
-  assert.equal((await state('bernina')).train[0].model, 'albula');
+  assert.equal((await savedLayout(p)).trains[0].cars[0].model, 'albula');
   await click('#enter-build');
   assert.equal((await train())[0], 'albula');
   console.log('Offline start page, train replacement, track and scene passed.');

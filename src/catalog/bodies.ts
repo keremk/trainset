@@ -14,19 +14,12 @@ import { driven, guests } from '../vehicles/library.ts';
 import { plainAxles } from '../vehicles/plain-axles.ts';
 import { trucks } from '../vehicles/swiss-gear.ts';
 import { village } from '../world/village.ts';
-import { ownerFiles, setOf, type Files } from './sets.ts';
+import { filesOf } from './texts.ts';
+import { setOf } from './sets.ts';
 
 export const live = { time, night, wind, trains };
 const bodies = new Map<string, Unpacked>();
 const building = new Map<string, Promise<void>>();
-
-// The model files of a set, as text. Those of a layout that the owner made come from this browser's storage.
-const texts = import.meta.glob<{ files: Files }>('../*/files.ts');
-export async function filesOf(set: string): Promise<Files> {
-  const load = texts[`../${set}/files.ts`];
-  if (load) return (await load()).files;
-  return (await ownerFiles.get(set)?.()) ?? {};
-}
 
 export const isReady = (id: string) => builtIn.has(id) || bodies.has(id);
 export const bodyOf = (id: string) => bodies.get(id);

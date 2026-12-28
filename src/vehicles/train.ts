@@ -1,7 +1,7 @@
 import * as T from 'three';
-import { consist, offsets, railTop, type Frame, type Path } from '../railway/line.ts';
-import { catalog, type Car } from '../railway/catalog.ts';
-import { initialLayout, type Vehicle } from '../railway/layout.ts';
+import { backwards, consist, facingBack, mirrored, offsets, railTop, track, type Frame, type Path } from '../railway/line.ts';
+import { catalog, originalTrain, type Car } from '../railway/catalog.ts';
+import { leadOf, vehicles, type Vehicle } from '../railway/layout.ts';
 import { Batch } from '../render/kit.ts';
 import { Exhaust } from './exhaust.ts';
 import { blued } from './finishes.ts';
@@ -21,7 +21,9 @@ function drawbar() {
 
 const here = new T.Vector3(),
   there = new T.Vector3(),
-  ahead = new T.Vector3(1, 0, 0);
+  ahead = new T.Vector3(1, 0, 0),
+  around = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI);
+type Engine = Extract<Car, { kind: 'Locomotives' }>;
 
 export class Train {
   private scene: T.Scene;
@@ -29,43 +31,59 @@ export class Train {
   private models: RunningModel[] = [];
   private template = drawbar();
   cars: T.Group[] = [];
+  // Seen in the direction of the train. The wheels of a turned vehicle lie the other way round.
   stock: Car[] = [];
   offsets: number[] = [];
   items: Vehicle[] = [];
+  // Where every vehicle is, looking to the front of the train
   frames: Frame[] = [];
-  steam: Exhaust;
   path?: Path;
+  // The engine with the driver, or -1
+  lead = -1;
+  private back?: { of?: Path; path: Path };
+  // One plume for every chimney
+  private plumes: Exhaust[] = [];
+  private chimneys: { car: number; at: readonly [number, number] }[] = [];
   private couplers: T.Group[] = [];
   private seats = new Map<string, Seat>();
 
-  constructor(scene: T.Scene, library = new ModelLibrary([]), items = initialLayout().train) {
+  constructor(scene: T.Scene, library = new ModelLibrary([]), items = vehicles(originalTrain)) {
     this.scene = scene;
     this.library = library;
-    this.steam = new Exhaust(scene);
     this.configure(items);
   }
 
-  get engine() {
-    const first = this.stock[0];
-    if (first.kind !== 'Locomotives') throw Error('Missing locomotive');
-    return first;
+  get engine(): Engine | undefined {
+    return this.lead < 0 ? undefined : (catalog[this.items[this.lead].model] as Engine);
+  }
+  // Which way a vehicle looks itself
+  private own(i: number) {
+    const frame = this.frames[i];
+    return this.items[i].turned ? facingBack(frame) : frame;
+  }
+  // The headlights of the engine with the driver
+  get lamp() {
+    const { engine, lead } = this;
+    return engine && { frame: this.own(lead), headlight: engine.headlight };
   }
 
-  // The driver's eyes. Built-in engines have a good place already. Others are looked at once.
-  get seat(): Seat {
-    const { model } = this.items[0],
-      engine = this.engine;
-    if (!guests.has(model)) return engine.cab as Seat;
-    let seat = this.seats.get(model);
+  // The driver's eyes, and the frame of the vehicle that they are in. Built-in engines have a good
+  // place already. Others are looked at once. Without an engine you sit on the roof of the first car.
+  get cab(): { seat: Seat; frame: Frame; offset: number; way: 1 | -1 } {
+    const { engine, lead } = this,
+      car = Math.max(0, lead),
+      place = { frame: this.own(car), offset: this.offsets[car], way: this.items[car].turned ? (-1 as const) : (1 as const) };
+    if (!engine) return { seat: [this.stock[0].length * 0.3, 5.3, 0, 0], ...place };
+    const { model } = this.items[lead];
+    let seat = guests.has(model) ? this.seats.get(model) : (engine.cab as Seat);
     if (!seat) {
-      seat = clearSeat(this.models[0].root, engine.cab as Seat, engine.length, 'chimney' in engine);
+      seat = clearSeat(this.models[lead].root, engine.cab as Seat, engine.length, 'chimney' in engine);
       this.seats.set(model, seat);
     }
-    return seat;
+    return { seat, ...place };
   }
 
   configure(items: Vehicle[]) {
-    if (this.items[0]?.model !== items[0].model) this.steam.reset();
     // Release customized paint before reusing a rig or removing a copy.
     const reuse = new Map<string, RunningModel>();
     this.models.forEach((m, i) => {
@@ -77,11 +95,13 @@ export class Train {
       }
     });
     this.items = items;
-    this.stock = items.map((item) => catalog[item.model]);
+    this.stock = items.map((item) => (item.turned ? mirrored(catalog[item.model]) : catalog[item.model]));
     this.offsets = offsets(this.stock);
+    this.lead = leadOf(items);
     this.models = items.map((item, i) => {
       const m = reuse.get(item.id) ?? this.library.running(item);
       m.root.userData.vehicle = i;
+      m.root.userData.train = this;
       if (!m.root.parent) this.scene.add(m.root);
       return m;
     });
@@ -92,6 +112,15 @@ export class Train {
       this.couplers.push(bar);
       this.scene.add(bar);
     }
+    const chimneys = items.flatMap(({ model }, car) => {
+      const engine = catalog[model];
+      return 'chimney' in engine ? [{ car, at: engine.chimney as readonly [number, number] }] : [];
+    });
+    const key = (list: Train['chimneys']) => list.map(({ car, at }) => [car, ...at].join()).join('/');
+    if (key(chimneys) !== key(this.chimneys)) this.rest();
+    this.chimneys = chimneys;
+    while (this.plumes.length > chimneys.length) this.plumes.pop()!.remove();
+    while (this.plumes.length < chimneys.length) this.plumes.push(new Exhaust(this.scene));
   }
 
   get parts(): T.Object3D[] {
@@ -100,14 +129,30 @@ export class Train {
   // Take the whole train off the table, or put it back.
   show(on: boolean) {
     for (const part of this.parts) part.visible = on;
-    if (!on) this.steam.reset();
+    if (!on) this.rest();
+  }
+  // Clear away the steam, after the train was somewhere else.
+  rest() {
+    for (const plume of this.plumes) plume.reset();
+  }
+  // This train will not come back.
+  remove() {
+    this.scene.remove(...this.parts);
+    for (const { finish } of this.models) finish.dispose();
+    for (const plume of this.plumes) plume.remove();
+    this.models = [];
+    this.plumes = [];
+  }
+  // Turn a vehicle around where it lies.
+  face(i: number) {
+    if (this.items[i].turned) this.cars[i].quaternion.multiply(around);
   }
   // Cars that left the rails can lie at any angle. A coupling holds as long as it can reach.
   lie(frames: Frame[]) {
     this.frames = frames;
     this.couplers.forEach((bar, i) => {
-      const u = this.stock[i].length / 2 - 0.181,
-        v = this.stock[i + 1].length / 2 - 0.181;
+      const u = (this.items[i].turned ? -1 : 1) * (this.stock[i].length / 2 - 0.181),
+        v = (this.items[i + 1].turned ? -1 : 1) * (this.stock[i + 1].length / 2 - 0.181);
       this.cars[i].updateMatrix();
       this.cars[i + 1].updateMatrix();
       const a = here.set(-u, 1.084, 0).applyMatrix4(this.cars[i].matrix),
@@ -122,12 +167,18 @@ export class Train {
 
   update(s: number, time: number, dt: number) {
     this.frames = consist(s, this.stock, this.offsets, this.path);
-    this.frames.forEach(({ x, z, dx, dz }, i) => {
+    this.frames.forEach((there, i) => {
+      const { turned } = this.items[i],
+        at = s - this.offsets[i];
+      let f = there;
+      if (turned) {
+        if (!this.back || this.back.of !== this.path) this.back = { of: this.path, path: backwards(this.path ?? track) };
+        f = { ...facingBack(there), line: this.back.path };
+      }
       const root = this.cars[i];
-      const f = this.frames[i];
-      root.position.set(x, f.y ?? railTop, z);
-      root.rotation.set(0, -Math.atan2(dz, dx), f.pitch ?? 0, 'YXZ');
-      this.models[i].spin(s - this.offsets[i], f);
+      root.position.set(f.x, f.y ?? railTop, f.z);
+      root.rotation.set(0, -Math.atan2(f.dz, f.dx), f.pitch ?? 0, 'YXZ');
+      this.models[i].spin(turned ? -at : at, f);
     });
     // Each end stays pinned to its own chassis as the cars turn through different angles.
     this.couplers.forEach((bar, i) => {
@@ -145,6 +196,6 @@ export class Train {
       bar.scale.x = Math.hypot(dx, dz, dy);
       bar.rotation.set(0, -Math.atan2(dz, dx), Math.atan2(dy, Math.hypot(dx, dz)), 'YXZ');
     });
-    if ('chimney' in this.engine) this.steam.update(this.frames[0], time, dt, this.engine.chimney);
+    this.chimneys.forEach(({ car, at }, i) => this.plumes[i].update(this.own(car), time, dt, at));
   }
 }

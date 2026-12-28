@@ -1,6 +1,6 @@
 // The track board: the whole line on a small map, as in a signal box. Tap points to set them, a
 // signal to hold trains there, a train to choose it, or the line to move a train in Run.
-import { trainColor, type Driver } from '../railway/driver.ts';
+import { headOf, trainColor, type Driver } from '../railway/driver.ts';
 import type { Signalling } from '../play/signalling.ts';
 import { legOf, type Aspect, type Points, type Signal } from '../play/yard.ts';
 import { unit, type Route } from '../track/network.ts';
@@ -105,7 +105,7 @@ export function board(svg: SVGSVGElement, signals: Signalling, hooks: BoardHooks
     const touch = e.pointerType === 'touch' ? 1.4 : 1,
       a = near(switches, 17 * touch),
       b = playing ? near(lamps, 13 * touch) : undefined;
-    const engines = drivers.map(({ train }, i) => ({ at: train.frames[0], i })),
+    const engines = drivers.map(({ train }, i) => ({ at: headOf(train), i })),
       c = near(engines, 11 * touch);
     if (a && a.far <= Math.min(b?.far ?? Infinity, (c?.far ?? Infinity) + 3)) hooks.points(a.item.points);
     else if (b && b.far <= (c?.far ?? Infinity)) hooks.signal(b.item.signal);
@@ -114,7 +114,7 @@ export function board(svg: SVGSVGElement, signals: Signalling, hooks: BoardHooks
   });
 
   return {
-    // The trains on the board. The first one belongs to Build and keeps the numbered dots.
+    // The trains on the board. The first one keeps the numbered dots.
     trains(next: readonly Driver[], selected: number, play: boolean) {
       drivers = next;
       playing = play;
@@ -123,13 +123,14 @@ export function board(svg: SVGSVGElement, signals: Signalling, hooks: BoardHooks
       layer('dots').replaceChildren();
       dots = drivers.map(({ train }, t) => {
         const group = svgNode('g', { class: t === selected ? 'train selected' : 'train', style: 'color:' + trainColor(t) }),
+          head = Math.max(0, train.lead),
           own = train.stock.map((_, i) => {
-            const dot = svgNode('circle', { r: (i ? 3 : t === selected ? 5.6 : 4.8) * k, 'stroke-width': (i ? 1 : 1.8) * k });
+            const dot = svgNode('circle', { r: (i !== head ? 3 : t === selected ? 5.6 : 4.8) * k, 'stroke-width': (i !== head ? 1 : 1.8) * k });
             if (!t) dot.id = 'dot' + i;
             return dot;
           });
         // The engine lies on top of its train.
-        (t ? group : layer('dots')).append(...[...own].reverse());
+        (t ? group : layer('dots')).append(...own.filter((_, i) => i !== head).reverse(), own[head]);
         if (t) layer('traffic').append(group);
         else {
           layer('dots').setAttribute('class', group.getAttribute('class')!);

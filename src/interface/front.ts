@@ -1,13 +1,13 @@
 // The models of the layout stand free in front of its table, on the color of the layout. One line
-// below chooses the kind, finds a model and leads on to everything and to the catalog. The train
-// that is being put together stands at the very front, coupled and at one scale.
+// below chooses the kind, finds a model and leads on to everything and to the catalog. The names of
+// all trains and the one that is being put together, coupled and at one scale, stand at the very front.
 import { typeOf, wordsMatch } from '../catalog/facets.ts';
 import { stillOf } from '../catalog/stills.ts';
 import { tile, type Draw } from '../catalog/tile.ts';
 import { typeName, typeRank } from '../catalog/types.ts';
 import { catalog, isVehicle, type Category } from '../railway/catalog.ts';
 import type { Choice } from '../railway/choices.ts';
-import type { Copy, Vehicle } from '../railway/layout.ts';
+import { hasEngine, type Copy, type Formation } from '../railway/layout.ts';
 import type { Frame } from '../render/photographer.ts';
 import { icon } from './icons.ts';
 import { $ } from './workspace.ts';
@@ -44,10 +44,19 @@ export function byType(choices: readonly Choice[]): Type[] {
 }
 const escaped = (text: string) => new Option(text).innerHTML;
 
+export interface TrainName {
+  id: string;
+  name: string;
+  color: string;
+}
 interface Hooks {
-  // Everything at hand, and the train on the table
+  // Everything at hand, all trains on the table, and the one that is being put together
   choices: () => Choice[];
-  train: () => readonly Vehicle[];
+  trains: () => readonly TrainName[];
+  train: () => Formation;
+  pick: (train: string) => void;
+  start: () => void;
+  scrap: (train: string) => void;
   chosen: () => string | undefined;
   // A model was clicked, or pulled off the row
   take: (choice: Choice, e: PointerEvent | MouseEvent, pulled: boolean) => void;
@@ -128,6 +137,8 @@ export class Front {
     return this.root.offsetHeight - this.coupled.offsetHeight + this.trainHigh - 14;
   }
   private trainHigh = 0;
+  // The train that was drawn last
+  private drawn = '';
   show(kind: Kind) {
     Object.assign(this, { kind, type: '', text: '' });
     this.find.value = '';
@@ -287,21 +298,27 @@ export class Front {
     this.cars = [];
     if (!on) {
       this.trainHigh = 0;
+      this.drawn = '';
       coupled.style.height = '0';
       coupled.replaceChildren();
       return;
     }
-    const cars = this.hooks.train(),
+    const { id, cars } = this.hooks.train(),
+      names = this.drawNames(id),
       width = this.root.clientWidth,
       small = phone(),
       chosen = this.hooks.chosen();
     const views = cars.map((car) => {
-      const still = stillOf(car, 'train'),
-        frame = still?.frame ?? this.frames.get(car.model) ?? rough(catalog[car.model].length);
+      // Nobody has photographed a vehicle from its other side.
+      const still = car.turned ? undefined : stillOf(car, 'train'),
+        frame = still?.frame ?? this.frames.get(kindOfPicture(car)) ?? rough(catalog[car.model].length);
       return { car, still, frame };
     });
+    // The words behind the train need their room. On a phone they are left out.
+    const wide = width >= 760,
+      words = wide && !hasEngine(cars) ? 200 : 60;
     const length = views.reduce((sum, { frame }) => sum + frame.box[2], 0),
-      k = Math.min(low() ? 0.18 : small ? 0.34 : 0.62, (width - (width < 760 ? 90 : 250)) / length);
+      k = Math.min(low() ? 0.18 : small ? 0.34 : 0.62, (width - (wide ? Math.max(250, words + 90) : 90)) / length);
     let x = 0,
       y = 0,
       tall = 0;
@@ -314,13 +331,14 @@ export class Front {
       tall = Math.max(tall, frame.box[3] * k);
       return at;
     });
-    const high = Math.ceil(tall + Math.max(0, -y) + (low() ? 20 : 30)),
-      left = (width - x - 60) / 2;
+    const high = Math.ceil(tall + Math.max(0, -y) + (low() ? 20 : 30)) + names,
+      left = (width - x - words) / 2;
     this.trainHigh = high;
     coupled.style.height = high + 'px';
     const old = new Map([...coupled.querySelectorAll<HTMLButtonElement>('.car')].map((b) => [b.dataset.car!, b]));
     // A car that joins the train rolls in. The train as a whole is just there.
-    const joining = old.size > 0;
+    const joining = this.drawn === id;
+    this.drawn = id;
     views.forEach(({ car, frame, still }, i) => {
       const [bx, by, bw, bh] = frame.box,
         known = old.get(car.id);
@@ -335,7 +353,7 @@ export class Front {
       const img = button.querySelector('img')!,
         name = catalog[car.model].name;
       button.className = 'car' + (known || !joining ? '' : ' in');
-      button.title = name + (i ? ': drag it to another place' : '');
+      button.title = name + (cars.length > 1 ? ': drag it to another place' : '');
       button.setAttribute('aria-label', name);
       button.setAttribute('aria-pressed', String(car.id === chosen));
       const px = (v: number) => v.toFixed(1) + 'px';
@@ -349,7 +367,7 @@ export class Front {
       img.alt = '';
       img.draggable = false;
       Object.assign(img.style, { width: px(frame.w * k), height: px(frame.h * k), left: px(-bx * k), top: px(-by * k) });
-      const finish = JSON.stringify([car.model, car.color, car.weather, car.number, car.paints, car.patina]);
+      const finish = JSON.stringify([car.model, car.color, car.weather, car.number, car.paints, car.patina, car.turned]);
       if (button.dataset.finish !== finish) {
         button.dataset.finish = finish;
         const put = (url?: string) => url && button.dataset.finish === finish && (img.src = url);
@@ -357,8 +375,9 @@ export class Front {
         else
           void this.pictures(car, 'train').then(({ url, frame }) => {
             put(url);
-            if (still || this.frames.has(car.model)) return;
-            this.frames.set(car.model, frame);
+            const kind = kindOfPicture(car);
+            if (still || this.frames.has(kind)) return;
+            this.frames.set(kind, frame);
             this.draw(true);
           }, console.warn);
       }
@@ -371,9 +390,34 @@ export class Front {
       tail.className = 'tail';
       coupled.append(tail);
     }
-    tail.textContent = cars.length + ' in the train';
+    tail.textContent = hasEngine(cars) ? cars.length + ' in the train' : 'It needs an engine to run';
     tail.style.left = left + x + 20 + 'px';
     tail.style.top = high - 40 + y + 'px';
+  }
+  // The names of all trains, above the cars of the one that was picked. Returns their height.
+  private drawNames(picked: string) {
+    const { coupled, hooks } = this,
+      trains = hooks.trains(),
+      high = low() ? 38 : 46;
+    let list = coupled.querySelector<HTMLElement>('.trains');
+    if (!list) {
+      list = document.createElement('div');
+      list.className = 'trains';
+      list.setAttribute('role', 'group');
+      list.setAttribute('aria-label', 'Trains on the layout');
+      coupled.prepend(list);
+    }
+    const at = document.activeElement instanceof HTMLElement && list.contains(document.activeElement) ? document.activeElement.dataset : undefined;
+    list.style.height = high + 'px';
+    list.innerHTML =
+      trains
+        .map(({ id, name, color }) => `<button type="button" data-train="${id}" aria-pressed="${id === picked}"><i style="--c:${color}"></i>${escaped(name)}</button>`)
+        .join('') +
+      `<button type="button" class="plus" data-does="start" title="Put another train on the track">${icon('add')}New train</button>` +
+      (trains.length > 1 ? `<button type="button" class="off" data-does="scrap" title="Take this whole train off the table">Remove train</button>` : '');
+    if (at) list.querySelector<HTMLElement>(at.train ? `[data-train="${at.train}"]` : `[data-does="${at.does}"]`)?.focus();
+    list.querySelector('[aria-pressed=true]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    return high;
   }
   // Where the chosen vehicle stands in front, for the tag above it
   car(id: string) {
@@ -381,8 +425,7 @@ export class Front {
   }
   private gap(x: number) {
     const at = this.cars.findIndex((c) => x < c.middle);
-    // Nothing goes before the locomotive.
-    return Math.max(1, at < 0 ? this.cars.length : at);
+    return at < 0 ? this.cars.length : at;
   }
   private mark(at?: number) {
     let mark = this.coupled.querySelector<HTMLElement>('.joint');
@@ -392,8 +435,8 @@ export class Front {
       mark.className = 'joint';
       this.coupled.append(mark);
     }
-    const before = this.cars[at - 1].button;
-    mark.style.left = before.offsetLeft + before.offsetWidth + 1 + 'px';
+    const before = this.cars[at - 1]?.button;
+    mark.style.left = (before ? before.offsetLeft + before.offsetWidth + 1 : this.cars[0].button.offsetLeft - 5) + 'px';
   }
   // Drag a vehicle within the train
   private shunt() {
@@ -406,7 +449,7 @@ export class Front {
       if (button && !e.button && e.isPrimary) drag = { id: button.dataset.car!, x: e.clientX, button, on: false };
     });
     coupled.addEventListener('pointermove', (e) => {
-      if (!drag || drag.id === this.cars[0]?.id) return;
+      if (!drag || this.cars.length < 2) return;
       if (!drag.on && Math.abs(e.clientX - drag.x) < 7) return;
       if (!drag.on) drag.button.setPointerCapture(e.pointerId);
       drag.on = moved = true;
@@ -423,13 +466,17 @@ export class Front {
       const from = this.cars.findIndex((c) => c.id === last.id),
         gap = this.gap(e.clientX),
         to = gap > from ? gap - 1 : gap,
-        car = this.hooks.train().find((c) => c.id === last.id);
+        car = this.hooks.train().cars.find((c) => c.id === last.id);
       if (car && to !== from) this.hooks.move(car, to);
     };
     coupled.addEventListener('pointerup', drop);
     coupled.addEventListener('pointercancel', drop);
     coupled.addEventListener('dragstart', (e) => e.preventDefault());
     coupled.addEventListener('click', (e) => {
+      const { train, does } = (e.target as Element).closest<HTMLElement>('.trains button')?.dataset ?? {};
+      if (train) return this.hooks.pick(train);
+      if (does === 'start') return this.hooks.start();
+      if (does === 'scrap') return this.hooks.scrap(this.hooks.train().id);
       const button = (e.target as Element).closest<HTMLElement>('.car');
       if (button && !moved) this.hooks.select(button.dataset.car!);
     });
@@ -439,14 +486,13 @@ export class Front {
     const ghost = tile(choice, 84, this.pictures);
     ghost.classList.add('ghost');
     document.body.append(ghost);
-    const engine = catalog[choice.model].kind === 'Locomotives';
     const inside = (e: PointerEvent) => {
       const box = this.coupled.getBoundingClientRect();
       return box.height > 0 && e.clientY > box.top - 20 && e.clientY < box.bottom + 20;
     };
     const follow = (e: PointerEvent) => {
       ghost.style.translate = `${e.clientX - ghost.offsetWidth / 2}px ${e.clientY - 70}px`;
-      this.mark(inside(e) && !engine ? this.gap(e.clientX) : undefined);
+      this.mark(inside(e) ? this.gap(e.clientX) : undefined);
     };
     const end = (e: PointerEvent) => {
       window.removeEventListener('pointermove', follow);
@@ -454,7 +500,7 @@ export class Front {
       window.removeEventListener('pointercancel', end);
       ghost.remove();
       this.mark();
-      if (e.type === 'pointerup' && inside(e)) this.hooks.couple(choice, engine ? undefined : this.gap(e.clientX));
+      if (e.type === 'pointerup' && inside(e)) this.hooks.couple(choice, this.gap(e.clientX));
     };
     window.addEventListener('pointermove', follow);
     window.addEventListener('pointerup', end);
@@ -462,6 +508,7 @@ export class Front {
     follow(start);
   }
 }
+const kindOfPicture = ({ model, turned }: Formation['cars'][number]) => model + (turned ? ' turned' : '');
 // The picture of a vehicle that nobody has photographed yet
 function rough(length: number): Frame {
   const w = length * 29 + 60,

@@ -33,31 +33,69 @@ export function sameSpot(a: Copy, b: Copy) {
 
 export interface Vehicle extends Copy {
   model: VehicleId;
+  // Its front looks to the end of the train.
+  turned?: true;
 }
+// Where a train stands: a route or a loop of the track, or one line of it, how far along it the
+// front buffers are in table millimetres, and which way they look.
+export interface Stand {
+  on: string;
+  front: number;
+  facing: 1 | -1;
+}
+export interface Formation {
+  id: string;
+  cars: Vehicle[];
+  // The first train of a layout has none. It begins where the track plan says.
+  stand?: Stand;
+}
+// A finish that the owner saved. It belongs to the catalog and not to one layout.
 export interface Variant extends Copy {
   name: string;
 }
 export interface Layout {
-  version: 2;
-  train: Vehicle[];
+  version: 3;
+  trains: Formation[];
   scenery: Copy[];
-  variants: Variant[];
 }
 
 export function original<K extends ModelId>(model: K): Item & { model: K } {
   const part = catalog[model];
   return { model, color: part.color, weather: 0, number: 'number' in part ? part.number : '' };
 }
+// Vehicles in their first finish, numbered from "first". An engine at the back faces back.
+export const vehicles = (models: readonly VehicleId[], first = 1): Vehicle[] =>
+  models.map((model, i) => ({
+    ...original(model),
+    id: 'car-' + (first + i),
+    ...(i && i === models.length - 1 && isEngine(model) ? { turned: true } : {}),
+  }));
+// What a train is made of before anybody changes it
+export interface Consist {
+  models: readonly VehicleId[];
+  stand: Stand;
+}
 export function initialLayout(
   scenery: Copy[] = [],
   models: readonly VehicleId[] = originalTrain,
+  others: readonly Consist[] = [],
 ): Layout {
-  return {
-    version: 2,
-    train: models.map((model, i) => ({ ...original(model), id: 'car-' + (i + 1) })),
-    scenery,
-    variants: [],
-  };
+  let first = 1;
+  const trains = [{ models, stand: undefined }, ...others].map(({ models, stand }, i): Formation => {
+    const cars = vehicles(models, first);
+    first += cars.length;
+    return { id: 'train-' + (i + 1), cars, ...(stand ? { stand } : {}) };
+  });
+  return { version: 3, trains, scenery };
+}
+export const allCars = ({ trains }: Pick<Layout, 'trains'>) => trains.flatMap((train) => train.cars);
+// The train that a car belongs to
+export const trainOf = ({ trains }: Pick<Layout, 'trains'>, car: string) => trains.find((t) => t.cars.some((c) => c.id === car));
+export const hasEngine = (cars: readonly Vehicle[]) => cars.some((c) => isEngine(c.model));
+// The engine that the driver sits in: the first one that looks ahead, or else the last one, which pushes.
+export function leadOf(cars: readonly Vehicle[]) {
+  const ahead = cars.findIndex((c) => isEngine(c.model) && !c.turned);
+  return ahead < 0 ? cars.findLastIndex((c) => isEngine(c.model)) : ahead;
 }
 export function trainLength(cars: readonly Vehicle[]) {
   return cars.reduce((sum, item) => sum + catalog[item.model].length + gap, -gap);
@@ -67,15 +105,17 @@ export function millimetres(metres: number) {
 }
 
 export type Edit =
-  | { type: 'insert'; at: number; item: Item }
+  | { type: 'insert'; train: string; at: number; item: Item; turned?: boolean }
   | { type: 'replace'; id: string; item: Item }
   | { type: 'finish'; id: string; item: Item }
   | { type: 'move'; id: string; to: number }
+  | { type: 'turn'; id: string }
   | { type: 'remove'; id: string }
+  // A new train with one vehicle, and a whole train off the table
+  | { type: 'add'; item: Item; stand: Stand; turned?: boolean }
+  | { type: 'scrap'; id: string }
   | { type: 'place'; item: Item; pose: Pose }
   | { type: 'relocate'; id: string; pose: Pose }
-  | { type: 'save'; name: string; item: Item }
-  | { type: 'forget'; id: string }
   | { type: 'reset' };
 
 export const storageKey = 'falkenried.layout.v1';
@@ -100,15 +140,36 @@ function validFinish(c: Copy) {
 
 export interface LayoutRules {
   key: string;
-  // The set in the catalog that was made for this layout
+  // The set in the catalog that was made for this layout, and the name that others know it by
   set: string;
+  home: string;
   x: number;
   z: number;
   // The longest train. On a loop its tail must not reach its own engine.
   length: number;
   loop: boolean;
+  tracks: Record<string, Rails>;
 }
-const defaultRules: LayoutRules = { key: storageKey, set: 'falkenried', ...board, length, loop: true };
+// Rails that a train can stand on, in scene metres
+export interface Rails {
+  length: number;
+  closed: boolean;
+  // Trains with the same name here share rails and have to leave room for each other.
+  share: string;
+  // The longest loop among the rails they share. Without one there is only an open line.
+  loop: number;
+}
+// Between two trains on one loop, in scene metres
+export const spacing = 14;
+const defaultRules: LayoutRules = {
+  key: storageKey,
+  set: 'falkenried',
+  home: 'falkenried',
+  ...board,
+  length,
+  loop: true,
+  tracks: { station: { length, closed: true, share: 'main', loop: length } },
+};
 function validPose(p: Pose | undefined, rules: LayoutRules) {
   return (
     p &&
@@ -129,60 +190,119 @@ export function readSave(saved: string, { set }: Pick<LayoutRules, 'set'>) {
 // Models of a layout that the owner has deleted since are left out. The rest of the save stays.
 const gone = (c: Copy) => typeof c?.model === 'string' && c.model.includes('/') && !Object.hasOwn(catalog, c.model);
 function without(data: Layout): Layout {
-  const lists = [data?.train, data?.scenery, data?.variants];
+  if (!Array.isArray(data?.trains) || !Array.isArray(data.scenery)) return data;
+  const lists = [...data.trains.map((t) => t?.cars), data.scenery];
   if (!lists.every(Array.isArray) || !lists.flat().some(gone)) return data;
-  const [engine, ...cars] = data.train;
+  const trains = data.trains.map((t) => ({ ...t, cars: t.cars.filter((c) => !gone(c)) })).filter((t) => t.cars.length);
   return {
     ...data,
-    // A train needs something to pull it.
-    train: [gone(engine) ? { ...original('branch'), id: engine.id } : engine, ...cars.filter((c) => !gone(c))],
+    // Something has to stand on the rails.
+    trains: trains.length ? trains : [{ id: data.trains[0].id, cars: vehicles(['branch']) }],
     scenery: data.scenery.filter((c) => !gone(c)),
-    variants: data.variants.filter((c) => !gone(c)),
   };
 }
 
+// Saves from when Build knew one train only, and kept the owner's finishes with the layout
+interface Earlier {
+  version?: 2;
+  train: Vehicle[];
+  scenery: Copy[];
+  variants?: Variant[];
+}
+// Numbers for cars that are not taken yet
+function renumber(trains: readonly Formation[], taken: readonly Copy[]) {
+  let free = Math.max(0, ...taken.map((c) => Number(c?.id?.slice(4)) || 0)) + 1;
+  return trains.map((t) => ({ ...t, cars: t.cars.map((c) => ({ ...c, id: 'car-' + free++ })) }));
+}
+export function widen(saved: Earlier, base: Pick<Layout, 'trains'>): Layout {
+  const { train, scenery } = saved;
+  if (!Array.isArray(train) || !Array.isArray(scenery)) throw Error('Invalid layout.');
+  const [first, ...others] = base.trains;
+  return { version: 3, trains: [{ id: first.id, cars: train }, ...renumber(others, train)], scenery };
+}
+export const isEarlier = (saved: unknown): saved is Earlier => !!saved && typeof saved === 'object' && 'train' in saved;
+// The finishes that an earlier save still has. They go to the catalog.
+export function variantsIn(text: string | null | undefined, rules: Pick<LayoutRules, 'set'>): Variant[] {
+  try {
+    const saved: unknown = JSON.parse(readSave(text ?? '', rules));
+    return isEarlier(saved) && Array.isArray(saved.variants) ? saved.variants.filter(validVariant) : [];
+  } catch {
+    return [];
+  }
+}
+export const validVariant = (v: Variant) =>
+  validFinish(v) && v.pose === undefined && v.id.startsWith('variant-') && typeof v.name === 'string' && !!v.name.trim() && v.name.length <= 32;
+
 // Before placement, saves held only the finishes of the fixed objects. Join them
 // by ID to the original positions, including any subsequently catalogued model.
-function migrate(saved: Layout, base: Layout): Layout {
-  if (saved?.version !== undefined || !Array.isArray(saved?.scenery)) return saved;
+function migrate(saved: Layout | Earlier, base: Layout): Layout {
+  if (!isEarlier(saved)) return saved;
+  if (saved.version !== undefined || !Array.isArray(saved.scenery)) return widen(saved, base);
   const paints = new Map(saved.scenery.map((c) => [c.id, c]));
   if (
     paints.size !== saved.scenery.length ||
     saved.scenery.some((c) => !base.scenery.some((s) => s.id === c.id && s.model === c.model))
   )
     throw Error('Invalid original scenery.');
-  return {
-    ...saved,
-    version: 2,
-    scenery: base.scenery.map((site) => {
-      const paint = paints.get(site.id);
-      return paint ? { ...site, ...values(paint) } : site;
-    }),
-  };
+  return widen(
+    {
+      ...saved,
+      scenery: base.scenery.map((site) => {
+        const paint = paints.get(site.id);
+        return paint ? { ...site, ...values(paint) } : site;
+      }),
+    },
+    base,
+  );
 }
 
-function check(data: Layout, base: Layout, rules: LayoutRules): void {
+function checkTrains(trains: readonly Formation[], base: Layout, rules: LayoutRules) {
+  const shared = new Map<string, { loop: number; length: number; count: number }>();
+  for (const { id, cars, stand } of trains) {
+    if (cars.some((c) => c.pose !== undefined || !c.id.startsWith('car-') || !isVehicle(c.model) || ![undefined, true].includes(c.turned)))
+      throw Error('A train is made of locomotives and wagons only.');
+    const size = trainLength(cars),
+      main = Object.values(rules.tracks)[0],
+      rails = stand ? Object.hasOwn(rules.tracks, stand.on) && rules.tracks[stand.on] : main;
+    if (
+      !rails ||
+      (stand
+        ? !Number.isFinite(stand.front) || (stand.facing !== 1 && stand.facing !== -1)
+        : id !== base.trains.find((t) => !t.stand)?.id)
+    )
+      throw Error('This train has no place on the track.');
+    if (rails.share === main.share && size + gap > rules.length)
+      throw Error(
+        rules.loop
+          ? 'This train would overlap its own tail. Remove a wagon first.'
+          : 'The train must fit before the junction. Remove a wagon first.',
+      );
+    if (stand && size + gap > rails.length * (rails.closed ? 0.8 : 1))
+      throw Error(rails.closed ? 'This loop is too short for a longer train. Remove a car first.' : 'This track is too short for a longer train. Remove a car first.');
+    const all = shared.get(rails.share) ?? { loop: rails.loop, length: 0, count: 0 };
+    all.length += size + spacing;
+    all.count++;
+    shared.set(rails.share, all);
+  }
+  for (const { loop, length, count } of shared.values())
+    if (count > 1 && loop && length > loop) throw Error('The trains on this loop would touch each other. Remove a car first.');
+}
+
+export function check(data: Layout, base: Layout, rules: LayoutRules): void {
   if (
     !data ||
-    !Array.isArray(data.train) ||
+    data.version !== 3 ||
+    !Array.isArray(data.trains) ||
     !Array.isArray(data.scenery) ||
-    !Array.isArray(data.variants) ||
-    data.version !== 2 ||
-    !data.train.length
+    !data.trains.length ||
+    !data.trains.every((t) => t && typeof t.id === 'string' && /^train-[1-9]\d{0,14}$/.test(t.id) && Array.isArray(t.cars) && t.cars.length) ||
+    new Set(data.trains.map((t) => t.id)).size !== data.trains.length
   )
     throw Error('Invalid layout.');
-  const all = [...data.train, ...data.scenery, ...data.variants];
+  const all: Copy[] = [...allCars(data), ...data.scenery];
   if (
     !all.every(validFinish) ||
     new Set(all.map((c) => c.id)).size !== all.length ||
-    data.variants.some(
-      (c) =>
-        c.pose !== undefined ||
-        !c.id.startsWith('variant-') ||
-        typeof c.name !== 'string' ||
-        !c.name.trim() ||
-        c.name.length > 32,
-    ) ||
     all.some(
       (c) =>
         c.style !== undefined &&
@@ -203,38 +323,24 @@ function check(data: Layout, base: Layout, rules: LayoutRules): void {
     base.scenery.some((c) => !c.pose && !data.scenery.some((s) => s.id === c.id))
   )
     throw Error('Invalid saved model.');
-  if (
-    data.train.some(
-      (c, i) =>
-        c.pose !== undefined ||
-        !c.id.startsWith('car-') ||
-        !isVehicle(c.model) ||
-        isEngine(c.model) !== (i === 0),
-    )
-  )
-    throw Error('A locomotive must lead the train, followed only by wagons.');
-  if (trainLength(data.train) + gap > rules.length)
-    throw Error(
-      rules.loop
-        ? 'This train would overlap its own tail. Remove a wagon first.'
-        : 'The train must fit before the junction. Remove a wagon first.',
-    );
+  checkTrains(data.trains, base, rules);
 }
 
-// A bare track view can restore a consist without loading scenery models or
+// A bare track view can restore the trains without loading scenery models or
 // performing a new terrain survey. It never writes to the project save.
-export function readTrain(data: string | null, base: Layout, rules: LayoutRules): Vehicle[] {
-  if (!data) return base.train;
+export function readTrains(data: string | null, base: Layout, rules: LayoutRules): Formation[] {
+  if (!data) return base.trains;
   try {
-    const { train } = without({ ...base, ...JSON.parse(readSave(data, rules)) });
-    check({ ...base, train }, base, rules);
-    return train;
+    const saved: Layout | Earlier = JSON.parse(readSave(data, rules)),
+      { trains } = without({ ...(isEarlier(saved) ? widen(saved, base) : saved), scenery: base.scenery });
+    check({ ...base, trains }, base, rules);
+    return trains;
   } catch {
-    return base.train;
+    return base.trains;
   }
 }
 
-function nextId(prefix: string, items: Copy[], first = 1) {
+function nextId(prefix: string, items: readonly { id: string }[], first = 1) {
   const ids = new Set(items.map((item) => item.id));
   let i = first;
   while (ids.has(prefix + i)) i++;
@@ -265,34 +371,64 @@ export function preview(
   base: Layout,
   firstId = 1,
   rules = defaultRules,
+  firstTrain = 1,
 ): Layout {
-  const train = layout.train.slice(),
-    scenery = layout.scenery.slice(),
-    variants = layout.variants.slice();
-  const i = 'id' in edit ? train.findIndex((c) => c.id === edit.id) : -1;
+  const scenery = layout.scenery.slice(),
+    trains = layout.trains.slice();
+  // The train of a car, ready to be changed, and where the car is in it
+  function open(id: string) {
+    const t = trains.findIndex((train) => train.cars.some((c) => c.id === id));
+    if (t < 0) return;
+    const cars = trains[t].cars.slice();
+    trains[t] = { ...trains[t], cars };
+    return { t, cars, i: cars.findIndex((c) => c.id === id) };
+  }
+  const vehicle = (item: Item, turned?: boolean): Vehicle => {
+    const copy = values(item);
+    if (!isVehicle(copy.model)) throw Error('Choose a vehicle.');
+    return { ...copy, model: copy.model, id: nextId('car-', allCars(layout), firstId), ...(turned ? { turned } : {}) };
+  };
   switch (edit.type) {
     case 'insert': {
-      const item = values(edit.item);
-      if (
-        !isVehicle(item.model) ||
-        isEngine(item.model) ||
-        !Number.isInteger(edit.at) ||
-        edit.at < 1 ||
-        edit.at > train.length
-      )
-        throw Error('Choose a wagon and a gap after the engine.');
-      train.splice(edit.at, 0, { ...item, model: item.model, id: nextId('car-', train, firstId) });
+      const t = trains.findIndex((train) => train.id === edit.train);
+      if (t < 0 || !Number.isInteger(edit.at) || edit.at < 0 || edit.at > trains[t].cars.length)
+        throw Error('Choose a gap in a train.');
+      const cars = trains[t].cars.slice(),
+        // At the end of a train an engine looks back, ready to pull it the other way.
+        turned = edit.turned ?? (isEngine(edit.item.model) && edit.at === cars.length);
+      cars.splice(edit.at, 0, vehicle(edit.item, turned));
+      trains[t] = { ...trains[t], cars };
       break;
     }
-    case 'replace':
-      if (i < 0 || !isVehicle(edit.item.model)) throw Error('Choose a vehicle.');
-      train[i] = { ...values(edit.item), model: edit.item.model, id: edit.id };
+    case 'add':
+      trains.push({
+        id: nextId('train-', [...base.trains, ...trains], firstTrain),
+        cars: [vehicle(edit.item, edit.turned)],
+        stand: { ...edit.stand },
+      });
       break;
+    case 'scrap': {
+      const t = trains.findIndex((train) => train.id === edit.id);
+      if (t < 0) throw Error('Choose a train.');
+      if (trains.length < 2) throw Error('This is the only train. Add another one first.');
+      trains.splice(t, 1);
+      break;
+    }
+    case 'replace': {
+      const at = open(edit.id);
+      if (!at || !isVehicle(edit.item.model)) throw Error('Choose a vehicle.');
+      const { turned } = at.cars[at.i];
+      at.cars[at.i] = { ...values(edit.item), model: edit.item.model, id: edit.id, ...(turned ? { turned } : {}) };
+      break;
+    }
     case 'finish': {
-      const j = scenery.findIndex((c) => c.id === edit.id);
-      if ((train[i] ?? scenery[j])?.model !== edit.item.model) throw Error('The model has changed.');
-      if (i >= 0) train[i] = { ...values(edit.item), model: train[i].model, id: edit.id };
-      else {
+      const at = open(edit.id),
+        j = scenery.findIndex((c) => c.id === edit.id);
+      if ((at?.cars[at.i] ?? scenery[j])?.model !== edit.item.model) throw Error('The model has changed.');
+      if (at) {
+        const { model, turned } = at.cars[at.i];
+        at.cars[at.i] = { ...values(edit.item), model, id: edit.id, ...(turned ? { turned } : {}) };
+      } else {
         const { id, pose, style } = scenery[j];
         scenery[j] = {
           ...values(edit.item),
@@ -303,11 +439,24 @@ export function preview(
       }
       break;
     }
-    case 'move':
-      if (i < 1 || edit.to < 1 || edit.to >= train.length || !Number.isInteger(edit.to))
-        throw Error('Keep the locomotive at the front.');
-      train.splice(edit.to, 0, train.splice(i, 1)[0]);
+    case 'turn': {
+      const at = open(edit.id);
+      if (!at) throw Error('Choose a vehicle.');
+      const { turned, ...car } = at.cars[at.i];
+      at.cars[at.i] = turned ? car : { ...car, turned: true };
       break;
+    }
+    case 'move': {
+      const at = open(edit.id);
+      if (!at || !Number.isInteger(edit.to) || edit.to < 0 || edit.to >= at.cars.length)
+        throw Error('Choose a gap in this train.');
+      const [{ turned, ...car }] = at.cars.splice(at.i, 1);
+      // An engine looks away from the train at either end, whichever end it goes to.
+      const last = edit.to === at.cars.length,
+        back = isEngine(car.model) && at.i !== edit.to && (last || !edit.to) ? last : turned;
+      at.cars.splice(edit.to, 0, { ...car, ...(back ? { turned: true } : {}) });
+      break;
+    }
     case 'place':
       if (isVehicle(edit.item.model)) throw Error('Choose a building or a person.');
       scenery.push({
@@ -323,39 +472,30 @@ export function preview(
       break;
     }
     case 'remove': {
-      if (i === 0) throw Error('Replace the locomotive to change engines.');
-      if (i > 0) train.splice(i, 1);
-      else {
+      const at = open(edit.id);
+      if (at) {
+        at.cars.splice(at.i, 1);
+        // The last car takes its train along.
+        if (!at.cars.length) {
+          if (trains.length < 2) throw Error('This is the last vehicle on the table. Add another one first.');
+          trains.splice(at.t, 1);
+        }
+      } else {
         const j = scenery.findIndex((c) => c.id === edit.id);
         if (!scenery[j]?.pose) throw Error('Choose a vehicle, building or person.');
         scenery.splice(j, 1);
       }
       break;
     }
-    case 'save': {
-      const name = edit.name.trim();
-      if (!name || name.length > 32) throw Error('Enter a name of up to 32 characters.');
-      if (variants.some((v) => v.name.toLowerCase() === name.toLowerCase()))
-        throw Error('Give this variant a different name.');
-      variants.push({ ...values(edit.item), id: nextId('variant-', variants, firstId), name });
-      break;
-    }
-    case 'forget': {
-      const v = variants.findIndex((c) => c.id === edit.id);
-      if (v < 0) throw Error('Unknown variant.');
-      variants.splice(v, 1);
-      break;
-    }
     case 'reset':
-      return { ...base, variants };
+      return base;
   }
-  const same = <C extends Copy>(next: C[], previous: C[]) =>
+  const same = <C>(next: C[], previous: C[]) =>
     next.length === previous.length && next.every((v, i) => previous[i] === v) ? previous : next;
   const changed: Layout = {
-    version: 2,
-    train: same(train, layout.train),
+    version: 3,
+    trains: same(trains, layout.trains),
     scenery: same(scenery, layout.scenery),
-    variants: same(variants, layout.variants),
   };
   check(changed, base, rules);
   return changed;
@@ -369,7 +509,7 @@ export class Workshop {
   private future: Layout[] = [];
   // Avoid reassigning the camera target to a different copy after a removal or undo.
   private nextCar = 1;
-  private nextVariant = 1;
+  private nextTrain = 1;
   private nextPiece = 1;
   private validateSite?: (item: Copy, others: Copy[]) => string;
   private storage?: Pick<Storage, 'getItem' | 'setItem'>;
@@ -406,10 +546,10 @@ export class Workshop {
       this.warning = 'Could not load this layout. A fresh copy is open for this session.';
       this.storage = undefined;
     }
-    for (const car of this.current.train)
+    for (const car of allCars(this.current))
       this.nextCar = Math.max(this.nextCar, Number(car.id.slice(4)) + 1);
-    for (const variant of this.current.variants)
-      this.nextVariant = Math.max(this.nextVariant, Number(variant.id.slice(8)) + 1);
+    for (const train of [...base.trains, ...this.current.trains])
+      this.nextTrain = Math.max(this.nextTrain, Number(train.id.slice(6)) + 1);
     for (const item of this.current.scenery)
       if (item.id.startsWith('piece-'))
         this.nextPiece = Math.max(this.nextPiece, Number(item.id.slice(6)) + 1);
@@ -435,12 +575,9 @@ export class Workshop {
       this.current,
       command,
       this.base,
-      command.type === 'save'
-        ? this.nextVariant
-        : command.type === 'place'
-          ? this.nextPiece
-          : this.nextCar,
+      command.type === 'place' ? this.nextPiece : this.nextCar,
       this.rules,
+      this.nextTrain,
     );
     if (this.validateSite && (command.type === 'place' || command.type === 'relocate')) {
       const item =
@@ -453,8 +590,9 @@ export class Workshop {
   commit(command: Edit) {
     const next = this.preview(command);
     if (JSON.stringify(this.current) === JSON.stringify(next)) return;
-    if (command.type === 'insert') this.nextCar = Number(next.train[command.at].id.slice(4)) + 1;
-    if (command.type === 'save') this.nextVariant++;
+    if (command.type === 'insert' || command.type === 'add')
+      this.nextCar = Math.max(...allCars(next).map((c) => Number(c.id.slice(4)))) + 1;
+    if (command.type === 'add') this.nextTrain++;
     if (command.type === 'place') this.nextPiece++;
     this.past.push(this.current);
     if (this.past.length > 80) this.past.shift();

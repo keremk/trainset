@@ -1,6 +1,6 @@
 # Build
 
-**Placing models, assembling trains and painting · 27 December 2026**
+**Placing models, assembling trains and painting · 28 December 2026**
 
 After [starting the project](../README.md#start-here), open [Build at Falkenried](http://127.0.0.1:5187/?build), [a cottage in the hand](http://127.0.0.1:5187/?place=cottage) or [the tank engine on the paint bench](http://127.0.0.1:5187/?model=engine). The colors come from the layout. See [the interface guide](interface.md).
 
@@ -72,10 +72,10 @@ Click a model on the table to choose it.
 | --- | --- |
 | Move it | Choose **Move** or press M, then click its new place. The arrow keys nudge it relative to the camera, with Shift in steps of 5 cm in full-size railway units. Enter puts it down. |
 | Turn it | R or the arrows in its actions turn it by 15°, with Shift the other way. Drag the round handle at its foot for 5° steps, with Shift for 1°. |
-| Paint it | **Paint** opens the [paint bench](#paint-a-model) for this copy. **Save as variant** there keeps the paint for more of them. |
+| Paint it | **Paint** opens the [paint bench](#paint-a-model) for this copy. **Save as variant** there keeps the paint for more of them, on every layout. |
 | Take it off | **Take off** or Delete. The message offers **Undo**. |
 | Put a different one there | Take it off, then take the other one from the front. It starts in the same direction, so it fits into a row of houses. |
-| Go back | The header arrows or Ctrl/⌘ + Z, with Shift to redo. **?** has **Restore starting layout** for the original train and scenery. Painted variants survive it. |
+| Go back | The header arrows or Ctrl/⌘ + Z, with Shift to redo. **?** has **Restore starting layout** for the original trains and scenery. |
 
 The search for free ground checks the table edge, track, siding, water, slope, platform edges, fixtures and neighboring models. It allows people under an overhang and leaves extra room between roofs. These checks use approximate footprints. Inspect tight fits from several angles. A large building may have no free spot on a small table. A message says so and the layout stays as it is.
 
@@ -85,21 +85,42 @@ Track, benches, lamps, platforms, the loading dock and the parked wagon at Falke
 
 Everyone stands still while you build. In Run they go on. Someone who walks a route takes it along to a new place, if there is room for it. Otherwise they stand still there. Someone also stands still when a building blocks the way, and walks on once it's gone. A copy from the front of the table always stands still.
 
-## Assemble a train
+## Your own copy
 
-![The trains of Kyoto in Spring above the coupled train, with a coach chosen](images/build-train.jpg)
+The five starters are templates. The first change in Build makes your own copy of one, called “My Kyoto in Spring”. The page goes on with the copy, so nothing interrupts the work, and **Undo** still works. Just looking, or taking a model in the hand and putting it back, makes none.
 
-**Trains** shows the coupled train below the vehicles that can join it. They stand at one scale, so a tank engine is shorter than an express coach.
+- The starter stays as it is. On the start page it links to your copy, and Build on it offers to open the copy. Another change there makes a second copy, “My Kyoto in Spring 2”.
+- The copy keeps its trains, houses, people, paint, land and track, also when a later version of the app changes the starter.
+- It uses the same models from the catalog, so the catalog doesn't grow. If a model gets better, it gets better on the copy, too.
+- It stands with **My layouts**, where you can export and delete it.
+
+Starters that were changed before there were copies became copies, with everything on them.
+
+## Assemble trains
+
+![The models of Kyoto in Spring, the names of its trains, and a train with an engine at each end](images/build-train.jpg)
+
+**Trains** shows the train you work on below the vehicles that can join it. They stand at one scale, so a tank engine is shorter than an express coach. The names of all trains stand above it. Click one, or any car on the rails, to work on another train.
 
 | Goal | Controls |
 | --- | --- |
-| Add a car | Click it to couple it at the end, or drag it to its place in the train. |
-| Change the engine | Click another engine. It takes the place of the old one, and the cars keep their order. |
-| Change the order | Drag a car within the train, or choose it and use the arrows. The engine stays at the head. |
+| Add a car or an engine | Click it to couple it at the end, or drag it to its place in the train. |
+| Change the engine | Take it off, then click another one. It goes in the same place. Cars go the same way. |
+| More engines | Put them in front, in between or at the back. One at the back faces back, like in a push-pull train. |
+| Turn a car or an engine | Choose it, then press R or the turning arrows. |
+| Change the order | Drag a car within the train, or choose it and use the arrows. |
 | Swap a car for another model | Choose it, then **Paint**. Pick another car in the strip of models, then **Replace**. |
 | Take a car off | Choose it, then **Take off** or press Delete. The others close the gap. |
+| Add a train | **New train**. Choose its first vehicle, then click the lit track where it should stand. The arrow keys move it along, Enter puts it down, and Escape puts it back. |
+| Take a whole train off | **Remove train**. One train always stays. |
 
-You can also choose a car on the rails. Two identical tankers are two cars, each with its own paint and number. Build refuses a train that would overlap its own tail. This is a geometric check on the virtual loop. Physical fit remains unverified.
+![Free track lit up in Christmas in Lapland, with a new engine at the pointer](images/build-new-train.jpg)
+
+Cars without an engine stay parked, and say so. A new train needs room of its own: the track lights up only where it fits between the others.
+
+In Run every train with an engine drives, and [automatic signals](architecture.md#play) keep them apart. On a full loop they close up and follow each other slowly. Trains that share a loop go the same way around. A train on a siding that Run doesn't use stays parked. In Play you drive all of them.
+
+Two identical tankers are two cars, each with its own paint and number. Build refuses a train that would overlap its own tail or touch the next one. This is a geometric check on the virtual loop. Physical fit remains unverified.
 
 ## Paint a model
 
@@ -109,7 +130,7 @@ You can also choose a car on the rails. Two identical tankers are two cars, each
 
 Click a surface such as the cab roof, or choose its name under **Parts**. The swatches and sheen follow. **Presets** offers three coordinated treatments for each model. Weathering applies to the whole miniature, with different effects on different surfaces. [See finish examples and shortcuts](finishes.md). Double-click or double-tap a detail to turn around it. Shift-drag or use two fingers to pan. **Home** or the target button frames the miniature again.
 
-**Apply** changes only the copy you opened. **Save as variant** keeps the paint under a name as a model of its own, which stands in front with the others. Paint the second tanker cream, call it “Dairy wagon”, and couple as many as you like. The first tanker stays red.
+**Apply** changes only the copy you opened, and the model in the catalog stays as it is. **Save as variant** keeps the paint under a name as a model of its own. It stands in front with the others and in **My creations** in the catalog, so every layout can use it. Paint the second tanker cream, call it “Dairy wagon”, and couple as many as you like. The first tanker stays red. **Delete this painted model** on its card takes it out of the catalog. Copies on your tables keep their paint.
 
 A model's real identity is separate from its paint. The article number and dimensions of a product are facts on its card. A number painted on the body is editable.
 
@@ -130,15 +151,15 @@ It opens with the four kinds and a row for every maker and layout. The index on 
 | --- | --- |
 | Märklin | After real products, with article numbers and sources |
 | Layout Yard Originals | Those of the five starters |
-| My creations | Those that came with your own layouts. They stay in your browser. |
+| My creations | Finishes that you saved, and the models of layouts that AI made for you. They stay in your browser. |
 
 Falkenried brought nine buildings, seven figures, a cyclist and its sheep. Try [the Visitor](http://127.0.0.1:5187/?model=visitor) or compare the poses on the [development review page](http://127.0.0.1:5187/tools/figures.html).
 
 ## What is stored
 
-The [layout](../src/railway/layout.ts) holds one ordered train, individual scenery copies and painted variants. Falkenried saves in this browser under `falkenried.layout.v1`. The loader upgrades older layouts in memory and writes the new format after an edit. The models that you added or removed are a note of their own beside it, under the same name with `.models` at the end. Undo and redo start afresh with every visit. Unfinished paint, camera position and driving state stay in memory.
+The [layout](../src/railway/layout.ts) holds the trains, each with its cars in order and its place on the track, and the scenery copies. A copy of a starter saves in this browser under `layoutyard.project.copy-…`. Its track, land and colors are in IndexedDB, [with the owner's other layouts](architecture.md#starters-and-copies). The loader upgrades older saves in memory and writes the new format after an edit. The models that you added or removed are a note of their own beside it, under the same name with `.models` at the end. Saved paint is under `layoutyard.creations.v1`. Undo and redo start afresh with every visit. Unfinished paint, camera position and driving state stay in memory.
 
-The [builder check](../tools/builder-check.mjs) exercises the row, the catalog, painting, variants and trains. The [placement check](../tools/placement-check.mjs) covers looking around, choosing, taking, placing, moving, people on their way, blocked ground, reload, old saves, restoration of the hillside and the offline file. The [asset guide](assets.md) explains how to extend the catalog.
+The [builder check](../tools/builder-check.mjs) exercises the row, the catalog, painting, variants, one train and several trains. The [placement check](../tools/placement-check.mjs) covers looking around, choosing, taking, placing, moving, people on their way, blocked ground, reload, old saves, restoration of the hillside and the offline file. The [asset guide](assets.md) explains how to extend the catalog.
 
 ## Measurements
 

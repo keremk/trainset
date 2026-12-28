@@ -151,11 +151,12 @@ export function lens(
     paused: boolean,
     index: number,
     cars: Frame[],
-    headlight = 4.42,
+    lamp: { frame: Frame; headlight: number } | undefined,
     activeCamera = camera,
     invalidateHistory = false,
   ) => {
-    const engine = cars[0];
+    // A train without an engine has no headlights. Their light falls far away from the table.
+    const { frame: engine, headlight } = lamp ?? { frame: { x: 1e4, z: 1e4, dx: 1, dz: 0 } as Frame, headlight: 4.42 };
     // At table distance the cab's 9 cm near plane quantises many centimetres
     // into the same depth. Keep the whole railway in front of the clip plane.
     const eyePosition = activeCamera.position;

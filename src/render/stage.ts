@@ -1,14 +1,17 @@
 // The table while building: what the pointer means, the model in the hand, the marks around what is
 // chosen, and the view of the whole table above the models in front.
 import * as T from 'three';
-import { railTop, type Point } from '../railway/line.ts';
+import { catalog, isVehicle } from '../railway/catalog.ts';
+import { railTop, type Frame, type Point } from '../railway/line.ts';
 import type { Copy, Item, Pose } from '../railway/layout.ts';
+import type { Berth } from '../railway/traffic.ts';
 import type { ModelLibrary } from '../vehicles/library.ts';
 import type { Train } from '../vehicles/train.ts';
 import { contains, footprint, onPlot, type Plots } from '../world/plots.ts';
 import fragmentShader from '../shaders/footprint.glsl?raw';
 import type { Navigation } from './navigation.ts';
 import { meets } from './pointer.ts';
+import { FreeTrack } from './free-track.ts';
 import { GroundLight, isPerson, OpenGround, tones, type Spot } from './open-ground.ts';
 
 // One small tessellated patch follows the ground triangles and platform surface.
@@ -85,16 +88,21 @@ const wide = [-0.156, 0.734, 0.662] as const,
 export class Stage {
   readonly ground: OpenGround;
   private light: GroundLight;
+  private track: FreeTrack;
   private nav: Navigation;
   private canvas: HTMLCanvasElement;
   private plots: Plots;
   private library: ModelLibrary;
-  private train: Train;
+  private traffic: { readonly trains: readonly Train[] };
   private scene: T.Scene;
   private ring: Footprint;
   private spot: Footprint;
   private rails: T.Group;
   private near: T.Group;
+  // Beside every vehicle of the train that is being put together
+  private along: T.Group[] = [];
+  private tint = new T.MeshBasicMaterial({ toneMapped: false });
+  private lines: (wide: number, paint?: T.Material) => T.Group;
   private caster = new T.Raycaster();
   private terrain: T.Object3D[];
   private plane = new T.Plane(new T.Vector3(0, 1, 0), 0);
@@ -102,26 +110,27 @@ export class Stage {
   private box = new T.Box3();
   private held?: { item: Item; root: T.Group; finish: { dispose: () => void } };
 
-  constructor(scene: T.Scene, canvas: HTMLCanvasElement, nav: Navigation, train: Train, library: ModelLibrary, plots: Plots) {
+  constructor(scene: T.Scene, canvas: HTMLCanvasElement, nav: Navigation, traffic: { readonly trains: readonly Train[] }, library: ModelLibrary, plots: Plots) {
     this.scene = scene;
     this.canvas = canvas;
     this.nav = nav;
-    this.train = train;
+    this.traffic = traffic;
     this.library = library;
     this.plots = plots;
     this.ground = new OpenGround(plots, nav.bounds);
     this.terrain = scene.getObjectsByProperty('name', 'Sculpted terrain');
     const snow = this.terrain.some((o) => ((o as T.Mesh).material as T.Material).userData.snow > 0.3);
     this.light = new GroundLight(scene, plots, nav.bounds, snow ? tones.snow : tones.day);
+    this.track = new FreeTrack(scene, snow ? tones.snow : tones.day);
     this.ring = new Footprint(scene, snow);
     this.spot = new Footprint(scene, snow);
     const edge = new T.BoxGeometry(1, 0.06, 0.11),
       white = new T.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
     // A line on both sides of a vehicle
-    const beside = (wide: number) => {
+    this.lines = (wide, paint = white) => {
       const group = new T.Group();
       for (const s of [-1, 1]) {
-        const line = new T.Mesh(edge, white);
+        const line = new T.Mesh(edge, paint);
         line.position.z = 1.52 * s;
         line.scale.z = wide;
         line.raycast = () => {};
@@ -131,8 +140,8 @@ export class Stage {
       scene.add(group);
       return group;
     };
-    this.rails = beside(1);
-    this.near = beside(0.6);
+    this.rails = this.lines(1);
+    this.near = this.lines(0.6);
   }
 
   // ---- The view
@@ -231,11 +240,11 @@ export class Stage {
     this.ray(x, y);
     const land = (meets(this.caster, this.terrain, false)[0]?.distance ?? Infinity) + 1.5;
     const sites = this.library.sites.filter((s) => s.current.pose),
-      groups = [...this.train.cars, ...sites.map((s) => s.group)];
+      groups = [...this.traffic.trains.flatMap((t) => t.cars), ...sites.map((s) => s.group)];
     const hit = meets(this.caster, groups).find((h) => h.distance < land && h.object instanceof T.Mesh && !h.object.material.transparent && h.object.parent?.name !== 'Contact');
     let under: string | undefined;
     for (let node: T.Object3D | null | undefined = hit?.object; node && !under; node = node.parent)
-      under = (node.userData.site as string) ?? this.train.items[node.userData.vehicle as number]?.id;
+      under = (node.userData.site as string) ?? (node.userData.train as Train | undefined)?.items[node.userData.vehicle as number]?.id;
     // Small things are hard to hit from far away. Someone in front of a house counts before the house.
     if (sites.some(({ current }) => current.id === under && isPerson(current))) return under;
     let nearest = under,
@@ -317,6 +326,33 @@ export class Stage {
     this.light.resize(this.canvas.clientWidth, this.canvas.clientHeight);
     this.light.show(item, spots, this.ground.step);
   }
+  // The place on free track that a point of the canvas means, for a mouse or a finger
+  berth(berths: readonly Berth[], x: number, y: number, reach = 90): Berth | undefined {
+    const box = this.canvas.getBoundingClientRect();
+    let best: Berth | undefined;
+    for (const berth of berths) {
+      const { x: px, z, y: high = railTop } = berth.at,
+        p = this.screen({ x: px, y: high, z }),
+        d = Math.hypot(p.x + box.x - x, p.y + box.y - y);
+      if (p.visible && d < reach) [best, reach] = [berth, d];
+    }
+    return best;
+  }
+  openTrack(berths?: readonly Berth[]) {
+    if (berths) this.track.show(berths, this.canvas.clientWidth, this.canvas.clientHeight);
+    else this.track.hide();
+  }
+  // The first vehicle of a new train on the rails, before it's really there
+  stand(at?: Frame, facing = 1) {
+    const { held } = this;
+    if (!held) return;
+    held.root.visible = this.rails.visible = !!at;
+    if (!at) return;
+    const { x, z, dx, dz, y = railTop, pitch = 0 } = at;
+    held.root.position.set(x, y, z);
+    held.root.rotation.set(0, -Math.atan2(dz * facing, dx * facing), pitch * facing, 'YXZ');
+    this.line(at, isVehicle(held.item.model) ? catalog[held.item.model].length : 10, this.rails);
+  }
   // What a click would choose
   reachFor(item?: Copy) {
     this.spot.mesh.visible = this.near.visible = false;
@@ -337,18 +373,38 @@ export class Stage {
     else this.beside(item, this.rails);
   }
   private beside(item: Copy, lines: T.Group) {
-    const i = this.train.items.findIndex((c) => c.id === item.id);
-    if (i < 0) return;
-    const { x, z, dx, dz, y = railTop, pitch = 0 } = this.train.frames[i];
+    const { train, i } = this.car(item);
+    if (train) this.line(train.frames[i], train.stock[i].length, lines);
+  }
+  follow(train?: Train, color = '#fff') {
+    this.tint.color.set(color);
+    const n = train?.cars.length ?? 0;
+    while (this.along.length < n) this.along.push(this.lines(0.75, this.tint));
+    this.along.forEach((lines, i) => {
+      lines.visible = i < n;
+      if (train && i < n) {
+        this.line(train.frames[i], train.stock[i].length + 1.6, lines);
+        lines.position.y -= 0.03;
+      }
+    });
+  }
+  private car(item: Copy) {
+    for (const train of this.traffic.trains) {
+      const i = train.items.findIndex((c) => c.id === item.id);
+      if (i >= 0) return { train, i };
+    }
+    return { i: -1 };
+  }
+  private line({ x, z, dx, dz, y = railTop, pitch = 0 }: Frame, length: number, lines: T.Group) {
     lines.position.set(x, y + 0.02, z);
-    lines.scale.x = this.train.stock[i].length - 0.4;
+    lines.scale.x = length - 0.4;
     lines.rotation.set(0, -Math.atan2(dz, dx), pitch, 'YXZ');
     lines.visible = true;
   }
   // The highest point of a piece or vehicle on the canvas, for the tag above it
   top(item: Copy) {
-    const i = item.pose ? -1 : this.train.items.findIndex((c) => c.id === item.id),
-      group = item.pose ? this.library.sites.find((s) => s.current.id === item.id)?.group : this.train.cars[i];
+    const { train, i } = this.car(item),
+      group = item.pose ? this.library.sites.find((s) => s.current.id === item.id)?.group : train?.cars[i];
     if (!group) return;
     this.box.makeEmpty();
     group.traverse((node) => {

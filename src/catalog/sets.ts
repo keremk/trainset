@@ -9,6 +9,8 @@ export const drafted = 'made';
 
 export function setOf(model: string) {
   const at = model.indexOf('/');
+  // What the owner painted belongs to no layout.
+  if (model.startsWith('variant-')) return mine;
   return at > 0 ? model.slice(0, at) : bernina.has(model) ? 'bernina' : 'falkenried';
 }
 

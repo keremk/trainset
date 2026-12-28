@@ -163,7 +163,7 @@ try {
       import('/src/vehicles/train.ts'),
       import('/src/railway/layout.ts'),
     ]);
-    const items = (...models) => initialLayout([], models).train;
+    const items = (...models) => initialLayout([], models).trains[0].cars;
     const library = new ModelLibrary([]),
       { root } = library.running(items('coach')[0]),
       scene = new root.constructor();

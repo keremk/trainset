@@ -4,9 +4,11 @@ import * as T from 'three';
 import { readTrack } from '../box/track.ts';
 import type { Outcome, Pack, PlacedModel } from '../box/wire.ts';
 import { smooth } from '../math.ts';
+import { withModels } from '../project/copies.ts';
 import { tableTop } from '../project/draft.ts';
 import type { PiecePlan } from '../project/format.ts';
-import { attach, airOf, bodyOf, ensure, filesOf, light, live } from '../catalog/bodies.ts';
+import { attach, airOf, bodyOf, ensure, light, live } from '../catalog/bodies.ts';
+import { filesOf } from '../catalog/texts.ts';
 import { safe } from '../catalog/info.ts';
 import { drafted } from '../catalog/sets.ts';
 import { time } from '../motion/air.ts';
@@ -15,7 +17,7 @@ import type { Travel } from '../motion/motions.ts';
 import { catalog, enlist, isScenery, type ModelId } from '../railway/catalog.ts';
 import { partsFor, repaint } from '../railway/finish.ts';
 import { original, type Copy } from '../railway/layout.ts';
-import type { OpenProject } from '../railway/projects.ts';
+import { originOf, type OpenProject } from '../railway/projects.ts';
 import { Copies } from '../render/copies.ts';
 import { signs } from '../render/kit.ts';
 import { baseY, unit } from '../track/running.ts';
@@ -114,8 +116,9 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false, 
     plan = project.track as PiecePlan,
     half = line.extent;
   const life = new Life();
-  const files = project.scene.kind === 'made' ? (project.scene.files ?? (await filesOf(project.id))) : {},
-    places = project.scene.kind === 'made' ? project.scene.places : [];
+  const { files: own, places } = project.scene.kind === 'made' ? project.scene : { files: {}, places: [] },
+    shared = project.scene.kind === 'made' && (!own || project.from) ? await filesOf(originOf(project)) : {},
+    files = own ? (project.from ? withModels(own, shared) : own) : shared;
   // In its own files a model has a short name. The catalog of all layouts needs the set as well.
   const { set } = project.rules,
     listedAs = (model: string) => (model.startsWith('made/') ? set + model.slice(4) : model) as ModelId;

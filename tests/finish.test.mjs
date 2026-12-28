@@ -13,6 +13,9 @@ import {
 } from '../src/railway/finish.ts';
 import { presetsFor } from '../src/railway/presets.ts';
 import { copyItem, initialLayout, original, Workshop } from '../src/railway/layout.ts';
+import { Creations } from '../src/catalog/creations.ts';
+
+const here = { set: 'falkenried', home: 'falkenried' };
 
 function memory() {
   let data;
@@ -128,28 +131,30 @@ test('a saved variant, two wagons and the original have independent finishes aft
     patina: 'Rust',
     weather: 37,
   };
-  app.commit({ type: 'save', name: 'Private owner', item });
-  app.commit({ type: 'insert', at: 2, item: app.current.variants[0] });
-  const id = app.current.train[2].id;
+  const shelf = new Creations(memory());
+  shelf.save(item, 'Private owner', here);
+  const [variant] = shelf.list(here);
+  app.commit({ type: 'insert', train: 'train-1', at: 2, item: variant });
+  const id = app.current.trains[0].cars[2].id;
   item.paints.trim.color = 0;
-  assert.equal(app.current.train[2].paints.trim.color, 0xf9eac5);
-  assert.notEqual(app.current.train[2].paints.trim, app.current.variants[0].paints.trim);
+  assert.equal(app.current.trains[0].cars[2].paints.trim.color, 0xf9eac5);
+  assert.notEqual(app.current.trains[0].cars[2].paints.trim, variant.paints.trim);
   app.commit({ type: 'finish', id, item });
   app.undo();
-  assert.equal(app.current.train[2].paints.trim.color, 0xf9eac5);
+  assert.equal(app.current.trains[0].cars[2].paints.trim.color, 0xf9eac5);
   app.redo();
   const next = new Workshop(base, storage);
   assert.equal(next.warning, '');
-  assert.deepEqual(copyItem(next.current.train[2]), item);
-  assert.equal(next.current.variants[0].paints.trim.color, 0xf9eac5);
-  assert.deepEqual(next.current.train[1], base.train[1]);
+  assert.deepEqual(copyItem(next.current.trains[0].cars[2]), item);
+  assert.equal(shelf.list(here)[0].paints.trim.color, 0xf9eac5);
+  assert.deepEqual(next.current.trains[0].cars[1], base.trains[0].cars[1]);
   app.commit({
     type: 'replace',
     id: 'car-1',
     item: presetsFor(original('electric'), partsFor(original('electric')))[2].item,
   });
-  assert.equal(app.current.train[0].weather, 54);
-  assert.equal(app.current.train[0].paints.body.sheen, 'Matte');
+  assert.equal(app.current.trains[0].cars[0].weather, 54);
+  assert.equal(app.current.trains[0].cars[0].paints.body.sheen, 'Matte');
 });
 
 test('changing or resetting paint retains a starter pose and style and leaves its duplicate unchanged', () => {
@@ -204,7 +209,7 @@ test('presets keep identifying details and produce ordinary, validated, independ
 test('old saves still load, invalid paint or unsuitable weather fails safely without overwriting storage', () => {
   const base = initialLayout(),
     storage = memory();
-  base.train[1].weather = 46;
+  base.trains[0].cars[1].weather = 46;
   storage.setItem('', JSON.stringify(base));
   assert.deepEqual(new Workshop(base, storage).current, base);
   for (const change of [
@@ -219,7 +224,7 @@ test('old saves still load, invalid paint or unsuitable weather fails safely wit
     { paints: { body: { color: 1 } } },
   ]) {
     const save = structuredClone(base);
-    Object.assign(save.train[1], change);
+    Object.assign(save.trains[0].cars[1], change);
     const raw = JSON.stringify(save);
     storage.setItem('', raw);
     const app = new Workshop(base, storage);

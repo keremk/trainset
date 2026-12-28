@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { builtIn, catalog, swiss, isEngine, modelIds, isScenery } from '../src/railway/catalog.ts';
-import { Workshop, original, initialLayout, readTrain, trainLength } from '../src/railway/layout.ts';
+import { Workshop, original, initialLayout, readTrains, trainLength } from '../src/railway/layout.ts';
 import { track, railTop, consist, offsets, pose, truckPose } from '../src/railway/line.ts';
 import { activeProject, projects, startingTrain } from '../src/railway/projects.ts';
 import { Drive, bufferMargin, mm } from '../src/track/drive.ts';
@@ -43,14 +43,14 @@ test('the two starters keep different trains, finishes and scenery in browser st
     b = open('bernina');
   assert.equal(activeProject(new URLSearchParams()), 'falkenried');
   assert.deepEqual(
-    b.current.train.map((c) => c.model),
+    b.current.trains[0].cars.map((c) => c.model),
     ['allegra', 'allegraCentre', 'allegraTail', 'berninaFirst', 'berninaSecond'],
   );
   assert.equal(Object.keys(swiss).filter(isEngine).length, 3);
   assert.equal(Object.keys(swiss).filter((id) => !isEngine(id)).length, 6);
   a.commit({ type: 'replace', id: 'car-1', item: original('re460') });
   b.commit({ type: 'replace', id: 'car-1', item: original('albula') });
-  b.commit({ type: 'insert', item: original('regio'), at: 3 });
+  b.commit({ type: 'insert', train: 'train-1', item: original('regio'), at: 3 });
   b.commit({
     type: 'finish',
     id: 'car-4',
@@ -67,9 +67,9 @@ test('the two starters keep different trains, finishes and scenery in browser st
     assert.deepEqual(loaded.current, app.current);
     const defaultLayout = initialLayout([], project.service);
     const saved = db.get(project.rules.key);
-    assert.deepEqual(readTrain(saved, defaultLayout, project.rules), app.current.train);
-    for (const bad of ['{', '{"train":[]}', JSON.stringify({ train: [original('skier')] })]) {
-      assert.deepEqual(readTrain(bad, defaultLayout, project.rules), defaultLayout.train);
+    assert.deepEqual(readTrains(saved, defaultLayout, project.rules), app.current.trains);
+    for (const bad of ['{', '{"train":[]}', '{"trains":[]}', JSON.stringify({ train: [original('skier')] })]) {
+      assert.deepEqual(readTrains(bad, defaultLayout, project.rules), defaultLayout.trains);
     }
   }
 });
@@ -156,11 +156,11 @@ test('a long train can always clear the points, including after a restart', () =
     projects.bernina.rules,
   );
   const append = () =>
-    w.commit({ type: 'insert', item: original('intercity'), at: w.current.train.length });
+    w.commit({ type: 'insert', train: 'train-1', item: original('intercity'), at: w.current.trains[0].cars.length });
   for (let i = 0; i < 24; i++) append();
   assert.throws(append, /junction/);
   const drive = new Drive();
-  configure(drive, w.current.train);
+  configure(drive, w.current.trains[0].cars);
   drive.select('short');
   drive.restart();
   assert.ok(drive.clear);

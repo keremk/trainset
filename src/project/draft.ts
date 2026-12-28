@@ -114,7 +114,7 @@ export const plain = (text: string) =>
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, ' ')
     .replace(/[<>"`]/g, (c) => lookAlike[c])
     .replace(/&(?=#?\w+;)/g, '＆');
-function plainDeep<T>(value: T, depth = 0): T {
+export function plainDeep<T>(value: T, depth = 0): T {
   if (depth > 12) throw Error('This layout file is nested too deeply.');
   if (typeof value === 'string') return plain(value.slice(0, 5000)) as T;
   if (typeof value === 'number' && !Number.isFinite(value)) throw Error('This layout file has a bad number.');
