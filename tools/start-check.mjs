@@ -24,14 +24,15 @@ const types = {
   '.mp3': 'audio/mpeg',
   '.woff2': 'font/woff2',
 };
-const policy = /Content-Security-Policy: (.+)/.exec(await readFile('dist/_headers', 'utf8'))[1];
+// One policy for the site, and one for the page where scenery code runs
+const [policy, boxed] = [...(await readFile('dist/_headers', 'utf8')).matchAll(/ Content-Security-Policy: (.+)/g)].map((m) => m[1]);
 const server = createServer(async (request, response) => {
   const path = normalize(new URL(request.url, 'http://localhost').pathname);
   try {
     const body = await readFile(join('dist', path === '/' ? 'index.html' : path));
     response.writeHead(200, {
       'Content-Type': types[extname(path) || '.html'] ?? 'text/plain',
-      'Content-Security-Policy': policy,
+      'Content-Security-Policy': path === '/box.html' ? boxed : policy,
       'X-Content-Type-Options': 'nosniff',
     });
     response.end(body);
@@ -375,6 +376,19 @@ try {
   assert.deepEqual(await stored(copy), { kept: undefined, changes: [null, null, null] });
   console.log('A layout of the owner was marked, exported, imported in an empty browser and deleted.');
   const finished = { ...own, pictures, draft: { ...own.draft, approved: 1 } };
+
+  // Nobody has photographed the owner's models, so the catalog draws them itself.
+  const hut = `export const info = { kind: 'building', name: 'Harbour hut', color: 0xe8dcc0 };
+export default (kit) => kit.wall(kit.batch('Hut'), 0xe8dcc0, [0, 1.5, 0], [5, 3, 4], kit.finish.plaster);`;
+  await page();
+  await seed({ ...finished, draft: { ...finished.draft, files: { ...own.draft.files, 'models/hut.js': { text: hut, revision: 1 } } } });
+  await p.goto(url + '?catalog');
+  const drawing = p.locator('[data-entry="' + own.id + '/hut"] img').first();
+  await drawing.waitFor({ state: 'attached' });
+  await p.waitForFunction((img) => img.getAttribute('src') && img.complete, await drawing.elementHandle());
+  await shot('own-models');
+  assert.ok(await drawing.evaluate((img) => img.naturalWidth > 0), 'The picture of a model that the owner made is blocked or broken');
+  console.log('The catalog drew a model of the owner.');
 
   // Less motion: no clip and no smooth scrolling. Everything still works.
   await page({ reducedMotion: 'reduce' });

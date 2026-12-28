@@ -44,6 +44,8 @@ assert.equal(preview.status, 200);
 assert.match(preview.headers.get('content-type'), /image\/jpeg/);
 // The start page fetches each window clip whole and plays it from a blob.
 assert.match(home.headers.get('content-security-policy'), /media-src 'self' blob:/);
+// The app draws the owner's models and paints itself, and shows those pictures from memory too.
+assert.match(home.headers.get('content-security-policy'), /img-src 'self' data: blob:/);
 assert.equal((await get(origin + '/third-party.txt')).status, 200);
 // Scenery code runs in a room of its own, without the site's address or any network.
 const box = await get(origin + '/box');
