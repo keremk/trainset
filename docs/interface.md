@@ -8,7 +8,7 @@
 
 Every layout is a coach. A clip of the running train plays in its window, and the whole table stands below it at an angle. Drag the table, or use the arrow keys on it, to turn it 48° each way. Scroll sideways or use the arrow keys to reach the next coach.
 
-The bottom row and **All layouts** show every table from above at one scale. The rule on All layouts marks 1 metre. Era filters appear there once there are six layouts.
+The bottom row and **All layouts** show every table from above at one scale. The rule on All layouts marks 1 metre. On phones and upright tablets the scale of All layouts shrinks until its widest table fits, and on upright phones **Back** takes the place of the name in the header. Era filters appear there once there are six layouts.
 
 The owner's layouts come first. The bottom row names both groups, **My layouts** and **Starters**, as soon as there is one. The names stand above the tables, where they take no width on a phone, and stay in view while their group scrolls. On a phone on its side they stand beside the tables. On the coach and in All layouts a yellow **My layout** label has **Export layout** and **Delete** beside it. The label is the same on every livery. Delete always asks first, with the focus on **Keep it**.
 
@@ -95,4 +95,4 @@ Visitors who ask for less motion or less data keep the still. So does the offlin
 3. Give it a `theme` and the colors of its paint bench in `bench`, both in its file in [src/project](../src/project).
 4. Set the window crop and table size in `framing` in [start.ts](../src/start/start.ts).
 5. Render its pictures and clip as above. Run `pnpm catalog <layout>` for its models, so that every other layout offers them.
-6. Run `pnpm check:start --shots` and look at the six window sizes in `.local/start/`. Run `pnpm test`, which checks that every signal stands clear of the track and that **Auto signals** keeps the trains apart.
+6. Run `pnpm check:start --shots` and look at the eight window sizes in `.local/start/`. Run `pnpm test`, which checks that every signal stands clear of the track and that **Auto signals** keeps the trains apart.

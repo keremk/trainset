@@ -132,7 +132,9 @@ export async function start(query: URLSearchParams) {
     stops = [...ids, fresh];
   const measure = ({ size }: Coach) => (size ? size.map((side) => side.toFixed(2)).join(' × ') + ' m' : '');
   // The pictures from above include a rim of one scene unit on each side.
-  const width = ({ size = [2.4, 1.2] }: Coach) => `--table:${(size[0] + 0.023).toFixed(3)}`;
+  const across = ({ size = [2.4, 1.2] }: Coach) => size[0] + 0.023;
+  const width = (c: Coach) => `--table:${across(c).toFixed(3)}`;
+  root.style.setProperty('--widest', Math.max(...all.map(across)).toFixed(3));
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const owner = ({ id, title, own }: Coach) =>
     own
@@ -151,7 +153,7 @@ export async function start(query: URLSearchParams) {
   root.innerHTML = `
   <header>
     <h1 class="mark">Layout Yard</h1>
-    <button type="button" id="leave-yard">Back to the train</button>
+    <button type="button" id="leave-yard" aria-label="Back to the train"><span>Back<span> to the train</span></span></button>
     <a id="open-catalog" href="${catalogPage()}">Catalog</a>
     <button type="button" id="open-help">Help</button>
     <button type="button" class="design-new" data-design>Design<span>with AI</span></button>

@@ -434,8 +434,34 @@ try {
       if (id === own.id) await shot('own-' + width);
     }
     await shot('size-' + width);
+
+    // All layouts keeps its buttons and every table inside the window.
+    await p.evaluate(() => document.querySelector('#open-yard').click());
+    await p.waitForSelector('#yard', { state: 'visible' });
+    await p.waitForFunction(() => !document.documentElement.matches(':active-view-transition'));
+    const outside = await p.evaluate((cut) => {
+      const [left, right] = [cut - 0.5, innerWidth - cut + 0.5];
+      const buttons = [...document.querySelectorAll('#start > header :is(a, button)')].filter((el) => {
+        const r = el.getBoundingClientRect();
+        const { paddingLeft, paddingRight } = getComputedStyle(el);
+        const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return r.left + parseFloat(paddingLeft) < left || r.right - parseFloat(paddingRight) > right || r.right > innerWidth + 0.5 || !el.contains(top);
+      });
+      const tables = [...document.querySelectorAll('.field img')].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return !r.width || r.left < left || r.right > right;
+      });
+      const yard = document.querySelector('#yard');
+      return [
+        ...buttons.map((el) => el.textContent),
+        ...tables.map((el) => el.closest('.plot').dataset.livery),
+        ...(yard.scrollWidth > yard.clientWidth ? ['The page scrolls sideways'] : []),
+      ];
+    }, cut);
+    assert.deepEqual(outside, [], 'Cut off in All layouts at ' + width + ' × ' + height);
+    await shot('all-' + width);
   }
-  console.log('Reduced motion and eight window sizes passed.');
+  console.log('Reduced motion and eight window sizes passed, with All layouts at each.');
   assert.deepEqual(failures, []);
   console.log('No failed requests, blocked content or page errors.');
 } catch (error) {
