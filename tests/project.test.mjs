@@ -280,3 +280,22 @@ test('renderer recovery tries the previous scenery only on the same track and st
     delete globalThis.location;
   }
 });
+
+test('only unusable station hints are skipped when the track itself is sound', () => {
+  const draft = structuredClone(example());
+  const station = draft.track.places[0];
+  draft.track.places.push({ ...station, length: 10_000 }, { ...station, id: ['station'] }, { ...station, length: -1 });
+  assert.deepEqual(readDraft(draft).track.places, [station]);
+  draft.track.plan.outline[0] = ['left', 2];
+  assert.throws(() => readDraft(draft), /track.*damaged/);
+});
+
+test('a damaged stored baseline cannot rename pieces on a fresh table', () => {
+  const base = initialLayout([copy('station-1', 'station', 0, 0)], ['engine']);
+  const before = structuredClone(base);
+  before.scenery[0].id = ['station-8'];
+  const store = { getItem: (key) => JSON.stringify(key.endsWith('.base') ? before : base), setItem() {} };
+  const changes = reconcile(store, projects.falkenried.rules, base, {}, () => true);
+  assert.equal(base.scenery[0].id, 'station-1');
+  assert.deepEqual(JSON.parse(changes.getItem()), base);
+});

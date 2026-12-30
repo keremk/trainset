@@ -7,7 +7,7 @@ import { trackOf } from '../track/running.ts';
 import { drafted, makers } from '../catalog/sets.ts';
 import { catalog, isVehicle, type ModelId, type VehicleId } from '../railway/catalog.ts';
 import { isColor, mix, number, plainColors, themeOf, type Colors } from './colors.ts';
-import { format, type Light, type PiecePlan, type Project, type Shot, type Sky, type Vec } from './format.ts';
+import { format, type Light, type PiecePlan, type Ramp, type Project, type Shot, type Sky, type Vec } from './format.ts';
 import { ambiences, readRecordings, type Ambience, type Recordings } from './sounds.ts';
 
 export const draftFormat = 'layoutyard/draft@1';
@@ -128,38 +128,66 @@ export function plainDeep<T>(value: T, depth = 0): T {
     ) as T;
   return value;
 }
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+export const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 export const draftId = /^[a-z\d-]{3,64}$/;
 // Names that mean something else in an address or in the catalog
 export const reserved = (id: string) =>
   ['lapland', 'falkenried', 'bernina', 'kyoto', 'montana', 'new', drafted, ...Object.keys(makers)].includes(id);
 
 // Far more than the largest table needs, and little enough to draw at once
-const planLimits = { values: 60_000, reach: 50_000, lines: 300, corners: 100, bays: 80 };
-function soundPlan(plan: PiecePlan) {
+const planLimits = { values: 60_000, reach: 50_000, rails: 500_000, lines: 300, corners: 100, bays: 80 };
+export function soundPlan(plan: PiecePlan, starter = false) {
   let values = 0;
   const walk = (v: unknown): boolean => {
     if (++values > planLimits.values) return false;
     if (typeof v === 'number') return Math.abs(v) <= planLimits.reach;
     return !v || typeof v !== 'object' || Object.values(v).every(walk);
   };
-  return (
-    isObject(plan) &&
-    walk(plan) &&
-    [plan.title, plan.summary].every((v) => typeof v === 'string') &&
-    Array.isArray(plan.outline) &&
-    plan.outline.length > 2 &&
-    plan.outline.length <= planLimits.corners &&
-    Array.isArray(plan.lines) &&
-    plan.lines.length <= planLimits.lines &&
-    // Only the built-in layouts draw a turnout in their own way.
-    Object.values(plan.turnouts ?? {}).every((t) => isObject(t) && !('drawn' in t)) &&
-    (plan.bridges ?? []).every(({ bays }) => Number.isInteger(bays) && bays > 0 && bays <= planLimits.bays)
-  );
+  const point = (v: unknown, length: number) => Array.isArray(v) && v.length >= length && v.slice(0, length).every(Number.isFinite);
+  if (!isObject(plan)) return false;
+  const { outline, joints, lines, routes, circuits = [], bridges = [], turnouts = {} } = plan;
+  // Only the geometry uses table distances. An extra setting such as a color can be far larger.
+  if (!walk({ outline, joints, lines, routes, circuits, bridges, turnouts, level: plan.level, start: plan.start })) return false;
+  if (typeof plan.title !== 'string' || typeof plan.summary !== 'string' || !Number.isFinite(plan.level) || !Number.isFinite(plan.start)) return false;
+  if (!Array.isArray(outline) || outline.length < 3 || outline.length > planLimits.corners || !outline.every((p) => point(p, 2))) return false;
+  if (!isObject(joints) || !Object.values(joints).every((p) => point(p, 3))) return false;
+  if (!Array.isArray(lines) || lines.length > planLimits.lines) return false;
+  for (const line of lines) {
+    if (![line.id, line.from, line.to].every((v) => typeof v === 'string') || !Array.isArray(line.pieces) || !line.pieces.length) return false;
+    if (!(line.ramps ?? []).every((r: Ramp) => point(r.rise, 2) && Number.isFinite(r.ease))) return false;
+  }
+  if (!Array.isArray(routes) || !routes.length || !Array.isArray(circuits)) return false;
+  for (const service of [...routes, ...circuits]) {
+    if (typeof service.id !== 'string' || !Array.isArray(service.over) || !service.over.length ||
+        !service.over.every((id: unknown) => typeof id === 'string')) return false;
+  }
+  // Drawn branches are part of old starter copies, including Bernina.
+  for (const turnout of Object.values(turnouts)) {
+    if (!isObject(turnout)) return false;
+    const { drawn } = turnout;
+    if (drawn !== undefined && (!starter || !point(drawn, 2) || drawn[0] <= 0 || !drawn[1] || Math.abs(drawn[1]) > 360)) return false;
+  }
+  if (!bridges.every(({ bays }) => Number.isInteger(bays) && bays > 0 && bays <= planLimits.bays)) return false;
+  // Compile every route, including the ones the opening train doesn't use. Bound the total
+  // sampling work for the drawing and scenery, even when a short list describes huge arcs.
+  const track = trackOf(plan);
+  if (track.single || !(track.extent.x > 0 && track.extent.z > 0)) return false;
+  const length = track.runs.reduce((sum, run) => sum + run.length, 0);
+  return length <= planLimits.rails && [...routes, ...circuits].every(({ id }) => track.route(id).length > 0);
 }
 const text = (value: unknown, most: number) => (typeof value === 'string' ? value.slice(0, most) : undefined);
-const objects = <T>(value: T[] | undefined, most: number) =>
+const objects = <T>(value: readonly T[] | undefined, most: number) =>
   (Array.isArray(value) ? value : []).filter(isObject).slice(0, most) as T[];
+// A station that could never fit on the board is no help to the scenery builder.
+export function readPlaces(places: readonly Spot[], plan: PiecePlan) {
+  const { left, right, back, front } = trackOf(plan).box;
+  const span = Math.hypot(right - left, front - back);
+  return objects(places, 40).filter((p) =>
+    typeof p.id === 'string' && /^[a-z][\w-]{0,40}$/.test(p.id) &&
+    [p.x, p.z, p.height, p.degrees, p.length].every((n) => Number.isFinite(n) && Math.abs(n) <= planLimits.reach) &&
+    p.length > 0 && p.length <= span && p.x >= left - span && p.x <= right + span && p.z >= back - span && p.z <= front + span
+  ).map((p) => ({ ...p, name: text(p.name, 60) ?? p.id }));
+}
 // Keep what has the right kind of value. The rest falls back to a default later.
 function readSetting(value: unknown): Setting {
   if (!isObject(value)) return {};
@@ -192,12 +220,27 @@ function readSetting(value: unknown): Setting {
   return Object.fromEntries(Object.entries(setting).filter(([, v]) => v !== undefined));
 }
 
+// The current scenery and the last working version use the same file format.
+export function readFiles(files: Draft['files']): Draft['files'] {
+  if (!isObject(files)) throw Error('This layout file has no list of scenery files.');
+  const result: Draft['files'] = {};
+  let total = 0;
+  for (const [name, file] of Object.entries(files)) {
+    if (!fileName.test(name) || typeof file?.text !== 'string') throw Error('Unknown scenery file ' + plain(name));
+    total += file.text.length;
+    result[name] = { text: file.text, revision: Number(file.revision) || 1 };
+  }
+  if (total > limits.total || Object.keys(result).length > limits.files)
+    throw Error('This layout has too much scenery code.');
+  return result;
+}
+
 // Check a draft from a file or the server before anything uses it.
 export function readDraft(value: unknown): Draft {
   if (!isObject(value) || value.format !== draftFormat) throw Error('This is not a Layout Yard layout.');
   const { files, sounds, ...rest } = value as unknown as Draft;
-  if (!isObject(files)) throw Error('This layout file has no list of scenery files.');
   const draft = plainDeep(rest) as Draft;
+  draft.files = readFiles(files);
   if (typeof draft.id !== 'string' || !draftId.test(draft.id)) throw Error('This layout file has no valid name.');
   draft.title = text(draft.title, 80)?.trim() || 'Untitled layout';
   draft.revision = Number.isInteger(draft.revision) ? draft.revision : 1;
@@ -205,29 +248,19 @@ export function readDraft(value: unknown): Draft {
   draft.setting = readSetting(draft.setting);
   draft.latest = text(draft.latest, 160);
   if (!draft.latest) delete draft.latest;
-  draft.files = {};
   if (sounds !== undefined) draft.sounds = readRecordings(sounds);
-  let total = 0;
-  for (const [name, file] of Object.entries(files)) {
-    if (!fileName.test(name) || typeof file?.text !== 'string') throw Error('Unknown scenery file ' + plain(name));
-    total += file.text.length;
-    draft.files[name] = { text: file.text, revision: Number(file.revision) || 1 };
-  }
-  if (total > limits.total || Object.keys(draft.files).length > limits.files)
-    throw Error('This layout has too much scenery code.');
   if (draft.track) {
     const { track } = draft;
-    if (!isObject(track) || !Number.isInteger(track.revision) || !soundPlan(track.plan))
-      throw Error('The track in this layout file is damaged.');
-    track.places = objects(track.places, 40).filter(
-      (p) => /^[a-z][\w-]{0,40}$/.test(String(p.id)) && [p.x, p.z, p.height, p.degrees, p.length].every(Number.isFinite),
-    );
-    for (const p of track.places) p.name = text(p.name, 60) ?? p.id;
+    try {
+      if (!isObject(track) || !Number.isInteger(track.revision) || !soundPlan(track.plan)) throw Error();
+      track.places = readPlaces(track.places, track.plan);
+      compose(draft);
+    } catch (cause) {
+      throw Error('The track in this layout file is damaged. Try another copy.', { cause });
+    }
     track.crossings = objects(track.crossings, 40).filter((c) => [c.x, c.z, c.clear].every(Number.isFinite));
     for (const c of track.crossings) [c.over, c.under] = [text(c.over, 60) ?? '', text(c.under, 60) ?? ''];
     track.findings = objects(track.findings, 100).filter((f) => typeof f.text === 'string');
-    // Compiling the plan proves that every piece, joint and route in it exists.
-    compose(draft);
   }
   return draft;
 }

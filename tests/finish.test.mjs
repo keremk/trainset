@@ -12,7 +12,8 @@ import {
   validPaint,
 } from '../src/railway/finish.ts';
 import { presetsFor } from '../src/railway/presets.ts';
-import { copyItem, initialLayout, original, Workshop } from '../src/railway/layout.ts';
+import { copyItem, initialLayout, original, readTrains, startingTable, Workshop } from '../src/railway/layout.ts';
+import { projects } from '../src/railway/projects.ts';
 import { Creations } from '../src/catalog/creations.ts';
 
 const here = { set: 'falkenried', home: 'falkenried' };
@@ -206,13 +207,15 @@ test('presets keep identifying details and produce ordinary, validated, independ
   }
 });
 
-test('old saves still load, invalid paint or unsuitable weather fails safely without overwriting storage', () => {
+test('unusable saved paint is ignored independently, without weakening checks for new edits', () => {
   const base = initialLayout(),
     storage = memory();
   base.trains[0].cars[1].weather = 46;
   storage.setItem('', JSON.stringify(base));
   assert.deepEqual(new Workshop(base, storage).current, base);
   for (const change of [
+    { number: 'Longer than twelve' },
+    { color: -1 },
     { paints: [] },
     { paints: null },
     { patina: 'Moss' },
@@ -228,9 +231,73 @@ test('old saves still load, invalid paint or unsuitable weather fails safely wit
     const raw = JSON.stringify(save);
     storage.setItem('', raw);
     const app = new Workshop(base, storage);
-    assert.match(app.warning, /Could not load/);
-    app.commit({ type: 'remove', id: 'car-2' });
-    assert.equal(storage.getItem(), raw);
+    assert.equal(app.warning, '');
+    assert.equal(storage.getItem(), raw, 'Opening a save must not rewrite it');
+    const wagon = app.current.trains[0].cars[1];
+    assert.ok(validPaint(wagon));
+    if (change.number) assert.equal(wagon.number, change.number.slice(0, 12));
+    if (change.color) assert.equal(wagon.color, original(wagon.model).color);
+    assert.equal(wagon.weather, change.patina ? 0 : 46);
+    assert.throws(() => app.commit({ type: 'finish', id: wagon.id, item: save.trains[0].cars[1] }));
+    app.commit({ type: 'remove', id: 'car-3' });
+    assert.deepEqual(JSON.parse(storage.getItem()).trains[0].cars[1], save.trains[0].cars[1]);
   }
   assert.equal(validPaint({ ...original('master'), paints: { skin: { sheen: 'Gloss' } } }), false);
+});
+
+test('unfamiliar weather and paint layers survive unrelated edits, undo and reload', () => {
+  const base = initialLayout(), storage = memory(), saved = structuredClone(base);
+  const wagon = saved.trains[0].cars[1];
+  Object.assign(wagon, {
+    color: 0x3271ab, number: 'Old 53', patina: 'Layered rust', weather: 60,
+    paints: {
+      trim: { color: 0x991133, sheen: 'Satin', layers: [{ rust: 25 }, { dust: 5 }] },
+      body: { sheen: 'Pearl' }, newRegion: { color: 0x112233 },
+    },
+  });
+  const raw = JSON.stringify(saved);
+  storage.setItem('', raw);
+  const app = new Workshop(base, storage);
+  assert.equal(app.warning, '');
+  const shown = app.current.trains[0].cars[1];
+  assert.equal(shown.color, wagon.color);
+  assert.equal(shown.number, wagon.number);
+  assert.equal(shown.patina, undefined);
+  assert.equal(shown.weather, 0);
+  assert.deepEqual(shown.paints, { trim: { color: 0x991133, sheen: 'Satin' } });
+  assert.equal(storage.getItem(), raw);
+  const rules = projects.falkenried.rules;
+  assert.equal(readTrains(raw, base, rules)[0].cars[1].number, wagon.number);
+  assert.equal(startingTable(saved, rules).trains[0].cars[1].number, wagon.number);
+  app.commit({ type: 'turn', id: wagon.id });
+  assert.deepEqual(JSON.parse(storage.getItem()).trains[0].cars[1], { ...wagon, turned: true });
+  const reopened = new Workshop(base, storage);
+  reopened.commit({ type: 'finish', id: wagon.id, item: { ...original('tank'), weather: 32, patina: 'Rust' } });
+  assert.equal(JSON.parse(storage.getItem()).trains[0].cars[1].patina, 'Rust');
+  reopened.undo();
+  assert.deepEqual(JSON.parse(storage.getItem()).trains[0].cars[1], { ...wagon, turned: true });
+  reopened.redo();
+  assert.equal(new Workshop(base, storage).current.trains[0].cars[1].weather, 32);
+});
+
+test('scenery and My creations keep supported paint when individual options change', () => {
+  const base = initialLayout([{ ...original('house'), id: 'house-1', pose }]);
+  const storage = memory(), saved = structuredClone(base);
+  const house = saved.scenery[0];
+  Object.assign(house, {
+    weather: 37, patina: 'Moss',
+    paints: { roof: { color: 0x4f619b, sheen: 'Pearl' }, trim: { sheen: 'Gloss', color: -1 } },
+  });
+  storage.setItem('', JSON.stringify(saved));
+  const app = new Workshop(base, storage);
+  assert.equal(app.warning, '');
+  const expected = { roof: { color: 0x4f619b }, trim: { sheen: 'Gloss' } };
+  assert.deepEqual(app.current.scenery[0].paints, expected);
+  assert.equal(app.current.scenery[0].weather, 37);
+  assert.equal(app.current.scenery[0].patina, 'Moss');
+  app.commit({ type: 'relocate', id: house.id, pose: { ...pose, x: 8 } });
+  assert.deepEqual(JSON.parse(storage.getItem()).scenery[0], { ...house, pose: { ...pose, x: 8 } });
+  const shelf = new Creations(memory());
+  shelf.save(house, 'Blue roof', here);
+  assert.deepEqual(shelf.list(here)[0].paints, expected);
 });

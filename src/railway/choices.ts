@@ -4,6 +4,7 @@ import { catalog, modelIds, type ModelId } from './catalog.ts';
 import { figures } from './figures.ts';
 import { original, type Copy, type Item } from './layout.ts';
 import { creations } from '../catalog/creations.ts';
+import type { LayoutModels } from '../catalog/layout-models.ts';
 
 export type Choice = Copy & { name: string };
 
@@ -36,7 +37,8 @@ export function choiceList(office: Workshop, models?: readonly ModelId[]) {
 }
 
 // The models of this layout, each once
-export const layoutChoices = (office: Workshop, own: { has: (id: string) => boolean }) => choiceList(office).filter((c) => own.has(c.id));
+export const layoutChoices = (office: Workshop, own: LayoutModels) =>
+  [...choiceList(office).filter((c) => own.has(c.id)), ...own.paintFor(office.base)];
 
 export function modelDescription(item: Item) {
   const style = styleOf(item);

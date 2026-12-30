@@ -30,7 +30,9 @@ export async function importOwn(file: File, say: Say) {
     const finished = !draft || (draft.track && draft.approved === draft.track.revision && Object.keys(draft.files).length);
     location.assign(layoutUrl(id, finished ? 'run' : 'track'));
   } catch (e) {
-    say((e as Error).message);
+    // Keep browser and parser diagnostics out of the message shown to the player.
+    if (e instanceof Error && e.name === 'Error') say(e.message);
+    else say('We couldn’t read this layout. Try downloading it again.');
   }
 }
 

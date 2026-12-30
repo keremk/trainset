@@ -2,7 +2,7 @@ import { catalog, isEngine, isVehicle, originalTrain, type ModelId, type Vehicle
 import { figures } from './figures.ts';
 import { board, gap, length, scale } from './line.ts';
 import { drafted } from '../catalog/sets.ts';
-import { validPaint, isColor, type Paints, type Patina } from './finish.ts';
+import { paintForStorage, readPaint, validFinish, type Paints, type Patina } from './finish.ts';
 
 export interface Finish {
   color: number;
@@ -120,21 +120,15 @@ export type Edit =
 
 export const storageKey = 'falkenried.layout.v1';
 
-function validFinish(c: Copy) {
+const itemId = (id: string) => typeof id === 'string' && /^[a-z]+-[1-9]\d{0,14}$/.test(id);
+function validCopy(c: Copy) {
   return (
     c &&
-    typeof c.id === 'string' &&
-    /^[a-z]+-[1-9]\d{0,14}$/.test(c.id) &&
+    itemId(c.id) &&
     typeof c.model === 'string' &&
     Object.hasOwn(catalog, c.model) &&
-    isColor(c.color) &&
     (c.style === undefined || typeof c.style === 'string') &&
-    validPaint(c) &&
-    Number.isInteger(c.weather) &&
-    c.weather >= 0 &&
-    c.weather <= 100 &&
-    typeof c.number === 'string' &&
-    c.number.length <= 12
+    validFinish(c)
   );
 }
 
@@ -170,10 +164,11 @@ const defaultRules: LayoutRules = {
   loop: true,
   tracks: { station: { length, closed: true, share: 'main', loop: length } },
 };
+const finitePose = (p: Pose) => [p.x, p.y, p.z, p.yaw].every(Number.isFinite);
 function validPose(p: Pose | undefined, rules: LayoutRules) {
   return (
     p &&
-    [p.x, p.y, p.z, p.yaw].every(Number.isFinite) &&
+    finitePose(p) &&
     Math.abs(p.x) < rules.x &&
     Math.abs(p.z) < rules.z &&
     p.y >= -9 &&
@@ -209,6 +204,36 @@ interface Earlier {
   scenery: Copy[];
   variants?: Variant[];
 }
+
+function validTrains(trains: readonly Formation[]) {
+  return Array.isArray(trains) && trains.length > 0 &&
+    trains.every((t) => t && itemId(t.id) && t.id.startsWith('train-') && Array.isArray(t.cars) && t.cars.length) &&
+    new Set(trains.map((t) => t.id)).size === trains.length;
+}
+const validStand = (s: Stand) => s && typeof s.on === 'string' && Number.isFinite(s.front) && (s.facing === 1 || s.facing === -1);
+
+// Before scenery has been built we don't know all the models. Check what the catalog and
+// reconciliation need first. Workshop will check the finishes and the fit on this particular table.
+export function readTable(text: string, baseline = false): Layout | Earlier {
+  const data: Layout | Earlier = JSON.parse(text);
+  const trains = isEarlier(data) ? [{ id: 'train-1', cars: data.train }] : data.trains;
+  const seen = new Set<string>();
+  const valid = (c: Copy) => {
+    if (!c || !itemId(c.id) || seen.has(c.id) || typeof c.model !== 'string' || !c.model) return false;
+    seen.add(c.id);
+    return c.pose === undefined || (c.pose && finitePose(c.pose));
+  };
+  if (
+    (!baseline && !isEarlier(data) && data.version !== 3) ||
+    !validTrains(trains) || !Array.isArray(data.scenery) ||
+    !trains.every(({ cars, stand }) =>
+      (stand === undefined || validStand(stand)) && cars.every((c) => valid(c) && c.id.startsWith('car-'))
+    ) ||
+    !data.scenery.every(valid)
+  ) throw Error('Could not read the changes to this layout.');
+  return data;
+}
+
 // Numbers for cars that are not taken yet
 function renumber(trains: readonly Formation[], taken: readonly Copy[]) {
   let free = Math.max(0, ...taken.map((c) => Number(c?.id?.slice(4)) || 0)) + 1;
@@ -225,13 +250,13 @@ export const isEarlier = (saved: unknown): saved is Earlier => !!saved && typeof
 export function variantsIn(text: string | null | undefined, rules: Pick<LayoutRules, 'set'>): Variant[] {
   try {
     const saved: unknown = JSON.parse(readSave(text ?? '', rules));
-    return isEarlier(saved) && Array.isArray(saved.variants) ? saved.variants.filter(validVariant) : [];
+    return isEarlier(saved) && Array.isArray(saved.variants) ? saved.variants.map(readPaint).filter(validVariant) : [];
   } catch {
     return [];
   }
 }
 export const validVariant = (v: Variant) =>
-  validFinish(v) && v.pose === undefined && v.id.startsWith('variant-') && typeof v.name === 'string' && !!v.name.trim() && v.name.length <= 32;
+  validCopy(v) && v.pose === undefined && v.id.startsWith('variant-') && typeof v.name === 'string' && !!v.name.trim() && v.name.length <= 32;
 
 // Before placement, saves held only the finishes of the fixed objects. Join them
 // by ID to the original positions, including any subsequently catalogued model.
@@ -258,19 +283,15 @@ function migrate(saved: Layout | Earlier, base: Layout): Layout {
 
 function checkTrains(trains: readonly Formation[], base: Layout, rules: LayoutRules) {
   const shared = new Map<string, { loop: number; length: number; count: number }>();
+  const main = Object.values(rules.tracks)[0], first = base.trains.find((t) => !t.stand)?.id;
   for (const { id, cars, stand } of trains) {
     if (cars.some((c) => c.pose !== undefined || !c.id.startsWith('car-') || !isVehicle(c.model) || ![undefined, true].includes(c.turned)))
       throw Error('A train is made of locomotives and wagons only.');
-    const size = trainLength(cars),
-      main = Object.values(rules.tracks)[0],
-      rails = stand ? Object.hasOwn(rules.tracks, stand.on) && rules.tracks[stand.on] : main;
-    if (
-      !rails ||
-      (stand
-        ? !Number.isFinite(stand.front) || (stand.facing !== 1 && stand.facing !== -1)
-        : id !== base.trains.find((t) => !t.stand)?.id)
-    )
-      throw Error('This train has no place on the track.');
+    const rails = stand
+      ? validStand(stand) && Object.hasOwn(rules.tracks, stand.on) && rules.tracks[stand.on]
+      : id === first && main;
+    if (!rails) throw Error('This train has no place on the track.');
+    const size = trainLength(cars);
     if (rails.share === main.share && size + gap > rules.length)
       throw Error(
         rules.loop
@@ -289,19 +310,13 @@ function checkTrains(trains: readonly Formation[], base: Layout, rules: LayoutRu
 }
 
 export function check(data: Layout, base: Layout, rules: LayoutRules): void {
-  if (
-    !data ||
-    data.version !== 3 ||
-    !Array.isArray(data.trains) ||
-    !Array.isArray(data.scenery) ||
-    !data.trains.length ||
-    !data.trains.every((t) => t && typeof t.id === 'string' && /^train-[1-9]\d{0,14}$/.test(t.id) && Array.isArray(t.cars) && t.cars.length) ||
-    new Set(data.trains.map((t) => t.id)).size !== data.trains.length
-  )
+  if (!data || data.version !== 3 || !validTrains(data.trains) || !Array.isArray(data.scenery))
     throw Error('Invalid layout.');
   const all: Copy[] = [...allCars(data), ...data.scenery];
+  const originals = new Map(base.scenery.map((c) => [c.id, c]));
+  const present = new Set(data.scenery.map((c) => c?.id));
   if (
-    !all.every(validFinish) ||
+    !all.every(validCopy) ||
     new Set(all.map((c) => c.id)).size !== all.length ||
     all.some(
       (c) =>
@@ -309,10 +324,10 @@ export function check(data: Layout, base: Layout, rules: LayoutRules): void {
         !(
           Object.hasOwn(figures, c.style) && figures[c.style as keyof typeof figures].model === c.model
         ) &&
-        !base.scenery.some((s) => s.id === c.style && s.model === c.model),
+        originals.get(c.style)?.model !== c.model,
     ) ||
     data.scenery.some((c) => {
-      const fixed = base.scenery.find((s) => s.id === c.id);
+      const fixed = originals.get(c.id);
       if (fixed && !fixed.pose) return c.model !== fixed.model || c.pose !== undefined;
       return (
         isVehicle(c.model) ||
@@ -320,10 +335,38 @@ export function check(data: Layout, base: Layout, rules: LayoutRules): void {
         (fixed ? c.model !== fixed.model || c.style !== fixed.style : !c.id.startsWith('piece-'))
       );
     }) ||
-    base.scenery.some((c) => !c.pose && !data.scenery.some((s) => s.id === c.id))
+    base.scenery.some((c) => !c.pose && !present.has(c.id))
   )
     throw Error('Invalid saved model.');
   checkTrains(data.trains, base, rules);
+}
+
+function withFinishes(layout: Layout, convert: <T extends Copy>(item: T) => T): Layout {
+  return {
+    ...layout,
+    trains: layout.trains.map((train) => ({ ...train, cars: train.cars.map(convert) })),
+    scenery: layout.scenery.map(convert),
+  };
+}
+
+// Read an existing table with today's paint options. New edits still go through check directly.
+export function checkedSave(data: Layout, base: Layout, rules: LayoutRules) {
+  const shown = withFinishes(data, readPaint);
+  check(shown, base, rules);
+  return shown;
+}
+
+// The frozen starting table of a copy is optional. Treat an unreadable one just like an older
+// copy without a snapshot, including when it was saved by an earlier version of the importer.
+export function startingTable(start: Pick<Layout, 'trains' | 'scenery'> | undefined, rules: LayoutRules): Layout | undefined {
+  if (!start) return;
+  const { trains, scenery } = start;
+  const layout: Layout = { version: 3, trains, scenery };
+  try {
+    return checkedSave(layout, layout, rules);
+  } catch {
+    // The starter will supply the original table.
+  }
 }
 
 // A bare track view can restore the trains without loading scenery models or
@@ -333,8 +376,7 @@ export function readTrains(data: string | null, base: Layout, rules: LayoutRules
   try {
     const saved: Layout | Earlier = JSON.parse(readSave(data, rules)),
       { trains } = without({ ...(isEarlier(saved) ? widen(saved, base) : saved), scenery: base.scenery });
-    check({ ...base, trains }, base, rules);
-    return trains;
+    return checkedSave({ ...base, trains }, base, rules).trains;
   } catch {
     return base.trains;
   }
@@ -529,9 +571,9 @@ export class Workshop {
       const saved = storage?.getItem(rules.key);
       if (saved) {
         const all = migrate(JSON.parse(readSave(saved, rules)), base),
-          data = without(all);
-        check(data, base, rules);
-        if (data !== all) this.warning = 'Some models belonged to a layout that is gone. They were left out.';
+          kept = without(all),
+          data = checkedSave(kept, base, rules);
+        if (kept !== all) this.warning = 'Some models belonged to a layout that is gone. They were left out.';
         // Original scenery has hand-fitted foundations. Validate user placements
         // against the same survey used for previews, including other saved copies.
         if (validateSite)
@@ -564,7 +606,7 @@ export class Workshop {
   private open(layout: Layout) {
     this.current = layout;
     try {
-      this.storage?.setItem(this.rules.key, JSON.stringify(layout));
+      this.storage?.setItem(this.rules.key, JSON.stringify(withFinishes(layout, paintForStorage)));
     } catch {
       this.warning = 'Browser storage is full or unavailable. Changes last for this session.';
     }

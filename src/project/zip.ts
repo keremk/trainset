@@ -2,7 +2,7 @@
 // (https://developer.mozilla.org/en-US/docs/Web/API/CompressionStream), but it has nothing for the
 // zip format around it. Section 4.3 of https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT
 // describes that.
-const marks = { file: 0x04034b50, entry: 0x02014b50, end: 0x06054b50 };
+const marks = { descriptor: 0x08074b50, file: 0x04034b50, entry: 0x02014b50, end: 0x06054b50 };
 const utf8 = 1 << 11,
   deflated = 8;
 
@@ -57,40 +57,66 @@ export async function zip(name: string, text: string) {
 
 export const isZip = (data: Uint8Array) => data[0] === 0x50 && data[1] === 0x4b;
 
-// The first text file with this ending. The zip may have been packed again by another program,
-// with folders and files of its own.
+// Allow folders and unrelated files when a zip has been repacked. Don't choose between layouts
+// by archive order. Read the directory before spending any time expanding the selected file.
 export async function unzip(data: Uint8Array<ArrayBuffer>, ending: string, limit: number) {
+  const many = Error('This zip has several layouts. Unzip it and choose the layout you want.');
+  const unsupported = Error('This zip uses a format we can’t open. Unzip it and choose the layout file inside.');
   try {
     const view = new DataView(data.buffer, data.byteOffset, data.length);
     const short = (at: number) => view.getUint16(at, true),
       long = (at: number) => view.getUint32(at, true);
     // Only a comment can come after the end mark.
     let end = data.length - 22;
-    while (long(end) !== marks.end) end--;
-    let at = long(end + 16);
+    const first = Math.max(0, end - 65535);
+    while (end >= first && (long(end) !== marks.end || end + 22 + short(end + 20) !== data.length)) end--;
+    if (end < first) throw Error('Missing directory');
+    if (long(end + 4) || short(end + 8) !== short(end + 10)) throw unsupported;
+    const directory = long(end + 16);
+    if (directory + long(end + 12) !== end) throw Error('Wrong directory size');
+    let at = directory, selected: number | undefined;
+    const decoder = new TextDecoder();
     for (let left = short(end + 10); left; left--) {
-      if (long(at) !== marks.entry) throw Error('No entry');
-      const [method, check, packed, size, title, from] = [
-        short(at + 10),
-        long(at + 16),
-        long(at + 20),
-        long(at + 24),
-        short(at + 28),
-        long(at + 42),
-      ];
-      const name = new TextDecoder().decode(data.subarray(at + 46, at + 46 + title));
-      at += 46 + title + short(at + 30) + short(at + 32);
-      // macOS adds a second, hidden file for each one.
-      if (!name.endsWith(ending) || name.startsWith('__MACOSX/')) continue;
-      if (size > limit) throw Error('Too large');
-      const start = from + 30 + short(from + 26) + short(from + 28),
-        raw = data.subarray(start, start + packed);
-      const out = method === deflated ? await expand(raw, size) : raw;
-      if (out.length !== size || checksum(out) !== check) throw Error('Wrong checksum');
-      return new TextDecoder().decode(out);
+      if (at + 46 > end || long(at) !== marks.entry) throw Error('No entry');
+      const title = short(at + 28), next = at + 46 + title + short(at + 30) + short(at + 32);
+      if (next > end) throw Error('Incomplete entry');
+      const name = decoder.decode(data.subarray(at + 46, at + 46 + title));
+      if (name.endsWith(ending) && !name.startsWith('__MACOSX/') && !/(^|\/)\._/.test(name)) {
+        if (selected !== undefined) throw many;
+        selected = at;
+      }
+      at = next;
     }
+    if (at !== end) throw Error('Incomplete file list');
+    if (selected === undefined) return;
+    at = selected;
+    const flags = short(at + 8), method = short(at + 10), check = long(at + 16),
+      packed = long(at + 20), size = long(at + 24), title = short(at + 28), from = long(at + 42);
+    if (flags & 0x41 || (method !== 0 && method !== deflated) || short(at + 34)) throw unsupported;
+    if (size > limit || (method === 0 && packed !== size)) throw Error('Wrong size');
+    if (from + 30 > directory || long(from) !== marks.file || short(from + 6) !== flags ||
+        short(from + 8) !== method || short(from + 26) !== title) throw Error('Wrong file header');
+    const start = from + 30 + title + short(from + 28);
+    if (start + packed > directory ||
+        !data.subarray(at + 46, at + 46 + title).every((b, i) => b === data[from + 30 + i])) throw Error('Wrong file');
+    // Streaming writers may leave these fields empty and put them after the data instead.
+    for (const offset of [14, 18, 22]) {
+      const local = long(from + offset);
+      if (local !== long(at + offset + 2) && !(flags & 8 && local === 0)) throw Error('Conflicting headers');
+    }
+    if (flags & 8) {
+      // Both forms of the data descriptor are common, with and without a signature.
+      const after = start + packed;
+      const matches = (i: number) => i + 12 <= directory && long(i) === check && long(i + 4) === packed && long(i + 8) === size;
+      if (!matches(after) && !(long(after) === marks.descriptor && matches(after + 4))) throw Error('Wrong data descriptor');
+    }
+    const raw = data.subarray(start, start + packed);
+    const out = method === deflated ? await expand(raw, size) : raw;
+    if (out.length !== size || checksum(out) !== check) throw Error('Wrong checksum');
+    return decoder.decode(out);
   } catch (cause) {
-    throw Error('This zip file is damaged.', { cause });
+    if (cause === many || cause === unsupported) throw cause;
+    throw Error('This zip file looks damaged. Try downloading it again.', { cause });
   }
 }
 // Stop as soon as there is more than the zip promised, before it fills the memory.

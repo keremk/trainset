@@ -4,9 +4,11 @@
 import { creations } from '../catalog/creations.ts';
 import { LayoutModels } from '../catalog/layout-models.ts';
 import { drafted } from '../catalog/sets.ts';
-import { variantsIn, type Layout, type LayoutRules } from '../railway/layout.ts';
-import { projects, starters } from '../railway/projects.ts';
-import { plain, plainDeep, saveName } from './draft.ts';
+import { catalog, isVehicle } from '../railway/catalog.ts';
+import { startingTable, variantsIn, type Layout, type LayoutRules } from '../railway/layout.ts';
+import { open, projects, starters } from '../railway/projects.ts';
+import { isObject, limits, plain, plainDeep, readPlaces, saveName, soundPlan } from './draft.ts';
+import { themeWithDefaults } from './theme.ts';
 import type { Project } from './format.ts';
 import { add, copyId, list, type Kept } from './store.ts';
 
@@ -168,18 +170,53 @@ export async function adoptEdits(storage: Storage) {
 
 // ---- Files
 
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-// Whatever the starter also has must be the same kind of value.
-function alike(value: unknown, model: unknown): boolean {
-  if (model === undefined || value === undefined) return true;
-  if (Array.isArray(model)) return Array.isArray(value) && value.length < 5000 && value.every((v, i) => alike(v, model[i]));
-  if (isObject(model)) return isObject(value) && Object.keys(value).every((key) => !Object.hasOwn(model, key) || alike(value[key], model[key]));
-  return typeof value === typeof model;
+// Fill in settings added since a copy was made. Lists (shots, trains, etc.) belong to
+// the copy, so never merge them by their position in today's starter.
+function withDefaults<T>(value: T, model: T): T {
+  if (Array.isArray(model)) {
+    if (!Array.isArray(value)) return model;
+    // Vectors and color tuples are passed straight to the renderer.
+    if (typeof model[0] === 'number' && (value.length !== model.length || !value.every(Number.isFinite))) return model;
+    return value;
+  }
+  if (!isObject(model)) return typeof value === typeof model ? value : model;
+  if (!isObject(value)) return model;
+  return { ...value, ...Object.fromEntries(Object.entries(model).map(([k, v]) => [k, withDefaults(value[k], v)])) };
 }
+function settingsOf(checked: Project, { track: _, theme, ...defaults }: Project): Project {
+  const loaded: Project = {
+    ...withDefaults(checked, defaults),
+    track: checked.track,
+    theme: themeWithDefaults(checked.theme, theme),
+  };
+  // Drop only unusable views, trains and suggestions. A copy can still have more or fewer
+  // than the starter it was made from.
+  const vector = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+  const { cameras, shade } = loaded.look;
+  const shots = cameras.shots.filter((shot) => shot && typeof shot.id === 'string' && typeof shot.name === 'string' &&
+    vector(shot.target) && (vector(shot.from) || vector(shot.offset)));
+  const shape = checked.look?.shade?.shape ?? shade.shape;
+  loaded.look = {
+    ...loaded.look,
+    cameras: { ...cameras, shots: shots.length || !cameras.shots.length ? shots : defaults.look.cameras.shots },
+    shade: Array.isArray(shape) && (
+      (shape.length === 4 && shape.every(Number.isFinite)) ||
+      (shape.length >= 3 && shape.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)))
+    ) ? { ...shade, shape } : defaults.look.shade,
+  };
+  const service = (list: Project['service'] | undefined) =>
+    Array.isArray(list) && list.length && list.every((id: Project['service'][number]) => typeof id === 'string' && Object.hasOwn(catalog, id) && isVehicle(id));
+  if (!service(loaded.service)) loaded.service = defaults.service;
+  if (loaded.visitor && !service(loaded.visitor.service)) delete loaded.visitor;
+  if (loaded.others) loaded.others = Array.isArray(loaded.others) ? loaded.others.filter((o) => o && (!o.service || service(o.service))) : [];
+  if (loaded.suggestions) loaded.suggestions = Array.isArray(loaded.suggestions) ? loaded.suggestions.filter((v) => typeof v?.name === 'string') : [];
+  return loaded;
+}
+
 const landFile = /^(landscape|land\/[a-z][a-z\d-]{0,39})\.js$/;
 // Check a copy from a file before anything uses it.
 export function readCopy(value: unknown): Copied {
-  const damaged = Error('This layout file is damaged.');
+  const damaged = Error('This layout file looks damaged. Try another copy.');
   if (!isObject(value)) throw damaged;
   const { from, title, project, start } = value as unknown as Copied;
   if (typeof from !== 'string' || !Object.hasOwn(starters, from) || !isObject(project) || !isObject(project.scene)) throw damaged;
@@ -190,20 +227,42 @@ export function readCopy(value: unknown): Copied {
   if (scene.kind === 'made' && !isObject(files)) throw damaged;
   if (files) {
     const all = Object.entries(files);
-    if (!files['landscape.js'] || all.length > 100 || all.some(([name, text]) => !landFile.test(name) || typeof text !== 'string') || all.reduce((n, [, text]) => n + text.length, 0) > 1_500_000)
+    if (!files['landscape.js'] || all.length > limits.files ||
+        all.some(([name, text]) => !landFile.test(name) || typeof text !== 'string') ||
+        all.reduce((n, [, text]) => n + text.length, 0) > limits.total)
       throw damaged;
   }
-  const { files: _, ...place } = scene as { files?: unknown },
-    checked = plainDeep({ ...rest, scene: place }) as unknown as Project;
-  if (!alike(checked, { ...model, line: undefined, rules: undefined }) || !Object.values(checked.theme ?? {}).every((color) => /^#[\da-f]{3,8}$/i.test(color))) throw damaged;
-  const items = start && plainDeep(start);
-  if (items && !(Array.isArray(items.trains) && items.trains.length && Array.isArray(items.scenery))) throw damaged;
+  const { files: _, ...place } = scene as { files?: unknown };
+  const checked = plainDeep({ ...rest, scene: place }) as unknown as Project;
+  const defaults = strip(model);
+  const loaded = settingsOf(checked, defaults);
+  if (loaded.scene.kind === 'made') loaded.scene = { ...loaded.scene, files };
+  let rules: LayoutRules;
+  try {
+    const { track } = loaded;
+    if (track.system === 'drawn') {
+      if (model.track.system !== 'drawn' || typeof track.title !== 'string') throw damaged;
+    } else {
+      if (!soundPlan(track, true)) throw damaged;
+      if (loaded.scene.kind === 'made') loaded.scene.places = readPlaces(loaded.scene.places, track);
+    }
+    rules = open({ ...loaded, from }).rules;
+  } catch (cause) {
+    throw Error('The track in this layout file is damaged. Try another copy.', { cause });
+  }
+  let items: Copied['start'];
+  try {
+    const saved = plainDeep(start);
+    // Keep the original finish for re-export. The running game reads the displayable parts.
+    if (startingTable(saved, rules)) items = saved;
+  } catch {
+    // An older copy can also open without a starting table.
+  }
   return {
     from,
     title: (typeof title === 'string' && plain(title.slice(0, 80)).trim()) || 'My ' + model.title,
-    // Everything that this version of the app needs and the file doesn't have comes from the starter.
-    project: { ...strip(model), ...checked, scene: { ...checked.scene, ...(files ? { files } : {}) } as Project['scene'] },
-    ...(items ? { start: items } : {}),
+    project: loaded,
+    ...(items ? { start: { trains: items.trains, scenery: items.scenery } } : {}),
   };
 }
 const strip = ({ line: _, rules: __, ...project }: (typeof projects)[string]): Project => project;

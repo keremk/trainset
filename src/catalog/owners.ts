@@ -2,7 +2,7 @@
 // They stay in this browser, next to the layout they belong to.
 import type { ModelInfo } from '../box/wire.ts';
 import type { Draft } from '../project/draft.ts';
-import { keep, list, load, type Kept } from '../project/store.ts';
+import { keep, list, load, previousScenery, type Kept } from '../project/store.ts';
 import { enlist } from '../railway/catalog.ts';
 import { validName } from './info.ts';
 import { ownerFiles, ownerSets } from './sets.ts';
@@ -14,17 +14,20 @@ export interface Measured {
 }
 // The version that last worked, or the one the owner has agreed to
 function source({ draft, working }: Kept): { revision: number; files: Draft['files'] } | undefined {
-  if (working) return working;
-  if (draft?.track && draft.approved === draft.track.revision) return draft;
+  if (draft?.track && draft.approved === draft.track.revision) return previousScenery({ draft, working }) ?? draft;
 }
 const texts = (files: Draft['files']) => Object.fromEntries(Object.entries(files).map(([name, { text }]) => [name, text]));
 const modelsIn = (files: Draft['files']) => Object.keys(files).filter((name) => name.startsWith('models/'));
 
-function add({ id, draft }: Kept, { facts }: Measured) {
+function add({ id, draft }: Kept, { facts, revision }: Measured, files: Draft['files']) {
   let any = false;
   for (const [name, info] of Object.entries(facts))
     try {
-      if (validName.test(name)) enlist(id + '/' + name, info, 'Made for ' + draft!.title);
+      // A newer layout revision can be just a whistle or a title change. Keep unchanged
+      // models available while opening other saves, before the background measurement.
+      const file = files['models/' + name + '.js'];
+      if (!validName.test(name) || !file || file.revision > revision) continue;
+      enlist(id + '/' + name, info, 'Made for ' + draft!.title);
       any = true;
     } catch (e) {
       console.warn('Left out ' + name, e);
@@ -45,7 +48,7 @@ export async function enlistOwners(open?: string): Promise<(changed: () => void)
         files = now && source(now)?.files;
       return files ? texts(files) : {};
     });
-    if (kept.models) add(kept, kept.models);
+    if (kept.models && kept.models.revision <= from.revision) add(kept, kept.models, from.files);
     if (kept.models?.revision !== from.revision) late.push(id);
   }
   return async (changed) => {
@@ -57,7 +60,7 @@ export async function enlistOwners(open?: string): Promise<(changed: () => void)
       if (!models) continue;
       const measured = { revision: from.revision, facts: models };
       await keep({ id, models: measured }, { create: false }).catch(console.warn);
-      add(kept, measured);
+      add(kept, measured, from.files);
       changed();
     }
   };

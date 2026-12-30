@@ -1,7 +1,7 @@
 // The owner changes a layout in Build while an AI model goes on designing it. A new version
 // of the scenery must keep what the owner did, and still bring everything that is new.
 import type { Copy, Formation, Layout, LayoutRules, Pose } from '../railway/layout.ts';
-import { check, isEarlier, readSave, sameSpot, widen } from '../railway/layout.ts';
+import { checkedSave, isEarlier, readSave, readTable, sameSpot, widen } from '../railway/layout.ts';
 import { catalog } from '../railway/catalog.ts';
 import { footprint, overlaps, type Plots } from '../world/plots.ts';
 
@@ -102,7 +102,7 @@ export function merge(
   for (const item of saved.scenery)
     if (item.id.startsWith('piece-') && known(item.model)) loose.push(item);
   for (const item of loose) {
-    const others = [...scenery, ...loose.filter((o) => o !== item && !scenery.includes(o) && o.id > item.id)];
+    const others = [...scenery, ...loose.filter((o) => o.id > item.id)];
     const pose = settle(item, others);
     if (pose) scenery.push({ ...item, pose });
     else {
@@ -120,7 +120,7 @@ export function merge(
   for (;; trains.pop()) {
     const layout: Layout = { version: 3, trains, scenery };
     try {
-      check({ ...layout, scenery: base.scenery }, base, rules);
+      checkedSave({ ...layout, scenery: base.scenery }, base, rules);
       return layout;
     } catch (e) {
       if (trains.length < 2) return { ...layout, trains: base.trains };
@@ -146,23 +146,25 @@ export function reconcile(
     noted = read(name),
     saved = read(rules.key),
     before = noted ?? (always && saved ? JSON.stringify({ trains: base.trains, scenery: base.scenery.filter(always) }) : null);
+  // The first releases had one train that could be changed.
+  const read3 = (text: string, baseline = false): Layout => {
+    const data = readTable(text, baseline);
+    return isEarlier(data) ? widen(data, base) : data;
+  };
+  let earlier: Layout | undefined;
   if (before)
     try {
-      align(base.scenery, JSON.parse(before).scenery);
+      earlier = read3(before, true);
+      align(base.scenery, earlier.scenery);
     } catch (e) {
       console.warn('Could not read the earlier version', e);
     }
   const now = JSON.stringify({ trains: base.trains, scenery: base.scenery });
-  // The first releases had one train that could be changed.
-  const read3 = (text: string): Layout => {
-    const saved = JSON.parse(text);
-    return isEarlier(saved) ? widen(saved, base) : saved;
-  };
   let arrangement = saved;
   // The oldest saves hold only colors, without a version. Workshop knows how to read them.
-  if (saved?.includes('"version":') && before && before !== now)
+  if (saved?.includes('"version":') && earlier && before !== now)
     try {
-      const next = merge(read3(saved), read3(before), base, known, (item, others) => {
+      const next = merge(read3(saved), earlier, base, known, (item, others) => {
         const { x, z, yaw } = item.pose!;
         const survey = plots.inspect(item, others, x, z, yaw, item.id);
         if (!survey.issue) return survey.pose;

@@ -157,7 +157,11 @@ Falkenried brought nine buildings, seven figures, a cyclist and its sheep. Try [
 
 ## What is stored
 
-The [layout](../src/railway/layout.ts) holds the trains, each with its cars in order and its place on the track, and the scenery copies. A copy of a starter saves in this browser under `layoutyard.project.copy-…`. Its track, land and colors are in IndexedDB, [with the owner's other layouts](architecture.md#starters-and-copies). The loader upgrades older saves in memory and writes the new format after an edit. The models that you added or removed are a note of their own beside it, under the same name with `.models` at the end. Saved paint is under `layoutyard.creations.v1`. Undo and redo start afresh with every visit. Unfinished paint, camera position and driving state stay in memory.
+The [layout](../src/railway/layout.ts) holds the trains, each with its cars in order and its place on the track, and the scenery copies. A copy of a starter saves in this browser under `layoutyard.project.copy-…`. Its track, land and colors are in IndexedDB, [with the owner's other layouts](architecture.md#starters-and-copies). The loader upgrades older saves in memory and writes the new format after an edit.
+
+Each model on the table carries its own paint. Finishes saved to **My creations** live under `layoutyard.creations.v1`. A layout’s `.models` note records which models you added or removed and any finishes that came with an [imported layout](ai-layouts.md). Those finishes appear in Build for that layout alone.
+
+Undo and redo start afresh with every visit. Unfinished paint, camera position and driving state stay in memory.
 
 The [builder check](../tools/builder-check.mjs) exercises the row, the catalog, painting, variants, one train and several trains. The [placement check](../tools/placement-check.mjs) covers looking around, choosing, taking, placing, moving, people on their way, blocked ground, reload, old saves, restoration of the hillside and the offline file. The [asset guide](assets.md) explains how to extend the catalog.
 

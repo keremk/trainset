@@ -36,6 +36,7 @@ interface Coach {
   stage: Stage;
   // Made with an AI app or imported, and kept in this browser. Without a draft there is nothing to export.
   own?: 'layout' | 'empty';
+  damaged?: boolean;
   // The owner's own copies of this starter
   copies?: { id: string; title: string }[];
 }
@@ -82,34 +83,36 @@ async function ownCoaches(): Promise<Coach[]> {
   ]);
   return all.flatMap((own): Coach[] => {
     const { id, draft, pictures } = own;
-    if (isCopy(own)) {
-      const { from } = own.copy,
-        project = (projects[id] = open(projectOf(own))),
-        { title, description, place, era, track } = project,
-        // Until it has pictures of its own, it looks like the starter.
-        art = pictures ? { still: pictures.window, turns: [pictures.table], top: pictures.top, thumb: pictures.top } : artwork(from);
-      return [
-        {
-          ...{ id, title, description, place, era, art, own: 'layout', stage: 'finished', track: track.title, size: tableSize(project) },
-          ...framing[from as keyof typeof starters],
-          ...(pictures ? { focus: 50, zoom: 1.05 } : {}),
-        },
-      ];
-    }
     const nothing = { still: '', turns: [], top: '', thumb: '' };
     const waiting: Coach = {
-      ...{ id, own: draft ? 'layout' : 'empty', title: draft?.title ?? 'New layout', place: draft?.setting.place ?? '', era: '' },
+      ...{ id, own: draft || own.copy ? 'layout' : 'empty', title: own.copy?.title ?? draft?.title ?? 'New layout', place: draft?.setting?.place ?? '', era: '' },
       description: 'Your AI app is working on the first track. It appears here as soon as it’s ready.',
       ...{ art: nothing, focus: 50, zoom: 1, stage: 'waiting' },
     };
-    if (!draft?.track) return [waiting];
     try {
-      const project = (projects[id] = open(compose(draft)));
+      if (isCopy(own)) {
+        const { from } = own.copy,
+          project = open(projectOf(own)),
+          { title, description, place, era, track } = project,
+          // Until it has pictures of its own, it looks like the starter.
+          art = pictures ? { still: pictures.window, turns: [pictures.table], top: pictures.top, thumb: pictures.top } : artwork(from);
+        projects[id] = project;
+        return [
+          {
+            ...{ id, title, description, place, era, art, own: 'layout', stage: 'finished', track: track.title, size: tableSize(project) },
+            ...framing[from as keyof typeof starters],
+            ...(pictures ? { focus: 50, zoom: 1.05 } : {}),
+          },
+        ];
+      }
+      if (!draft?.track) return [waiting];
+      const project = open(compose(draft));
       const approved = draft.approved === draft.track.revision,
         built = project.scene.kind === 'made',
         stage: Stage = built ? (pictures ? 'finished' : 'built') : approved ? 'approved' : 'proposed';
       const drawn = project.line.single ? '' : planPicture(project.line as Parameters<typeof planPicture>[0]);
       const { title, description, place, era, track } = project;
+      projects[id] = project;
       return [
         {
           ...{ id, own: 'layout', title, place, era, stage, track: track.title, size: tableSize(project) },
@@ -129,7 +132,7 @@ async function ownCoaches(): Promise<Coach[]> {
     } catch (e) {
       // One damaged layout must not hide the others. Its owner can still remove it.
       console.warn(id, e);
-      return [{ ...waiting, description: 'This layout can’t be shown, because its data is damaged. You can export or delete it.' }];
+      return [{ ...waiting, damaged: true, description: 'We couldn’t open this layout. You can still export it or delete it.' }];
     }
   });
 }
@@ -191,6 +194,7 @@ export async function start(query: URLSearchParams) {
           waiting: ['Open', 'track'],
         } as const
       )[stage];
+      const href = coach.damaged ? '' : `href="${layoutUrl(id, to)}"`;
       const links =
         stage === 'finished' || stage === 'built'
           ? `<a href="${layoutUrl(id, 'build')}">Build</a><a href="${layoutUrl(id, 'track')}">Track plan</a>`
@@ -203,7 +207,7 @@ export async function start(query: URLSearchParams) {
         coach.size && ['Table', measure(coach)],
       ].filter((f) => !!f);
       return `<section class="coach${belt ? ' belt' : ''}" data-coach="${id}" data-livery="${id}" aria-label="${title}">
-      <div class="side"><a class="glass" href="${layoutUrl(id, to)}" aria-label="${main}: ${title}" style="--focus:${focus}%">
+      <div class="side"><a class="glass" ${href} aria-label="${main}: ${title}" style="--focus:${focus}%">
         ${stage === 'finished' ? `<img src="${art.still}" alt=""${lazy}>` : `<span class="baize">${stage === 'waiting' ? sketchToTrack() : `<img src="${turns[0]}" alt="">`}</span>`}
         ${clip ? `<video data-src="${clip}" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>` : ''}
       </a></div>
@@ -212,7 +216,7 @@ export async function start(query: URLSearchParams) {
         <h2${title.length > 13 ? ' class="long"' : ''}>${title}</h2>
         <p>${description}</p>
         <dl>${facts.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>
-        <div class="go"><a class="main" href="${layoutUrl(id, to)}">${main}</a>${links}</div>
+        ${coach.damaged ? '' : `<div class="go"><a class="main" ${href}>${main}</a>${links}</div>`}
         ${coach.copies?.length ? `<p class="copies">Your ${coach.copies.length > 1 ? 'copies' : 'copy'}: ${coach.copies.map((c) => `<a href="${startPage(c.id)}">${c.title}</a>`).join(', ')}</p>` : ''}
         ${
           stage === 'finished'

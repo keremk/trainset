@@ -5,6 +5,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { digests, models } from '../src/catalog/models.ts';
 import { arrange, entryOf, facets, find, noFilter, options, typeOf, wordsMatch } from '../src/catalog/facets.ts';
 import { brandOf, drafted, makers, membersOf, origins, ownerSets, setOf, setOrder } from '../src/catalog/sets.ts';
+import { enlistOwners } from '../src/catalog/owners.ts';
 import { LayoutModels, modelsName, readNote } from '../src/catalog/layout-models.ts';
 import { stillName } from '../src/catalog/stills.ts';
 import { readType, types } from '../src/catalog/types.ts';
@@ -218,4 +219,45 @@ test('every starter has a country, and every maker is a brand of its own', () =>
     assert.equal(brandOf(id), brandOf('falkenried'));
   }
   assert.equal(new Set([brandOf('falkenried'), brandOf('maerklin'), brandOf('my-valley'), brandOf(drafted)]).size, 3);
+});
+
+test('a later sound edit does not make another layout lose its painted borrowed wagon at startup', async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  const id = 'wagon-maker';
+  const info = { kind: 'wagon', color: 0x112233, name: 'Covered wagon' };
+  const draft = {
+    id, title: 'The yard', revision: 5, approved: 1, track: { revision: 1 },
+    files: { 'models/wagon.js': { revision: 2, text: '' }, 'models/changed.js': { revision: 5, text: '' } },
+  };
+  const models = { revision: 4, facts: { wagon: info, removed: info, changed: info } };
+  const kept = { id, draft, models, saved: 1 };
+  try {
+    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {
+      open() {
+        const request = { result: {
+          close() {},
+          transaction() {
+            const tx = { objectStore: () => ({ getAll: () => ({ result: [kept] }) }) };
+            queueMicrotask(() => tx.oncomplete());
+            return tx;
+          },
+        } };
+        queueMicrotask(() => request.onsuccess());
+        return request;
+      },
+    } });
+    // The catalog measures models in the background only after Workshop reads the arrangement.
+    await enlistOwners('another-yard');
+    assert.ok(Object.hasOwn(catalog, 'wagon-maker/wagon'));
+    assert.ok(!Object.hasOwn(catalog, 'wagon-maker/removed'));
+    assert.ok(!Object.hasOwn(catalog, 'wagon-maker/changed'));
+    const layout = initialLayout([], ['engine', 'wagon-maker/wagon']);
+    layout.trains[0].cars[1].color = 0x556677;
+    const office = shop('falkenried', layout);
+    assert.equal(office.warning, '');
+    assert.equal(office.current.trains[0].cars[1].color, 0x556677);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'indexedDB', descriptor);
+    else delete globalThis.indexedDB;
+  }
 });

@@ -1,6 +1,6 @@
 import { catalog, isSwiss, listed, type ModelId } from './catalog.ts';
 import { figureFor } from './figures.ts';
-import type { Item } from './layout.ts';
+import type { Finish, Item } from './layout.ts';
 
 export const sheens = ['Matte', 'Satin', 'Gloss'] as const;
 export type Sheen = (typeof sheens)[number];
@@ -178,8 +178,13 @@ export function treatments(id: ModelId): Patina[] {
 export const isColor = (c: unknown): c is number =>
   typeof c === 'number' && Number.isInteger(c) && c >= 0 && c <= 0xffffff;
 
+const validPatina = ({ model, patina }: Item) => patina === undefined || treatments(model).includes(patina);
+const partColor = (id: string, color: unknown) => id !== 'body' && isColor(color);
+const partSheen = (id: string, sheen: Sheen) => id !== 'skin' && sheens.includes(sheen);
+
+// The editor may only produce a finish the current renderer understands.
 export function validPaint(item: Item) {
-  if (item.patina !== undefined && !treatments(item.model).includes(item.patina)) return false;
+  if (!validPatina(item)) return false;
   const { paints } = item;
   if (paints === undefined) return true;
   if (!paints || typeof paints !== 'object' || Array.isArray(paints)) return false;
@@ -191,9 +196,51 @@ export function validPaint(item: Item) {
       typeof p === 'object' &&
       !Array.isArray(p) &&
       Object.keys(p).every((k) => k === 'color' || k === 'sheen') &&
-      (p.color === undefined || (key !== 'body' && isColor(p.color))) &&
-      (p.sheen === undefined || (key !== 'skin' && sheens.includes(p.sheen))),
+      (p.color === undefined || partColor(key, p.color)) &&
+      (p.sheen === undefined || partSheen(key, p.sheen)),
   );
+}
+
+const numberLength = 12;
+export function validFinish(item: Item) {
+  return isColor(item.color) && Number.isInteger(item.weather) && item.weather >= 0 && item.weather <= 100 &&
+    typeof item.number === 'string' && item.number.length <= numberLength && validPaint(item);
+}
+
+// The original travels with a moved or turned piece. Repainting goes through copyItem
+// and replaces it. The symbol never adds a field to the saved format.
+const savedFinish = Symbol('original finish');
+export function paintForStorage<T extends Item>(item: T & { [savedFinish]?: Finish }): T {
+  return item[savedFinish] ? { ...item, ...item[savedFinish] } : item;
+}
+
+// Recover each setting independently, once the model has joined the catalog.
+export function readPaint<T extends Item>(item: T): T {
+  if (!item || typeof item.model !== 'string' || !Object.hasOwn(catalog, item.model)) return item;
+  if (validFinish(item)) return item;
+  const { model, color, number, weather, patina, paints } = item;
+
+  const result = { ...item, [savedFinish]: { color, number, weather, patina, paints } };
+  if (!isColor(color)) result.color = catalog[model].color;
+  result.number = typeof number === 'string' ? number.slice(0, numberLength) : '';
+  result.weather = Number.isFinite(weather) ? Math.round(Math.min(100, Math.max(0, weather))) : 0;
+  if (!validPatina(item)) {
+    // Don't turn an unrecognized effect into a heavy coat of the default effect.
+    delete result.patina;
+    result.weather = 0;
+  }
+  delete result.paints;
+  if (paints && typeof paints === 'object' && !Array.isArray(paints)) {
+    for (const { id } of partsFor(result)) {
+      const part = paints[id];
+      if (!part || typeof part !== 'object') continue;
+      const paint: Paint = {};
+      if (partColor(id, part.color)) paint.color = part.color;
+      if (part.sheen !== undefined && partSheen(id, part.sheen)) paint.sheen = part.sheen;
+      if (paint.color !== undefined || paint.sheen !== undefined) (result.paints ??= {})[id] = paint;
+    }
+  }
+  return result;
 }
 
 export function paintColor(item: Item, part: Part) {

@@ -4,7 +4,7 @@ import { Matrix4, type Scene, type WebGLRenderer } from 'three';
 import { track } from '../analytics/analytics.ts';
 import { ensure, isReady } from '../catalog/bodies.ts';
 import { ModelCard, type Action } from '../catalog/card.ts';
-import { LayoutModels, modelsName } from '../catalog/layout-models.ts';
+import { LayoutModels, localPaint, modelsName } from '../catalog/layout-models.ts';
 import { creations, creationsKey, isCreation } from '../catalog/creations.ts';
 import { drafted, setOf } from '../catalog/sets.ts';
 import type { CatalogOverlay } from '../catalog/overlay.ts';
@@ -992,7 +992,7 @@ export class Builder {
   private actions(choice: Choice): Action[] {
     const { models } = this,
       painted = isCreation(choice.id),
-      foreign = models.has(choice.id) && (painted || setOf(choice.model) !== drafted);
+      foreign = !localPaint(choice.id) && models.has(choice.id) && (painted || setOf(choice.model) !== drafted);
     return [
       {
         label: isVehicle(choice.model) ? 'Add to the train' : 'Place on the layout',
@@ -1036,12 +1036,12 @@ export class Builder {
   }
   // A finish that the owner saved leaves the catalog. What is painted that way keeps its paint.
   private forget(id: string) {
-    const here = this.models.has(id);
+    const local = localPaint(id), here = !local && this.models.has(id);
     try {
-      const restore = creations.forget(id);
+      const restore = local ? this.models.forgetPaint(id) : creations.forget(id);
       // Copies on the table keep their paint.
       this.models.count(this.db.current);
-      this.models.remove(id);
+      if (here) this.models.remove(id);
       this.redrawModels();
       if (restore)
         this.say('The painted model was deleted', [
@@ -1050,6 +1050,7 @@ export class Builder {
             run: () => {
               restore();
               if (here) this.models.add(id);
+              this.models.count(this.db.current);
               this.redrawModels();
               this.say('It’s back');
             },

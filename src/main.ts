@@ -20,7 +20,7 @@ import { type Points, type Signal } from './play/yard.ts';
 import type { FirstChange } from './project/copies.ts';
 import { Skyline, follower } from './made/follow.ts';
 import { ModelLibrary } from './vehicles/library.ts';
-import { allCars, trainLength, trainOf, Workshop, type Copy, type Formation, type Layout } from './railway/layout.ts';
+import { allCars, startingTable, trainLength, trainOf, Workshop, type Copy, type Formation, type Layout } from './railway/layout.ts';
 import { Builder } from './interface/builder.ts';
 import { Ground, plantWoodland } from './world/habitat.ts';
 import { Plots } from './world/plots.ts';
@@ -122,7 +122,8 @@ async function start(kept?: Kept, recovery?: Recovery) {
   const { plots, library, update: updateMeadow, grade: settleGround, life } = railway;
   // A copy of a starter begins with what the starter had at that time.
   const copy = kept?.copy,
-    initial: Layout = copy?.start ? { version: 3, ...copy.start } : openingLayout(project, railway.scenery);
+    snapshot = startingTable(copy?.start, project.rules),
+    initial: Layout = snapshot ?? openingLayout(project, railway.scenery);
   // A bare table, model preview or failed build must never become the new
   // baseline. Even a complete build waits for its first frame before saving.
   const complete = made?.outcome && 'pack' in made.outcome &&
@@ -138,7 +139,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
     if (!kept) {
       const { FirstChange } = await import('./project/copies.ts');
       storage = first = new FirstChange(id, localStorage, { trains: initial.trains, scenery: initial.scenery }, { made: goOn, failed: stay });
-    } else if (kept.draft ? complete || made?.fallback : !copy?.start) {
+    } else if (kept.draft ? complete || made?.fallback : !snapshot) {
       const { reconcile } = await import('./made/reconcile.ts');
       const changes = reconcile(
         localStorage,

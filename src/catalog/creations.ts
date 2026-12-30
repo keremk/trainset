@@ -1,6 +1,7 @@
 // Finishes that the owner saved from the paint bench. They belong to the catalog, so every layout can
 // use them. They stay in this browser.
 import { catalog } from '../railway/catalog.ts';
+import { readPaint } from '../railway/finish.ts';
 import { figures } from '../railway/figures.ts';
 import { copyItem, validVariant, type Item, type Layout, type LayoutRules, type Variant } from '../railway/layout.ts';
 import { drafted, setOf } from './sets.ts';
@@ -26,6 +27,35 @@ export const isCreation = (id: string) => id.startsWith('variant-');
 // While a layout is open, its own models are called "made/…". The other layouts know them by its name.
 const out = (model: string, { set, home }: Here) => (set === drafted && setOf(model) === drafted ? home + model.slice(drafted.length) : model);
 const into = (model: string, here?: Here) => (here?.set === drafted && setOf(model) === here.home ? drafted + model.slice(here.home.length) : model);
+
+// An export may be made on the start page, before a layout's own models have loaded.
+export function finishesFor(storage: Pick<Storage, 'getItem'>, home: string, added: readonly string[]): Variant[] {
+  const ids = new Set(added.filter(isCreation));
+  if (!ids.size) return [];
+  try {
+    const { items }: Shelf = JSON.parse(storage.getItem(creationsKey) ?? '');
+    return items.filter((c) => ids.has(c.id)).map((c) => ({
+      ...copyItem(c),
+      model: into(c.model, { set: drafted, home }) as Variant['model'],
+      id: c.id,
+      name: c.name,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+// A custom shape may be missing on the receiving table. The finish still works on the
+// regular version of that model.
+export function availableFinish(creation: Variant, base?: Pick<Layout, 'scenery'>) {
+  const { style, ...plain } = creation;
+  const known = typeof style === 'string' && (
+    (Object.hasOwn(figures, style) && figures[style as keyof typeof figures].model === creation.model) ||
+    base?.scenery.some((s) => s.id === style && s.model === creation.model)
+  );
+  const item = readPaint(known ? creation : plain);
+  return validVariant(item) ? [item] : [];
+}
 
 export class Creations {
   private storage?: Store;
@@ -60,13 +90,7 @@ export class Creations {
     return this.read().items.flatMap(({ home, ...creation }) => {
       const model = into(creation.model, here) as Variant['model'];
       if (!Object.hasOwn(catalog, model)) return [];
-      const { style, ...plain } = { ...creation, model },
-        known =
-          style !== undefined &&
-          ((Object.hasOwn(figures, style) && figures[style as keyof typeof figures].model === model) ||
-            (here?.home === home && !!base?.scenery.some((s) => s.id === style && s.model === model)));
-      const item: Variant = known ? { ...plain, style } : plain;
-      return validVariant(item) ? [item] : [];
+      return availableFinish({ ...creation, model }, here?.home === home ? base : undefined);
     });
   }
   save(item: Item, name: string, here: Here) {

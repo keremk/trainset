@@ -1,4 +1,4 @@
-import { keep, type Kept } from '../project/store.ts';
+import { keep, previousScenery, type Kept } from '../project/store.ts';
 
 // Unexpected renderer failures can leave the tab before it can even answer a
 // check. On restart try the previous scenery once, then just show the track.
@@ -12,7 +12,7 @@ export function recovery(kept: Kept) {
     const [last, count] = (sessionStorage.getItem(key) ?? '').split('/').map(Number);
     if (last === revision) failures = count;
   } catch { /* The railway can run without session storage. */ }
-  const previous = working?.track === track && working.revision < revision ? working.files : undefined;
+  const previous = previousScenery(kept)?.files;
   return {
     skip: failures > 0,
     previous: failures < 2 ? previous : undefined,

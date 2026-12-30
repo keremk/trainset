@@ -106,8 +106,12 @@ export function readTrack(plan: PiecePlan, spots: Spot[]) {
   }
   const across = Math.floor((to.x - from.x) / square) + 1,
     down = Math.floor((to.z - from.z) / square) + 1;
-  const squares: number[][] = Array.from({ length: across * down }, () => []);
-  dots.forEach((p, i) => squares[Math.floor((p.z - from.z) / square) * across + Math.floor((p.x - from.x) / square)].push(i));
+  // A wide gap between two lines shouldn't allocate a grid full of empty squares.
+  const squares: number[][] = [];
+  dots.forEach((p, i) => {
+    const cell = Math.floor((p.z - from.z) / square) * across + Math.floor((p.x - from.x) / square);
+    (squares[cell] ??= []).push(i);
+  });
   const low = (v: number) => Math.max(0, Math.floor(v / square)),
     high = (v: number, n: number) => Math.min(n - 1, Math.floor(v / square));
   function around(x: number, z: number, reach: number, visit: (dot: (typeof dots)[number], distance: number) => void) {
@@ -117,7 +121,7 @@ export function readTrack(plan: PiecePlan, spots: Spot[]) {
       front = high(v + reach, down);
     for (let j = low(v - reach); j <= front; j++)
       for (let i = low(u - reach); i <= right; i++)
-        for (const k of squares[j * across + i]) {
+        for (const k of squares[j * across + i] ?? []) {
           const dot = dots[k],
             d = (dot.x - x) ** 2 + (dot.z - z) ** 2;
           if (d <= reach * reach) visit(dot, Math.sqrt(d));
@@ -137,7 +141,7 @@ export function readTrack(plan: PiecePlan, spots: Spot[]) {
       const du = i < a ? u - (i + 1) * square : i > a ? i * square - u : 0,
         dv = j < b ? v - (j + 1) * square : j > b ? j * square - v : 0;
       if (du * du + dv * dv > far) return;
-      for (const k of squares[j * across + i]) {
+      for (const k of squares[j * across + i] ?? []) {
         const d = (dots[k].x - x) ** 2 + (dots[k].z - z) ** 2;
         if (d < far || (d === far && (best < 0 || k < best))) [best, far] = [k, d];
       }
@@ -182,9 +186,9 @@ export function readTrack(plan: PiecePlan, spots: Spot[]) {
       dz = Math.sin(a);
     const x = (spot.x - center.x) * unit,
       z = (spot.z - center.z) * unit;
-    const length = spot.length * unit;
+    const length = Math.min(spot.length, Math.hypot(track.box.right - track.box.left, track.box.front - track.box.back)) * unit;
     const free = (side: number) => {
-      let room = Infinity;
+      let room = 200;
       for (let s = -length / 2; s <= length / 2; s += 2) {
         const px = x + dx * s,
           pz = z + dz * s;
@@ -196,7 +200,7 @@ export function readTrack(plan: PiecePlan, spots: Spot[]) {
         for (let r = 1; r < room; r++)
           if (edge(px - dz * side * r, pz + dx * side * r) < 0.5) room = Math.min(room, r);
       }
-      return Math.round(Math.min(room, 200) * 10) / 10;
+      return Math.round(room * 10) / 10;
     };
     return {
       id: spot.id,

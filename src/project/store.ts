@@ -23,6 +23,12 @@ export interface Kept {
   // What the catalog of the other layouts says about the models of this one
   models?: Measured;
 }
+// Only scenery that worked on this same approved track can stand in for the latest draft.
+export function previousScenery({ draft, working }: Pick<Kept, 'draft' | 'working'>) {
+  if (draft?.track && draft.track.revision === draft.approved && working?.track === draft.track.revision &&
+      Number.isSafeInteger(working.revision) && working.revision > 0 && working.revision < draft.revision) return working;
+}
+
 const open = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open('layoutyard', 1);
@@ -86,7 +92,13 @@ export async function keep({ id, ...change }: Omit<Kept, 'saved'>, { create = tr
   if (create) persist();
 }
 // Ask the browser not to clear these layouts when space runs low.
-const persist = () => void navigator.storage?.persist?.().catch(() => {});
+const persist = () => {
+  try {
+    void navigator.storage?.persist?.().catch(() => {});
+  } catch {
+    // The transaction has already succeeded, even if persistence isn't available.
+  }
+};
 // A layout from a file, under a new ID
 export async function add(kept: Omit<Kept, 'saved'>) {
   await run('readwrite', (store) => store.put({ ...kept, saved: Date.now() }));

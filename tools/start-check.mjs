@@ -8,6 +8,7 @@ import { extname, join, normalize } from 'node:path';
 import { chromium } from 'playwright-core';
 import { newDraft, saveName } from '../src/project/draft.ts';
 import { unwrap } from '../src/project/transfer.ts';
+import { vehicles } from '../src/railway/layout.ts';
 import { projects } from '../src/railway/projects.ts';
 import { design } from '../src/track/design.ts';
 
@@ -54,7 +55,8 @@ async function page(options = {}, query = '') {
   p.on('requestfailed', (request) => {
     // Leaving the page while a clip or a picture is still loading is fine.
     const left = request.failure()?.errorText === 'net::ERR_ABORTED' && request.resourceType() === 'image';
-    if (!left && !request.url().endsWith('.mp4') && request.resourceType() !== 'media') failures.push(request.url());
+    if (!left && !request.url().endsWith('.mp4') && request.resourceType() !== 'media')
+      failures.push([request.failure()?.errorText, request.resourceType(), request.url(), p.url()]);
   });
   await p.goto(url + query);
   await p.waitForSelector('#start');
@@ -90,11 +92,11 @@ const own = {
   saved: 1,
 };
 const changes = {
-  '': JSON.stringify({ version: 2, train: [], scenery: [], variants: [] }),
-  '.base': JSON.stringify({ train: [], scenery: [{ id: 'cottage-1' }] }),
+  '': JSON.stringify({ version: 2, train: vehicles(['engine']), scenery: [], variants: [] }),
+  '.base': JSON.stringify({ train: vehicles(['engine']), scenery: [{ id: 'cottage-1', model: 'cottage' }] }),
   '.models': JSON.stringify({ added: ['kyoto/pagoda'], removed: [] }),
 };
-async function seed(kept) {
+async function seed(kept, edits = changes) {
   await p.evaluate(
     ([kept, name, changes]) => {
       for (const [suffix, text] of Object.entries(changes)) localStorage.setItem(name + suffix, text);
@@ -109,7 +111,7 @@ async function seed(kept) {
         };
       });
     },
-    [JSON.parse(JSON.stringify(kept)), saveName(kept.id), changes],
+    [JSON.parse(JSON.stringify(kept)), saveName(kept.id), edits],
   );
   await p.reload();
   await p.waitForSelector('#start');
@@ -377,15 +379,88 @@ try {
   console.log('A layout of the owner was marked, exported, imported in an empty browser and deleted.');
   const finished = { ...own, pictures, draft: { ...own.draft, approved: 1 } };
 
+  // One train and a saved finish from the original ZIP exporter.
+  await page();
+  await p.setInputFiles('#layout-file', 'tests/fixtures/harbour-branch.zip');
+  await p.waitForURL(/layout=copy-/);
+  const oldId = new URL(p.url()).searchParams.get('layout');
+  await p.waitForSelector('#boot.ready', { state: 'attached', timeout: 30_000 });
+  await p.click('#enter-build');
+  await p.click('#line [data-kind=Trains]');
+  const dairy = p.locator('#row .model[data-entry=variant-local-1]');
+  await dairy.locator('button').first().hover();
+  await dairy.locator('.about').click();
+  await p.locator('.card').getByRole('button', { name: 'Delete this painted model' }).click();
+  assert.equal(await dairy.count(), 0);
+  await p.click('#say button');
+  await dairy.waitFor({ state: 'attached' });
+  await p.waitForSelector('#railway[data-settled]');
+  assert.equal(await p.locator('#coupled .car').count(), 2);
+  assert.equal(await p.isVisible('#storage-warning'), false);
+  assert.equal(await p.evaluate(() => localStorage.getItem('layoutyard.creations.v1')), null);
+  console.log('The first ZIP format restored the train and paint in Build without changing My creations.');
+
+  // Open the same saved wagon after a change to the available weathering effects.
+  const finish = { color: 0x3271ab, weather: 60, patina: 'Layered rust', paints: { trim: { color: 0x991133, layers: [{ rust: 25 }] } } };
+  await p.evaluate(([key, finish]) => {
+    const table = JSON.parse(localStorage.getItem(key));
+    Object.assign((table.train ?? table.trains[0].cars)[1], finish);
+    localStorage.setItem(key, JSON.stringify(table));
+  }, [saveName(oldId), finish]);
+  await p.goto(url + '?layout=' + oldId + '&build');
+  await p.waitForSelector('#workshop .project-switch', { timeout: 30_000 });
+  await p.click('#line [data-kind=Trains]');
+  const van = p.locator('#coupled .car[data-car="car-2"]');
+  const shown = JSON.parse(await van.getAttribute('data-finish'));
+  assert.deepEqual(shown.slice(0, 3), ['van', finish.color, 0]);
+  assert.deepEqual(shown[4], { trim: { color: finish.paints.trim.color } });
+  assert.equal(await p.isVisible('#storage-warning'), false);
+  await van.click();
+  await p.keyboard.press('r');
+  const turnedVan = await p.evaluate((key) => JSON.parse(localStorage.getItem(key)).trains[0].cars[1], saveName(oldId));
+  assert.equal(turnedVan.turned, true);
+  assert.equal(turnedVan.patina, finish.patina);
+  assert.deepEqual(turnedVan.paints, finish.paints);
+  await p.waitForSelector('#railway[data-settled]');
+  console.log('Build kept the wagon and its original weathering data through a turn.');
+
+  // A copy left behind by a previous importer must not take the start page or catalog with it.
+  await page();
+  const { line, rules, ...bernina } = projects.bernina;
+  const broken = { from: 'bernina', title: 'Old copy', project: { ...bernina, track: { ...bernina.track, routes: undefined } } };
+  const brokenFile = Buffer.from(JSON.stringify({ format: 'layoutyard/copy@1', ...broken }));
+  await p.setInputFiles('#layout-file', { name: 'Old.layout.json', mimeType: 'application/json', buffer: brokenFile });
+  await reply('track in this layout file is damaged');
+  assert.equal(await p.locator('.tag').count(), 0);
+  await seed({ id: 'copy-broken', saved: 1, copy: broken }, {});
+  const oldProject = { ...bernina, theme: { ...bernina.theme, 'unknown-token': '#123456' } };
+  await seed({ id: 'copy-no-cars', saved: 2, copy: { ...broken, project: oldProject, start: { trains: [{}], scenery: [] } } }, {});
+  const oldCoach = p.locator('[data-coach=copy-no-cars]');
+  assert.equal(await oldCoach.evaluate((el) => getComputedStyle(el).getPropertyValue('--unknown-token')), '');
+  assert.equal(await p.locator(coach('copy-broken') + 'a[href]').count(), 0);
+  assert.equal(await p.locator(coach('copy-broken') + '[data-export]').count(), 1);
+  assert.equal(await p.locator(coach('copy-broken') + '[data-delete]').count(), 1);
+  assert.equal(await p.locator(coach(first) + '.go .main').count(), 1);
+  await p.goto(url + '?catalog');
+  await p.locator('[data-entry]').first().waitFor({ state: 'attached' });
+  console.log('Damaged copies left the other layouts and the catalog accessible.');
+
   // Nobody has photographed the owner's models, so the catalog draws them itself.
   const hut = `export const info = { kind: 'building', name: 'Harbour hut', color: 0xe8dcc0 };
 export default (kit) => kit.wall(kit.batch('Hut'), 0xe8dcc0, [0, 1.5, 0], [5, 3, 4], kit.finish.plaster);`;
   await page();
-  await seed({ ...finished, draft: { ...finished.draft, files: { ...own.draft.files, 'models/hut.js': { text: hut, revision: 1 } } } });
+  const hutFiles = { ...own.draft.files, 'models/hut.js': { text: hut, revision: 1 } };
+  await seed({
+    id: 'old-track', saved: 2,
+    draft: { ...own.draft, id: 'old-track', revision: 2 },
+    working: { track: 9, revision: 1, files: hutFiles },
+  }, {});
+  await seed({ ...finished, draft: { ...finished.draft, files: hutFiles } });
   await p.goto(url + '?catalog');
   const drawing = p.locator('[data-entry="' + own.id + '/hut"] img').first();
   await drawing.waitFor({ state: 'attached' });
   await p.waitForFunction((img) => img.getAttribute('src') && img.complete, await drawing.elementHandle());
+  assert.equal(await p.locator('[data-entry="old-track/hut"]').count(), 0, 'Unrelated recovery files do not join the catalog');
   await shot('own-models');
   assert.ok(await drawing.evaluate((img) => img.naturalWidth > 0), 'The picture of a model that the owner made is blocked or broken');
   console.log('The catalog drew a model of the owner.');

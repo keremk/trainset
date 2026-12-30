@@ -1,4 +1,4 @@
-import type { Project, Theme } from './format.ts';
+import { themeTokens, type Project, type Theme } from './format.ts';
 
 // The open ground that the models of a layout stand on, from its lit middle to its dark edge, and
 // quiet lettering that can be read on all of it.
@@ -45,6 +45,16 @@ export function groundOf({ body, ink }: Pick<Theme, 'body' | 'ink'>): Ground {
   return { g0: lit(0.4, 3), g1: lit(0.2, 5), g2: write(deep), quiet: write(mix(letter, deep, 0.22)) };
 }
 
+// Only the app supplies CSS names. Older copies may also contain tokens we don't use.
+export function themeWithDefaults(theme: Partial<Theme> | undefined, fallback: Theme): Theme {
+  const result = {} as Theme;
+  for (const key of themeTokens) {
+    const color = theme?.[key];
+    result[key] = typeof color === 'string' && /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(color) ? color : fallback[key];
+  }
+  return result;
+}
+
 const rule = (selector: string, theme: Theme, ground: Ground) =>
   selector +
   '{' +
@@ -57,8 +67,11 @@ const rule = (selector: string, theme: Theme, ground: Ground) =>
 let sheet: HTMLStyleElement | undefined;
 export function installThemes(projects: Iterable<Project>, fallback: Theme) {
   if (!sheet) document.head.prepend((sheet = document.createElement('style')));
-  const all = [...projects].map(({ id, from, theme }) => ({ id, theme, ground: grounds[from ?? id] ?? groundOf(theme) }));
+  const all = [...projects].map(({ id, from, theme }) => {
+    const colors = themeWithDefaults(theme, fallback);
+    return { id, theme: colors, ground: grounds[from ?? id] ?? groundOf(colors), original: theme };
+  });
   sheet.textContent =
-    rule(':root', fallback, all.find((p) => p.theme === fallback)?.ground ?? groundOf(fallback)) +
+    rule(':root', fallback, all.find((p) => p.original === fallback)?.ground ?? groundOf(fallback)) +
     all.map(({ id, theme, ground }) => rule(`[data-livery='${id}']`, theme, ground)).join('');
 }

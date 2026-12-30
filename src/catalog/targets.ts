@@ -3,8 +3,8 @@ import { compose, saveName } from '../project/draft.ts';
 import { isCopy, projectOf } from '../project/copies.ts';
 import { list } from '../project/store.ts';
 import type { Project } from '../project/format.ts';
-import { isEarlier, readSave, type Layout } from '../railway/layout.ts';
-import { openingLayout, projects, starters } from '../railway/projects.ts';
+import { isEarlier, readSave, readTable, startingTable, type Layout } from '../railway/layout.ts';
+import { open, openingLayout, projects, starters } from '../railway/projects.ts';
 import { artwork } from '../start/media.ts';
 import { LayoutModels } from './layout-models.ts';
 import { drafted } from './sets.ts';
@@ -28,10 +28,9 @@ const store = () => {
 type Used = Pick<Layout, 'trains' | 'scenery'>;
 function used(save: string, set: string, start: Used): Used {
   try {
-    const saved = JSON.parse(readSave(store()?.getItem(save) ?? '', { set })),
-      { scenery } = saved as Layout,
-      trains = isEarlier(saved) ? [{ id: 'train-1', cars: saved.train }] : (saved as Layout).trains;
-    if (Array.isArray(scenery) && trains.every((t) => Array.isArray(t.cars))) return { trains, scenery };
+    const saved = readTable(readSave(store()?.getItem(save) ?? '', { set })),
+      trains = isEarlier(saved) ? [{ id: 'train-1', cars: saved.train }] : saved.trains;
+    return { trains, scenery: saved.scenery };
   } catch {
     /* Nothing was changed yet. */
   }
@@ -42,25 +41,25 @@ export async function places(): Promise<{ places: Place[]; themes: Project[] }> 
   const themes: Project[] = [];
   const own = (await list().catch(() => [])).flatMap((kept): Place[] => {
     const { id, draft, pictures } = kept;
-    if (isCopy(kept)) {
-      // What was made for the starter is at hand on its copy, too.
-      const { from, title, project, start } = kept.copy,
-        save = saveName(id),
-        models = new LayoutModels(save, from, store(), { set: from, home: from });
-      themes.push(projectOf(kept));
-      models.count(used(save, from, start ?? openingLayout({ ...projects[from], ...project })));
-      return [{ id, title, place: 'My layout', picture: pictures?.top ?? artwork(from).thumb, models }];
-    }
-    if (!draft?.track || draft.approved !== draft.track.revision || !draft.files['landscape.js']) return [];
     try {
+      if (isCopy(kept)) {
+        const { from, title, start } = kept.copy,
+          project = open(projectOf(kept)),
+          models = new LayoutModels(project.save, from, store(), project.rules);
+        models.count(used(project.save, from, startingTable(start, project.rules) ?? openingLayout(project)));
+        const picture = pictures?.top ?? artwork(from).thumb;
+        themes.push(project);
+        return [{ id, title, place: 'My layout', picture, models }];
+      }
+      if (!draft?.track || draft.approved !== draft.track.revision || !draft.files['landscape.js']) return [];
+      const save = saveName(id),
+        models = new LayoutModels(save, id, store(), { set: id, home: id });
+      models.count(used(save, drafted, { trains: [], scenery: [] }));
       themes.push(compose(draft));
+      return [{ id, title: draft.title, place: 'My layout', picture: pictures?.top, models }];
     } catch {
-      return []; // Its data is damaged. The start page says so.
+      return []; // One damaged layout must not hide the rest of the catalog.
     }
-    const save = saveName(id),
-      models = new LayoutModels(save, id, store(), { set: id, home: id });
-    models.count(used(save, drafted, { trains: [], scenery: [] }));
-    return [{ id, title: draft.title, place: 'My layout', picture: pictures?.top, models }];
   });
   const ours = Object.values(starters).map(({ id, title, place }): Place => {
     const { rules } = projects[id],

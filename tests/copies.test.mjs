@@ -91,11 +91,22 @@ test('a copy goes through a file, and a damaged or hostile file is refused or ma
     (c) => (c.project.scene.files['../main.js'] = ''),
     (c) => (c.project.scene.files['landscape.js'] = 7),
     (c) => (c.project.track.lines = 'none'),
-    (c) => (c.project.look.light.sun = 'bright'),
-    (c) => (c.project.theme.body = 'red;}body{display:none'),
-    (c) => (c.start = { trains: [], scenery: [] }),
+    (c) => delete c.project.track.routes,
+    (c) => (c.project.track.lines[0].pieces = []),
   ])
     assert.throws(change(edit), /damaged/);
+  const recovered = change((c) => {
+    c.project.look.light.sun = 'bright';
+    c.project.theme.body = 'red;}body{display:none';
+    c.project.theme['extra:0}body{display'] = '#aaa';
+    c.project.theme.ink = '#123456';
+    delete c.project.look.cameras.table;
+    c.start = { trains: [{ id: 'train-1' }], scenery: [] };
+  })();
+  assert.equal(recovered.start, undefined);
+  assert.deepEqual(recovered.project.look, good.project.look);
+  assert.deepEqual(recovered.project.theme, { ...good.project.theme, ink: '#123456' });
+  assert.equal(change((c) => (c.start = { trains: [], scenery: [] }))().start, undefined);
   const marked = change((c) => {
     c.title = '<img src=x onerror=alert(1)>';
     c.project.description = '"><script>';
@@ -164,4 +175,74 @@ test('the paint that an earlier save kept moves to the catalog once', () => {
   const names = shelf.list().map((c) => c.name.toLowerCase());
   assert.equal(names.length, 3);
   assert.equal(new Set(names).size, 3);
+});
+
+test('older starters keep their own track and views, and recover damaged starting tables', () => {
+  // Falkenried has always had a fixed, parked wagon among the scenery.
+  const table = openingLayout(projects.falkenried, [{ ...original('timber'), id: 'siding-1' }]);
+  assert.deepEqual(readCopy(copy('falkenried', table).copy).start.scenery, table.scenery);
+  const { copy: old } = copy('bernina', openingLayout(projects.bernina));
+  const file = JSON.parse(JSON.stringify(old));
+  file.project.look.cameras.shots = file.project.look.cameras.shots.slice(0, 1);
+  file.project.futureOption = { enabled: true };
+  file.project.track.appearance = { color: 0xffaa44 };
+  delete file.project.look.light.day;
+  const restored = readCopy(file);
+  assert.equal(restored.project.look.cameras.shots.length, 1);
+  assert.deepEqual(restored.project.look.light.day, old.project.look.light.day);
+  assert.deepEqual(restored.project.futureOption, { enabled: true });
+  assert.deepEqual(restored.project.track.appearance, file.project.track.appearance);
+  assert.deepEqual(restored.start.trains, old.start.trains);
+  for (const change of [
+    (f) => delete f.start.trains[0].cars,
+    (f) => (f.start.trains[0].cars[0].id = ['car-1']),
+    (f) => (f.start.trains[0].stand = { on: ['loop'], front: 5, facing: 1 }),
+    (f) => f.start.scenery.push({ id: 'piece-1' }),
+  ]) {
+    const bad = structuredClone(file);
+    change(bad);
+    assert.equal(readCopy(bad).start, undefined);
+  }
+  delete file.project.track.routes;
+  assert.throws(() => readCopy(file), /track.*damaged/);
+});
+
+test('a finish travels with the layout without borrowing or changing another browser’s paint', async () => {
+  const kept = copy('falkenried');
+  const save = saveName(kept.id);
+  const a = memory(), b = memory();
+  const here = projects.falkenried.rules;
+  const red = new Creations(a).save({ ...original('tank'), color: 0xaa0022 }, 'Red tank', here);
+  new Creations(a).save(original('van'), 'Private van', here);
+  const blue = new Creations(b).save(original('coach'), 'Blue coach', here);
+  assert.equal(red, blue, 'Both browsers assigned the first number');
+  new LayoutModels(save, 'falkenried', a).add(red, 'kyoto/pagoda');
+  const transport = async (storage) => readLayout(await unwrap(new Uint8Array(await (await pack(kept, storage)).arrayBuffer())));
+  const received = await transport(a);
+  assert.ok(!received.models.includes('Private van'));
+  b.setItem(save + '.models', received.models);
+  const own = new LayoutModels(save, 'falkenried', b);
+  assert.equal(own.has(blue), false);
+  assert.equal(own.has('kyoto/pagoda'), true);
+  assert.equal(own.paintFor()[0].name, 'Red tank');
+  assert.equal(own.paintFor()[0].color, 0xaa0022);
+  assert.ok(own.has(own.paintFor()[0].id));
+  own.add('van');
+  assert.equal(JSON.parse((await transport(b)).models).paint[0].model, 'tank');
+  const restore = own.forgetPaint(own.paintFor()[0].id);
+  assert.deepEqual(own.paintFor(), []);
+  restore();
+  assert.equal(own.paintFor()[0].name, 'Red tank');
+  assert.deepEqual(new Creations(b).list().map((c) => c.name), ['Blue coach']);
+  const older = readLayout({ format: 'layoutyard/copy@1', ...kept.copy, models: a.getItem(save + '.models') });
+  assert.deepEqual(JSON.parse(older.models).added, ['kyoto/pagoda']);
+});
+
+test('the original one-train format keeps its paint local to the imported layout', () => {
+  const variant = { ...original('tank'), id: 'variant-1', name: 'Dairy' };
+  const old = { version: 2, train: openingLayout(projects.falkenried).trains[0].cars, scenery: [], variants: [variant] };
+  const result = readLayout({ format: 'layoutyard/copy@1', ...copy('falkenried').copy, arrangement: JSON.stringify(old) });
+  assert.deepEqual(JSON.parse(result.arrangement), { ...old, variants: [] });
+  const models = new LayoutModels('here', 'falkenried', memory({ 'here.models': result.models }));
+  assert.deepEqual(models.paintFor(), [{ ...variant, id: 'variant-local-1' }]);
 });

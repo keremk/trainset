@@ -82,7 +82,7 @@ function monitor(page) {
     if (message.type() === 'error' || /GL_INVALID|GL_OUT_OF_MEMORY|shader error/i.test(message.text()))
       failures.push(message.text());
   });
-  page.on('requestfailed', (request) => failures.push(request.url()));
+  page.on('requestfailed', (request) => failures.push(request.failure()?.errorText + ' ' + request.url()));
 }
 // The catalog opens over the layout. What is added there stands in front of the table, and nothing else changes.
 async function fromCatalog() {
@@ -488,6 +488,7 @@ async function severalTrains() {
   assert.deepEqual(saved.trains.map((t) => t.cars.length), [5, 6, 3]);
   await p.reload();
   await ready();
+  await settle();
   assert.deepEqual((await state()).trains, saved.trains);
   // All of them drive in Run, and in Play they are at hand.
   await click('#run-tab');
@@ -508,15 +509,19 @@ async function severalTrains() {
   // The last train can't go.
   await click('#enter-build');
   await trains();
+  await settle();
   await click('.trains [data-does=scrap]');
   await click('.trains [data-does=scrap]');
   assert.equal(await p.locator('.trains [data-does=scrap]').count(), 0);
+  // Check that the train pictures loaded before leaving each table.
+  await settle();
   // The starter still has its two trains, and it knows the copy.
   await p.goto(url + '?layout=lapland&build');
   await ready();
   assert.match(await said(), /^You have your own copy of this layout: My Christmas in Lapland/);
   await trains();
   assert.deepEqual(await names(), ['*Santa Express', 'Night train']);
+  await settle();
   await p.close();
   console.log('Several trains: choose, turn, add, couple, remove, run and the starter behind the copy passed');
 }

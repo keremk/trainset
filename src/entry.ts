@@ -193,12 +193,16 @@ async function openPage() {
     const { load, watchRemoval } = await import('./project/store.ts');
     watchRemoval(wanted);
     kept = await load(wanted).catch(() => undefined);
-    if (kept?.copy) {
-      const { isCopy, projectOf } = await import('./project/copies.ts');
-      if (isCopy(kept)) projects[wanted] = open(projectOf(kept));
-    } else if (kept?.draft?.track) {
-      const { compose } = await import('./project/draft.ts');
-      projects[wanted] = open(compose(kept.draft));
+    try {
+      if (kept?.copy) {
+        const { isCopy, projectOf } = await import('./project/copies.ts');
+        if (isCopy(kept)) projects[wanted] = open(projectOf(kept));
+      } else if (kept?.draft?.track) {
+        const { compose } = await import('./project/draft.ts');
+        projects[wanted] = open(compose(kept.draft));
+      }
+    } catch {
+      return location.replace('?layouts#' + encodeURIComponent(wanted));
     }
   }
   const id = activeProject(query),
