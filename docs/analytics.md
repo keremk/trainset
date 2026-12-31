@@ -69,6 +69,8 @@ pnpm analytics:dashboard
 
 The first command runs each query and changes nothing. The second one also creates or updates the **Layout Yard** dashboard and prints its address. It finds charts by name and overwrites edits made in PostHog.
 
+The first row shows how many people used AI to create or change a layout, and visitors by country. PostHog knows the country only after a Yes, so all other visitors are under Unknown.
+
 Both read `POSTHOG_PERSONAL_API_KEY` from `.publish.vars`, which Git ignores, or from the environment. Copy `.publish.vars.example` to start. The key is a [personal API key](https://posthog.com/docs/api) limited to the project, with Dashboard: Write, Insight: Write, Query: Read and Project: Read. The key of another site in the same project works, too.
 
 ## Checking it

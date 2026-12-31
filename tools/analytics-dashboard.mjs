@@ -16,7 +16,7 @@ const DASHBOARD_NAME = "Layout Yard";
 const DASHBOARD_DESCRIPTION =
   "layoutyard.com: visits, railways, and what people do with them. Managed by tools/analytics-dashboard.mjs in the trainset repository; edits made here are overwritten.";
 const NOTE_HEAD = "## layoutyard.com";
-const NOTE = `${NOTE_HEAD}\n\nVisits count everyone except visitors who chose No in the analytics banner, and are counted as sessions, because visitors who have not answered are new each day. Unique visitors are counted per day for the same reason. Actions count only visitors who chose Yes. A layout someone made with an AI app shows as "own". Local traffic is left out.`;
+const NOTE = `${NOTE_HEAD}\n\nVisits count everyone except visitors who chose No in the analytics banner, and are counted as sessions, because visitors who have not answered are new each day. Unique visitors are counted per day for the same reason. Actions and countries are known only for visitors who chose Yes. A layout someone made with an AI app shows as "own". Local traffic is left out.`;
 
 /* ── chart builders ── */
 
@@ -57,7 +57,38 @@ const byEvent = (property) => ({ breakdown: property, breakdown_type: "event" })
 /* ── the charts, in dashboard order (12 columns) ── */
 
 const week = { interval: "week", dateFrom: "-90d", display: "ActionsBar" };
+const onPage = (section) => [{ key: "section", value: [section], operator: "exact", type: "event" }];
 const CHARTS = [
+  {
+    name: "People using AI on Layout Yard",
+    description:
+      "People in the last 30 days who used AI to create a layout (Design with AI) or to change one (Ask AI), and how far they got. Visitors who chose Yes only, except \"opened the new layout\", which counts everyone but a No.",
+    width: 7,
+    height: 6,
+    query: trends(
+      [
+        ["design_opened", "Create: opened Design with AI"],
+        ["design_sent", "Create: sent a request"],
+        // An AI app's link to a new layout opens this page first.
+        ["$pageview", "Create: opened the new layout", onPage("waiting")],
+        ["ask_opened", "Change: opened Ask AI"],
+        ["ask_sent", "Change: sent a request"],
+        ["ask_settled", "Change: kept or discarded the result"],
+      ].map(([event, name, properties]) => series(event, { math: "dau", name, properties })),
+      { display: "ActionsBarValue" },
+    ),
+  },
+  {
+    name: "Layout Yard visitors by country",
+    description:
+      "Different browsers in the last 30 days, by country. The country is known only for visitors who chose Yes. Everyone else is under Unknown, and is counted again on each day they visit.",
+    width: 5,
+    height: 6,
+    query: trends([series("$pageview", { math: "dau", name: "Visitors" })], {
+      display: "ActionsBarValue",
+      breakdown: { breakdown: "coalesce(properties.$geoip_country_name, 'Unknown')", breakdown_type: "hogql" },
+    }),
+  },
   {
     name: "Layout Yard visits by channel",
     description: "Visits to layoutyard.com per week, split by where visitors came from.",
