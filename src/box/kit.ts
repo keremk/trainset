@@ -36,7 +36,9 @@ import {
   type WiresWish,
 } from './parts.ts';
 import { drawGrass, drawTrees, regions, type Grown, type Tree, type Tuft } from './plants.ts';
-import type { Place, TrackView } from './track.ts';
+import { roundhouse, type RoundhouseWish } from './roundhouse.ts';
+import type { Place, Table, TrackView } from './track.ts';
+import { linings } from '../track/pit.ts';
 import { falling, flakes, pieces, smoke, type Drift } from '../motion/drift.ts';
 import type * as Air from '../motion/drift.ts';
 import { along, nowhere, stride, travel, type Motion, type MotionWish, type TravelWish } from '../motion/motions.ts';
@@ -380,6 +382,26 @@ export class LandscapeKit extends Kit {
     this.places = view.places;
     this.table = { x: view.half.x, z: view.half.z, outline: view.outline, edge: view.edge };
     this.track = { lines: view.lines, routes: view.routes, near: view.near };
+  }
+  // The pivot of a turntable, the pit around it and the tracks that meet there
+  turntable(id?: string): Table {
+    const tables = this.view.turntables,
+      table = id === undefined ? tables[0] : tables.find((t) => t.id === id || t.name === id);
+    if (!table)
+      throw Error(tables.length ? 'There is no turntable "' + id + '". Use one of: ' + tables.map((t) => t.id).join(', ') : 'This layout has no turntable. It belongs to the track: add it there first.');
+    return table;
+  }
+  // The shed around a turntable. Its stalls fit the tracks that end there.
+  roundhouse(id?: string | RoundhouseWish, wish: RoundhouseWish = typeof id === 'object' ? id : {}) {
+    const table = this.turntable(typeof id === 'object' ? undefined : id),
+      stalls = roundhouse(this.batch('Roundhouse'), table, wish, this.surveyed.at);
+    // Trees and other scattered things stay outside.
+    for (const { x, z, turn, front, back } of stalls)
+      for (let r = front; r <= back; r += 2.5) {
+        const off = r - (front + back) / 2;
+        this.fixtures.push({ x: x + Math.cos(turn) * off, z: z - Math.sin(turn) * off, r: r * 0.105 + 0.7 });
+      }
+    return stalls;
   }
   place(id: string) {
     const place = this.places.find((p) => p.id === id || p.name === id);
@@ -842,7 +864,17 @@ export class LandscapeKit extends Kit {
     this.fixtures.push({ x, z, r });
   }
   rails(style: TrackStyle) {
-    this.style = { ...this.style, ...style };
+    const { turntable: look } = style;
+    if (look && !this.view.turntables.length) this.notes.add('kit.rails styles a turntable, but this track has none.');
+    if (look?.lining && !linings.includes(look.lining)) throw Error('The lining of a turntable pit is one of: ' + linings.join(', ') + '.');
+    const paint = (c: Paint | undefined) => (c === undefined ? undefined : hex(c));
+    this.style = {
+      ...this.style,
+      ...style,
+      ...(look
+        ? { turntable: { ...look, walls: paint(look.walls), floor: paint(look.floor), bridge: paint(look.bridge), planks: paint(look.planks), cabin: look.cabin === false ? false : paint(look.cabin) } }
+        : {}),
+    };
   }
 
   complete() {

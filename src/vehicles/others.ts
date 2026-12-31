@@ -17,15 +17,16 @@ export function guestTrain(scene: T.Object3D, library: ModelLibrary, project: Op
   return new Train(scene as T.Scene, library, vehicles(cars));
 }
 
-// The trains on loops that the timetable never enters. On one loop they all go at the same speed.
+// The trains on loops that the timetable never enters, and those that wait on a siding or in a
+// stall. On one loop they all go at the same speed.
 export function loopTrains(scene: T.Object3D, library: ModelLibrary, project: OpenProject, trains: readonly Formation[]): Other[] {
-  return separateLoops(project.line).flatMap(({ id }) =>
-    trains
-      .filter(({ stand }) => stand?.on === id)
-      .map(({ cars, stand }) =>
-        lap(project, new Train(scene as T.Scene, library, cars), id, stand!, project.others?.find((o) => o.loop === id)?.speed ?? project.speed),
-      ),
-  );
+  const loops = separateLoops(project.line).map(({ id }) => id);
+  return trains.flatMap(({ cars, stand }) => {
+    const waits = !!stand?.on.startsWith('line:');
+    if (!stand || (!waits && !loops.includes(stand.on))) return [];
+    const speed = project.others?.find((o) => o.loop === stand.on)?.speed ?? project.speed;
+    return [{ ...lap(project, new Train(scene as T.Scene, library, cars), stand.on, stand, speed), paused: waits }];
+  });
 }
 export const framesOf = (trains: readonly Train[]): Frame[] =>
   trains.length > 1 ? trains.flatMap((train) => train.frames) : trains[0].frames;

@@ -140,6 +140,7 @@ try {
     ['lapland', 'Santa Express engine'],
     ['kyoto', 'Shinkansen N700S'],
     ['montana', 'Ten-wheeler No. 328'],
+    ['falkenried-1945', 'Class 52 war locomotive'],
   ]) {
     await page.click('#desk .home');
     await page.click(`#shelf [data-to=${id}]`);
@@ -150,7 +151,7 @@ try {
     await moving();
     assert.deepEqual(errors, []);
   }
-  console.log('Christmas in Lapland, Kyoto in Spring and Montana Steam, 1905 built their scenery and ran their trains.');
+  console.log('Christmas in Lapland, Kyoto in Spring, Montana Steam, 1905 and Falkenried 1945 built their scenery and ran their trains.');
 } finally {
   await browser.close();
 }

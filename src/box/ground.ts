@@ -227,7 +227,7 @@ export class Land {
     this.back = -d;
     // At most a quarter of a million corners, whatever the table's size
     const least = Math.sqrt((4 * w * d) / 250_000);
-    const wanted = Math.max(least, Math.min(2, Math.max(0.3, wish?.cell ?? 0.45)));
+    const wanted = Math.max(least, Math.min(track.turntables.length ? 0.9 : 2, Math.max(0.3, wish?.cell ?? 0.45)));
     this.columns = Math.ceil((2 * w) / wanted);
     this.cell = (2 * w) / this.columns;
     this.rows = Math.max(1, Math.round((2 * d) / this.cell));
@@ -282,6 +282,21 @@ export class Land {
       });
     }
 
+    // The yard around a turntable is level, also between its stalls.
+    if (wish)
+      for (const { x, y, z, tracks } of track.turntables) {
+        const stalls = tracks.filter((t) => t.stall),
+          reach = Math.max(17, ...stalls.map((t) => t.straight + 2));
+        this.visit(x, z, reach + 5, (k, r, u, v) => {
+          let out = r - 17;
+          for (const t of stalls) {
+            const a = Math.abs(Math.atan2(u * t.dz - v * t.dx, u * t.dx + v * t.dz));
+            out = Math.min(out, Math.max(r - t.straight - 2, (a - Math.PI / 30) * r));
+          }
+          h[k] += (y - 0.62 - h[k]) * (1 - smooth(0, 5, out));
+        });
+      }
+
     // Tunnels: the stretches of track that the land may cover
     const covered: OnTrack[] = [];
     for (const { near: [x, z], length, color = 0xa39c90 } of wish?.tunnels ?? []) {
@@ -331,6 +346,15 @@ export class Land {
       }
     if (wish)
       for (let k = 0; k < n; k++) h[k] = Math.min(ceiling[k], Math.max(floor[k], cover[k] > -1e3 ? Math.max(h[k], cover[k]) : h[k]));
+
+    // Room for the pit of a turntable. Its paving covers the slope of the land.
+    if (wish)
+      for (const { x, y, z, pit, radius } of track.turntables)
+        this.visit(x, z, radius, (k, distance) => {
+          this.rail[k] = 0;
+          // No slope may reach into the pit, however coarse the land is.
+          h[k] = distance < pit + this.cell * 1.45 ? y - 2.3 : Math.min(h[k], y - 0.8);
+        });
 
     // Land under a platform stays below its deck.
     for (const deck of decks) this.clear(deck);

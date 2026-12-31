@@ -2,7 +2,7 @@
 // heights and routes are worked out here, so a plan can never state them wrongly.
 import type { Along, Line, PiecePlan, Ramp, Service, Step } from '../project/format.ts';
 import { scale } from '../railway/line.ts';
-import { curves, straights, turnouts, type Leg } from './parts.ts';
+import { curves, straights, turnouts, turntable, type Leg } from './parts.ts';
 
 export type XY = { x: number; z: number; yaw: number };
 export type RailPoint = XY & { y: number; grade: number };
@@ -15,6 +15,28 @@ export interface Run {
   parts: Part[];
   length: number;
   end: XY;
+  // The bridge of this turntable. It is the only track that moves.
+  table?: Turntable;
+}
+// A line that meets a turntable. It begins there (1) or ends there (-1).
+export interface Connection {
+  position: number;
+  run: Run;
+  way: 1 | -1;
+}
+export interface Turntable {
+  id: string;
+  name: string;
+  // The pivot and the height of the rails
+  x: number;
+  z: number;
+  y: number;
+  // The direction from the pivot to track 1
+  yaw: number;
+  deck: Run;
+  // Clockwise
+  tracks: Connection[];
+  home: number;
 }
 export interface Route {
   name: string;
@@ -54,6 +76,7 @@ export interface Track {
   // Half the table's width and depth in scene metres.
   extent: { x: number; z: number };
   bridges: { run: Run; start: number; end: number; bays: number }[];
+  turntables: Turntable[];
   // Trains change routes on the stretch that every route begins with.
   shared: number;
   approach: number;
@@ -191,19 +214,60 @@ export function boxOf(outline: Track['outline']): Box {
   return { left: Math.min(...x), right: Math.max(...x), back: Math.min(...z), front: Math.max(...z) };
 }
 
+// The way that a train looks when it leaves the pivot for one of the tracks
+export const towards = (table: Pick<Turntable, 'yaw'>, position: number) => table.yaw + (position - 1) * turntable.step * rad;
+// Turn the bridge. The far end of its line points this way.
+export function aim({ x, z, deck }: Pick<Turntable, 'x' | 'z' | 'deck'>, yaw: number) {
+  const dx = (Math.cos(yaw) * turntable.deck) / 2,
+    dz = (Math.sin(yaw) * turntable.deck) / 2;
+  deck.parts[0].start = { x: x - dx, z: z - dz, yaw };
+  deck.end = { x: x + dx, z: z + dz, yaw };
+}
+// Every track of a layout, with the bridges of its turntables
+export const everyRun = ({ runs, turntables }: Pick<Track, 'runs' | 'turntables'>) => [...runs, ...turntables.map((t) => t.deck)];
+
 // The first line to reach a joint places it. A later one has to meet it. Anything up to
 // "play" millimetres closes with the joints. More than that is an open track.
 export const play = 6;
 export function compile(plan: PiecePlan) {
   const ports: Record<string, XY> = {};
-  for (const [id, [x, z, degrees]] of Object.entries(plan.joints)) ports[id] = { x, z, yaw: degrees * rad };
+  // Where turntables lie, and which of their tracks a joint is
+  const tables = new Map((plan.turntables ?? []).map((t) => [t.id, t])),
+    hubs = new Map<string, XY>();
+  const spoke = (joint: string) => {
+    const [, id, n] = /^(.+):(\d+)$/.exec(joint) ?? [];
+    if (!tables.has(id)) return;
+    if (!(+n >= 1 && +n <= turntable.positions)) throw Error('Unknown track ' + joint);
+    return { id, position: +n };
+  };
+  // A joint of a turntable looks away from its pivot.
+  const port = (joint: string): XY | undefined => {
+    const s = spoke(joint),
+      hub = s && hubs.get(s.id);
+    if (!s || !hub) return ports[joint];
+    const yaw = towards(hub, s.position);
+    return { x: hub.x + (Math.cos(yaw) * turntable.deck) / 2, z: hub.z + (Math.sin(yaw) * turntable.deck) / 2, yaw };
+  };
+  const place = (joint: string, { x, z, yaw }: XY) => {
+    const s = spoke(joint);
+    if (!s) ports[joint] ??= { x, z, yaw };
+    else if (!hubs.has(s.id))
+      hubs.set(s.id, {
+        x: x - (Math.cos(yaw) * turntable.deck) / 2,
+        z: z - (Math.sin(yaw) * turntable.deck) / 2,
+        yaw: yaw - (s.position - 1) * turntable.step * rad,
+      });
+  };
+  for (const [id, [x, z, degrees]] of Object.entries(plan.joints)) place(id, { x, z, yaw: degrees * rad });
   const closures: Record<string, Closure> = {};
   const byId: Record<string, Run> = {};
   for (const line of plan.lines) {
-    const origin = ports[line.from];
+    const origin = port(line.from);
     if (!origin) throw Error('Missing start for ' + line.id);
     let run = lay(plan, line, origin);
-    const goal = ports[line.to];
+    const met = port(line.to),
+      // A train that comes in looks at the pivot.
+      goal = met && spoke(line.to) ? { ...met, yaw: met.yaw + Math.PI } : met;
     if (goal) {
       const x = goal.x - run.end.x,
         z = goal.z - run.end.z,
@@ -215,7 +279,7 @@ export function compile(plan: PiecePlan) {
         closures[line.id] = { x, z, gap, degrees: closed.degrees };
       }
     }
-    ports[line.to] ??= run.end;
+    place(line.to, spoke(line.to) ? { ...run.end, yaw: run.end.yaw + Math.PI } : run.end);
     byId[line.id] = run;
   }
   const runs = Object.values(byId);
@@ -232,25 +296,62 @@ export function compile(plan: PiecePlan) {
     ]),
   );
   function profile(run: Run, s: number) {
-    const list = ramps.get(run)!;
+    const list = ramps.get(run) ?? [];
     const ramp = list.find((r) => s < r.end) ?? list.at(-1);
     if (!ramp) return { y: run.line.level ?? plan.level, grade: 0 };
     return slope(s, ramp.start, ramp.end, ramp.rise[0], ramp.rise[1], ramp.ease);
   }
   function sample(run: Run, distance: number): RailPoint {
+    if (run.table) {
+      // Buffers may reach over the ends of a bridge.
+      const { x, z, yaw } = run.parts[0].start;
+      return { x: x + distance * Math.cos(yaw), z: z + distance * Math.sin(yaw), yaw, y: run.table.y, grade: 0 };
+    }
     const s = Math.min(run.length, Math.max(0, distance));
     let index = 0;
     while (run.parts[index + 1]?.s <= s) index++;
     const part = run.parts[index];
     return { ...advance(part.start, part.shape, s - part.s), ...profile(run, s) };
   }
+  const turntables = [...tables.values()].map((t): Turntable => {
+    const hub = hubs.get(t.id);
+    if (!hub) throw Error('No line reaches turntable ' + t.id);
+    if (Object.hasOwn(byId, t.id)) throw Error('A line and a turntable are both called ' + t.id);
+    const tracks = runs
+      .flatMap((run): Connection[] =>
+        ([['from', 1], ['to', -1]] as const).flatMap(([end, way]) => {
+          const s = spoke(run.line[end]);
+          return s?.id === t.id ? [{ position: s.position, run, way }] : [];
+        }),
+      )
+      .sort((a, b) => a.position - b.position);
+    if (tracks.some(({ position }, i) => tracks[i + 1]?.position === position)) throw Error('Two lines share a track of ' + t.id);
+    const heights = tracks.map(({ run, way }) => profile(run, way > 0 ? 0 : run.length).y),
+      first = runs.find((run) => tracks.some((c) => c.run === run))!,
+      y = heights[tracks.findIndex((c) => c.run === first)];
+    if (heights.some((h) => Math.abs(h - y) > 0.5)) throw Error('The tracks of turntable ' + t.id + ' differ in height');
+    const name = t.name ?? 'Turntable',
+      length = turntable.deck;
+    const deck: Run = {
+      id: t.id,
+      line: { id: t.id, from: t.id + ' -', to: t.id + ' +', pieces: [], name, level: y },
+      parts: [{ id: t.id + ' bridge', sku: turntable.sku, shape: [{ length, curvature: 0 }], start: hub, s: 0, length }],
+      length,
+      end: hub,
+    };
+    const table = { id: t.id, name, ...hub, y, deck, tracks, home: t.home ?? tracks.find((c) => c.run === first)!.position };
+    deck.table = table;
+    aim(table, towards(table, table.home));
+    return table;
+  });
+  const lineOf = (id: string) => (Object.hasOwn(byId, id) ? byId[id] : turntables.find((t) => t.id === id)?.deck);
   function route(id: string): Route {
     const service =
       [...plan.routes, ...(plan.circuits ?? [])].find((r) => r.id === id) ??
       // A single line, for a train that stands where no route goes
-      (id.startsWith('line:') && Object.hasOwn(byId, id.slice(5)) ? { over: [id.slice(5)] } : undefined);
+      (id.startsWith('line:') && lineOf(id.slice(5)) ? { over: [id.slice(5)] } : undefined);
     if (!service) throw Error('Unknown route ' + id);
-    const path = service.over.map((line) => byId[line]);
+    const path = service.over.map((line) => lineOf(line)!);
     const length = path.reduce((s, run) => s + run.length, 0);
     const closed = path.at(-1)!.line.to === path[0].line.from;
     function at(s: number) {
@@ -311,6 +412,7 @@ export function compile(plan: PiecePlan) {
       end: along(byId[line], to),
       bays,
     })),
+    turntables,
     shared: loop ? Infinity : shared,
     approach,
     anywhere,
@@ -335,6 +437,16 @@ export function steepestGrade(network: Network) {
     for (let s = 0; s <= run.length; s += 5) max = Math.max(max, Math.abs(network.profile(run, s).grade));
   return max;
 }
+// Tracks of a turntable that end at a buffer stop: the stalls of a roundhouse, and tracks beside it
+export const stallsOf = ({ runs, turntables }: Pick<Track, 'runs' | 'turntables'>) =>
+  turntables.flatMap((table) =>
+    table.tracks
+      .filter(({ run, way }) => {
+        const end = run.line[way > 0 ? 'to' : 'from'];
+        return !runs.some((r) => r !== run && (r.line.from === end || r.line.to === end));
+      })
+      .map((track) => ({ table, ...track })),
+  );
 // Closed loops that no route of the main train touches. Each can have a train of its own.
 export const separateLoops = (track: Pick<Track, 'circuits' | 'routes'>) =>
   track.circuits.filter((loop) => !track.routes.some((r) => r.over.some((id) => loop.over.includes(id))));

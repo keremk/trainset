@@ -544,6 +544,58 @@ async function severalTrains() {
   console.log('Several trains: choose, turn, add, couple, remove, run and the starter behind the copy passed');
 }
 
+// Engines in the stalls of a roundhouse
+async function roundhouse() {
+  p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  monitor(p);
+  const names = () => p.locator('.trains [data-train]').evaluateAll((all) => all.map((b) => (b.ariaPressed === 'true' ? '*' : '') + b.textContent.trim()));
+  await p.goto(url + '?layout=falkenried-1945&build');
+  await ready();
+  await trains();
+  await settle();
+  const before = (await names()).length;
+  assert.equal(before, 4);
+  // A new engine in a free stall. The keys go from one free place to the next, and say where it is.
+  await click('.trains [data-does=start]');
+  await pick('shunter');
+  const go = async (key, to, most) => {
+    for (let i = 0; i < most && !to.test(await say(p)); i++) await p.keyboard.press(key);
+  };
+  await go('ArrowDown', / at (Turntable|Open|Stall)/, 60);
+  for (let i = 0; i < 6; i++) for (const key of ['ArrowLeft', 'ArrowUp']) await go(key, / at Stall/, 2);
+  assert.match(await say(p), /^New train with Shunter at Stall \d: arrow keys move it, Enter puts it down/);
+  await shot('free-stall');
+  await p.keyboard.press('Enter');
+  assert.equal((await names()).length, before + 1);
+  await p.waitForURL(/layout=copy-/);
+  const { trains: all } = await state(),
+    added = all.at(-1);
+  assert.match(added.stand?.on ?? '', /^line:stall/);
+  const stall = projects['falkenried-1945'].line.runs.find((r) => 'line:' + r.id === added.stand.on).line.name;
+  // In Run it is one of the engines of the roundhouse, and in Play it goes out over the bridge.
+  await click('#run-tab');
+  await p.waitForFunction((n) => document.querySelectorAll('#desk [data-train]').length === n, before + 1);
+  await p.goto(url + '?layout=' + new URL(p.url()).searchParams.get('layout') + '&play&view=roundhouse');
+  await ready();
+  const table = p.locator('.table-state');
+  await p.locator('#turntable .spoke[aria-label^="' + stall + '"]').click();
+  await p.waitForFunction((name) => { const now = document.querySelector('.table-state').textContent; return now.startsWith('At') && now.includes(name); }, stall);
+  await p.locator('#trains button').last().click();
+  const heading = () => p.locator('#trains button').last().textContent();
+  await p.keyboard.press('Space');
+  // It may look at the buffer stop.
+  await p.waitForTimeout(2500);
+  if (!/turntable/.test(await heading())) for (const key of ['Space', 'r', 'Space']) await p.keyboard.press(key), await p.waitForTimeout(700);
+  await p.waitForFunction(() => /On the turntable/.test([...document.querySelectorAll('#trains button')].at(-1).textContent));
+  await shot('from-the-stall');
+  await p.keyboard.press('u');
+  await p.waitForFunction(() => /^Turning/.test(document.querySelector('.table-state').textContent));
+  await p.waitForFunction(() => /^At/.test(document.querySelector('.table-state').textContent));
+  assert.ok((await table.textContent()).includes(stall));
+  await p.close();
+  console.log('A new engine stands in a stall of the roundhouse and works there');
+}
+
 try {
   browser = await chromium.launch({ channel: 'chrome', headless: true });
   p = await browser.newPage({ viewport: { width: 1487, height: 1058 } });
@@ -890,6 +942,7 @@ try {
 
   await phones();
   await severalTrains();
+  await roundhouse();
   p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   monitor(p);
   await p.route(/^https?:/, (request) => request.abort());

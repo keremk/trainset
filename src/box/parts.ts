@@ -437,7 +437,10 @@ export function road(out: T.Object3D, track: TrackView, land: Land, path: Path, 
     const near = track.near(p.x, p.z, 3);
     if (near && near.distance < 0.5 && Math.abs(near.y - land.at(p.x, p.z)) < 1.5 && p.s - crossed > 4) {
       crossed = p.s;
-      const hit = track.lines.find((l) => l.id === near.line)!.at(near.at);
+      const line = track.lines.find((l) => l.id === near.line);
+      // A road can't cross the pit of a turntable. The kit reports that.
+      if (!line) return;
+      const hit = line.at(near.at);
       planks.stamp([hit.x, hit.y - 0.09, hit.z], hit.turn, [1, 1, 1], () => {
         for (const z of [-1.7, -1.35, -1.0, -0.42, 0, 0.42, 1.0, 1.35, 1.7])
           planks.box(z % 0.7 ? 0x5a4736 : 0x66513d, [0, 0, z], [path.width * 0.96, 0.12, 0.33], matte);

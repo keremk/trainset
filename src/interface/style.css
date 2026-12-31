@@ -382,6 +382,128 @@ body {
 #map .signal.held circle {
   stroke: #fff;
 }
+#map .table {
+  cursor: pointer;
+}
+#map .table circle {
+  fill: var(--raise);
+  stroke: color-mix(in srgb, var(--ink) 40%, var(--well));
+}
+#map .table path {
+  stroke: #ffd257;
+  stroke-linecap: butt;
+}
+
+/* The dial of a turntable */
+#turntable:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#turntable svg[role] {
+  flex: none;
+  width: 136px;
+  height: 136px;
+  border-radius: 50%;
+  background: var(--well);
+}
+#turntable > div {
+  display: grid;
+  flex: 1;
+  gap: 5px;
+  min-width: 0;
+}
+.table-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 16px;
+  line-height: 1.15;
+}
+.table-name b {
+  font-weight: 640;
+}
+.table-name button {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+.table-state {
+  min-height: 3.6em;
+  font-size: 14px;
+  line-height: 1.2;
+  color: var(--mute);
+}
+.table-turns {
+  display: flex;
+  gap: 2px;
+}
+.table-turns button {
+  flex: none;
+  min-width: 36px;
+  height: 38px;
+  padding: 0;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.table-turns [data-turn='half'] {
+  flex: 1;
+}
+#turntable .pit {
+  fill: var(--raise);
+}
+#turntable :is(.spoke, .deck) {
+  cursor: pointer;
+  outline: none;
+}
+#turntable .reach {
+  fill: transparent;
+}
+#turntable .line {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ink) 40%, var(--well));
+  stroke-width: 3.4;
+}
+#turntable text {
+  font-size: 8px;
+  font-weight: 640;
+  text-anchor: middle;
+  dominant-baseline: central;
+  fill: var(--ink);
+}
+#turntable .girder {
+  fill: color-mix(in srgb, var(--ink) 30%, var(--raise));
+}
+#turntable .cabin {
+  fill: color-mix(in srgb, var(--ink) 55%, var(--raise));
+}
+#turntable .rails {
+  fill: none;
+  stroke: #ffd257;
+  stroke-width: 0.9;
+}
+#turntable .there .line {
+  stroke: #ffd257;
+}
+#turntable .next .line {
+  stroke: color-mix(in srgb, #ffd257 55%, var(--well));
+}
+#turntable .spoke:is(:hover, :focus-visible) .reach {
+  fill: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+#turntable .deck:is(:hover, :focus-visible) .girder {
+  fill: var(--act);
+}
+#turntable .stock {
+  pointer-events: none;
+  fill: none;
+  stroke-width: 5;
+}
+#turntable .stock .engine {
+  stroke-width: 6;
+}
 .signal {
   --lamp: #35d07f;
 }
@@ -468,6 +590,21 @@ body {
   border-radius: 50%;
   background: var(--lamp);
   box-shadow: 0 0 9px var(--lamp);
+}
+.mark.track {
+  width: 40px;
+  height: 40px;
+}
+.mark.track span {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 700;
+}
+.mark.track.there span {
+  color: #201804;
+  background: #ffd257;
 }
 .mark.held span {
   border-color: #fff;
@@ -754,6 +891,12 @@ body {
     visibility: hidden;
   }
 }
+/* With a dial below the map it is taller. */
+@media (max-width: 560px) and (max-height: 930px) {
+  .board-open:not(.crashed):has(#turntable:not([hidden])) .bar-tools {
+    visibility: hidden;
+  }
+}
 @media (max-width: 370px) {
   #trains button {
     gap: 5px;
@@ -846,6 +989,24 @@ body {
   }
   #map {
     max-height: calc(100vh - 176px);
+  }
+  /* The dial and the map share the height. */
+  #map:has(~ #turntable:not([hidden])) {
+    max-height: calc(100vh - 262px);
+  }
+  #turntable svg[role] {
+    width: 100px;
+    height: 100px;
+  }
+  #turntable > div {
+    gap: 3px;
+  }
+  .table-state {
+    min-height: 2.4em;
+    font-size: 13px;
+  }
+  .table-turns button {
+    height: 34px;
   }
   #crash {
     padding: 5px 5px 5px 14px;

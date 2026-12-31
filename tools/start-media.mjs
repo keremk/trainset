@@ -1,5 +1,5 @@
 // Regenerate the start page artwork from the real scenes after a build:
-//   node tools/start-media.mjs [lapland|falkenried|bernina|kyoto|montana] [tables|clips]
+//   node tools/start-media.mjs [lapland|falkenried|bernina|kyoto|montana|falkenried-1945] [tables|clips]
 // Uses a fresh browser profile, so saved edits never enter the pictures.
 // The window clips also need ffmpeg on the PATH.
 import { execFileSync } from 'node:child_process';
@@ -50,6 +50,7 @@ const views = {
   bernina: { query: '&s=70&speed=12', opens: 2 },
   kyoto: { query: '&s=55&speed=20', opens: 2 },
   montana: { query: '&s=466&speed=20', opens: 2 },
+  'falkenried-1945': { query: '&s=60&speed=20', opens: 2 },
 };
 async function clips(browser, id) {
   const temp = await mkdtemp(join(tmpdir(), 'layout-yard-'));

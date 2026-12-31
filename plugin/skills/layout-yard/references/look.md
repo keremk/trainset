@@ -11,6 +11,7 @@ build on, and again after each change. Ten to twenty pictures for a layout are n
    the main feature.
 4. A close look at every model you wrote, with `model`. It shows the front and the back by day. Add `from` and `look`, in the model's
    own metres, for a detail such as a door or a roof edge.
+   A turntable is a view, too: use its id. Check that the shed belongs to this place, and that engines stand in it.
 5. The best view with `evening: true`.
 6. What moves: a sheet with `moments: 4` or more for each thing that moves, with `train: 'here'` where it notices the train. The topic `motion` says how.
 

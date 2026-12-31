@@ -6,6 +6,8 @@ import { leadOf } from '../src/railway/layout.ts';
 import { separateLoops, unit } from '../src/track/network.ts';
 
 const starters = ['falkenried', 'bernina', 'lapland', 'kyoto', 'montana'];
+// With a roundhouse, whose engines have a timetable of their own
+const all = [...starters, 'falkenried-1945'];
 const engineOf = ({ trains }) => trains[0].cars[leadOf(trains[0].cars)].model;
 const wagonOf = ({ trains }) => trains[0].cars.find((c) => catalog[c.model].kind === 'Wagons').model;
 // Numbers that look random and are the same in every run
@@ -23,7 +25,7 @@ test('starters run as they came: one train on the timetable, one on every other 
 });
 
 test('trains that are added to any loop keep moving and never touch', () => {
-  for (const id of starters)
+  for (const id of all)
     for (const party of railway(id).parties.filter((p) => !p.startsWith('line:')))
       for (const more of [1, 3]) {
         const table = railway(id),
@@ -40,14 +42,14 @@ test('trains that are added to any loop keep moving and never touch', () => {
           drivers.forEach((d, i) => (far[i] += d.now / 3.6 / 30));
         });
         assert.equal(touched, undefined, at);
-        far.forEach((m, i) => assert.ok(m > 240, `${at}: ${drivers[i].name} went ${m.toFixed()} m`));
+        far.forEach((m, i) => assert.ok(drivers[i].home || m > 240, `${at}: ${drivers[i].name} went ${m.toFixed()} m`));
       }
 });
 
 // The app refuses a car that has no room, and changes nothing.
 const full = /would touch|overlap|too short|must fit/;
 test('trains keep apart whatever their drivers do', () => {
-  for (const [n, id] of starters.entries())
+  for (const [n, id] of all.entries())
     for (const seed of [77, 1131, 2310, 2883]) {
       const table = railway(id),
         { traffic } = table,

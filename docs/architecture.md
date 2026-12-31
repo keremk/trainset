@@ -83,7 +83,7 @@ A starter is part of the app and can change with it. What someone builds is thei
 | --- | --- | --- |
 | Trains, scenery, paint | Its save, `layoutyard.project.copy-…` | Nothing changes |
 | Track, light, colors, views, text | `copy.project` in IndexedDB | Nothing changes |
-| Land of Lapland, Kyoto and Montana | The scenery code in `copy.project.scene.files` | Nothing changes |
+| Land of Lapland, Kyoto, Montana and Falkenried 1945 | The scenery code in `copy.project.scene.files` | Nothing changes |
 | Land of Falkenried and Bernina Pass | The app, because it's written in TypeScript | It would change |
 | Models | The catalog | The better model is there, too |
 
@@ -142,7 +142,7 @@ The moving filter requires floating-point render targets. It shares the paused i
 
 The [settlement](../src/world/settlement.ts) holds a reusable model and a separate group for each placed copy. Each has a stable ID, model key, finish and a pose with X, Y, Z in railway metres and a turn around Y in radians. A style key preserves the particular geometry of a house or passenger already on the starting table. Templates survive removal of every placed copy. The parked timber wagon remains attached to the siding and has no editable pose.
 
-Everything that can be placed is a piece of its own, also what came with a layout: 198 in Kyoto, 235 in Montana, 251 in Lapland. [Copies](../src/render/copies.ts) keeps that fast. Pieces of the same model are drawn with one instanced call per finish, each with its own paint, its own moving parts and wherever it walks. The separate groups stay in place for the pointer, and draw nothing themselves.
+Everything that can be placed is a piece of its own, also what came with a layout: 198 in Kyoto, 210 in Falkenried 1945, 235 in Montana, 251 in Lapland. [Copies](../src/render/copies.ts) keeps that fast. Pieces of the same model are drawn with one instanced call per finish, each with its own paint, its own moving parts and wherever it walks. The separate groups stay in place for the pointer, and draw nothing themselves.
 
 [Walks](../src/world/walks.ts) keeps the ways of those who go somewhere. A way moves and turns with its walker, and ends when its new course touches a track, a wall, water or something the owner built. [Reconcile](../src/made/reconcile.ts) brings pieces that a layout got later into older saves, except where the owner has built since.
 
@@ -185,7 +185,7 @@ Median time for a frame of the whole table with all trains running, 1728 × 1000
 | Kyoto in Spring | 27.1 ms | 34.1 ms | 29.3 ms | 33.9 ms |
 | Christmas in Lapland | 31.8 ms | 34.9 ms | 26.0 ms | 33.6 ms |
 
-`pnpm check:season` changes the season of all five tables and compares the pictures.
+`pnpm check:season` changes the season of all six tables and compares the pictures.
 
 ### Motion in the scenery
 
@@ -232,6 +232,23 @@ Run follows [a timetable](../src/railway/timetable.ts): each train keeps to its 
 The first four know nothing about the interface, and the first three don't draw anything, so `pnpm test` runs them without a browser. Below 9 km/h of closing speed trains only touch. Above it they crash.
 
 For the crash camera, [surface.ts](../src/render/surface.ts) draws the table once from above into a depth picture. The camera then picks a direction in which no house or hill hides the wreck. The sounds are made in the browser by [crash.ts](../src/sound/crash.ts), without recordings.
+
+### Turntables and roundhouses
+
+A turntable is track. In a [piece plan](../src/project/format.ts) it has an ID, and lines meet it at the joints `shed:1` to `shed:30`, 12 degrees apart and counted clockwise. The dimensions are those of Märklin's C Track turntable. The [network](../src/track/network.ts) gives it one more line, the rails on the bridge, whose direction changes while it turns.
+
+| File | What it does |
+| --- | --- |
+| [bridge.ts](../src/play/bridge.ts) | Where the bridge points, how it gets going and slows down, and which two tracks it joins when it stands still |
+| [dispatcher.ts](../src/play/dispatcher.ts) | Trains wait at the pit until the bridge has come, stop in its middle and turn with it. It doesn't turn while a train is only partly on it. |
+| [depot.ts](../src/railway/depot.ts) | The engines in Run: out over the bridge, a rest on the approach track, and home to the same stall. They never enter the main line. |
+| [pit.ts](../src/track/pit.ts) · [turntable.ts](../src/track/turntable.ts) | The pit, which belongs to the land, and the bridge that turns in it. Scenery code chooses the materials. |
+| [turntable.ts](../src/interface/turntable.ts) | The dial on the track board. In Play the numbers also stand beside the pit. |
+| [roundhouse.ts](../src/box/roundhouse.ts) | `kit.roundhouse`, the shed over the stalls with six roof shapes and any walls, doors and colors |
+
+A stall is a line like any siding, so its engine is an ordinary train: people select, drive, paint and couple it, and copies store where it stands. Every line has one direction, and the bridge joins two that both start at the pit. The dispatcher therefore counts the bridge from its other end when that is what a train needs. Nothing on the table moves when it does.
+
+The shed is scenery. Without `kit.roundhouse` the turntable stands in the open, or in a building that the layout draws itself. Its walls, the pit and the way of the bridge are part of the check for things that stand in the way of trains.
 
 ## Layouts from an AI app
 

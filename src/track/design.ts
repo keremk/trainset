@@ -4,7 +4,7 @@
 import type { Along, Line, PiecePlan, Ramp, Service, Step } from '../project/format.ts';
 import { bend, budget, Exhausted, fit, lengthsNear, settle, spacing, type Point, type Pose, type Solution } from './fit.ts';
 import { advance, compile, steepestGrade, type Network, type XY } from './network.ts';
-import { curves, straights } from './parts.ts';
+import { curves, straights, turntable } from './parts.ts';
 
 // ---- What a design tool sends. Millimetres on the table: x to the right, z to the front.
 export type Side = 'inside' | 'outside' | 'left' | 'right';
@@ -43,6 +43,26 @@ export interface Design {
   }[];
   // Rail height above the lowest track
   heights?: readonly { track: string; near: Point; height: number }[];
+  turntables?: readonly TurntableDesign[];
+}
+export interface TurntableDesign {
+  id: string;
+  name?: string;
+  // The spur that leads to it. Its last point is the middle of the turntable.
+  track: string;
+  // Groups of tracks that fan out from the bridge, such as the stalls of a roundhouse
+  fans: readonly {
+    // "stall" makes the tracks "stall 2", "stall 3" and so on, by their number on the dial.
+    id: string;
+    name?: string;
+    tracks: number;
+    // The middle of the group points here.
+    towards: Point;
+    // From the pit to the buffer stop
+    length?: number;
+    // Steps of 12 degrees from one track to the next
+    apart?: number;
+  }[];
 }
 type Rim = 'left' | 'right' | 'back' | 'front';
 export interface Finding {
@@ -102,6 +122,10 @@ const patience = 10e6;
 // How many the last design used
 export const spent = () => patience - budget.left;
 const rim = ({ board }: Design, side: Rim, least = edge) => Math.max(least, Math.min(900, board?.margins?.[side] ?? least));
+// From the middle of a turntable to the end of the rails that lead to it
+const hubReach = turntable.deck / 2 + straights[turntable.connection];
+// Room for an engine as long as the bridge between the pit and the last points before it
+const waitingRoom = 640;
 const leftHand = 24611,
   rightHand = 24612;
 
@@ -276,6 +300,7 @@ function scaled(d: Design, k: number): Design {
     crossings: d.crossings?.map(near),
     places: d.places?.map(near),
     heights: d.heights?.map(near),
+    turntables: d.turntables?.map((t) => ({ ...t, fans: t.fans.map((f) => ({ ...f, towards: p(f.towards) })) })),
   };
 }
 function bounds(network: Network) {
@@ -288,6 +313,13 @@ function bounds(network: Network) {
       box.back = Math.min(box.back, p.z);
       box.front = Math.max(box.front, p.z);
     }
+  for (const { x, z } of network.turntables) {
+    const r = turntable.pit / 2;
+    box.left = Math.min(box.left, x - r);
+    box.right = Math.max(box.right, x + r);
+    box.back = Math.min(box.back, z - r);
+    box.front = Math.max(box.front, z + r);
+  }
   return box;
 }
 
@@ -299,10 +331,27 @@ function solve(input: Design): Result {
   const first = input.tracks[0];
   if (first.kind !== 'loop' && first.kind !== 'line')
     throw new DesignError('The first track has to be a loop or a line. The train starts there.');
-  const named = (id: string) => tracks.get(id)?.name ?? id;
+  const tables = new Map((input.turntables ?? []).map((t) => [t.track, t])),
+    fans = new Map((input.turntables ?? []).flatMap((t) => t.fans.map((f) => [f.id, f])));
+  const named = (id: string) => tracks.get(id)?.name ?? (fans.has(id) ? (fans.get(id)!.name ?? 'Stall') : id);
   const known = (id: string, by: string) => {
     if (!tracks.has(id)) throw new DesignError(`“${by}” names a track “${id}” that does not exist.`);
   };
+
+  // ---- Turntables. Each lies at the end of a spur that leads away from its track.
+  for (const t of input.turntables ?? []) {
+    const name = t.name ?? t.id,
+      to = tracks.get(t.track);
+    known(t.track, name);
+    if (to!.kind !== 'spur' || !to!.points?.length)
+      throw new DesignError(`“${name}” needs a spur of its own with points that lead away from the other tracks. The last point is the middle of the turntable.`);
+    if (tables.get(t.track) !== t) throw new DesignError(`“${named(t.track)}” can lead to one turntable only.`);
+    if (tracks.has(t.id) || fans.has(t.id) || input.turntables!.some((o) => o !== t && o.id === t.id)) throw new DesignError(`Something else is called “${t.id}” already. Give the turntable another id.`);
+    const count = t.fans.reduce((n, f) => n + f.tracks, 0);
+    if (!count) throw new DesignError(`“${name}” has no tracks around it. Add a group to its fans.`);
+    if (count > turntable.positions - 1) throw new DesignError(`“${name}” has room for ${turntable.positions - 1} tracks besides the one that leads to it, not ${count}.`);
+    for (const f of t.fans) if (tracks.has(f.id) || fans.get(f.id) !== f) throw new DesignError(`Something else is called “${f.id}” already. Give these tracks of “${name}” another id.`);
+  }
 
   // ---- Lanes. Every track beside another shares its corridor and straight lengths.
   const lanes = new Map<string, Lane>();
@@ -311,7 +360,17 @@ function solve(input: Design): Result {
   const outlineOf = (id: string): { points: readonly Point[]; closed: boolean } => {
     const t = tracks.get(id)!;
     if (t.kind === 'loop' || t.kind === 'line') return { points: t.points, closed: t.kind === 'loop' };
-    if (t.kind === 'spur') return { points: [t.near, ...(t.points ?? [])], closed: false };
+    if (t.kind === 'spur') {
+      const points = [t.near, ...(t.points ?? [])];
+      if (tables.has(id)) {
+        // The rails end at the pit.
+        const [from, hub] = points.slice(-2),
+          d = away(from, hub);
+        if (d < hubReach + 100) throw new DesignError(`Leave at least 300 mm between the turntable of “${named(id)}” and the point before it, so that the track runs straight to the pit.`, hub);
+        points[points.length - 1] = [hub[0] + ((from[0] - hub[0]) * hubReach) / d, hub[1] + ((from[1] - hub[1]) * hubReach) / d];
+      }
+      return { points, closed: false };
+    }
     if (t.kind === 'link') return { points: [t.near, ...(t.points ?? []), t.end], closed: false };
     return outlineOf(lanes.get(id)!.base);
   };
@@ -769,7 +828,10 @@ function solve(input: Design): Result {
         fill(side.gaps[k + 1]);
       });
     });
-    if (t.kind === 'spur' && t.points) atoms.push({ length: 77.5, flat: true, ops: new Map([[t.id, [{ add: 24977 }]]]) });
+    if (t.kind === 'spur' && t.points) {
+      const end = tables.has(t.id) ? turntable.connection : 24977;
+      atoms.push({ length: straights[end], flat: true, ops: new Map([[t.id, [{ add: end }]]]) });
+    }
     if (tail.length) {
       const [joiner, turn] = tail as [number, { at: string }];
       atoms.push({ length: 0, curve: joiner, flat: true, ops: new Map([[t.id, [{ add: joiner }]]]) });
@@ -1382,7 +1444,58 @@ function solve(input: Design): Result {
         if (track !== base.id && 'add' in last && last.add === 24977) end(track, track + ' stop');
       }
     }
-    for (const track of [...writers.keys()]) end(track, closed ? (track === base.id ? id : track + ' start') : track + ' stop');
+    const table = tables.get(base.id);
+    for (const track of [...writers.keys()])
+      end(track, closed ? (track === base.id ? id : track + ' start') : table && track === base.id ? table.id + ':1' : track + ' stop');
+    if (table) fanOut(table, locate(base, length), heightHere(length) - lowest + ground);
+  }
+  // The tracks around a turntable. The one that leads to it is number 1, and they count clockwise.
+  function fanOut(table: TurntableDesign, end: XY, level: number) {
+    const hub = advance(end, [{ length: turntable.deck / 2, curvature: 0 }], turntable.deck / 2),
+      grid = turntable.step * rad,
+      taken = new Set([1]),
+      around: { n: number; fan: TurntableDesign['fans'][number]; pieces: number[] }[] = [];
+    const drawn = tracks.get(table.track) as { points: readonly Point[] },
+      moved = away(drawn.points.at(-1)!, [hub.x, hub.z]);
+    if (moved > 60)
+      findings.push({
+        level: moved > 250 ? 'warning' : 'note',
+        text:
+          `“${table.name ?? table.id}” lies ${Math.round(moved)} mm from where it was drawn.` +
+          (moved > 250 ? ` “${named(table.track)}” has to leave the way that trains run there, and needs room for its curves on the way to the turntable.` : ''),
+        at: [hub.x, hub.z],
+      });
+    for (const fan of table.fans) {
+      const apart = fan.apart ?? 1,
+        middle = (Math.atan2(fan.towards[1] - hub.z, fan.towards[0] - hub.x) - end.yaw - Math.PI) / grid,
+        first = Math.round(middle - ((fan.tracks - 1) * apart) / 2);
+      // The nearest place on the grid where all of them are free
+      const numbers = (off: number) => Array.from({ length: fan.tracks }, (_, i) => ((((first + off + i * apart) % 30) + 30) % 30) + 1),
+        off = [0, 1, -1, 2, -2, 3, -3].find((o) => new Set(numbers(o)).size === fan.tracks && !numbers(o).some((n) => taken.has(n)));
+      if (off === undefined)
+        throw new DesignError(
+          `“${table.name ?? table.id}” has no room for ${fan.tracks} tracks of “${named(fan.id)}” in that direction. They lie ${apart * turntable.step}° apart. Point them away from the track that leads to it, or use fewer.`,
+          [hub.x, hub.z],
+        );
+      const at = numbers(off);
+      if (Math.abs(off) > 1)
+        findings.push({ level: 'note', text: `The tracks of “${named(fan.id)}” lie ${Math.abs(off) * turntable.step}° further round “${table.name ?? table.id}” than drawn, because others are in the way.`, at: [hub.x, hub.z] });
+      const rest = (fan.length ?? 365) - straights[turntable.connection] - straights[24977],
+        pieces = rest > 38 ? (lengthsNear(rest, 60, 1)[0]?.pieces ?? [24172]) : [];
+      for (const n of at) {
+        taken.add(n);
+        around.push({ n, fan, pieces });
+      }
+      lineOf.set(fan.id, []);
+    }
+    // People count the tracks that are there. The one that leads to the turntable is the first.
+    around
+      .sort((a, b) => a.n - b.n)
+      .forEach(({ n, fan, pieces }, i) => {
+        const id = fan.id + ' ' + (i + 2);
+        lines.push({ id, from: table.id + ':' + n, to: id + ' stop', pieces: [turntable.connection, ...pieces, 24977], name: named(fan.id) + ' ' + (i + 2), level });
+        lineOf.get(fan.id)!.push(id);
+      });
   }
 
   // ---- Order the lines so that each begins at a joint that is already placed.
@@ -1397,15 +1510,17 @@ function solve(input: Design): Result {
     joints[joint(id)] ??= joints[id];
     delete joints[id];
   }
+  // All tracks of a turntable are placed with its first one.
+  const place = (joint: string) => (/^.+(?=:\d+$)/.exec(joint)?.[0] ?? joint);
   const placed = new Set(Object.keys(joints)),
     ordered: Line[] = [],
     rest = lines.slice();
   // The main track places the joints that others meet.
   while (rest.length) {
-    const i = rest.findIndex((l) => placed.has(l.from));
+    const i = rest.findIndex((l) => placed.has(place(l.from)));
     if (i < 0) throw new DesignError(`“${rest[0].name}” is not connected to anything.`);
     const [line] = rest.splice(i, 1);
-    placed.add(line.to);
+    placed.add(place(line.to));
     ordered.push(line);
   }
 
@@ -1480,7 +1595,7 @@ function solve(input: Design): Result {
     if (ordered.find((l) => l.id === path.at(-1))!.to === from) circuits.push({ id: slug(t.id) + '-loop', name: named(t.id), over: path });
   }
   for (const f of all) {
-    if (f.kind !== 'stub' && f.kind !== 'leave') continue;
+    if ((f.kind !== 'stub' && f.kind !== 'leave') || tables.has(f.id)) continue;
     if (!routes.some((r) => r.over.some((l) => lineOf.get(f.id)?.includes(l))))
       findings.push({ level: 'note', text: `The main train cannot reach “${named(f.id)}”.`, at: f.near });
   }
@@ -1498,6 +1613,7 @@ function solve(input: Design): Result {
     routes: routes.slice(0, 7),
     circuits,
     switching: 'anywhere',
+    ...(input.turntables?.length ? { turntables: input.turntables.map(({ id, name }) => ({ id, name: name ?? 'Turntable' })) } : {}),
     start: 0,
   };
   const draft = compile({ ...plan, outline: [[0, 0], [1, 1]] });
@@ -1525,6 +1641,15 @@ function solve(input: Design): Result {
     return { x: c.at[0], z: c.at[1], over: a.track, under: b.track, clear: 0 };
   });
   inspect(network, passes, findings, named);
+  for (const { name, tracks: around, x, z } of network.turntables) {
+    const { run } = around.find((t) => t.position === 1)!;
+    if (run.length < waitingRoom)
+      findings.push({
+        level: 'warning',
+        text: `The track to “${name}” is only ${Math.round(run.length)} mm long after its last turnout. A long engine that comes out has no room to wait there. Make it at least ${waitingRoom} mm.`,
+        at: [x, z],
+      });
+  }
   // The middle of the upper track, for a bridge over another track
   for (const p of spans) {
     const k = met.reduce((best, c, i) => (best < 0 || away(c.at, p.near) < away(met[best].at, p.near) ? i : best), -1);
@@ -1577,14 +1702,15 @@ const straightFor = (length: number) => {
   if (!hit) throw Error('No straight of ' + length);
   return +hit[0];
 };
-function describe({ tracks }: Design) {
+function describe({ tracks, turntables = [] }: Design) {
   const n = (kind: string) => tracks.filter((t) => t.kind === kind).length;
   const words = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
   const loops = n('loop') + n('parallel'),
-    side = n('siding') + n('spur');
+    side = n('siding') + n('spur') - turntables.length;
   const say = (k: number, one: string) => (words[k] ?? k) + ' ' + one + (k === 1 ? '' : 's');
   const parts = [loops ? say(loops, 'loop') : say(n('line'), 'line')];
   if (side) parts.push(say(side, 'siding').toLowerCase());
+  if (turntables.length) parts.push(say(turntables.length, 'turntable').toLowerCase());
   return parts.join(', ');
 }
 function table(input: Design, box: ReturnType<typeof bounds>) {
@@ -1636,9 +1762,11 @@ function inspect(network: Network, passes: Result['crossings'], findings: Findin
   const cell = 60,
     grid = new Map<string, Dot[]>(),
     bad: { x: number; z: number; d: number; a: string; b: string }[] = [];
+  // Tracks of one turntable lie close together at its pit.
+  const pit = (joint: string) => network.turntables.find((t) => joint.startsWith(t.id + ':'));
   const near = (p: Dot, q: Dot) =>
     (p.line === q.line && Math.abs(p.s - q.s) < 300) ||
-    p.ends.some(([j, d]) => q.ends.some(([k, e]) => j === k && d + e < 760 && d < 400 && e < 400));
+    p.ends.some(([j, d]) => q.ends.some(([k, e]) => (j === k && d + e < 760 && d < 400 && e < 400) || (d < 200 && e < 200 && !!pit(j) && pit(j) === pit(k))));
   for (const q of dots) {
     const i = Math.floor(q.x / cell),
       j = Math.floor(q.z / cell);
@@ -1676,10 +1804,20 @@ function inspect(network: Network, passes: Result['crossings'], findings: Findin
       at: [b.x, b.z],
     });
   }
+  for (const t of network.turntables) {
+    const hit = dots.find(
+      (p) =>
+        Math.hypot(p.x - t.x, p.z - t.z) < turntable.pit / 2 + 40 &&
+        p.y - t.y - deck < clearHeight &&
+        !p.ends.some(([j, d]) => pit(j) === t && d < 100),
+    );
+    if (hit)
+      findings.push({ level: 'error', text: `“${plain(hit.line)}” runs through “${t.name}” here. Keep other tracks at least 200 mm from the middle of a turntable.`, at: [hit.x, hit.z] });
+  }
   let worst = Infinity,
-    where: Dot | undefined;
-  for (const p of dots) {
-    const d = inset(network.outline, p.x, p.z);
+    where: { x: number; z: number } | undefined;
+  for (const p of [...dots, ...network.turntables.map((t) => ({ x: t.x, z: t.z, pit: turntable.pit / 2 }))]) {
+    const d = inset(network.outline, p.x, p.z) - ('pit' in p ? p.pit : 0);
     if (d < worst) [worst, where] = [d, p];
   }
   if (worst < edge - 12)

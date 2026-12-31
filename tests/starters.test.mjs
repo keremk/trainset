@@ -32,7 +32,7 @@ for (const layout of made) {
       const [a, b] = [route.at(0), route.at(route.length)];
       assert.ok(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1, id + ' has a gap of more than 1 mm');
     }
-    const list = shopping(layout.line.runs);
+    const list = shopping(layout.line);
     assert.ok(list.pieces > 20);
     assert.ok(list.items.every((item) => item.cost > 0 && item.buy.length));
   });

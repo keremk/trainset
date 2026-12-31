@@ -17,6 +17,9 @@ import { signalling } from './play/signalling.ts';
 import { Play } from './play/play.ts';
 import { markers } from './play/markers.ts';
 import { type Points, type Signal } from './play/yard.ts';
+import type { Bridge, Wish } from './play/bridge.ts';
+import { towards } from './track/network.ts';
+import { turntable } from './track/parts.ts';
 import type { FirstChange } from './project/copies.ts';
 import { Skyline, follower } from './made/follow.ts';
 import { ModelLibrary } from './vehicles/library.ts';
@@ -212,6 +215,8 @@ async function start(kept?: Kept, recovery?: Recovery) {
   // Finish all static shadow casters before adding the trains.
   const longest = Math.max(12, ...modelIds.map((id) => (isVehicle(id) ? catalog[id].length / 2 : 0)));
   const updateSun = bakeScenery(scene, renderer, light.sun, !line.single, longest);
+  // The bridges of turntables move, so their shadows come with those of the trains.
+  const turning = made?.turntables(scene);
   // In Run the trains keep to the timetable and the signals. In Play each one does what its driver says.
   const traffic = new Traffic(
     project,
@@ -390,10 +395,21 @@ async function start(kept?: Kept, recovery?: Recovery) {
     press = e.isPrimary && !e.button ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : undefined;
   });
   canvas.addEventListener('pointerup', (e) => {
-    if (!press || nav.building || fleet.drivers.length < 2) return;
+    if (!press || nav.building) return;
     if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 7 || e.timeStamp - press.at > 400) return;
     const hit = nav.pick(e.clientX, e.clientY, fleet.drivers.map((d) => d.train));
-    if (hit) choose(hit.train);
+    if (hit) return choose(hit.train);
+    // The bridge of a turntable, or one of the tracks around it
+    for (const bridge of signals.yard.bridges) {
+      const { x, y = 0, z } = signals.frame({ ...bridge.table, grade: 0 }),
+        at = nav.point(e.clientX, e.clientY, y);
+      if (!at) continue;
+      const far = Math.hypot(at.x - x, at.z - z) / unit,
+        turn = Math.atan2(at.z - z, at.x - x);
+      if (far < turntable.pit / 2) return swing(bridge, 'half');
+      const track = bridge.table.tracks.find((t) => Math.cos(turn - towards(bridge.table, t.position)) > 0.996);
+      if (track && far < turntable.reach + 60) return swing(bridge, track.position);
+    }
   });
   function setPoints(points: Points) {
     dirty = true;
@@ -410,6 +426,13 @@ async function start(kept?: Kept, recovery?: Recovery) {
     }
     const { name } = line.routes.find((r) => r.id === route)!;
     ui.tell(waits ? name + ' · The points change when the last car is clear' : name, 3200);
+  }
+  function swing(bridge: Bridge, wish: Wish) {
+    dirty = true;
+    if (play.active) return void play.swing(bridge, wish);
+    const { refused } = traffic.swing(bridge, wish);
+    if (refused) ui.tell(refused, 3800);
+    else sound.effect('points', 0.5, signals.frame({ ...bridge.table, grade: 0 }) as { x: number; y: number; z: number });
   }
   function hold(signal: Signal) {
     play.toggle(signal);
@@ -464,6 +487,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
       play: drive,
       points: setPoints,
       signal: hold,
+      swing,
       auto: (on) => {
         play.auto = on;
         dirty = true;
@@ -509,15 +533,15 @@ async function start(kept?: Kept, recovery?: Recovery) {
       key: (code, down) => nav.key(code, down),
       seek: (s) => {
         if (!traffic.drivers[selected].seek(s)) {
-          const { parked } = driver();
-          return ui.tell(parked ?? 'Another train stands there.', 3200);
+          const { parked, bound } = driver();
+          return ui.tell(parked ?? bound ?? 'Another train stands there.', 3200);
         }
         refresh();
       },
     },
     { dusk: query.has('dusk'), clean: query.has('clean') },
   );
-  const signs = markers(document.getElementById('signs')!, signals, { points: setPoints, signal: hold, train: select });
+  const signs = markers(document.getElementById('signs')!, signals, { points: setPoints, signal: hold, swing, train: select });
   // After a train was moved by hand
   function refresh() {
     const { train, distance } = driver();
@@ -756,7 +780,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
     const detail = resolution.distance(still());
     if (made) made.update(camera, detail);
     else updateMeadow(camera);
-    updateSun(framesOf(trains()));
+    updateSun([...framesOf(trains()), ...(turning?.pivots ?? [])]);
     // Tiny chips disappear into the continuous textured bed beyond a pixel.
     const detailRange = canvas.height * camera.projectionMatrix.elements[5] * 0.023;
     // The material already includes gravel texture. Once the lens blurs
@@ -782,7 +806,9 @@ async function start(kept?: Kept, recovery?: Recovery) {
   const frame = (now: number) => {
     const dt = last === 0 ? 0 : Math.min(0.1, (now - last) / 1000);
     last = now;
-    const quiet = still();
+    // A bridge gets to its track even while all the trains stand still.
+    const swings = !play.active && everything.still && traffic.turn(dt),
+      quiet = still() && !swings;
     if (!benchmark && !document.hidden && !quiet && wasMoving) resolution.observe(dt);
     setResolution();
     if (!quiet) clock += dt;
@@ -790,7 +816,9 @@ async function start(kept?: Kept, recovery?: Recovery) {
     if (!quiet && life.share) time.value += dt;
     // Shadows are drawn again after this much movement, whichever way the trains go.
     if (play.active) travelled += play.step(dt, clock);
-    else if (!quiet) travelled += traffic.step(dt, clock);
+    else if (!quiet && !swings) travelled += traffic.step(dt, clock);
+    if (turning) travelled += turning.update();
+    for (const { table } of traffic.box.arrived.splice(0)) sound.effect('lock', 0.6, signals.frame({ ...table, grade: 0 }) as { x: number; y: number; z: number });
     if (!quiet) life.update(dt, cars(), camera.position);
     if (signals.update(dt) || !quiet) dirty = true;
     const turn = season.step(dt);

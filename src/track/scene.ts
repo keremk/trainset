@@ -10,6 +10,7 @@ import { loopTrains } from '../vehicles/others.ts';
 import { mm, type Drive } from './drive.ts';
 import { baseY, placed, trackHeight, unit, halfEngine } from './running.ts';
 import { along, type Run } from './network.ts';
+import { Turning } from './turntable.ts';
 import { buildTable } from './table.ts';
 
 export type View = 'table' | 'side' | 'plan' | 'follow';
@@ -90,7 +91,12 @@ export function preview(canvas: HTMLCanvasElement, drive: Drive, items: Vehicle[
   controls.maxPolarAngle = Math.PI * 0.495;
   controls.zoomSpeed = 1.02;
   controls.screenSpacePanning = true;
-  const { trace, pick, mark } = buildTable(scene, track);
+  const { trace, pick, mark, bridges } = buildTable(scene, track);
+  // The track page shows bridges where they rest.
+  if (bridges.length) {
+    scene.add(...bridges.map((b) => b.root));
+    new Turning(bridges);
+  }
   const train = consist(scene, drive, items),
     escort = company(scene, project, trains);
   let view: View = 'table',

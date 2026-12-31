@@ -57,6 +57,7 @@ Send small changes with `replace`. If a change made things worse, `restore` brin
 - Vary copies with `color` and `paints` in `kit.put`. Better, write a shared function with options and two or three files that call it.
 - People, animals and carts are models too, so that the owner can move them. Draw each around the middle of its floor.
 - Small things that nobody would pick up, such as lanterns, crates and bicycles, are drawn in `landscape.js` with `kit.repeat`.
+- A turntable and the engines around it are part of the track, never models. `kit.roundhouse` builds the shed. See the topic `kit`.
 
 ## A complete small example
 
@@ -279,6 +280,7 @@ export default function (kit) {
 - "is in the way of trains": move it, or make it lower than 0.2 m above the rail.
 - "stands on a slope": add its plot to `level`, or give the plot a `y`. If it is there already, a neighbor at another height or the bank of
   a track shapes the land under it.
+- "is in the way of the bridge of turntable": nothing may stand in the pit or reach over it. The app draws all that belongs there.
 - "Slow surface": your `dress` takes long on a large area. See Speed in the topic `kit`.
 - "timeout": the page is still building. Try again, up to three times.
 - "took longer than … seconds": look for an endless loop, then build less.

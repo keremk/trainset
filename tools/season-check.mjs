@@ -1,4 +1,4 @@
-// Run after pnpm build. Changes the season of all five tables with the real menu, and looks at what
+// Run after pnpm build. Changes the season of all six tables with the real menu, and looks at what
 // it does to the picture, the saved layout and the models in front.
 //   node tools/season-check.mjs --shots     Pictures go to .local/season
 import assert from 'node:assert/strict';
@@ -116,7 +116,7 @@ try {
   console.log('Menu, undo, reload and the models in front passed');
 
   // From light to dark, or the other way round, in each world
-  for (const [world, built] of [['bernina', 'snow'], ['kyoto', 'dry'], ['montana', 'dry'], ['lapland', 'snow']]) {
+  for (const [world, built] of [['bernina', 'snow'], ['kyoto', 'dry'], ['montana', 'dry'], ['lapland', 'snow'], ['falkenried-1945', 'dry']]) {
     await open(`?layout=${world}&build`);
     await shown(built);
     const before = await tone(),

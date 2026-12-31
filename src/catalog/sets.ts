@@ -43,6 +43,7 @@ export const origins: Record<string, { country: string; era?: string }> = {
   kyoto: { country: 'Japan', era: 'VI' },
   lapland: { country: 'Finland' },
   montana: { country: 'United States', era: 'I' },
+  'falkenried-1945': { country: 'Germany', era: 'II' },
 };
 // The usual eras of model railways. The years differ a little from country to country.
 export const eras: Record<string, string> = {
@@ -54,7 +55,7 @@ export const eras: Record<string, string> = {
   VI: 'since 2005',
 };
 // Layouts in the order of the start page
-export const starterSets = ['lapland', 'falkenried', 'bernina', 'kyoto', 'montana'] as const;
+export const starterSets = ['lapland', 'falkenried', 'bernina', 'kyoto', 'montana', 'falkenried-1945'] as const;
 // Layouts that the owner made, with their titles. The page adds them when it opens.
 export const ownerSets = new Map<string, string>();
 // Where their model files come from

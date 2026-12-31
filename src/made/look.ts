@@ -2,6 +2,7 @@
 // renderer as the page, so the model judges what its owner will see.
 import * as T from 'three';
 import { sceneOf, tableTop } from '../project/draft.ts';
+import { turntableView } from '../project/facts.ts';
 import type { Vec } from '../project/format.ts';
 import type { Look } from '../project/messages.ts';
 import { catalog, isVehicle, type ModelId } from '../railway/catalog.ts';
@@ -67,7 +68,8 @@ export function look(stage: Stage, project: OpenProject, wish: Look, shown?: Ite
     { x: wide, z: deep } = line.extent;
   const evening = !!wish.evening;
   const view = wish.view === 'table' ? 'layout' : (wish.view ?? (wish.from ? 'camera' : 'layout'));
-  const place = places.find((p) => p.id === view);
+  const place = places.find((p) => p.id === view),
+    table = line.turntables.find((t) => t.id === view);
   const shots = project.look.cameras.shots.map((s) => s.id);
   let sharp = false,
     text = '';
@@ -113,6 +115,10 @@ export function look(stage: Stage, project: OpenProject, wish: Look, shown?: Ite
         wish.angle ?? 38,
       );
     text = place.name;
+  } else if (table && !shots.includes(view)) {
+    const { look: to, from } = turntableView(line, table);
+    aim = () => free(v(from), v(to), wish.angle ?? 44);
+    text = table.name;
   } else if (view === 'layout' || view === 'follow' || view === 'cab' || shots.includes(view)) {
     aim = () => {
       nav.mode(view);
@@ -122,7 +128,7 @@ export function look(stage: Stage, project: OpenProject, wish: Look, shown?: Ite
   } else
     throw Error(
       'There is no view "' + String(view).slice(0, 40) + '". Use table, above, follow, cab' +
-        [...places.map((p) => p.id), ...shots].map((id) => ', ' + id).join('') + ', or give from and look.',
+        [...places.map((p) => p.id), ...line.turntables.map((t) => t.id).filter((id) => !shots.includes(id)), ...shots].map((id) => ', ' + id).join('') + ', or give from and look.',
     );
   // Park the train at a place, for this picture only.
   const here = wish.train === 'here' && !places.some((p) => p.id === 'here');

@@ -17,6 +17,17 @@ const read = (dir) =>
 const loop = design({ title: 'Loop', tracks: [{ id: 'main', kind: 'loop', points: [[0, 0], [2000, 0], [2000, 1100], [0, 1100]] }] });
 const crossing = { plan: highCrossing, places: [] },
   small = { plan: loop.plan, places: loop.places };
+// The engine depot of the track guide, with the roundhouse of the kit guide in every shape
+const depotDesign = JSON.parse(/An engine depot[^\n]*\n+```json\n([\s\S]*?)```/.exec(readFileSync('plugin/skills/layout-yard/references/track.md', 'utf8'))[1]);
+const depotTrack = design(depotDesign);
+assert.deepEqual(depotTrack.findings.filter((f) => f.level !== 'note'), []);
+const yard = { plan: depotTrack.plan, places: depotTrack.places };
+const [, shed] = /```js\n(const stalls = kit\.roundhouse[\s\S]*?)```/.exec(readFileSync('plugin/skills/layout-yard/references/kit.md', 'utf8'));
+const depotOf = (code, height = '1.5') => ({ 'landscape.js': `export default function (kit) {
+  kit.ground({ height: (x, z) => ${height} });
+  kit.rails({ turntable: { lining: 'brick', gantry: true } });
+  ${code}
+}` });
 const hut = {
   'models/hut.js': `import { posts } from '../shared/posts.js';
 export const info = { kind: 'building', name: 'Hut', color: 0xe8dcc0 };
@@ -75,6 +86,31 @@ const cases = {
       if (id.startsWith(layout.id + '/')) assert.ok(models.includes(id.slice(layout.id.length + 1)), id);
     assert.ok(report.drawn.calls < 750, 'Draw calls: ' + report.drawn.calls);
   }]])),
+  'the roundhouse of the kit guide': [yard, depotOf(shed), ({ report, black }) => {
+    assert.deepEqual(report.problems, []);
+    assert.deepEqual(black, []);
+  }],
+  // Hills around it, so the app has to level the yard
+  ...Object.fromEntries(['ridge', 'lean', 'gables', 'monitor', 'barrel', 'flat'].map((roof) => ['a roundhouse with the roof ' + roof, [yard, depotOf(`
+  const stalls = kit.roundhouse('shed', { tracks: 'stall', roof: '${roof}', arched: true, snow: 0.3, roofless: ['stall 4'] });
+  if (stalls.map((s) => s.number).join() !== '2,3,4,5,6') throw Error('Stalls ' + stalls.map((s) => s.number));
+  if (!stalls.every((s) => s.roof((s.front + s.back) / 2) > 5)) throw Error('A low roof');`, '3 + 2 * Math.sin(x * .05) * Math.cos(z * .06)'), ({ report, black }) => {
+    assert.deepEqual(report.problems, []);
+    assert.deepEqual(black, [], 'Triangles with a corner without a normal');
+  }]])),
+  'a shed of its own around the tracks': [yard, depotOf(`
+  const b = kit.batch('Own shed'), table = kit.turntable();
+  for (const t of table.tracks.filter((t) => t.stall && t.line.startsWith('stall')))
+    b.stamp([table.x, table.y, table.z], t.turn, () => {
+      for (const side of [-1, 1]) b.box(0x5b4632, [24, 2.6, side * 24 * Math.tan(Math.PI / 30)], [0.25, 5.2, 0.25]);
+      b.box(0x3b3b3b, [32, 5.6, 0], [18, 0.2, 5]);
+    });`), ({ report }) => assert.deepEqual(report.problems, [])],
+  'something in the pit of a turntable': [yard, depotOf("const t = kit.turntable();\n  kit.batch('Barrel').box(0x884422, [t.x + 4, t.y + 1, t.z + 3], [1, 2, 1]);"), ({ report }) => {
+    assert.match(report.problems.join(), /in the way of the bridge of turntable/);
+  }],
+  'a roundhouse at a track that is not there': [yard, depotOf("kit.roundhouse('shed', { tracks: ['stall 9'] });"), /has no track "stall 9".*stall 2.*landscape\.js \| 4/s],
+  'a roundhouse over the way in': [yard, depotOf("kit.roundhouse('shed', { tracks: [1, 2] });"), /can't be a stall.*landscape\.js \| 4/s],
+  'a roundhouse without a turntable': [small, depotOf('kit.roundhouse();'), /no turntable.*add it there first.*landscape\.js \| 4/s],
   'the example of the motion guide': [small, examples, ({ report, models, placed }) => {
     assert.deepEqual(report.problems, []);
     assert.deepEqual(models.sort(), ['mill', 'walker']);

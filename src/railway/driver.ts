@@ -19,6 +19,8 @@ export interface Driver {
   readonly note: string;
   // Why it can't go at all, in a sentence for whoever tries to start it
   readonly parked?: string;
+  // Why nobody can put it at another place on its track
+  readonly bound?: string;
   // Whether other trains on its track always go the same way
   readonly together?: boolean;
   // Scene metres along its own path, at the middle of the engine

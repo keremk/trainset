@@ -4,6 +4,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SeasonKind } from '../render/season-kinds.ts';
 import type { Spot } from '../track/design.ts';
+import type { TurntableLook } from '../track/pit.ts';
 import type { PiecePlan } from '../project/format.ts';
 import type { ModelInfo, Slot } from '../catalog/info.ts';
 import type { Way } from './ground.ts';
@@ -124,6 +125,7 @@ export interface TrackStyle {
   sleepers?: number;
   deck?: number;
   piers?: 'stone' | 'concrete' | 'none';
+  turntable?: TurntableLook;
 }
 export interface Surveyed {
   // Heights and distances to the nearest rail on a grid that starts at the back left corner

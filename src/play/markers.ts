@@ -6,7 +6,10 @@ import { clamp } from '../render/kit.ts';
 import { worst } from '../interface/board.ts';
 import type { PlayDriver } from './play.ts';
 import type { Signalling } from './signalling.ts';
+import type { Bridge, Wish } from './bridge.ts';
 import type { Points, Signal } from './yard.ts';
+import { towards } from '../track/network.ts';
+import { turntable } from '../track/parts.ts';
 
 interface Mark {
   node: HTMLElement;
@@ -23,7 +26,7 @@ const fork =
 export function markers(
   root: HTMLElement,
   signals: Signalling,
-  hooks: { points: (p: Points) => void; signal: (s: Signal) => void; train: (i: number) => void },
+  hooks: { points: (p: Points) => void; signal: (s: Signal) => void; swing: (bridge: Bridge, wish: Wish) => void; train: (i: number) => void },
 ) {
   const { yard, frame, height } = signals,
     marks: Mark[] = [];
@@ -86,6 +89,29 @@ export function markers(
         node.className = 'mark signal ' + now;
         return now;
       },
+    });
+  }
+  // One number for each track around a turntable. They match the dial.
+  for (const bridge of yard.bridges) {
+    const { table } = bridge,
+      spot = (a: number, r: number) => {
+        const { x, y = 0, z } = frame({ ...table, x: table.x + Math.cos(a) * r, z: table.z + Math.sin(a) * r, grade: 0 });
+        return new T.Vector3(x, y, z);
+      };
+    table.tracks.forEach(({ position }, i) => {
+      const node = add('track', () => hooks.swing(bridge, position), '<span>' + (i + 1) + '</span>');
+      marks.push({
+        node,
+        at: spot(towards(table, position), turntable.pit / 2 + 26),
+        lift: 0.6,
+        hidden: false,
+        shown: '',
+        refresh: () => {
+          const now = bridge.faces(position) ? 'there' : '-';
+          node.classList.toggle('there', now === 'there');
+          return now;
+        },
+      });
     });
   }
   let count = 0;

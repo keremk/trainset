@@ -14,6 +14,7 @@ import { drafted } from '../catalog/sets.ts';
 import { time } from '../motion/air.ts';
 import { Life } from '../motion/life.ts';
 import type { Travel } from '../motion/motions.ts';
+import type { Frame } from '../railway/line.ts';
 import { catalog, enlist, isScenery, type ModelId } from '../railway/catalog.ts';
 import { partsFor, repaint } from '../railway/finish.ts';
 import { original, type Copy } from '../railway/layout.ts';
@@ -22,6 +23,8 @@ import { Copies } from '../render/copies.ts';
 import { signs } from '../render/kit.ts';
 import { baseY, unit } from '../track/running.ts';
 import { buildTable, type TableStyle } from '../track/table.ts';
+import { linings } from '../track/pit.ts';
+import { Turning } from '../track/turntable.ts';
 import { ModelLibrary } from '../vehicles/library.ts';
 import { buildings } from '../world/buildings.ts';
 import { platformProps } from '../world/platform.ts';
@@ -167,18 +170,28 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false, 
   railway.scale.setScalar(unit);
   railway.position.set(-line.center.x * unit, baseY, -line.center.z * unit);
   scene.add(railway);
+  let bridges: ReturnType<typeof buildTable>['bridges'];
   if (pack?.ground) {
-    const { ballast, sleepers, deck, piers } = pack.track ?? {};
+    const { ballast, sleepers, deck, piers, turntable: table = {} } = pack.track ?? {};
     const style: TableStyle = {
       ballast: color(ballast),
       sleepers: color(sleepers),
       deck: color(deck),
       piers: piers === 'concrete' || piers === 'none' ? piers : 'stone',
+      turntable: {
+        lining: linings.find((l) => l === table.lining),
+        walls: color(table.walls),
+        floor: color(table.floor),
+        bridge: color(table.bridge),
+        planks: color(table.planks),
+        cabin: table.cabin === false ? false : color(table.cabin),
+        gantry: table.gantry === true,
+      },
       ground: (x, z) => (at((x - line.center.x) * unit, (z - line.center.z) * unit) - tableTop) / unit,
       lowest: Math.min(0, pack.ground.heights.reduce((a, b) => Math.min(a, b), 0)) / unit,
     };
-    buildTable(railway, line, true, style);
-  } else buildTable(railway, line, false);
+    ({ bridges } = buildTable(railway, line, true, style));
+  } else ({ bridges } = buildTable(railway, line, false));
   const stage = new T.Group();
   stage.name = 'Scenery';
   stage.position.y = tableTop;
@@ -285,6 +298,19 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false, 
       clear(changed);
       skyline.update(items);
       enliven(changed);
+    },
+    // Bridges come last. The shadows of everything that stands still are drawn once, without them.
+    turntables(scene: T.Scene) {
+      if (!bridges.length) return;
+      const turning = new Turning(bridges);
+      const group = new T.Group();
+      group.name = 'Turntable bridges';
+      group.scale.copy(railway.scale);
+      group.position.copy(railway.position);
+      group.add(...bridges.map((b) => b.root));
+      scene.add(group);
+      const pivots: Frame[] = line.turntables.map(({ x, y, z }) => ({ x: (x - line.center.x) * unit, y: y * unit + baseY, z: (z - line.center.z) * unit, dx: 1, dz: 0 }));
+      return { pivots, update: () => turning.update() * unit };
     },
     region: {
       bounds: half,

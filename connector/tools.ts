@@ -6,11 +6,12 @@ import { DesignError, design, spent, type Design, type Finding, type TrackDesign
 import { benchLimits, readHandover, sheenNames, type Handover, type Wish } from '../src/project/bench.ts';
 import { fileName, limits, type Setting, type TrackVersion } from '../src/project/draft.ts';
 import { ambiences, encodedLimit, slotOf, slots, soundPath } from '../src/project/sounds.ts';
-import { crossingsOf, euro, factsOf, pathOf, placesOf } from '../src/project/facts.ts';
+import { crossingsOf, euro, factsOf, longestOnBridge, pathOf, placesOf, roomOf, turntablesOf } from '../src/project/facts.ts';
 import { trackOf } from '../src/track/running.ts';
 import { catalog, isEngine, isVehicle, type ModelId, type VehicleId } from '../src/railway/catalog.ts';
 import type { PiecePlan } from '../src/project/format.ts';
-import { separateLoops, type Network } from '../src/track/network.ts';
+import { separateLoops, stallsOf, type Network } from '../src/track/network.ts';
+import { turntable } from '../src/track/parts.ts';
 import { pieceName, priced, type Item } from '../src/track/shopping.ts';
 import { brief, nextFor } from './bench.ts';
 import { answered } from './card/form.ts';
@@ -119,7 +120,7 @@ const trackShape = z.strictObject({
   id: z.string().regex(/^[a-z][a-z\d-]{0,23}$/),
   name: name.optional().describe('What the owner sees, such as Platform 2'),
   kind: z.enum(['loop', 'line', 'parallel', 'siding', 'spur', 'link']),
-  points: z.array(point).max(60).optional().describe('loop, line: the corners of the drawn outline, in order. spur, link: points to pass on the way.'),
+  points: z.array(point).max(60).optional().describe('loop, line: the corners of the drawn outline, in order. spur, link: points to pass on the way. The last one of a spur is where it ends.'),
   beside: z.string().optional().describe('parallel, siding: the track it runs beside'),
   side: z.enum(['inside', 'outside', 'left', 'right']).optional().describe('inside and outside for loops, left and right for lines, seen in the direction of travel'),
   near: point.optional().describe('siding: its middle. spur, link: where it leaves.'),
@@ -168,6 +169,31 @@ const designShape = z.strictObject({
     .optional()
     .describe('Straight, level stretches that scenery needs'),
   heights: z.array(z.strictObject({ track: z.string(), near: point, height: z.number() })).max(16).optional().describe('Rail height above the lowest track, in millimetres'),
+  turntables: z
+    .array(
+      z.strictObject({
+        id: z.string().regex(/^[a-z][a-z\d-]{0,23}$/),
+        name: name.optional().describe('What the owner sees, such as Turntable'),
+        track: z.string().describe('The spur that leads to it. It needs points. The last one is the middle of the turntable.'),
+        fans: z
+          .array(
+            z.strictObject({
+              id: z.string().regex(/^[a-z][a-z\d-]{0,23}$/).describe('"stall" makes the tracks "stall 2", "stall 3" and so on, numbered clockwise. 1 is the track that leads to the turntable'),
+              name: name.optional().describe('What the owner sees before the number, such as Stall or Open track'),
+              tracks: z.number().int().min(1).max(turntable.positions - 1),
+              towards: point.describe('The middle of the group points here'),
+              length: z.number().min(280).max(2500).optional().describe('From the pit to the buffer stop, in mm. 365 by default, which holds any engine that fits the bridge.'),
+              apart: z.number().int().min(1).max(5).optional().describe('Steps of 12 degrees between neighbours, 1 by default'),
+            }),
+          )
+          .min(1)
+          .max(6)
+          .describe('Groups of tracks around the bridge: the stalls of a roundhouse, tracks in the open'),
+      }),
+    )
+    .max(4)
+    .optional()
+    .describe('Working turntables. Each lies at the end of a spur, and its tracks fan out from the bridge. The owner turns the bridge and drives the engines. Read the guide topic "track".'),
 });
 // The shapes above are flat. Say which field a kind of track is missing.
 function complete(input: z.infer<typeof designShape>): Design {
@@ -222,12 +248,26 @@ function settingProblems({ setting, track }: { setting: Setting; track?: { plan:
       problems.add(`The train ${list.map((id) => '"' + id + '"').join(', ')} has no locomotive, so an electric one takes the place of the first car.`);
   };
   cars(setting.train);
-  const loops = track ? separateLoops(trackOf(track.plan)).map((l) => l.id) : [];
+  const line = track && trackOf(track.plan),
+    loops = line ? separateLoops(line).map((l) => l.id) : [],
+    stalls = line ? stallsOf(line) : [],
+    parked = new Set<string>();
   for (const other of setting.others ?? []) {
-    if (track && !loops.includes(other.track + '-loop'))
+    const stall = stalls.find(({ run }) => run.id === other.track);
+    if (stall) {
+      if (parked.has(other.track)) problems.add(`"${other.track}" has two trains. One track holds one engine.`);
+      parked.add(other.track);
+      // Only the scenery knows how long its own vehicles are.
+      const long = (other.train ?? []).reduce((sum, id) => sum + (Object.hasOwn(catalog, id) && isVehicle(id as ModelId) ? catalog[id as VehicleId].length + 0.6 : 0), 0),
+        room = Math.min(roomOf(stall.run), longestOnBridge);
+      if (!other.train?.length) problems.add(`"${other.track}" stays empty until you give it a train.`);
+      else if (long > room) problems.add(`${other.train.map((id) => '"' + id + '"').join(' and ')} on "${other.track}" ${other.train.length > 1 ? 'are' : 'is'} ${long.toFixed(1)} m long. The bridge and this track hold ${room.toFixed(1)} m.`);
+    } else if (track && !loops.includes(other.track + '-loop'))
       problems.add(
-        `"${other.track}" is not a separate loop, so it gets no train of its own. ` +
-          (loops.length ? 'Separate loops: ' + loops.map((id) => id.slice(0, -5)).join(', ') + '.' : 'This track has none.'),
+        `"${other.track}" is neither a separate loop nor a track of a turntable, so it gets no train of its own. ` +
+          (loops.length ? 'Separate loops: ' + loops.map((id) => id.slice(0, -5)).join(', ') + '. ' : '') +
+          (stalls.length ? 'Tracks of turntables: ' + stalls.map(({ run }) => run.id).join(', ') + '.' : '') +
+          (loops.length || stalls.length ? '' : 'This track has none.'),
       );
     cars(other.train);
   }
@@ -247,17 +287,25 @@ function trackReport(track: Network, result: { places: Parameters<typeof placesO
     facts: Object.fromEntries(facts.map((f) => [f.label, f.value])),
     routes: track.routes.map((r) => r.name),
     ...(separateLoops(track).length ? { ownTrains: separateLoops(track).map((r) => `“${r.name}” is a separate loop with a train of its own. Choose it with others in update_project.`) } : {}),
+    ...(track.turntables.length
+      ? {
+          tellOwner: 'The turntable is a large part of the price, and it works with a digital controller only.',
+          engines: 'Each stall can hold an engine that comes out over the bridge. Put them there with others in update_project, such as {"track": "' + (stallsOf(track)[0]?.run.id ?? 'stall 2') + '", "train": ["shunter"], "backwards": true}. Without that, one engine stands in one stall.',
+        }
+      : {}),
     // From here on in scene metres, ready for scenery
     scene: {
       scale: '1 m = 11.49 mm on the table, 0, 0 is the middle of the table, and the lowest rail is 3 m above the table top',
       table: 'x from ' + [-1, 1].map((s) => (s * track.extent.x).toFixed(1)).join(' to ') + ', z from ' + [-1, 1].map((s) => (s * track.extent.z).toFixed(1)).join(' to '),
       places: placesOf(track, result.places),
       crossings: crossingsOf(track, result.crossings),
+      ...(track.turntables.length ? { turntables: turntablesOf(track) } : {}),
     },
     picture: {
       ...Object.fromEntries(track.runs.map((run) => [trackName(run.id), lineColors[colors.get(run.id)! - 3]])),
       ...(result.places.some((p) => p.kind === 'station') ? { stations: 'yellow band' } : {}),
       ...(result.places.some((p) => p.kind === 'bridge') ? { bridges: 'light blue band' } : {}),
+      ...(track.turntables.length ? { turntables: 'grey circle with the bridge across' } : {}),
       start: 'white arrow, pointing the way trains run',
       grid: '500 mm',
     },
@@ -483,7 +531,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
     {
       title: 'Try a track',
       description:
-        'Turn a simple outline into real Märklin C Track and get the result back, without saving it or showing it to the owner. You say where tracks run, in millimetres from above: x to the right, z towards the front. Layout Yard picks every rail, closes the loops, adds turnouts, slopes and bridges, and checks clearance. It returns findings, facts, a picture and positions for scenery. Use it as often as needed until the picture matches what the owner wants, then send the same design with propose_track.',
+        'Turn a simple outline into real Märklin C Track and get the result back, without saving it or showing it to the owner. You say where tracks run, in millimetres from above: x to the right, z towards the front. Layout Yard picks every rail, closes the loops, adds turnouts, slopes, bridges and working turntables, and checks clearance. It returns findings, facts, a picture and positions for scenery. Use it as often as needed until the picture matches what the owner wants, then send the same design with propose_track.',
       inputSchema: z.strictObject({ project, design: designShape }),
       annotations: read,
     },
@@ -573,15 +621,15 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
         others: z
           .array(
             z.strictObject({
-              track: z.string().describe('The id of the loop in your design'),
+              track: z.string().describe('The id of the loop in your design, or a track of a turntable, such as "stall 4"'),
               train: z.array(z.string().max(48)).min(1).max(16).optional(),
               speed: z.number().min(5).max(200).optional(),
-              backwards: z.boolean().optional().describe('Against the order of its points. The locomotive still leads.'),
+              backwards: z.boolean().optional().describe('Against the order of its points. The locomotive still leads. In a stall: the engine looks out to the turntable.'),
             }),
           )
-          .max(6)
+          .max(12)
           .optional()
-          .describe('Trains on loops that the first train can\'t reach. Without it they get the same train, the other way round.'),
+          .describe('Trains on loops that the first train can\'t reach, and engines around a turntable. Without it such a loop gets the same train, the other way round, and one engine stands in one stall.'),
         colors: z.strictObject({ bar: color, accent: color, panel: color.optional(), backdrop: color.optional() }).optional(),
         light: z
           .object({
@@ -809,7 +857,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
     {
       title: 'Look at the layout',
       description:
-        "Get a picture of the layout from the owner's open Layout Yard page. Choose a view: table (whole layout), above, follow (behind the train), or the id of a view or place. Or place your own camera with from and look, in scene metres. Or name a model to see it alone, from the front and the back, or from your own camera with from and look in the model's metres. Add moments to get several pictures a few seconds apart on one sheet, and see whether what should move does.",
+        "Get a picture of the layout from the owner's open Layout Yard page. Choose a view: table (whole layout), above, follow (behind the train), or the id of a view, place or turntable. Or place your own camera with from and look, in scene metres. Or name a model to see it alone, from the front and the back, or from your own camera with from and look in the model's metres. Add moments to get several pictures a few seconds apart on one sheet, and see whether what should move does.",
       inputSchema: z.strictObject({
         project,
         view: z.string().max(40).optional(),
@@ -917,7 +965,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
     {
       title: 'List parts and cost',
       description:
-        'The rails, turnouts and buffer stops this track needs, with Märklin article numbers, the packs to buy and list prices. The app shows the same list to the owner.',
+        'The rails, turnouts, turntables and buffer stops this track needs, with Märklin article numbers, the packs to buy and list prices. The app shows the same list to the owner.',
       inputSchema: z.strictObject({ project }),
       annotations: read,
     },
@@ -927,7 +975,8 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
         ({ room, key }) => room.read(key),
         ({ draft }) => {
           if (!draft.track) return fail('There is no track yet.');
-          const { list } = factsOf(trackOf(draft.track.plan) as Network);
+          const track = trackOf(draft.track.plan) as Network,
+            { list } = factsOf(track);
           return say({
             prices: `List prices from ${priced.source} on ${priced.date}`,
             track: { pieces: list.pieces, toBuy: euro(list.cost), usedPieces: euro(list.exact) },
@@ -936,9 +985,13 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
               article: item.sku,
               name: pieceName(item.sku),
               ...packs(item),
+              ...(item.included ? { included: item.included + ' of them come with the turntable' } : {}),
             })),
             ...(list.motors.need
               ? { optional: { turnoutMotors: packs(list.motors), decoders: packs(list.decoders) } }
+              : {}),
+            ...(track.turntables.length
+              ? { turntable: 'It works with a digital controller only, and the tracks around it get their power from wires of their own.' }
               : {}),
             notCounted: 'Supports for raised track, power, control, wiring, trains and buildings.',
           });

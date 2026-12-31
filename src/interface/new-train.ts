@@ -63,12 +63,19 @@ export class NewTrain {
     this.show(last && this.berths.reduce((a, b) => (away(b, last) < away(a, last) ? b : a)));
     this.guide();
   }
+  // Sidings and the stalls of a roundhouse have names. They lie close together.
+  private get track() {
+    const { at } = this,
+      name = at?.stand.on.startsWith('line:') && at.run.line.name;
+    return typeof name === 'string' ? name : '';
+  }
   private guide() {
-    const { item, hooks, keys } = this;
+    const { item, hooks, keys, track } = this;
     if (!item) return;
+    const press = matchMedia('(hover: none)').matches ? 'tap' : 'click';
     hooks.say(
-      `${isEngine(item.model) ? 'New train with ' : ''}${modelName(item)}: ${
-        keys ? 'arrow keys move it, Enter puts it down' : `${matchMedia('(hover: none)').matches ? 'tap' : 'click'} the lit track where it should stand`
+      `${isEngine(item.model) ? 'New train with ' : ''}${modelName(item)}${track && ' at ' + track}: ${
+        keys ? 'arrow keys move it, Enter puts it down' : track ? press + ' to put it down' : press + ' the lit track where it should stand'
       }`,
       [{ label: 'Cancel', run: () => this.cancel() }],
     );
@@ -84,8 +91,10 @@ export class NewTrain {
       this.keys = undefined;
       this.guide();
     }
-    const at = this.stage.berth(this.berths, x, y);
+    const at = this.stage.berth(this.berths, x, y),
+      { track } = this;
     if (at !== this.at) this.show(at);
+    if (track !== this.track) this.guide();
   }
   // Along the track to the next free place that lies in this direction on the screen
   step(right: number, down: number, mouse = { x: 0, y: 0 }) {

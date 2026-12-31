@@ -185,7 +185,15 @@ try {
   await p.click('#open-yard');
   await p.waitForSelector('#yard .field');
   assert.equal(await p.locator('.field').count(), ids.length + 1);
-  assert.equal(await p.isVisible('#eras'), false);
+  // Six layouts are enough for a filter by era.
+  assert.equal(await p.isVisible('#eras'), ids.length >= 6);
+  const era = projects[ids.at(-1)].era;
+  await p.click(`#eras button:text-is("${era}")`);
+  const tablesShown = (count) => p.waitForFunction((count) => document.querySelectorAll('.plot:not([hidden]) .field[data-to]').length === count, count);
+  await tablesShown(ids.filter((id) => projects[id].era === era).length);
+  assert.equal(await p.isVisible(`.field[data-to=${ids.at(-1)}]`), true);
+  await p.click('#eras button:text-is("All")');
+  await tablesShown(ids.length);
   const widths = await p
     .locator('.field img')
     .evaluateAll((images) => images.map((image) => image.getBoundingClientRect().width));

@@ -1349,7 +1349,11 @@ export class Builder {
     } else if (cmd.type === 'scrap') this.say(`${list.find((t) => t.id === cmd.id)?.name ?? 'The train'} is off the table`, undo, 5200);
     else if (cmd.type === 'add')
       this.say(
-        cmd.stand.on.startsWith('line:') ? `${this.nameOf(cmd.item)} waits on this siding in Run. In Play you can drive it.` : `${this.nameOf(cmd.item)} is on the track. Click a car to couple it.`,
+        this.traffic.atTurntable(cmd.stand.on)
+          ? isVehicle(cmd.item.model) && isEngine(cmd.item.model)
+            ? `${this.nameOf(cmd.item)} is at the turntable. Start it in Run and it goes out by itself.`
+            : `${this.nameOf(cmd.item)} stands at the turntable. It needs an engine.`
+          : cmd.stand.on.startsWith('line:') ? `${this.nameOf(cmd.item)} waits on this siding in Run. In Play you can drive it.` : `${this.nameOf(cmd.item)} is on the track. Click a car to couple it.`,
         [],
         4600,
       );

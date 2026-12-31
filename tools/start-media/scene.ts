@@ -67,6 +67,8 @@ const motion = service ?? new Movement();
 // Park the steam train by its station.
 if (!service) motion.distance = 60;
 const sun = bakeScenery(scene, renderer, light.sun, !line.single);
+// The bridges of turntables move, so their shadows come with those of the trains.
+const tables = 'turntables' in railway ? railway.turntables(scene) : undefined;
 const train = new Train(scene, railway.library, initial.trains[0].cars);
 train.path = service?.path;
 train.update(motion.distance, 0, 0);
@@ -116,7 +118,7 @@ function photograph(camera: T.Camera, width: number, height: number, quality: nu
   renderer.setPixelRatio(1);
   renderer.setSize(width, height, false);
   railway.update(camera as T.PerspectiveCamera);
-  sun(framesOf([train, ...others.map((o) => o.train)]));
+  sun([...framesOf([train, ...others.map((o) => o.train)]), ...(tables?.pivots ?? [])]);
   renderer.shadowMap.needsUpdate = true;
   const plates = [0x000000, 0xffffff].map((color) => {
     const plate = new T.WebGLRenderTarget(width * 2, height * 2, { type: T.HalfFloatType, samples: 4 });

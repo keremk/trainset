@@ -1,7 +1,9 @@
 // The track as a signal box sees it: lines that meet at points, with signals along them.
 // Every line runs from one joint to another in the same sense, so a train only ever travels
 // along the lines (1) or back (-1). Distances are table millimetres.
-import type { RailPoint, Route, Run, Track } from '../track/network.ts';
+import type { Connection, RailPoint, Route, Run, Track } from '../track/network.ts';
+import { bufferMargin } from '../track/drive.ts';
+import { Bridge } from './bridge.ts';
 
 export type Way = 1 | -1;
 export const other = (way: Way) => -way as Way;
@@ -45,19 +47,28 @@ export const reversedRoute = (route: Route): Route => ({
 });
 // The rails of the two legs only part completely after this distance.
 export const fouling = 260;
+// Trains keep this far from an open pit. There the tracks of a turntable are wide enough apart.
+export const pitMargin = 45;
+// How far buffers may reach over each end of a bridge that turns
+export const overhang = 14;
 
 export class Yard {
   readonly track: Track;
   readonly points: Points[] = [];
   signals: Signal[] = [];
+  readonly bridges: Bridge[];
   // Counts changes, for whoever keeps something that depends on the points
   version = 0;
   private outs = new Map<string, Run[]>();
   private ins = new Map<string, Run[]>();
   private forks = new Map<string, Points>();
+  private spokes = new Map<string, { bridge: Bridge; track: Connection }>();
 
   constructor(track: Track) {
     this.track = track;
+    this.bridges = track.turntables.map((table) => new Bridge(table));
+    for (const bridge of this.bridges)
+      for (const track of bridge.table.tracks) this.spokes.set(this.joint(track.run, -track.way as Way), { bridge, track });
     const add = (map: Map<string, Run[]>, joint: string, run: Run) => map.set(joint, [...(map.get(joint) ?? []), run]);
     for (const run of track.runs) {
       add(this.outs, run.line.from, run);
@@ -97,9 +108,25 @@ export class Yard {
 
   // The line that a train reaches from the end (1) or the start (-1) of this one
   next(run: Run, way: Way): Run | undefined {
+    if (run.table) return this.bridge(run)!.linked(way)?.run;
+    const spoke = this.spoke(run, way);
+    if (spoke) return spoke.bridge.linked(spoke.track.way)?.run === run ? spoke.bridge.deck : undefined;
     const joint = this.joint(run, way),
       fork = this.fork(joint, way);
     return fork ? fork.legs[fork.set] : (way > 0 ? this.outs : this.ins).get(joint)?.[0];
+  }
+  // The turntable that a line leads to this way
+  spoke = (run: Run, way: Way) => this.spokes.get(this.joint(run, way));
+  bridge = (run: Run) => this.bridges.find((b) => b.deck === run);
+  // How far a train stays from the end of a line that leads no farther
+  margin(run: Run, way: Way) {
+    return run.table ? 5 : this.spoke(run, way) ? pitMargin : bufferMargin;
+  }
+  // The first and the last place on a route for the end of a train that is nearest to its start
+  room({ path, length, closed }: Route, size: number): [number, number] {
+    if (closed) return [0, length];
+    const [first, last] = [path[0], path.at(-1)!];
+    return [first.table ? -overhang : this.spoke(first, -1) ? pitMargin : 5, length + (last.table ? overhang : -this.margin(last, 1)) - size];
   }
   turn(p: Points, leg = (p.set + 1) % p.legs.length) {
     if (p.set === leg) return false;
@@ -155,8 +182,10 @@ export class Yard {
       for (let now = this.next(run, -1); now && !path.includes(now); now = this.next(now, -1)) path.unshift(now);
     const length = path.reduce((sum, run) => sum + run.length, 0),
       { track } = this;
+    // The same bridge leads another way after it has turned.
+    const set = path.map((run) => this.bridge(run)).map((b) => (b ? '@' + b.yaw.toFixed(2) : ''));
     return {
-      name: (closed ? 'loop:' : 'line:') + path.map((run) => run.id).join('+'),
+      name: (closed ? 'loop:' : 'line:') + path.map((run, i) => run.id + set[i]).join('+'),
       closed,
       length,
       path,
@@ -173,15 +202,12 @@ export class Yard {
 
   // Lines that trains can reach from one another, whatever the points say
   regions(): Run[][] {
-    const region = new Map<string, Run[]>();
-    for (const run of this.track.runs) {
-      const a = region.get(run.line.from),
-        b = region.get(run.line.to);
-      const all = [...new Set([...(a ?? []), ...(b ?? []), run])];
-      for (const r of all) {
-        region.set(r.line.from, all);
-        region.set(r.line.to, all);
-      }
+    const region = new Map<string, Run[]>(),
+      // All tracks of a turntable meet on its bridge.
+      ends = (run: Run) => (run.table ? [run.id + ':'] : ([-1, 1] as const).map((way) => (this.spoke(run, way) ? this.spoke(run, way)!.bridge.deck.id + ':' : this.joint(run, way))));
+    for (const run of [...this.track.runs, ...this.bridges.map((b) => b.deck)]) {
+      const all = [...new Set([...ends(run).flatMap((joint) => region.get(joint) ?? []), run])];
+      for (const r of all) for (const joint of ends(r)) region.set(joint, all);
     }
     return [...new Set(region.values())];
   }
@@ -234,12 +260,15 @@ export function placeSignals(yard: Yard, free: (run: Run, s: number, side: Way) 
     const { from, to } = run.line,
       a = junction(from),
       b = junction(to),
-      dead = { from: !yard.next(run, -1), to: !yard.next(run, 1) };
+      pit = { from: !!yard.spoke(run, -1), to: !!yard.spoke(run, 1) },
+      dead = { from: pit.from || !yard.next(run, -1), to: pit.to || !yard.next(run, 1) };
     // Wait clear of a train that comes in on the other leg.
     const before = yard.fork(to, -1) ? 340 : 120,
       after = yard.fork(from, 1) ? 340 : 120;
     if (b && run.length > 420) put(run, run.length - before, -1);
     if (a && (dead.to || run.length > 2400)) put(run, after, 1);
+    // Whoever works the turntable also calls the engines.
+    if (pit.from || pit.to) continue;
     const extra = a || b ? Math.floor(run.length / 3600) : Math.min(4, Math.max(3, Math.round(run.length / 2300)));
     for (let i = 0; i < extra; i++) put(run, (run.length * (i + (a || b ? 1 : 0.62))) / (extra + (a || b ? 1 : 0)), 0);
   }

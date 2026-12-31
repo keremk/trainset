@@ -22,7 +22,7 @@ AI app ── MCP ──→ connector ←── WebSocket ──→ the owner's 
 
 ## One format for every layout
 
-A [project](../src/project/format.ts) holds the track, setting, colors, cameras, light and opening train as plain data. The five starters use it too. A [draft](../src/project/draft.ts) is a project in the making. It keeps what the model asked for, and `compose()` works out the rest: positions, gaps, counts, contrast and camera limits. A design tool therefore can't send a track that doesn't close or text nobody can read.
+A [project](../src/project/format.ts) holds the track, setting, colors, cameras, light and opening train as plain data. The six starters use it too. A [draft](../src/project/draft.ts) is a project in the making. It keeps what the model asked for, and `compose()` works out the rest: positions, gaps, counts, contrast and camera limits. A design tool therefore can't send a track that doesn't close or text nobody can read.
 
 | Layer | Contents | Who decides |
 | --- | --- | --- |
@@ -49,7 +49,13 @@ The browser keeps the last scenery that reached a frame on the same track. A bro
 
 A loop that the main train can't reach gets a train of its own. The owner can [change all trains and add more](builder.md#assemble-trains). Engines can stand anywhere in the list of a train. One at the back faces back and pushes.
 
-Christmas in Lapland, Kyoto in Spring and Montana Steam, 1905 are starters that Claude designed through the connector. Each has a project ([Lapland](../src/project/lapland.ts), [Kyoto](../src/project/kyoto.ts), [Montana](../src/project/montana.ts)), which is the finished draft as plain data, and files ([Lapland](../src/lapland), [Kyoto](../src/kyoto), [Montana](../src/montana)), which are the scenery code that the box builds when someone opens it. They load only then. To turn another draft into a starter, export it and run [the import](../tools/starter.mjs), which writes both. Then list the project in [projects.ts](../src/railway/projects.ts), which also sets the order on the start page, reserve its name in `draft.ts`, set the crop of its window in `start.ts`, choose the scene of its clip in [start-media.mjs](../tools/start-media.mjs) and make its pictures. The tests and `pnpm check:starters` name whatever is missing.
+Christmas in Lapland, Kyoto in Spring, Montana Steam, 1905 and Falkenried 1945 are starters that Claude designed through the connector. Each has a project ([Lapland](../src/project/lapland.ts), [Kyoto](../src/project/kyoto.ts), [Montana](../src/project/montana.ts), [Falkenried 1945](../src/project/falkenried-1945.ts)), which is the finished draft as plain data, and files ([Lapland](../src/lapland), [Kyoto](../src/kyoto), [Montana](../src/montana), [Falkenried 1945](../src/falkenried-1945)), which are the scenery code that the box builds when someone opens it. They load only then. To turn another draft into a starter, export it and run [the import](../tools/starter.mjs), which writes both. Then list the project in [projects.ts](../src/railway/projects.ts), which also sets the order on the start page, reserve its name in `draft.ts`, set the crop of its window in `start.ts`, add its models to the catalog with `pnpm catalog <id>`, choose the scene of its clip in [start-media.mjs](../tools/start-media.mjs) and make its pictures. The tests and `pnpm check:starters` name whatever is missing.
+
+### Turntables
+
+A design can end a spur at a turntable, with groups of tracks that fan out from it. The [solver](../src/track/design.ts) puts the pivot near the last point of the spur, fits the tracks to its 12-degree grid and numbers them clockwise, so that `stall 4` in the design, 4 on the dial and the 4 over the door are the same track. It reports a pit without room, stalls that run into other tracks and an approach that is too short for an engine to wait on. `others` in the setting puts engines in the stalls. Without it one engine stands there.
+
+The guides for AI apps say that a turntable is never a model, and list the styles of `kit.roundhouse`. `pnpm check:made` builds the example of the guide with all six roofs and looks for anything in the way of trains.
 
 ### Adding a track system or scale
 
@@ -142,6 +148,7 @@ The guides are the connector's instructions and part of the [plugin](../plugin/R
 
 ## Known limits
 
+- A turntable has one track that leads to it. Turntables follow Märklin's 263 mm bridge. A transfer table isn't supported.
 - Curved places aren't supported. A station needs straight rails.
 - Tracks that cross at the same height become an overpass, because the solver has no crossing piece.
 - The parts list covers track, turnouts, their motors and decoders, and control sets. It leaves out bridge supports, wiring, wood and scenery material.

@@ -2,6 +2,7 @@
 // Any other plan reports what was worked out from its pieces.
 import { closure, inventory, levels, network, previewYaw, steepestGrade } from './plan.ts';
 import { countPieces, steepestGrade as steepest, type Network, type Track } from './network.ts';
+import { turntable } from './parts.ts';
 
 const kit = 'https://www.noch.com/easy-track-railway-route-kit-st.-andreas/53620/';
 const kitPlan =
@@ -42,7 +43,7 @@ function computed(track: Network) {
   const gaps = Object.values(track.closures),
     widest = Math.max(0, ...gaps.map((g) => g.gap)),
     grade = 100 * steepest(track);
-  return `<p>This track uses ${countPieces(track.runs).total} C Track pieces.</p>
+  return `<p>This track uses ${countPieces(track.runs).total + track.turntables.length} C Track pieces.</p>
     <ul>
       <li id="gap">${
         widest < 0.05
@@ -54,6 +55,9 @@ function computed(track: Network) {
           ? 'The whole track is level.'
           : `The steepest ramp is ${grade.toFixed(1)}%. Check that your engines can climb it with a full train.`
       }</li>
+      ${track.turntables
+        .map((t) => `<li>${t.name} has ${t.tracks.length} tracks, 12° apart. Its bridge carries engines up to ${turntable.deck + 28} mm long. It works with a digital controller only.</li>`)
+        .join('')}
     </ul>`;
 }
 

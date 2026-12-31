@@ -27,6 +27,21 @@ export const curves: Record<number, readonly [radius: number, degrees: number]> 
   24530: [643.6, 30],
   24912: [1114.6, 12.1],
 };
+// The turntable for C Track, 74862. Its bridge turns in a round pit and stops every 12 degrees,
+// at up to 30 connection tracks. Six of those come with it, and 74871 has three more.
+export const turntable = {
+  sku: 74862,
+  connection: 74871,
+  included: 6,
+  // The bridge from end to end, the pit from wall to wall, and the pivot to the first joint of ordinary track
+  deck: 263,
+  pit: 278,
+  reach: 189,
+  positions: 30,
+  step: 12,
+} as const;
+straights[turntable.connection] = 57.5;
+
 // Seen from the points. Each path is a list of straight lengths and [radius, degrees] arcs.
 export type Leg = number | readonly [radius: number, degrees: number];
 export const turnouts: Record<number, { through: readonly Leg[]; branch: readonly Leg[] }> = {

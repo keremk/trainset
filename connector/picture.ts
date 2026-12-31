@@ -1,6 +1,7 @@
 // A small picture of the track plan, so a model can compare it with the drawing it was given.
 import type { Spot } from '../src/track/design.ts';
 import type { Network } from '../src/track/network.ts';
+import { turntable } from '../src/track/parts.ts';
 
 const palette = [
   [250, 248, 243],
@@ -98,6 +99,13 @@ export async function planPicture(track: Network, places: readonly Spot[] = []) 
   for (const p of places) {
     const [x, z] = [Math.cos((p.degrees * Math.PI) / 180), Math.sin((p.degrees * Math.PI) / 180)].map((v) => (v * p.length) / 2);
     stroke(px(p.x - x), pz(p.z - z), px(p.x + x), pz(p.z + z), 11, p.kind === 'station' ? 11 : 12);
+  }
+  // A turntable is a round pit with its bridge.
+  for (const { x, z, deck } of track.turntables) {
+    dot(px(x), pz(z), (turntable.pit / 2) * scale, 2);
+    dot(px(x), pz(z), (turntable.pit / 2) * scale - 2, 1);
+    const [a, b] = [0, deck.length].map((s) => track.sample(deck, s));
+    stroke(px(a.x), pz(a.z), px(b.x), pz(b.z), 3, 2);
   }
   // Lower track first, so the picture shows which one is on top.
   type Piece = { y: number; a: [number, number]; b: [number, number]; color: number; near: Piece[] };

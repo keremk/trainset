@@ -2,11 +2,13 @@
 // buffers by themselves. Everything else is up to the player, including a collision.
 import { consist, offsets, type Frame } from '../railway/line.ts';
 import type { Car } from '../railway/catalog.ts';
-import { bufferMargin, mm } from '../track/drive.ts';
+import { mm } from '../track/drive.ts';
 import { unit, type RailPoint, type Route, type Run } from '../track/network.ts';
-import { fouling, reversedRoute, turnedPoint, type Aspect, type Points, type Signal, type Way, type Yard } from './yard.ts';
+import type { Bridge, Wish } from './bridge.ts';
+import { fouling, overhang, reversedRoute, turnedPoint, type Aspect, type Points, type Signal, type Way, type Yard } from './yard.ts';
 
-export type State = 'running' | 'stopped' | 'signal' | 'waiting' | 'buffers' | 'wreck';
+// "pit": the bridge of the turntable doesn't lead to its track. "bridge": it stands on the middle of one.
+export type State = 'running' | 'stopped' | 'signal' | 'waiting' | 'buffers' | 'pit' | 'bridge' | 'wreck';
 export type PlayEvent =
   | { type: 'points'; points: Points; by: Runner }
   | { type: 'overrun'; signal: Signal; by: Runner }
@@ -41,6 +43,8 @@ const clash = (a: Claim, b: Claim) =>
   a.spans.some((p) => b.spans.some((q) => p.run === q.run && p.a < q.b - 1 && q.a < p.b - 1)) ||
   [...a.joints].some((joint) => b.joints.has(joint));
 
+// How far a train may reach beyond the end of its track: on a bridge its buffers do.
+const over = (run: Run) => (run.table ? overhang : 0);
 export class Runner {
   readonly id: number;
   stock: readonly Car[] = [];
@@ -73,6 +77,12 @@ export class Runner {
   sight = false;
   // The only train that can move here. It turns back at whatever is in its way.
   shuttle = false;
+  // It works at a roundhouse in Run and knows its way without signals.
+  works = false;
+  // How far it may go, counted from the start of a line
+  until?: { run: Run; s: number };
+  // The bridge that it has stopped on. Now it can leave on either side.
+  berth?: Bridge;
   private patience = 0;
   waits(dt: number, most: number) {
     this.patience += dt;
@@ -164,6 +174,19 @@ export class Runner {
   look() {
     this.frames = consist(this.distance, this.stock, this.offsets, this.path);
   }
+  // Stand on this bridge alone, so that it can turn.
+  board({ deck }: Bridge) {
+    this.chain = this.chain.filter(({ run }) => run === deck);
+    this.speed = 0;
+  }
+  // The bridge is counted from its other end now. The train stays where it is and goes on as before.
+  flip() {
+    const [{ run, at }] = this.chain;
+    this.low = -this.high;
+    this.chain = [{ run, at: -(at + run.length) }];
+    this.facing = -this.facing as Way;
+    this.moving = -this.moving as Way;
+  }
   // Which lines the train is on, for signals and points
   spans(): Span[] {
     return this.chain.map(({ run, at }) => ({
@@ -181,7 +204,7 @@ export class Runner {
         if (pushed) this.box.events.push({ type: 'points', points: pushed, by: this });
         const run = yard.next(last.run, 1);
         if (!run) {
-          this.low = last.at + last.run.length - this.size;
+          this.low = Math.min(this.low, last.at + last.run.length + over(last.run) - this.size);
           break;
         }
         this.chain.push({ run, at: last.at + last.run.length });
@@ -193,7 +216,7 @@ export class Runner {
         if (pushed) this.box.events.push({ type: 'points', points: pushed, by: this });
         const run = yard.next(first.run, -1);
         if (!run) {
-          this.low = first.at;
+          this.low = Math.max(this.low, first.at - over(first.run));
           break;
         }
         this.chain.unshift({ run, at: first.at - run.length });
@@ -240,6 +263,8 @@ export class Dispatcher {
   // Signals that keep trains apart by themselves
   auto = false;
   events: PlayEvent[] = [];
+  // Bridges that stand still again, for the sound
+  arrived: Bridge[] = [];
   // In Run trains keep their distance, whatever the signals say. Nothing can crash.
   safe = false;
   // In Run, the lines that trains go around on. One that waits beside them stays clear of the points.
@@ -279,7 +304,94 @@ export class Dispatcher {
     let last: { away: number; run: Run } | undefined;
     for (const { away, from, to, run: now } of this.yard.ahead(run, s, way, reach))
       last = { away: away + Math.abs(to - from), run: now };
-    return last && !this.yard.next(last.run, way) ? last.away - bufferMargin : Infinity;
+    return last && !this.yard.next(last.run, way) ? { stop: last.away - this.yard.margin(last.run, way), pit: !!last.run.table || !!this.yard.spoke(last.run, way) } : undefined;
+  }
+
+  // ---- Turntables
+
+  // Whether a train stands on a bridge with all its wheels
+  aboard({ chain, low, high }: Runner, { deck }: Bridge) {
+    const part = chain.find(({ run }) => run === deck);
+    return !!part && low >= part.at - overhang && high <= part.at + deck.length + overhang;
+  }
+  carries = (runner: Runner, { deck }: Bridge) => runner.size <= deck.length + 2 * overhang;
+  // Who keeps a bridge from turning: a train that is only partly on it, or one that is about to be
+  holds(bridge: Bridge): { by: Runner; why: 'across' | 'moves' } | undefined {
+    for (const by of this.runners) {
+      if (by.chain.some(({ run }) => run === bridge.deck)) {
+        if (by.speed) return { by, why: 'moves' };
+        if (by.state === 'wreck' || !this.aboard(by, bridge)) return { by, why: 'across' };
+      } else if (by.speed) {
+        const { run, s } = by.lead(by.moving);
+        for (const part of this.yard.ahead(run, s, by.moving, by.speed ** 2 / (10 * mm) + 60)) if (part.run === bridge.deck) return { by, why: 'moves' };
+      }
+    }
+    return;
+  }
+  // Turn a bridge with whoever stands on it.
+  swing(bridge: Bridge, turn: (bridge: Bridge) => boolean) {
+    if (bridge.moving || this.holds(bridge) || !turn(bridge)) return false;
+    for (const runner of this.runners) if (this.aboard(runner, bridge)) runner.board(bridge);
+    this.yard.version++;
+    return true;
+  }
+  // Line a bridge up with one of its tracks. A train on it leaves over the end that it would go to now.
+  send(bridge: Bridge, position: number) {
+    const on = this.runners.find((runner) => this.aboard(runner, bridge));
+    return this.swing(bridge, () => bridge.go(position, on && ((on.facing * on.gear) as Way)));
+  }
+  wish = (bridge: Bridge, wish: Wish) =>
+    typeof wish === 'number'
+      ? this.send(bridge, wish)
+      : this.swing(bridge, () => (wish === 'half' ? bridge.half() : bridge.next(wish === 'next' ? 1 : -1)));
+  // Returns the bridges that have just arrived.
+  turns(dt: number) {
+    return this.yard.bridges.filter((bridge) => {
+      if (!bridge.update(dt)) return false;
+      this.yard.version++;
+      for (const runner of this.runners) if (runner.chain[0]?.run === bridge.deck) runner.look();
+      return !bridge.moving;
+    });
+  }
+  // Every line has one sense, and a bridge can carry it on for only one of two stalls that lie
+  // across from each other. Let it be the one that this train comes from or goes to.
+  private align(runner: Runner) {
+    const { yard } = this;
+    if (!yard.bridges.length) return;
+    const way = (runner.speed ? runner.moving : runner.facing * runner.gear) as Way,
+      { run, s } = runner.lead(way);
+    let last = run;
+    for (const part of yard.ahead(run, s, way, 1500)) last = part.run;
+    if (yard.next(last, way)) return;
+    const on = yard.bridge(last),
+      spoke = on ? undefined : yard.spoke(last, way),
+      bridge = on ?? spoke?.bridge;
+    if (!bridge || bridge.moving) return;
+    if (on ? runner.berth !== on || !on.track(way) : !bridge.faces(spoke!.track.position)) return;
+    if (this.runners.some((o) => o !== runner && o.chain.some((part) => part.run === bridge.deck))) return;
+    if (on) {
+      if (runner.speed) return;
+      runner.board(bridge);
+      runner.flip();
+    }
+    bridge.flip();
+    yard.version++;
+  }
+  // How far it is to the middle of the next bridge that is long enough for the train
+  private middle(runner: Runner, run: Run, s: number, way: Way, reach: number) {
+    for (const bridge of this.yard.bridges) {
+      const part = runner.chain.find((p) => p.run === bridge.deck);
+      if (!part || runner.berth === bridge || !this.carries(runner, bridge)) continue;
+      const away = way * (part.at + (bridge.deck.length - runner.low - runner.high) / 2);
+      if (away > -1) return Math.max(0, away);
+    }
+    for (const part of this.yard.ahead(run, s, way, reach)) {
+      const bridge = this.yard.bridge(part.run);
+      if (!bridge || runner.berth === bridge || !this.carries(runner, bridge) || runner.chain.some((p) => p.run === part.run)) continue;
+      const away = part.away + way * ((bridge.deck.length + way * runner.size) / 2 - part.from);
+      if (away > -1) return Math.max(0, away);
+    }
+    return Infinity;
   }
   private occupied(runner: Runner): Claim {
     const spans = runner.spans(),
@@ -334,7 +446,7 @@ export class Dispatcher {
   }
   private red(signal: Signal, runner: Runner, way: Way) {
     if (signal.held) return true;
-    if (!this.auto || runner.shuttle || runner.cleared.has(signal.id)) return false;
+    if (!this.auto || runner.shuttle || runner.works || runner.cleared.has(signal.id)) return false;
     const claim = this.block(signal.run, signal.s, way);
     if (!this.free(claim, runner)) return !runner.sight;
     if (runner.sight) this.see(runner);
@@ -368,6 +480,13 @@ export class Dispatcher {
   }
 
   private drive(runner: Runner, dt: number) {
+    const on = this.yard.bridges.find((bridge) => this.aboard(runner, bridge));
+    if (!runner.speed) runner.berth = on;
+    if (on?.moving) {
+      runner.state = 'bridge';
+      return;
+    }
+    this.align(runner);
     const wanted = (runner.facing * runner.gear) as Way;
     if (!runner.speed && runner.moving !== wanted) {
       runner.moving = wanted;
@@ -381,8 +500,9 @@ export class Dispatcher {
       runner.state = 'stopped';
       return;
     }
-    const { run, s } = runner.lead(way);
-    if (this.auto && !runner.shuttle && (runner.sight || (!runner.speed && !runner.granted))) {
+    const { run, s } = runner.lead(way),
+      free = runner.shuttle || runner.works;
+    if (this.auto && !free && (runner.sight || (!runner.speed && !runner.granted))) {
       const claim = this.block(run, s, way);
       if (this.free(claim, runner)) {
         // Right before a signal the free way ends there. Then the way behind it counts.
@@ -402,8 +522,17 @@ export class Dispatcher {
       up = Math.max(3 * mm, usual / 5),
       down = Math.max(5 * mm, usual / 3),
       braking = runner.speed ** 2 / (2 * down);
-    let stop = this.buffers(run, s, way, braking + 700),
-      reason: State = 'buffers';
+    const end = this.buffers(run, s, way, braking + 700),
+      middle = this.middle(runner, run, s, way, braking + 700);
+    let stop = end?.stop ?? Infinity,
+      reason: State = end?.pit ? 'pit' : 'buffers';
+    // A long engine looks over both ends of the bridge a little.
+    if (middle < stop + 2 * overhang) [stop, reason] = [middle, 'bridge'];
+    if (runner.until)
+      for (const part of this.yard.ahead(run, s, way, braking + 700)) {
+        const away = part.run === runner.until.run ? part.away + (runner.until.s - part.from) * way : Infinity;
+        if (away < stop) [stop, reason] = [away, 'buffers'];
+      }
     if (this.safe) {
       const room = Math.max(0, this.clearance(runner, run, s, way, braking + 700) - distanceKept);
       if (room < stop) [stop, reason] = [room, 'waiting'];
@@ -439,7 +568,12 @@ export class Dispatcher {
     if (stop < 0.6) {
       runner.speed = 0;
       runner.state = goes ? reason : 'stopped';
-      if (!goes) return;
+      if (reason === 'bridge') {
+        runner.berth = this.yard.bridges.find((bridge) => this.aboard(runner, bridge));
+        // Whoever drives decides where it goes from here.
+        runner.running = false;
+      }
+      if (!goes || reason === 'bridge') return;
       if (runner.shuttle && runner.waits(dt, 1.8)) runner.gear = -runner.gear as Way;
       // A held signal keeps its train. Behind any other one it can close up.
       else if (this.safe && reason === 'signal' && !runner.sight && !this.runners.some((o) => o.speed && o.party === runner.party) && runner.waits(dt, 1.2)) runner.sight = true;
@@ -451,6 +585,7 @@ export class Dispatcher {
     runner.goes();
     const before = runner.lead(way);
     runner.move(way, distance);
+    if (runner.berth && !runner.chain.some((part) => part.run === runner.berth!.deck)) runner.berth = undefined;
     const after = runner.lead(way);
     // Behind the front of the train a signal means nothing to it any more.
     for (const signal of this.yard.signals) {
@@ -468,6 +603,7 @@ export class Dispatcher {
   step(dt: number, wreckage: readonly Obstacle[] = []) {
     const parts = Math.max(1, Math.ceil(dt / 0.017 - 0.01));
     for (let i = 0; i < parts; i++) {
+      this.arrived.push(...this.turns(dt / parts));
       this.survey();
       const before = this.runners.map(({ low, chain }) => ({ low, chain: [...chain] }));
       for (const runner of this.runners) {
@@ -564,7 +700,7 @@ export class Dispatcher {
             const { run, s } = runner.lead(way);
             return this.nextSignal(run, s, way)?.signal === signal;
           });
-          if (!next?.cleared.has(signal.id) && !this.free(this.block(signal.run, signal.s, way), next)) aspect = next?.sight || next?.shuttle ? 'yellow' : 'red';
+          if (!next?.cleared.has(signal.id) && !this.free(this.block(signal.run, signal.s, way), next)) aspect = next?.sight || next?.shuttle || next?.works ? 'yellow' : 'red';
         }
         signal[side] = aspect;
       }
@@ -655,8 +791,7 @@ export class Dispatcher {
   // A free place for a train, as near as possible to where it wants to be
   findRoom(runner: Runner, route: Route, wish: number, facing: Way, margin?: number) {
     const { length, closed } = route,
-      least = closed ? 0 : 5,
-      most = closed ? length : length - bufferMargin - runner.size;
+      [least, most] = this.yard.room(route, runner.size);
     if (most < least) return undefined;
     const old = { low: runner.low, chain: runner.chain, facing: runner.facing };
     for (let d = 0; d <= length; d += 60)
@@ -678,6 +813,7 @@ export class Dispatcher {
     runner.gear = 1;
     runner.cleared.clear();
     runner.overrun = '';
+    runner.berth = undefined;
     const low = this.findRoom(runner, home.route, home.low, home.facing);
     if (low === undefined) runner.place(home.route, home.low, home.facing);
     // The points under it have to match.

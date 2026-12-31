@@ -295,7 +295,7 @@ try {
   await click('#enter-build');
   assert.deepEqual(await train(), formation);
   assert.equal(await p.isVisible('#storage-warning'), false);
-  await change('build', /Falkenried/);
+  await change('build', /Falkenried\s*Bavaria/);
   await p.waitForURL(/layout=falkenried&build/);
   await ready();
   await change('build', 'Track plan');

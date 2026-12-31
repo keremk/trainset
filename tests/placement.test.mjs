@@ -62,8 +62,8 @@ test('every scenery model has a measured footprint, a usable starting location a
     const item = original(id);
     assert.ok(dimensions(id).every((n) => n > 0));
     const a = plots.suggest(item, base.scenery);
-    // A station that is 43 metres long was made for a much larger table.
-    if (a.issue && Math.max(...dimensions(id)) > 30) {
+    // A station that is 43 metres long, or a town hall 20 metres deep, was made for a much larger table.
+    if (a.issue && (Math.max(...dimensions(id)) > 30 || Math.min(...dimensions(id)) > 20)) {
       assert.match(a.issue, /no clear spot/);
       continue;
     }

@@ -246,6 +246,13 @@ export class Navigation {
     );
     return this.rideOf(hit?.object ?? null);
   }
+  // Where a tap meets a level plane
+  point(x: number, y: number, height: number) {
+    const r = this.canvas.getBoundingClientRect();
+    this.pointer.set((2 * (x - r.left)) / r.width - 1, 1 - (2 * (y - r.top)) / r.height);
+    this.picker.setFromCamera(this.pointer, this.camera);
+    return this.picker.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), -height), new T.Vector3()) ?? undefined;
+  }
   private inspect(x: number, y: number) {
     if (this.building) return;
     if (this.view === 'cab') {

@@ -159,7 +159,10 @@ function clearance(root: T.Object3D, view: TrackView) {
           if (a >= 0 && b >= 0 && a < nx && b < nz) mask[b * nx + a] = 1;
         }
     }
-  const hits = new Map<string, { x: number; z: number; distance: number; up: number; count: number }>();
+  for (const { x, z, pit } of view.turntables)
+    for (let a = Math.max(0, Math.floor(x - pit + w)); a <= Math.min(nx - 1, x + pit + w); a++)
+      for (let b = Math.max(0, Math.floor(z - pit + d)); b <= Math.min(nz - 1, z + pit + d); b++) mask[b * nx + a] = 1;
+  const hits = new Map<string, { x: number; z: number; distance: number; up: number; count: number; table?: string }>();
   const test = (name: string, x: number, y: number, z: number) => {
     const a = Math.floor(x + w),
       b = Math.floor(z + d);
@@ -169,9 +172,9 @@ function clearance(root: T.Object3D, view: TrackView) {
       if (up < 0.22 || up > 4.9) return;
       // Distance across the track, not to the nearest sample along it
       const across = Math.abs((x - dot.x) * dot.dz - (z - dot.z) * dot.dx);
-      if (distance > across + 0.6 || across > (up < 1.35 ? 1.7 : 1.9)) return;
+      if (distance ** 2 - across ** 2 > 0.36 || across > (up < 1.35 ? 1.7 : 1.9)) return;
       const hit = hits.get(name);
-      if (!hit) hits.set(name, { x, z, distance: across, up, count: 1 });
+      if (!hit) hits.set(name, { x, z, distance: across, up, count: 1, ...(dot.run < 0 ? { table: dot.line } : {}) });
       else {
         hit.count++;
         if (across < hit.distance) Object.assign(hit, { x, z, distance: across, up });
@@ -259,6 +262,9 @@ function clearance(root: T.Object3D, view: TrackView) {
     .slice(0, 12)
     .map(
       ([name, h]) =>
+        h.table !== undefined
+          ? '"' + name + '" is in the way of the bridge of turntable "' + h.table + '" at x ' + round(h.x) + ', z ' + round(h.z) + '. Keep its whole pit free. kit.rails({ turntable: … }) styles the pit and the bridge.'
+          :
         '"' + name + '" is in the way of trains at x ' + round(h.x) + ', z ' + round(h.z) + ': ' + round(h.distance) +
         ' m from the middle of the track and ' + round(h.up) + ' m above the rail. Keep 1.9 m free on both sides, up to 4.9 m.',
     );

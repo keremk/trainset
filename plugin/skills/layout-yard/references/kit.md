@@ -163,6 +163,11 @@ top of the rail. `kit.track.near(x, z)` gives `{ distance, x, y, z, line, at }`.
 `kit.places` and `kit.place(id)`: `{ x, y, z, turn, length, dx, dz, room: { left, right } }`, the straight stretches from the design.
 `room` is the free width beside the track, seen along `dx, dz`. Only this function gives it, not `get_status`.
 
+`kit.turntable(id)`: `{ x, y, z, pit, radius, tracks, at(metres, track or angle) }`, a turntable of the track. x, z is the pivot, `pit` the wall and
+`radius` the outer edge of the paving, in metres from it. Each track has `{ number, line, name, angle, turn, dx, dz, from, straight, stall }`: `angle` points away
+from the pivot, `turn` is for a model whose +x end points there, `from` is where its rails begin, `straight` how far they run straight, and `stall` says that it
+ends at a buffer stop. See Turntable and roundhouse below.
+
 Trains need 1.9 m free on each side of a track's middle, up to 4.9 m above the rail. `lines` holds every track once. `routes` holds
 the ways that a train can take, so the same track can be in several of them.
 
@@ -210,8 +215,42 @@ under it. `snow` in `kit.ground` sets how much, from 0 to 1. Give your own roofs
   more than ten times and isn't a model. Draw rarer things in one shared batch with `b.stamp`: that costs no extra draw call.
 - `kit.rocks(spots, color)`.
 - `kit.rails({ ballast, sleepers, deck, piers: 'stone' | 'concrete' | 'none' })`: colors of the track bed and its bridges.
+- `kit.rails({ turntable: { lining: 'stone' | 'brick' | 'concrete', walls, floor, bridge, planks, cabin, gantry } })`: the look of every turntable. `walls`,
+  `floor`, `bridge` (its steel), `planks` and `cabin` are colors. `cabin: false` leaves out the driver's hut, and `gantry: true` adds an arch over the middle.
 - `kit.block(x, z, radius)` keeps a spot free from `kit.scatter`. Things from `kit.repeat` and your own batches don't do that by themselves, so
   block their spots before you scatter rocks and plants.
+
+### Turntable and roundhouse
+
+A turntable comes with the track. The app draws its pit, the bridge that turns and the rails, levels the yard around it, and keeps the engines real: the
+owner drives them. You choose how it looks and what stands around it. Don't draw a pit, a bridge or an engine there yourself.
+
+`kit.roundhouse(id, wish)` builds the shed over its stalls, after `kit.ground`. It always fits the tracks, with a number over each door like the one on the owner's dial. Make it
+belong to the place and time:
+
+```js
+const stalls = kit.roundhouse('shed', {
+  tracks: 'stall',          // a group from the design, or a list such as ['stall 2', 'stall 3']. Without it, every track that ends at a buffer stop
+  roof: 'ridge',            // 'ridge', 'lean', 'gables' (a row of small roofs), 'monitor' (a lantern with windows), 'barrel' or 'flat'
+  walls: 0x8a4b38, wallSkin: kit.finish.brick, base: 0x8b8579, trim: 0xa39a88,
+  roofColor: 0x4b4845, roofSkin: kit.finish.tiles,   // or a kit.material of your own
+  doors: 'open', doorColor: 0x3c4a3e,     // or 'none'. Doors stand open, because engines come and go
+  arched: false, windows: true, frames: 0xd8d0bd, skylights: true, vents: true, numbers: true, lights: true, floor: 0x77716a,
+  height: 5.9, rise: 2.3,   // walls above the rails, and the roof above the walls
+  front: 21.5, back: 46,    // metres from the pivot. Without back, the shed ends just behind the longest track, and it never ends before it
+  // roofless: ['stall 4'],   a ruin, or a shed under repair
+  // snow: 0.2,               metres of snow on the roof, for a layout in winter
+});
+```
+
+It returns `[{ number, line, x, y, z, turn, front, back, roof(metres) }]`, one for each stall, to add your own things: a sign, tools, a lantern roof, broken beams. x, z is
+the middle of the stall. For a shed of your own, leave `kit.roundhouse` out and draw it from `const table = kit.turntable(id)`: for each track of `table.tracks`, `b.stamp([table.x, table.y, table.z], track.turn, () => { … })`,
+where +x runs along the track. Posts belong half way between two tracks. Neighbors are 4.4 m apart at 21 m from the pivot, and nothing may stand nearer than 1.9 m to a track or lower than 4.9 m above it,
+so the doors can't be closer to the pivot than 20.5 m.
+
+Good starts: Prussian brick with `gables` and `arched`; an American shed with `lean`, boards and tall `vents`; Swiss plaster with `monitor`; a modern depot with
+`flat`, `concrete` and `doors: 'none'`; a Japanese shed with `gables`, dark boards and grey tiles; a mine or a harbor with one or two stalls and `barrel`. Outside belong coal, ash and
+sand, a water crane between two open tracks, lamps, a workshop, spare wheels, and people who watch. Keep them off the paving: `kit.turntable(id).radius` plus 1 m.
 
 ### Plants
 

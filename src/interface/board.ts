@@ -2,12 +2,14 @@
 // signal to hold trains there, a train to choose it, or the line to move a train in Run.
 import { headOf, trainColor, type Driver } from '../railway/driver.ts';
 import type { Signalling } from '../play/signalling.ts';
+import type { Bridge, Wish } from '../play/bridge.ts';
 import { legOf, type Aspect, type Points, type Signal } from '../play/yard.ts';
 import { unit, type Route } from '../track/network.ts';
 
 export interface BoardHooks {
   points: (p: Points) => void;
   signal: (s: Signal) => void;
+  swing: (bridge: Bridge, wish: Wish) => void;
   train: (i: number) => void;
   line: (x: number, z: number) => void;
 }
@@ -43,15 +45,23 @@ export function board(svg: SVGSVGElement, signals: Signalling, hooks: BoardHooks
     );
   };
   const track = line.runs.map((run) => trace(run.length, (s) => frame(line.sample(run, s)))).join('');
+  // Pits with their bridges. The dial below the map has room for every track around them.
+  const tables = yard.bridges.map((bridge) => {
+    const { x, z } = frame({ ...bridge.table, grade: 0 });
+    return { bridge, at: { x, z }, r: Math.max((bridge.deck.length / 2) * unit, 6 * k), shown: '' };
+  });
   svg.innerHTML =
     (line.single
       ? '<path class="line" d="M-14 -33q5 0 10 4t10 3h26M-27 21v19m-4-19v19" stroke-width="1.6"/><rect class="stop" x="-3" y="21" width="18" height="5" rx="1"/>'
       : '') +
-    `<path class="line" stroke-width="${3 * k}" d="${track}"/><path id="active-route" stroke-width="${2.4 * k}"/>` +
+    `<path class="line" stroke-width="${3 * k}" d="${track}"/>` +
+    tables.map(({ at, r }) => `<g class="table"><circle cx="${at.x}" cy="${at.z}" r="${r}" stroke-width="${1.4 * k}"/><path stroke-width="${3.4 * k}"/></g>`).join('') +
+    `<path id="active-route" stroke-width="${2.4 * k}"/>` +
     '<g id="board-signals"></g><g id="board-points"></g><g id="traffic"></g><g id="dots"></g>';
   const layer = (id: string) => svg.querySelector<SVGGElement>('#' + id)!;
   const course = svg.querySelector<SVGPathElement>('#active-route')!;
 
+  const decks = [...svg.querySelectorAll<SVGPathElement>('.table path')];
   const switches = yard.points.map((points) => {
     const toe = frame(yard.toe(points)),
       group = svgNode('g', { class: 'points', tabindex: 0, role: 'button', 'data-points': points.number });
@@ -110,6 +120,7 @@ export function board(svg: SVGSVGElement, signals: Signalling, hooks: BoardHooks
     if (a && a.far <= Math.min(b?.far ?? Infinity, (c?.far ?? Infinity) + 3)) hooks.points(a.item.points);
     else if (b && b.far <= (c?.far ?? Infinity)) hooks.signal(b.item.signal);
     else if (c) hooks.train(c.item.i);
+    else if (tables.some((t) => far(t.at) * pixel < t.r + 2 * k)) hooks.swing(tables.reduce((a, b) => (far(b.at) < far(a.at) ? b : a)).bridge, 'half');
     else hooks.line(x, y);
   });
 
@@ -155,6 +166,15 @@ export function board(svg: SVGSVGElement, signals: Signalling, hooks: BoardHooks
           dots[t][i]?.setAttribute('transform', 'translate(' + f.x.toFixed(2) + ' ' + f.z.toFixed(2) + ')'),
         ),
       );
+      tables.forEach((table, i) => {
+        const { bridge, at, r } = table,
+          turn = bridge.yaw.toFixed(2);
+        if (table.shown === turn) return;
+        table.shown = turn;
+        const u = Math.cos(bridge.yaw) * r,
+          v = Math.sin(bridge.yaw) * r;
+        decks[i].setAttribute('d', `M${at.x - u} ${at.z - v}L${at.x + u} ${at.z + v}`);
+      });
       if (shownCourse !== route.name) {
         shownCourse = route.name;
         course.setAttribute('d', trace(route.length, (s) => frame(route.at(s))));

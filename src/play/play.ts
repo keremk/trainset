@@ -2,9 +2,9 @@
 // Run keeps its own positions, so leaving Play brings back the timetable untouched.
 import * as T from 'three';
 import { mm } from '../track/drive.ts';
-import { separateLoops, unit } from '../track/network.ts';
+import { unit } from '../track/network.ts';
 import { topSpeed } from '../track/running.ts';
-import { originOf, type OpenProject } from '../railway/projects.ts';
+import { furtherTrains, originOf, type OpenProject } from '../railway/projects.ts';
 import type { VehicleId } from '../railway/catalog.ts';
 import { trainLength } from '../railway/layout.ts';
 import { facingBack, railTop, type Frame } from '../railway/line.ts';
@@ -14,6 +14,7 @@ import { guestTrain } from '../vehicles/others.ts';
 import type { ModelLibrary } from '../vehicles/library.ts';
 import type { Train } from '../vehicles/train.ts';
 import { clamp } from '../render/kit.ts';
+import { alreadyThere, type Bridge, type Wish } from './bridge.ts';
 import { Dispatcher, type Contact, type Obstacle, type PlayEvent, type Runner } from './dispatcher.ts';
 import { Effects, type Burst, type Litter } from './effects.ts';
 import { Pileup, type Lying } from './pileup.ts';
@@ -25,7 +26,7 @@ export interface CrashReport {
   detail: string;
 }
 export interface PlayHooks {
-  sound: (name: 'crash' | 'clank' | 'thud' | 'points' | 'signal' | 'plop', strength: number, at: T.Vector3) => void;
+  sound: (name: 'crash' | 'clank' | 'thud' | 'points' | 'signal' | 'plop' | 'lock', strength: number, at: T.Vector3) => void;
   tell: (text: string) => void;
   // The card after a crash, or nothing when the trains are back
   card: (report?: CrashReport) => void;
@@ -80,6 +81,8 @@ export class PlayDriver implements Driver {
     const { state, running } = this.runner;
     if (state === 'wreck') return 'Off the rails';
     if (this.parked) return 'No engine';
+    if (this.runner.berth && !this.runner.speed) return 'On the turntable';
+    if (state === 'pit') return 'Turntable is away';
     if (!running) return '';
     return state === 'signal' ? 'Red signal' : state === 'waiting' ? 'Track taken' : state === 'buffers' ? 'End of track' : '';
   }
@@ -161,6 +164,8 @@ export class Play {
         runner = box.add(train.stock);
       runner.settle(route, facing > 0 ? front - runner.size : front, facing);
     }
+    this.tables = box.yard.bridges.map(({ state }) => state);
+    this.wishes.clear();
     this.active = true;
     this.phase = 'driving';
     this.idle = 0;
@@ -194,6 +199,9 @@ export class Play {
     box.show();
   }
   private paths: Train['path'][] = [];
+  // Where Run left the turntables, and what the player wants of them as soon as they stop
+  private tables: Bridge['state'][] = [];
+  private wishes = new Map<Bridge, Wish>();
   private surface = (_x: number, _z: number) => -1e3;
   private invite({ place: { route }, speed }: Scheduled) {
     const { project, box } = this,
@@ -218,7 +226,7 @@ export class Play {
       this.guest,
       runner,
       // The visitor's name comes after those of the layout's own trains.
-      trainName(this.guest.items, project.names?.[1 + separateLoops(project.line).length]),
+      trainName(this.guest.items, project.names?.[1 + furtherTrains(project).length]),
       wish?.speed ?? speed,
     );
     if (this.drivers.some((d) => d.name === driver.name)) Object.assign(driver, { name: driver.name + ' 2' });
@@ -235,6 +243,8 @@ export class Play {
     this.phase = 'driving';
     this.hooks.card();
     for (const signal of this.box.yard.signals) signal.held = false;
+    this.box.yard.bridges.forEach((bridge, i) => (bridge.state = this.tables[i]));
+    this.box.yard.version++;
     this.drivers.forEach(({ train }, i) => {
       if (train === this.guest) return;
       train.show(true);
@@ -259,6 +269,33 @@ export class Play {
     this.idle = 0;
     this.box.show();
     return true;
+  }
+  // Turn a bridge. Returns whether it does that now or as soon as it stops.
+  swing(bridge: Bridge, wish: Wish) {
+    if (!this.active || this.phase !== 'driving') return false;
+    const { box } = this;
+    this.idle = 0;
+    if (bridge.moving) {
+      this.wishes.set(bridge, wish);
+      return true;
+    }
+    const held = box.holds(bridge),
+      refuse = (why: string) => {
+        this.hooks.tell(why);
+        return false;
+      };
+    if (held) {
+      const { name } = this.drivers.find((d) => d.runner === held.by)!;
+      return refuse(name + (held.why === 'moves' ? ' is moving on the turntable' : ' is only partly on the turntable'));
+    }
+    if (bridge.granted(wish) || !box.wish(bridge, wish)) return refuse(alreadyThere);
+    this.hooks.sound('points', 0.5, this.pivot(bridge));
+    box.show();
+    return true;
+  }
+  private pivot({ table }: Bridge) {
+    const { x, z, y = railTop } = this.signals.frame({ ...table, grade: 0 });
+    return point.set(x, y, z);
   }
   toggle(signal: Signal) {
     if (!this.active) return;
@@ -298,6 +335,12 @@ export class Play {
       const world = dt * this.pace();
       this.clock += world;
       this.box.step(world, this.pile ? this.obstacles() : []);
+      for (const bridge of this.box.arrived.splice(0)) {
+        this.hooks.sound('lock', 0.6, this.pivot(bridge));
+        const wish = this.wishes.get(bridge);
+        this.wishes.delete(bridge);
+        if (wish !== undefined && !bridge.granted(wish)) this.swing(bridge, wish);
+      }
       const events = this.box.events.splice(0);
       for (const event of events) this.meet(event);
       if (this.pile) this.crumple(world);
@@ -312,6 +355,7 @@ export class Play {
       this.phase === 'replay' ||
       this.phase === 'return' ||
       this.effects.busy ||
+      this.box.yard.bridges.some((bridge) => bridge.moving) ||
       this.box.runners.some((runner) => runner.speed > 0 || (runner.running && runner.state !== 'wreck'));
     this.idle = moves ? 0 : this.idle + dt;
     const fastest = this.box.runners.reduce((most, runner) => Math.max(most, runner.speed * unit), 0);

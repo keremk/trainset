@@ -1,6 +1,6 @@
 // The starters that were designed with an AI model, on the built site with its production headers:
 // from the start page to a changed train, the track plan, the parts list and the offline file.
-//   node tools/starters-check.mjs [lapland|kyoto|montana]      Pictures: .local/starters
+//   node tools/starters-check.mjs [lapland|kyoto|montana|falkenried-1945]      Pictures: .local/starters
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -14,6 +14,7 @@ const expected = {
   lapland: { engine: 'Santa Express engine', parts: [/98 pieces/, /Nordic night train/], table: ['Red cabin', 'Reindeer', 'Skater', 'Winter stroller'] },
   kyoto: { engine: 'Shinkansen N700S', parts: [/53 pieces/, /Doctor Yellow/], table: ['Townhouse', 'Bell tower', 'Lady in kimono', 'Passer-by'] },
   montana: { engine: 'Ten-wheeler No. 328', parts: [/103 pieces/, /Slatted cattle car/], table: ['Silver Spur Saloon', 'Stagecoach', 'Grazing Hereford', 'Cowboy on horseback'] },
+  'falkenried-1945': { engine: 'Class 52 war locomotive', parts: [/99 pieces/, /Turntable with digital drive/, /Shelled town/], table: ['Half-timbered house', 'M4 Sherman tank', 'Opel Blitz truck', 'US rifleman, kneeling'] },
 };
 const made = Object.keys(starters).filter((id) => starters[id].scene.kind === 'made');
 assert.deepEqual(Object.keys(expected), made, 'Say here what the pages of every such starter must show');

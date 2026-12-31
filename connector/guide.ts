@@ -15,6 +15,7 @@ import { dimensions } from '../src/world/plots.ts';
 export const instructions = `Layout Yard turns a sketch or a wish into a model railway: real Märklin H0 C Track with a parts list, then a full 3D landscape. Work in this order: open_project, give the owner its link, ask_owner and end your turn, read_guide "track", try_track, propose_track, update_project, ask whether they like it. A yes in the conversation is all you need: start_scenery, read_guide "scenery", "kit" and "motion", write_scenery, check_scenery, look, and improve until it is as detailed as a museum layout.
 
 If a request brings a project value that starts with "bench-", the owner sent models from Build with Ask AI: call get_status with it, then read_guide "bench". None of the steps above apply.
+A turntable, roundhouse or engine depot is part of the track: use turntables in the design, as read_guide "track" explains. The owner turns it and drives its engines, and you choose the style of its shed. Never build one as a model.
 Never list rails or prices yourself. You draw the outline of the track in millimetres. The app chooses pieces, slopes and prices, and reports what doesn't fit. Compare every returned picture with what the owner drew or asked for before you show it.
 Pictures and scenery checks come from the owner's open browser page, so ask them to keep it open.
 Choose a built-in ambience with update_project. For custom sound effects, read_guide "sounds". Codex with Sound can generate recordings. If generation is unavailable, including in Claude, mention that when relevant and keep building with the built-in sounds.
@@ -47,12 +48,12 @@ ${['Locomotives', 'Wagons', 'Buildings', 'People'].map(group).join('\n\n')}
 `;
 };
 export const topics = {
-  track: 'from a drawing to a track, with examples',
+  track: 'from a drawing to a track, with turntables and examples',
   colours: 'colors, light, views, train and suggestions for update_project',
   models: 'vehicles, buildings and people that the app already has',
   scenery: 'how to build a landscape and models that look real',
   sounds: 'choosing built-in effects or attaching a new recording with write_sound',
-  kit: 'every function that scenery code can use',
+  kit: 'every function that scenery code can use, with roundhouses in any style',
   motion: 'what moves, notices the train, smokes, falls or walks, with examples',
   look: 'how to judge pictures and fix what is wrong',
   bench: 'painting, weathering and rebuilding models that the owner sent from Build with Ask AI',

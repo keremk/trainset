@@ -284,7 +284,7 @@ test('random designs either work completely or are rejected with a reason', () =
 });
 
 test('the shopping list counts packs, not only pieces', () => {
-  const list = shopping(network.runs);
+  const list = shopping(network);
   assert.equal(list.pieces, 88);
   assert.equal(list.exact, 534.52);
   assert.equal(list.cost, 747.11);

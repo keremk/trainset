@@ -51,6 +51,11 @@ body {
   stroke-width: 12;
   stroke-linejoin: round;
 }
+.plan .pit {
+  fill: color-mix(in srgb, #6d5846 55%, #d9c39c);
+  stroke: #6d5846;
+  stroke-width: 9;
+}
 .plan path {
   fill: none;
 }

@@ -97,13 +97,15 @@ try {
     ['bernina', 'electric', 'alpine', 'horn', 2.48, 3],
     ['kyoto', 'express', 'river', 'horn', 2.48, 5],
     ['montana', 'freight', 'prairie', 'western', 3.5, 5],
+    // No background, and three engines at the roundhouse
+    ['falkenried-1945', 'freight steam diesel', '', 'western', 3.5, 8],
   ]) {
     await load(origin + '/?layout=' + id + '&view=follow');
     if (id === 'falkenried') await mockSession('auto');
     if (id === 'bernina') await mockSession('auto', false);
     await page.click('#sound');
     await audible(count);
-    assert.deepEqual(requests.sort(), [...motors.split(' '), place, signal, 'brake', 'wheels'].sort());
+    assert.deepEqual(requests.sort(), [...motors.split(' '), place, signal, 'brake', 'wheels'].filter(Boolean).sort());
     await keys('t');
     await heard(duration);
     await shot(id);

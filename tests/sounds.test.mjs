@@ -18,7 +18,8 @@ import { starters } from '../src/railway/projects.ts';
 const mp3 = (name) => readFileSync('src/sound/media/' + name + '.mp3').toString('base64');
 
 test('each starter, locomotive and signal has an actual recording', () => {
-  const landscapes = Object.values(starters).map((s) => s.ambience);
+  // A layout can choose to have no background.
+  const landscapes = Object.values(starters).map((s) => s.ambience).filter((name) => name !== 'none');
   assert.equal(new Set(landscapes).size, 4);
   for (const engine of Object.values(catalog).filter((model) => model.kind === 'Locomotives'))
     assert.ok(engineSound(engine.sound), engine.name);

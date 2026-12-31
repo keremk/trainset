@@ -37,6 +37,8 @@ async function good(name, args) {
 // The examples in the guides, so that they always work
 const guide = (name) => readFile('plugin/skills/layout-yard/references/' + name + '.md', 'utf8');
 const design = JSON.parse(/Station loop:\s+```json\n([\s\S]*?)```/.exec(await guide('track'))[1]);
+const depot = JSON.parse(/An engine depot[^\n]*\n+```json\n([\s\S]*?)```/.exec(await guide('track'))[1]);
+const shed = /```js\n(const stalls = kit\.roundhouse[\s\S]*?)```/.exec(await guide('kit'))[1];
 const files = [...(await guide('scenery')).matchAll(/```js\n\/\/ (\S+\.js)\n([\s\S]*?)```/g)].map(([, file, code]) => ({ file, code }));
 assert.ok(files.some((f) => f.file === 'landscape.js') && files.length >= 3);
 
@@ -150,7 +152,7 @@ try {
   assert.deepEqual(talk.said, ['I like track version 1. Go ahead and build the scenery.']);
   // A name that the app doesn't know is not left out in silence.
   const odd = await good('update_project', { project, train: ['engine', 'tanker', 'made/railcar'], others: [{ track: 'main' }] });
-  for (const said of [/no vehicle \\"tanker/, /models\/railcar\.js/, /main\\" is not a separate loop/]) assert.match(odd.text, said);
+  for (const said of [/no vehicle \\"tanker/, /models\/railcar\.js/, /main\\" is neither a separate loop/]) assert.match(odd.text, said);
   const set = await good('update_project', { project, others: [], train: ['engine', 'coach', 'coach'], ambience: 'alpine', era: 'Around 1960', place: 'Norway' });
   assert.doesNotMatch(set.text, /problems/);
   const write = (more) => ({ project, about: 'Adds a part of the fjord', ...more });
@@ -185,6 +187,54 @@ try {
     await writeFile(dir + '/' + name + '.jpg', picture);
   }
   console.log('A layout went from the guide examples to a finished landscape over MCP.');
+
+  // An engine depot, by the same guides: the owner turns the bridge and drives the engines.
+  if (!live) {
+    const other = JSON.parse((await good('open_project', { title: 'Depot' })).text),
+      yard = { project: other.project },
+      visit = await browser.newContext({ viewport: { width: 1280, height: 800 } }),
+      owner = await visit.newPage();
+    owner.setDefaultTimeout(30_000);
+    owner.on('pageerror', (e) => errors.push(e.message));
+    await owner.goto(other.link.replace(/^https?:\/\/[^/]+/, origin));
+    await owner.waitForFunction(() => !location.hash.includes('draft='));
+    const proposal = await good('propose_track', { ...yard, design: depot });
+    await writeFile(dir + '/depot-track.jpg', Buffer.from(proposal.image.data, 'base64'));
+    for (const said of [/turntables/, /stall 4/, /digital/]) assert.match(proposal.text, said);
+    const parts = (await good('list_parts', yard)).text;
+    assert.match(parts, /74862/);
+    // Only engines that fit, and only one in a stall
+    const wrong = await good('update_project', { ...yard, others: [{ track: 'stall 3', train: ['engine', 'coach', 'coach'] }, { track: 'stall 9', train: ['engine'] }, { track: 'stall 4', train: ['engine'] }, { track: 'stall 4', train: ['shunter'] }] });
+    for (const said of [/stall 3/, /stall 9/, /stall 4/]) assert.match(JSON.parse(wrong.text).problems.join('\n'), said);
+    const right = await good('update_project', { ...yard, train: ['engine', 'coach'], others: [{ track: 'stall 3', train: ['shunter'], backwards: true }, { track: 'open 7', train: ['engine'] }] });
+    assert.doesNotMatch(right.text, /problems/);
+    await good('start_scenery', { ...yard, track: 1 });
+    const code = `export default function (kit) {
+  kit.ground({ height: () => 1.5 });
+  kit.rails({ turntable: { lining: 'brick' } });
+  ${shed}
+}`;
+    await good('write_scenery', { ...yard, about: 'Adds the engine shed', file: 'landscape.js', code });
+    await owner.waitForURL((url) => url.searchParams.get('view') === 'follow');
+    const depotCheck = JSON.parse((await good('check_scenery', yard)).text);
+    assert.ok(depotCheck.ok && !depotCheck.problems?.length, JSON.stringify(depotCheck));
+    await writeFile(dir + '/depot.jpg', Buffer.from((await good('look', { ...yard, view: 'shed' })).image.data, 'base64'));
+    await owner.goto(origin + '/?layout=' + new URL(owner.url()).searchParams.get('layout') + '&play&view=shed');
+    await owner.waitForSelector('#boot.ready', { state: 'attached' });
+    assert.deepEqual(await owner.locator('#trains button b').allTextContents().then((all) => all.length), 3);
+    assert.deepEqual(await owner.locator('#turntable .spoke text').allTextContents(), ['1', '2', '3', '4', '5', '6', '7', '8']);
+    await owner.locator('#turntable .spoke').nth(2).click();
+    await owner.waitForFunction(() => /^At .*Stall 3/.test(document.querySelector('.table-state').textContent));
+    await owner.locator('#trains button').nth(1).click();
+    await owner.keyboard.press('Space');
+    await owner.waitForFunction(() => /On the turntable/.test(document.querySelector('#trains').textContent));
+    await owner.keyboard.press('KeyU');
+    await owner.waitForFunction(() => /^Turning/.test(document.querySelector('.table-state').textContent));
+    await owner.waitForFunction(() => /^At/.test(document.querySelector('.table-state').textContent));
+    await owner.screenshot({ path: dir + '/depot-play.png' });
+    await visit.close();
+    console.log('An AI app built an engine depot, and its owner drove an engine onto the turntable and turned it.');
+  }
 
   // The owner's paint and the baseline must outlive a broken intermediate build.
   const id = new URL(page.url()).searchParams.get('layout');

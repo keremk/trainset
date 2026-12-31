@@ -47,6 +47,15 @@ export interface Turnout {
   // A drawn substitute for the branch, as radius and degrees. Built-in plans only.
   drawn?: readonly [number, number];
 }
+// A turntable. Lines meet its bridge at the joints "id:1" to "id:30", which lie 12 degrees apart
+// and are counted clockwise. Each of those lines begins or ends with a connection track, 74871.
+// The first line in the plan that reaches it places it, like any other joint.
+export interface Turntable {
+  id: string;
+  name?: string;
+  // The track that the bridge is set to when the layout opens. Default: that first line's.
+  home?: number;
+}
 export interface Service {
   id: string;
   name: string;
@@ -76,6 +85,7 @@ export interface PiecePlan {
   // that is only possible on the first lines that all routes share.
   switching?: 'anywhere';
   bridges?: readonly Bridge[];
+  turntables?: readonly Turntable[];
   // Where the front buffer stands when the layout opens, and for a bare preview.
   start: number;
 }
@@ -188,7 +198,8 @@ export interface Project {
   service: readonly VehicleId[];
   speed: number;
   ambience: Ambience;
-  // Trains on loops of their own. A loop without an entry gets the same train.
+  // Trains on loops of their own. A loop without an entry gets the same train. "line:" and the name
+  // of a line stands for a siding or a stall of a roundhouse, where a train only stands if it has an entry.
   others?: readonly { loop: string; service?: readonly VehicleId[]; speed?: number; backwards?: boolean }[];
   // Lights on a post, or arms that rise. Older railways have arms.
   signals?: 'lights' | 'arms';

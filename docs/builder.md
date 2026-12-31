@@ -88,7 +88,7 @@ Everyone stands still while you build. In Run they go on. Someone who walks a ro
 
 ## Your own copy
 
-The five starters are templates. The first change in Build makes your own copy of one, called “My Kyoto in Spring”. The page goes on with the copy, so nothing interrupts the work, and **Undo** still works. Just looking, or taking a model in the hand and putting it back, makes none.
+The six starters are templates. The first change in Build makes your own copy of one, called “My Kyoto in Spring”. The page goes on with the copy, so nothing interrupts the work, and **Undo** still works. Just looking, or taking a model in the hand and putting it back, makes none.
 
 - The starter stays as it is. On the start page it links to your copy, and Build on it offers to open the copy. Another change there makes a second copy, “My Kyoto in Spring 2”.
 - The copy keeps its trains, houses, people, paint, land and track, also when a later version of the app changes the starter.
@@ -119,7 +119,7 @@ Starters that were changed before there were copies became copies, with everythi
 
 Cars without an engine stay parked, and say so. A new train needs room of its own: the track lights up only where it fits between the others.
 
-In Run every train with an engine drives, and [automatic signals](architecture.md#play) keep them apart. On a full loop they close up and follow each other slowly. Trains that share a loop go the same way around. A train on a siding that Run doesn't use stays parked. In Play you drive all of them.
+In Run every train with an engine drives, and [automatic signals](architecture.md#play) keep them apart. On a full loop they close up and follow each other slowly. Trains that share a loop go the same way around. A train on a siding that Run doesn't use stays parked. In Play you drive all of them. Engines also stand in the stalls of a [roundhouse](architecture.md#turntables-and-roundhouses). One with its tender fits if it is up to 25 m long, a little longer than the bridge. In Run it comes out and goes home by itself.
 
 Two identical tankers are two cars, each with its own paint and number. Build refuses a train that would overlap its own tail or touch the next one. This is a geometric check on the virtual loop. Physical fit remains unverified.
 
@@ -164,7 +164,7 @@ It opens with the four kinds and a row for every maker and layout. The index on 
 | Maker | Models |
 | --- | --- |
 | Märklin | After real products, with article numbers and sources |
-| Layout Yard Originals | Those of the five starters |
+| Layout Yard Originals | Those of the six starters |
 | My creations | Finishes that you saved, and the models of layouts that AI made for you. They stay in your browser. |
 
 Falkenried brought nine buildings, seven figures, a cyclist and its sheep. Try [the Visitor](http://127.0.0.1:5187/?model=visitor) or compare the poses on the [development review page](http://127.0.0.1:5187/tools/figures.html).

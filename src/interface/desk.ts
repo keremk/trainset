@@ -1,6 +1,7 @@
 import { unit } from '../track/running.ts';
 import { board as makeBoard } from './board.ts';
 import { brand, connectBrand } from './layouts.ts';
+import { dials } from './turntable.ts';
 import {
   keyboardTaken,
   modal,
@@ -15,6 +16,7 @@ import { trainColor, type Driver } from '../railway/driver.ts';
 import type { CrashReport } from '../play/play.ts';
 import type { Signalling } from '../play/signalling.ts';
 import type { Points, Signal } from '../play/yard.ts';
+import type { Bridge, Wish } from '../play/bridge.ts';
 import { viewsFor, type View } from '../render/navigation.ts';
 import { icon, viewIcon, type Icon } from './icons.ts';
 import type { RailwaySound } from '../sound/player.ts';
@@ -35,7 +37,7 @@ const button = (id: string, name: Icon, title: string) =>
   '">' +
   icon(name) +
   '</button>';
-const help = (views: number) => [
+const help = (views: number, tables: boolean) => [
   ['Orbit the view', 'Drag'],
   ['Zoom', 'Scroll or pinch'],
   ['Pan the board', 'Right drag or two fingers'],
@@ -49,6 +51,7 @@ const help = (views: number) => [
   ['Stop all trains in Play', 'X'],
   ['Change speed', '↑   ↓'],
   ['Reverse', 'R'],
+  ...(tables ? [['Turntable to the next track', ',   .'], ['Turntable half round', 'U']] : []),
   ['Sound on / off', 'M'],
   ['Whistle or horn', 'T'],
   ['Switch lighting', 'L'],
@@ -80,6 +83,7 @@ export function desk(
     play: (on: boolean) => void;
     points: (p: Points) => void;
     signal: (s: Signal) => void;
+    swing: (bridge: Bridge, wish: Wish) => void;
     auto: (on: boolean) => void;
     halt: () => void;
     // Put the selected train, or in Play all of them, back to the start.
@@ -164,6 +168,7 @@ export function desk(
       <button id="restart">${icon('reset')}</button>
     </div>
     <svg id="map"></svg>
+    <div id="turntable" role="group" aria-label="Turntable" hidden></div>
    </div>
    <div id="crash" class="panel" role="status" hidden>
      <div><b id="crash-title"></b><span id="crash-detail"></span></div>
@@ -202,8 +207,10 @@ export function desk(
    </div>
    <p id="route-help">Choose a train above the speed, or tap one in the scene. In Run, tap the track board to move it${
      projects[id].line.routes.length > 1 ? ', or tap points on it to change the route' : ''
-   }. Trains on the same track go the same way, and signals keep them apart. In Play you drive every train, and set the points and signals. Trains can crash there.</p>
-   <dl>${help(views.length)
+   }. Trains on the same track go the same way, and signals keep them apart. In Play you drive every train, and set the points and signals. Trains can crash there.${
+     signals.yard.bridges.length ? ' Tap a track beside a turntable to send its bridge there, or tap the bridge to turn it half round.' : ''
+   }</p>
+   <dl>${help(views.length, !!signals.yard.bridges.length)
      .map(([action, key]) => '<div><dt>' + action + '</dt><dd>' + key + '</dd></div>')
      .join('')}</dl>
    <p>Double-click a car to follow it. Double-click a detail on that car to keep it in view as it moves. In Cab, drag to look around. Choose Follow again to return to the locomotive.</p>
@@ -213,6 +220,7 @@ export function desk(
   const plan = makeBoard(document.querySelector<SVGSVGElement>('#map')!, signals, {
     points: hooks.points,
     signal: hooks.signal,
+    swing: hooks.swing,
     train: (i) => hooks.select(i),
     line(x, z) {
       if (fleet.playing) return;
@@ -232,12 +240,14 @@ export function desk(
       hooks.seek(s);
     },
   });
+  const tables = dials($('turntable'), signals, hooks.swing);
   let lastDirection = driver().direction,
     routeShown = '';
   function updateRoute() {
     const { route, playing } = fleet,
       { course, note, direction } = driver();
     plan.update(course.route, route?.over);
+    tables.update();
     const shown = [route?.name, route?.next, note, playing, fleet.selected].join('/');
     if (routeShown !== shown) {
       routeShown = shown;
@@ -285,6 +295,7 @@ export function desk(
     });
     tabs[selected]?.node.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     plan.trains(drivers, selected, playing);
+    tables.trains(drivers);
     slider.max = driver().top;
     const { engine } = driver().train,
       whistle = !!engine && signalFor(engine.sound) !== 'horn',
@@ -585,6 +596,12 @@ export function desk(
     if (e.code === 'KeyN' && fleet.drivers.length > 1) {
       e.preventDefault();
       hooks.select((fleet.selected + 1) % fleet.drivers.length);
+      return;
+    }
+    const turn = ({ Comma: 'back', Period: 'next', KeyU: 'half' } as Record<string, Wish>)[e.code];
+    if (turn && tables.bridge) {
+      e.preventDefault();
+      hooks.swing(tables.bridge, turn);
       return;
     }
     if (e.code === 'KeyP') {

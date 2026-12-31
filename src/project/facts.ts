@@ -1,11 +1,13 @@
 // What the owner and the design tool both need to know about a track, worked out from its pieces.
 import { deck, type Result, type Spot } from '../track/design.ts';
-import { countPieces, steepestGrade, unit, type Network } from '../track/network.ts';
-import { curves } from '../track/parts.ts';
+import { pitMargin } from '../play/yard.ts';
+import { bufferMargin } from '../track/drive.ts';
+import { countPieces, stallsOf, steepestGrade, unit, type Network, type Run, type Track, type Turntable } from '../track/network.ts';
+import { curves, turntable } from '../track/parts.ts';
 import { shopping, type Shopping } from '../track/shopping.ts';
 
 export interface Fact {
-  id: 'size' | 'length' | 'gap' | 'curve' | 'slope' | 'height' | 'clear' | 'pieces' | 'train' | 'turnouts';
+  id: 'size' | 'length' | 'gap' | 'curve' | 'slope' | 'height' | 'clear' | 'pieces' | 'train' | 'turnouts' | 'turntable';
   label: string;
   value: string;
 }
@@ -19,8 +21,8 @@ export function tableOf(track: Network) {
   return [Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)] as const;
 }
 export function factsOf(track: Network, crossings: Result['crossings'] = []) {
-  const { counts, total } = countPieces(track.runs);
-  const list = shopping(track.runs);
+  const { counts } = countPieces(track.runs);
+  const list = shopping(track);
   const radii = Object.keys(counts).flatMap((sku) => (curves[+sku] ? [curves[+sku][0]] : []));
   const heights = track.runs.flatMap((run) =>
     Array.from({ length: 41 }, (_, i) => track.sample(run, (run.length * i) / 40).y),
@@ -50,9 +52,10 @@ export function factsOf(track: Network, crossings: Result['crossings'] = []) {
     });
   facts.push(
     { id: 'turnouts', label: 'Turnouts', value: String(turnouts) },
+    ...track.turntables.map((t): Fact => ({ id: 'turntable', label: t.name, value: t.tracks.length + ' tracks' })),
     { id: 'train', label: 'Longest train', value: metre(track.capacity) + ' m' },
     { id: 'length', label: 'Track length', value: metre(length) + ' m' },
-    { id: 'pieces', label: 'C Track pieces', value: total + ', from ' + euro(list.cost) },
+    { id: 'pieces', label: 'C Track pieces', value: list.pieces + ', from ' + euro(list.cost) },
   );
   return { facts, list: list as Shopping, gap, grade, width, depth };
 }
@@ -81,6 +84,51 @@ export function placesOf(track: Network, places: readonly Spot[]) {
     degrees: Math.round(p.degrees * 10) / 10,
     length: r1(p.length * unit),
   }));
+}
+// ---- Turntables, in scene metres
+// The longest engine that the bridge carries, with its tender
+export const longestOnBridge = (turntable.deck + 28) * unit;
+// How much can stand on a stall between the pit and the buffer stop
+export const roomOf = (run: Run) => (run.length - pitMargin - bufferMargin) * unit;
+export const turntablesOf = (track: Track) => {
+  const stalls = stallsOf(track);
+  return track.turntables.map((t) => ({
+    id: t.id,
+    name: t.name,
+    at: [r1((t.x - track.center.x) * unit), r1((t.z - track.center.z) * unit)] as const,
+    rail: r1(t.y * unit),
+    pitRadius: r1((turntable.pit / 2) * unit),
+    longestEngine: r1(longestOnBridge),
+    tracks: t.tracks.map(({ position, run }, i) => ({
+      // As on the dial
+      number: i + 1,
+      line: run.id,
+      // Clockwise from +x, seen from above
+      angle: Math.round((((t.yaw / Math.PI) * 180 + (position - 1) * turntable.step) % 360 + 360) % 360),
+      ...(stalls.some((s) => s.run === run)
+        ? { from: r1((turntable.deck / 2) * unit), bufferStop: r1((turntable.deck / 2 + run.length) * unit), room: r1(roomOf(run)) }
+        : { leadsTo: 'the rest of the railway' }),
+    })),
+  }));
+};
+// A camera that looks over the bridge into the stalls
+export function turntableView(track: Track, t: Turntable) {
+  let [x, z] = [0, 0];
+  for (const { position } of stallsOf(track).filter((s) => s.table === t)) {
+    const a = t.yaw + ((position - 1) * turntable.step * Math.PI) / 180;
+    x += Math.cos(a);
+    z += Math.sin(a);
+  }
+  const l = Math.hypot(x, z);
+  // With tracks all round, look from the front.
+  [x, z] = l > 0.5 ? [x / l, z / l] : [0, -1];
+  const [px, pz, y] = [(t.x - track.center.x) * unit, (t.z - track.center.z) * unit, t.y * unit];
+  // Obliquely, so that the engines show their sides
+  const [c, s] = [Math.cos(0.5), Math.sin(0.5)];
+  return {
+    look: [px + x * 9, y + 1.5, pz + z * 9] as const,
+    from: [px - (x * c - z * s) * 40, y + 27, pz - (z * c + x * s) * 40] as const,
+  };
 }
 export const crossingsOf = (track: Network, crossings: Result['crossings']) =>
   crossings.map((c) => ({

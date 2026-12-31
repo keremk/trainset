@@ -1,7 +1,7 @@
 // What to buy for a track, and what it costs. Märklin sells most C Track in packs, so the
 // pieces on the table and the pieces in the basket differ.
-import { countPieces, type Run } from './network.ts';
-import { curves, straights } from './parts.ts';
+import { countPieces, type Track } from './network.ts';
+import { curves, straights, turntable } from './parts.ts';
 
 // Manufacturer's list prices in Germany, with VAT. Shops may charge less.
 export const priced = { date: '2026-12-22', source: 'maerklin.de', currency: 'EUR' };
@@ -54,7 +54,11 @@ const singles: Record<number, number> = {
   24711: 44.99,
   24712: 44.99,
   24977: 8.99,
+  // Read on 2026-12-31
+  [turntable.sku]: 549,
 };
+// Tracks for more connections of a turntable
+const threes: Record<number, number> = { [turntable.connection]: 44.99 / 3 };
 // The same pieces in small packs
 const small: Record<number, Offer> = {
   24130: { article: 20130, pieces: 3, price: 11.99 },
@@ -69,6 +73,7 @@ const offers = (sku: number): Offer[] => {
   const list: Offer[] = [];
   if (tens[sku]) list.push(pack(sku, 10, tens[sku]));
   if (sixes[sku]) list.push(pack(sku, 6, sixes[sku]));
+  if (threes[sku]) list.push(pack(sku, 3, threes[sku]));
   if (singles[sku]) list.push(pack(sku, 1, singles[sku]));
   if (small[sku]) list.push(small[sku]);
   return list;
@@ -79,7 +84,7 @@ export const control = [
   { article: 60116, name: 'Digital connector box', price: 68.99, note: 'Joins the controller and the power supply to the track' },
   { article: 66360, name: 'Power supply, 36 VA', price: 69.99, note: 'For 230 volts' },
 ] as const;
-export const priceOf = (sku: number) => tens[sku] ?? sixes[sku] ?? singles[sku];
+export const priceOf = (sku: number) => tens[sku] ?? sixes[sku] ?? threes[sku] ?? singles[sku];
 
 const names: Record<number, string> = {
   24611: 'Turnout, left',
@@ -89,6 +94,8 @@ const names: Record<number, string> = {
   24711: 'Wide turnout, left',
   24712: 'Wide turnout, right',
   24977: 'Track end with buffer stop',
+  [turntable.sku]: 'Turntable with digital drive',
+  [turntable.connection]: 'Turntable track, ' + straights[turntable.connection] + ' mm',
   74491: 'Electric turnout motor',
   74462: 'Digital turnout decoder',
 };
@@ -106,11 +113,13 @@ export interface Item {
   buy: { article: number; packs: number; pieces: number; price: number }[];
   cost: number;
   spare: number;
+  // Pieces that come in the box of a turntable
+  included?: number;
 }
 // The cheapest mix of packs for one piece
 export function basket(sku: number, need: number): Item {
   const list = offers(sku);
-  if (!list.length) return { sku, name: pieceName(sku), need, buy: [], cost: 0, spare: 0 };
+  if (!list.length || need <= 0) return { sku, name: pieceName(sku), need, buy: [], cost: 0, spare: 0 };
   const [big, little] = [...list].sort((a, b) => b.pieces - a.pieces);
   let best: { cost: number; pieces: number; a: number; b: number } | undefined;
   for (let a = 0; a <= Math.ceil(need / big.pieces); a++) {
@@ -141,11 +150,17 @@ export interface Shopping {
   motors: Item;
   decoders: Item;
 }
-const group = (sku: number) => (straights[sku] && sku !== 24977 ? 0 : curves[sku] ? 1 : sku === 24977 ? 3 : 2);
-export function shopping(runs: readonly Run[]): Shopping {
-  const { counts, total } = countPieces(runs);
+const group = (sku: number) => (sku === turntable.sku || sku === turntable.connection ? 4 : straights[sku] && sku !== 24977 ? 0 : curves[sku] ? 1 : sku === 24977 ? 3 : 2);
+export function shopping({ runs, turntables }: Pick<Track, 'runs' | 'turntables'>): Shopping {
+  const { counts, total } = countPieces(runs),
+    boxed = turntables.length * turntable.included;
+  if (turntables.length) counts[turntable.sku] = turntables.length;
   const items = Object.entries(counts)
-    .map(([sku, n]) => basket(+sku, n))
+    .map(([sku, n]): Item => {
+      if (+sku !== turntable.connection) return basket(+sku, n);
+      const included = Math.min(n, boxed);
+      return { ...basket(+sku, n - included), need: n, included };
+    })
     .sort((a, b) => group(a.sku) - group(b.sku) || a.sku - b.sku);
   const sum = (list: number[]) => Math.round(list.reduce((a, b) => a + b, 0) * 100) / 100;
   const turnouts = items.filter((i) => group(i.sku) === 2).reduce((n, i) => n + i.need, 0);
@@ -163,8 +178,8 @@ export function shopping(runs: readonly Run[]): Shopping {
   };
   return {
     items,
-    pieces: total,
-    exact: sum(items.map((i) => i.need * priceOf(i.sku))),
+    pieces: total + turntables.length,
+    exact: sum(items.map((i) => (i.need - (i.included ?? 0)) * priceOf(i.sku))),
     cost: sum(items.map((i) => i.cost)),
     motors: extra(74491, 26.99, 5),
     decoders: extra(74462, 44.99, 1),

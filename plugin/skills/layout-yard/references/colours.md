@@ -31,6 +31,10 @@ the platform and covers no more than a third of its loop. A 17 m coach is about 
 
 `others` sets the trains on loops that the first train can't reach. Without it they get the same train, running the other way round.
 
+It also puts engines around a turntable: `{"track": "stall 4", "train": ["shunter"], "backwards": true}`. `track` is one of the ids that the track's answer lists. One engine with its
+tender fits, up to 25 m. `backwards: true` lets it look out to the bridge. Give two thirds of the stalls an engine of this place and time, and leave one or two empty, so that
+the owner can bring others in. Vary them, and write one or two of your own with `made/<name>`. Without `others` a single engine stands there.
+
 Set `ambience` to `meadow`, `alpine`, `river`, `prairie` or `none`. Every app can use the built-in recordings.
 See [sounds](sounds.md) if the owner wants a new recording.
 
@@ -40,6 +44,7 @@ Three to six named views. `look` is the point in the middle of the picture and `
 both in scene metres. Stand low and close: 2 to 6 m above the ground and 15 to 45 m away. A picture from
 eye height looks like a real place, one from high above looks like a toy. Put a building or tree at the
 edge of the view for depth. The camera stays half a metre above the land under it, and may look up at a tower.
+Give a turntable a view of its own: from above the approach track, 25 m high and 40 m away, into the stalls.
 `look` is also where the picture is sharpest, so put it on the main thing and not on empty ground behind it. `blur`, from 0 to 1, sets how
 soft everything nearer and farther gets, 0.4 by default. Check every view with `look`.
 

@@ -4,6 +4,9 @@ import { tagged } from '../render/season-kinds.ts';
 import { random } from '../math.ts';
 import { pebbles, masonry } from '../world/materials.ts';
 import type { Part, RailPoint, Run, Track } from './network.ts';
+import { turntable } from './parts.ts';
+import { pit, type TurntableLook } from './pit.ts';
+import { drawBridge, drawPit } from './turntable.ts';
 
 const vertex = (p: RailPoint, offset = 0, height = 0): V => [
   p.x - Math.sin(p.yaw) * offset,
@@ -19,6 +22,7 @@ export interface TableStyle {
   sleepers?: number;
   deck?: number;
   piers?: 'stone' | 'concrete' | 'none';
+  turntable?: TurntableLook;
   // Height of the land in table millimetres, and its lowest point
   ground: (x: number, z: number) => number;
   lowest: number;
@@ -85,13 +89,15 @@ function board(scene: T.Object3D, track: Track, scenery: boolean, style?: TableS
 
 // Sweep an open cross-section along a route. The surfaces are shared by all
 // services, including those that use only one exit of a turnout.
-function sweep(points: RailPoint[], strip: number[][], material: T.Material, lift: number) {
+type Squeeze = (p: RailPoint, lateral: number) => number;
+function sweep(points: RailPoint[], strip: number[][], material: T.Material, lift: number, squeeze: Squeeze = (_, lateral) => lateral) {
   const g = new Surface(),
     n = strip.length;
   let length = 0;
   points.forEach((p, i) => {
     if (i) length += Math.hypot(p.x - points[i - 1].x, p.z - points[i - 1].z);
-    strip.forEach(([lateral, height, tint = 1], j) => {
+    strip.forEach(([wide, height, tint = 1], j) => {
+      const lateral = squeeze(p, wide);
       g.points.push(...vertex(p, lateral, height + lift));
       g.uv.push(length / 56, lateral / 56);
       g.tints.push(tint, tint, tint);
@@ -268,11 +274,42 @@ export function buildTable(scene: T.Object3D, track: Track, scenery = false, sty
   const targets: T.Mesh[] = [];
   const picking = new T.MeshBasicMaterial({ side: T.DoubleSide });
   const all = track.runs;
-  const sample = (run: Run, step: number) => {
-    const n = Math.ceil(run.length / step);
-    return Array.from({ length: n + 1 }, (_, i) => sampleAt(run, (run.length * i) / n));
+  const spokes = track.turntables.flatMap((table) => table.tracks.map((c) => ({ ...c, table })));
+  // The first millimetres beside a pit lie on its wall.
+  const sample = (run: Run, step: number, ledge = 0) => {
+    const [from, to] = [1, -1].map((way) => (spokes.some((c) => c.run === run && c.way === way) ? ledge : 0)),
+      n = Math.ceil(run.length / step);
+    return Array.from({ length: n + 1 }, (_, i) => sampleAt(run, from + ((run.length - from - to) * i) / n));
   };
+  // Tracks spread from a turntable like a fan. Near the pit there is room for only a part of each bed.
+  function squeezed(run: Run): Squeeze | undefined {
+    const own = spokes.filter((c) => c.run === run);
+    if (!own.length) return;
+    const half = Math.tan(((turntable.step / 2) * Math.PI) / 180);
+    return (p, lateral) => {
+      let most = Infinity;
+      for (const { table, position } of own) {
+        const u = p.x - table.x,
+          v = p.z - table.z,
+          far = Math.hypot(u, v);
+        if (far > 300) continue;
+        // The neighbour on the side of this edge, clockwise or not
+        const side = Math.sign(lateral * (Math.cos(p.yaw) * u + Math.sin(p.yaw) * v)),
+          next = ((position - 1 + side + turntable.positions) % turntable.positions) + 1;
+        if (table.tracks.some((c) => c.position === next)) most = Math.min(most, far * half);
+      }
+      return Math.sign(lateral) * Math.min(Math.abs(lateral), most);
+    };
+  }
   const tracks = all.flatMap((run) => sample(run, 10));
+  const bridges = track.turntables.map((table) => {
+    let foot = 0.6;
+    if (style)
+      for (let a = 0; a < 48; a++)
+        foot = Math.min(foot, style.ground(table.x + Math.cos((a * Math.PI) / 24) * (pit.edge + 4), table.z + Math.sin((a * Math.PI) / 24) * (pit.edge + 4)), table.y - pit.depth);
+    const floor = drawPit(scene, table, foot, style?.turntable);
+    return { table, root: drawBridge(table, floor, style?.turntable) };
+  });
   const feet: V[] = [];
   function trestle(p: RailPoint) {
     const foot = style ? style.ground(p.x, p.z) - 2 : 0;
@@ -280,6 +317,7 @@ export function buildTable(scene: T.Object3D, track: Track, scenery = false, sty
     // Land that reaches the track needs no support.
     if (style && (h < 8 || style.piers === 'none')) return;
     if (feet.some(([x, , z]) => Math.hypot(x - p.x, z - p.z) < 54)) return;
+    if (track.turntables.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < pit.edge + 12)) return;
     if (tracks.some((q) => p.y > q.y + 24 && Math.hypot(p.x - q.x, p.z - q.z) < 58)) return;
     feet.push(vertex(p));
     if (style?.piers === 'concrete') return column(b, p, foot, h, 0xb9b7b0, 0x9d9b95);
@@ -301,7 +339,9 @@ export function buildTable(scene: T.Object3D, track: Track, scenery = false, sty
   }
 
   for (const run of all) {
-    const points = sample(run, 4);
+    const points = sample(run, 4, 0.6),
+      bed = sample(run, 4, 3),
+      squeeze = squeezed(run);
     // Keep an unrendered picking surface per path. The longitudinal UV
     // gives a distance even when the same path passes under itself.
     if (!scenery) {
@@ -320,8 +360,8 @@ export function buildTable(scene: T.Object3D, track: Track, scenery = false, sty
     const { lift = 0, sleepers = {} } = run.line;
     const [skipFirst, skipLast] = sleepers.skip ?? [0, 0],
       [wideFirst, wideLast] = sleepers.wide ?? [0, 0];
-    const strip = (section: number[][], material: T.Material, casts = false) => {
-      const m = sweep(points, section, material, lift);
+    const strip = (section: number[][], material: T.Material, casts = false, along = points) => {
+      const m = sweep(along, section, material, lift, squeeze);
       m.castShadow = casts;
       m.receiveShadow = true;
       scene.add(m);
@@ -340,6 +380,7 @@ export function buildTable(scene: T.Object3D, track: Track, scenery = false, sty
       ],
       deck,
       true,
+      bed,
     );
     strip(
       [
@@ -350,6 +391,8 @@ export function buildTable(scene: T.Object3D, track: Track, scenery = false, sty
         [20, -9.9, 0.42],
       ],
       ballast,
+      false,
+      bed,
     );
     for (const k of [-1, 1]) {
       const z = k * 8.9;
@@ -376,10 +419,12 @@ export function buildTable(scene: T.Object3D, track: Track, scenery = false, sty
       const p = sampleAt(run, s);
       const q = frame(p);
       const frog = s < wideFirst || run.length - s < wideLast;
+      const long = frog ? 38 : 28.5,
+        room = squeeze ? 2 * Math.min(squeeze(p, long / 2), -squeeze(p, -long / 2)) - 0.4 : long;
       b.box(
         rnd() < 0.6 ? ties[0] : ties[1],
         vertex(p, 0, -3.84 + lift),
-        [2.85, 2.06, frog ? 38 : 28.5],
+        [2.85, 2.06, Math.min(long, room)],
         tie,
         q,
       );
@@ -464,5 +509,5 @@ export function buildTable(scene: T.Object3D, track: Track, scenery = false, sty
       0,
     ).geometry;
   }
-  return { trace, pick, mark };
+  return { trace, pick, mark, bridges };
 }

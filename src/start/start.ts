@@ -17,6 +17,7 @@ const framing: Record<keyof typeof starters, { focus: number; zoom: number; belt
   bernina: { focus: 46, zoom: 1, belt: true },
   kyoto: { focus: 50, zoom: 0.98, belt: true },
   montana: { focus: 50, zoom: 0.98, belt: true },
+  'falkenried-1945': { focus: 50, zoom: 0.98, belt: true },
 };
 // What a layout of the owner can already show
 type Stage = 'waiting' | 'proposed' | 'approved' | 'built' | 'finished';

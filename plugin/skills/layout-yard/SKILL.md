@@ -46,6 +46,8 @@ that value, read [bench](references/bench.md), and change the models with `paint
 
 ## Rules
 
+- A turntable, roundhouse or engine depot belongs to the track, with `turntables` in the design. The owner turns it and drives its engines. Never fake one with a model. The shed
+  around it can have any style. [track](references/track.md) and [kit](references/kit.md) say how.
 - Never list rails, article numbers or prices from memory. `list_parts` has them.
 - Once the owner has agreed to the track, don't change it unless they ask. Scenery is built around it, and a new track needs a new yes.
 - To bring back a recent version, use `get_status` with the file name as `detail`, then `write_scenery` with `restore`. Older versions expire.
@@ -59,7 +61,7 @@ Ask before the first track, all at once, and only what changes the result. The t
 
 - What season and time of day? Which era? Which part of a large place?
 - How many trains should run at once? Should they pass each other, stop, or just run?
-- What must be there: a bridge, a tunnel, a harbor, a particular building?
+- What must be there: a bridge, a tunnel, a harbor, a turntable with a roundhouse, a particular building?
 - Must the table stand against a wall, or can people walk around it?
 - Is there a limit to what the track may cost?
 

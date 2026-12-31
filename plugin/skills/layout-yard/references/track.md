@@ -37,7 +37,7 @@ the middle of the table, where 1 m is 11.49 mm on the table. So 100 mm are 8.7 m
 | `line` | from buffer stop to buffer stop | `points` |
 | `parallel` | a second track all the way round | `beside`, `side` |
 | `siding` | leaves a track, runs beside it, rejoins it: platforms, passing loops | `beside`, `side`, `near` (its middle), `length` or `until` |
-| `spur` | leaves a track and ends at a buffer stop | `from`, `near`, then `side` and `length`, or `points` |
+| `spur` | leaves a track and ends at a buffer stop, or at a turntable | `from`, `near`, then `side` and `length`, or `points` |
 | `link` | leaves one track and joins another, or the same one further on | `from`, `near`, `to`, `end`, `points` on the way |
 
 `side` is `inside` or `outside` on a loop. On a line it is `left` or `right` in the direction of its
@@ -63,6 +63,36 @@ gives it a name. Keep stations, turnouts and heights 1.5 m of track away from a 
 `heights` lift a track to a height in millimetres above the lowest one. A climb needs length: 60 mm
 takes about 2 m of track each way.
 
+## Turntables and roundhouses
+
+An engine shed, roundhouse, depot or turntable in the drawing or the wish is part of the railway, not a building. Put it in
+`turntables`. Then the owner can turn the bridge, drive engines over it, and select every engine in its stall. In Run the engines come out
+over the bridge by themselves. Never draw a turntable or its engines as a model: nobody could use them.
+
+```json
+"tracks": [ …, {"id": "depot", "name": "Shed track", "kind": "spur", "from": "main", "near": [2500,1650], "points": [[1900,1350],[1250,1000]]}],
+"turntables": [{"id": "shed", "name": "Turntable", "track": "depot", "fans": [
+  {"id": "stall", "name": "Stall", "tracks": 5, "towards": [700,500]},
+  {"id": "open", "name": "Open track", "tracks": 2, "towards": [1300,300], "length": 440}]}]
+```
+
+- `track` is a spur that leads to it and to nothing else. It needs `points`, and **its last point is the middle of the turntable**. Let the spur leave
+  in the direction in which trains run there, bend away from the main track, and run straight for the last 300 mm.
+- `fans` are groups of tracks around the bridge. The middle of a group points `towards` a place on the table. Use one group for the stalls of the
+  shed, and others for tracks in the open: coal, water, a workshop, engines on show.
+- Its tracks lie on a grid of 12°, up to 30 with the spur. `apart: 2` leaves every second place free. Three to nine stalls look like a
+  real depot. A full circle needs a table of its own size around it.
+- The app numbers the tracks clockwise. The spur is 1. So the group `stall` becomes `stall 2`, `stall 3` and so on. The answer lists them
+  with their angles. Use these ids for `others` in `update_project` and for scenery.
+- `length` is from the pit to the buffer stop. The default of 365 mm holds any engine that fits the bridge, which is up to 291 mm or 25 m with its tender.
+
+It needs room: the pit is 278 mm wide, and with stalls of the default length the depot reaches 500 mm from its middle. Behind the shed leave another 40 mm.
+Keep other tracks 200 mm from the middle. Between the last turnout and the pit the spur should be 640 mm long, so that an engine that came out
+can wait there. Inside a loop of 3.2 × 1.6 m there is room for five to seven stalls. `heights` on the spur lift the whole depot with it.
+
+It is the Märklin C Track turntable with its add-on tracks, and the parts list counts both. Tell the owner two things: it can cost as much as
+the rest of the track, and it works only with a digital controller. If that is too much, offer a plain engine shed on spurs.
+
 The lowest rail lies 34 mm above the table top, 3 m in the scene. Land can go down to 3.4 m below the table top. So a river or
 canyon under a level line has up to 6 m of depth without raising anything.
 
@@ -84,7 +114,7 @@ them there are only 85 mm, which is 7 m in the scene. Think of the place now, be
 - Side by side tracks are 77.5 mm apart.
 - An overpass needs 57 mm above the rail, or 65 mm with overhead wire. The app keeps to it.
 - Crossings on one level are not supported. They become overpasses. Tell the owner if they drew one.
-- At most nine places where tracks cross, and 24 tracks.
+- At most nine places where tracks cross, and 24 tracks. Tracks around a turntable don't count. At most four turntables.
 
 ## Answers
 
@@ -93,7 +123,7 @@ drawing there and send it again: move the feature, shorten a siding, spread two 
 ramp more track. A `warning` is saved, but fix it if you can without leaving the drawing.
 
 Always compare the returned picture with the drawing: the number of loops, what lies inside what,
-the side each siding is on, and what passes over what. If it differs, change the design before you
+the side each siding is on, where a turntable lies and which way its stalls point, and what passes over what. If it differs, change the design before you
 show it. Three tries are normal. Use `try_track` for them, which saves nothing, and send the one you want with `propose_track`.
 
 The board size is a limit, not a target. If the track does not fit, the app shrinks it. Say so.
@@ -140,6 +170,18 @@ A mountain line that leaves the valley loop, climbs and comes back:
    "points": [[1500,500],[2700,500],[2700,1200],[1500,1350]]}],
  "places": [{"id": "station", "name": "Valley station", "kind": "station", "track": "main", "near": [2200,1800]}],
  "heights": [{"track": "pass", "near": [2700,850], "height": 70}]}
+```
+
+An engine depot inside a loop, with a roundhouse for five engines and two tracks in the open:
+
+```json
+{"title": "Engine depot",
+ "tracks": [
+  {"id": "main", "name": "Main line", "kind": "loop", "points": [[0,0],[3200,0],[3200,1650],[0,1650]]},
+  {"id": "depot", "name": "Shed track", "kind": "spur", "from": "main", "near": [2500,1650], "points": [[1900,1350],[1250,1000]]}],
+ "turntables": [{"id": "shed", "name": "Turntable", "track": "depot", "fans": [
+  {"id": "stall", "name": "Stall", "tracks": 5, "towards": [700,500]},
+  {"id": "open", "name": "Open track", "tracks": 2, "towards": [1300,300], "length": 440}]}]}
 ```
 
 A shelf from end to end, with a passing loop:

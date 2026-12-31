@@ -230,8 +230,11 @@ export class SharedTrain extends Timed {
     const { runner, box } = this,
       { route, front, facing } = this.place,
       moved = (distance - this.course.distance) / unit,
-      { low, chain } = runner;
-    runner.place(route, front + (facing > 0 ? moved - runner.size : -moved), facing);
+      { low, chain } = runner,
+      to = front + (facing > 0 ? moved - runner.size : -moved);
+    // A track with an end has no place beyond it.
+    if (!route.closed && (to < 0 || to + runner.size > route.length)) return false;
+    runner.place(route, to, facing);
     const free = box.fits(runner);
     if (!free) Object.assign(runner, { low, chain });
     runner.speed = 0;

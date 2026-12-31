@@ -36,7 +36,7 @@ const copy = (from, start = undefined) => {
 };
 
 test('the land of a copy stays, and its models follow the starter', () => {
-  assert.equal(made.length, 3);
+  assert.equal(made.length, 4);
   for (const from of made) {
     const files = filesIn(from),
       land = landOf(files);

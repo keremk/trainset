@@ -2,10 +2,12 @@
 // design, colors, light, views and scenery files. Positions, gaps, counts and prices are
 // always worked out here. Nothing in this file touches the page or the renderer.
 import type { Result, Design, Finding, Spot } from '../track/design.ts';
-import { separateLoops, unit } from '../track/network.ts';
+import { separateLoops, stallsOf, unit } from '../track/network.ts';
+import { turntable } from '../track/parts.ts';
 import { trackOf } from '../track/running.ts';
 import { drafted, makers } from '../catalog/sets.ts';
-import { catalog, isVehicle, type ModelId, type VehicleId } from '../railway/catalog.ts';
+import { catalog, isEngine, isVehicle, type ModelId, type VehicleId } from '../railway/catalog.ts';
+import { longestOnBridge, roomOf, turntableView } from './facts.ts';
 import { isColor, mix, number, plainColors, themeOf, type Colors } from './colors.ts';
 import { format, type Light, type PiecePlan, type Ramp, type Project, type Shot, type Sky, type Vec } from './format.ts';
 import { readBench, type Bench } from './bench.ts';
@@ -59,7 +61,7 @@ export interface Setting {
   train?: string[];
   speed?: number;
   ambience?: Ambience;
-  // Trains on loops that the first train can't reach
+  // Trains on loops that the first train can't reach, and engines in the stalls of a roundhouse
   others?: { track: string; train?: string[]; speed?: number; backwards?: boolean }[];
   colors?: Colors;
   light?: LightWish;
@@ -135,22 +137,23 @@ export const isObject = (v: unknown): v is Record<string, unknown> => !!v && typ
 export const draftId = /^[a-z\d-]{3,64}$/;
 // Names that mean something else in an address or in the catalog
 export const reserved = (id: string) =>
-  ['lapland', 'falkenried', 'bernina', 'kyoto', 'montana', 'new', drafted, ...Object.keys(makers)].includes(id);
+  ['lapland', 'falkenried', 'bernina', 'kyoto', 'montana', 'falkenried-1945', 'new', drafted, ...Object.keys(makers)].includes(id);
 
 // Far more than the largest table needs, and little enough to draw at once
-const planLimits = { values: 60_000, reach: 50_000, rails: 500_000, lines: 300, corners: 100, bays: 80 };
+const planLimits = { values: 60_000, reach: 50_000, rails: 500_000, lines: 300, corners: 100, bays: 80, turntables: 8 };
 export function soundPlan(plan: PiecePlan, starter = false) {
   let values = 0;
   const walk = (v: unknown): boolean => {
     if (++values > planLimits.values) return false;
-    if (typeof v === 'number') return Math.abs(v) <= planLimits.reach;
+    // The one article number that is larger than any distance
+    if (typeof v === 'number') return Math.abs(v) <= planLimits.reach || v === turntable.connection;
     return !v || typeof v !== 'object' || Object.values(v).every(walk);
   };
   const point = (v: unknown, length: number) => Array.isArray(v) && v.length >= length && v.slice(0, length).every(Number.isFinite);
   if (!isObject(plan)) return false;
-  const { outline, joints, lines, routes, circuits = [], bridges = [], turnouts = {} } = plan;
+  const { outline, joints, lines, routes, circuits = [], bridges = [], turnouts = {}, turntables = [] } = plan;
   // Only the geometry uses table distances. An extra setting such as a color can be far larger.
-  if (!walk({ outline, joints, lines, routes, circuits, bridges, turnouts, level: plan.level, start: plan.start })) return false;
+  if (!walk({ outline, joints, lines, routes, circuits, bridges, turnouts, turntables, level: plan.level, start: plan.start })) return false;
   if (typeof plan.title !== 'string' || typeof plan.summary !== 'string' || !Number.isFinite(plan.level) || !Number.isFinite(plan.start)) return false;
   if (!Array.isArray(outline) || outline.length < 3 || outline.length > planLimits.corners || !outline.every((p) => point(p, 2))) return false;
   if (!isObject(joints) || !Object.values(joints).every((p) => point(p, 3))) return false;
@@ -171,6 +174,12 @@ export function soundPlan(plan: PiecePlan, starter = false) {
     if (drawn !== undefined && (!starter || !point(drawn, 2) || drawn[0] <= 0 || !drawn[1] || Math.abs(drawn[1]) > 360)) return false;
   }
   if (!bridges.every(({ bays }) => Number.isInteger(bays) && bays > 0 && bays <= planLimits.bays)) return false;
+  if (!Array.isArray(turntables) || turntables.length > planLimits.turntables || new Set(turntables.map((t) => t?.id)).size < turntables.length) return false;
+  for (const t of turntables) {
+    if (!isObject(t) || typeof t.id !== 'string' || !/^[a-z][\w-]{0,40}$/.test(t.id) || (t.name !== undefined && typeof t.name !== 'string')) return false;
+    // The bridge has to begin at one of its tracks.
+    if (t.home !== undefined && !lines.some((l) => [l.from, l.to].includes(t.id + ':' + t.home))) return false;
+  }
   // Compile every route, including the ones the opening train doesn't use. Bound the total
   // sampling work for the drawing and scenery, even when a short list describes huge arcs.
   const track = trackOf(plan);
@@ -364,9 +373,14 @@ function shotsOf(draft: Draft, track: ReturnType<typeof trackOf>) {
       blur: clamp(wish.blur, 0, 1, 0.4),
     });
   }
-  // Without views of its own, a layout still shows its stations and bridges.
+  // Without views of its own, a layout still shows its turntables, stations and bridges.
   const places = [...draft.track!.places].sort((a, b) => Number(b.kind === 'station') - Number(a.kind === 'station'));
-  if (!shots.length)
+  const own = shots.length;
+  for (const table of own ? [] : track.turntables) {
+    const { look, from } = turntableView(track, table);
+    shots.push({ id: table.id, name: table.name, target: lift(look), from: lift(from), fov: [44, 60] });
+  }
+  if (!own)
     for (const place of places.slice(0, 6)) {
       const [x, z] = sceneOf(track, place.x, place.z),
         a = place.degrees * degrees;
@@ -416,8 +430,9 @@ export function compose(draft: Draft): Project {
           ? made && Object.hasOwn(draft.files, 'models/' + id.slice(5) + '.js')
           : Object.hasOwn(catalog, id) && isVehicle(id as ModelId)),
     );
-  const train = known(setting.train);
-  const others = separateLoops(track).map((loop) => {
+  const wished = known(setting.train),
+    train: VehicleId[] = wished.length ? wished : ['branch', 'coach', 'coach', 'coach'];
+  const others: NonNullable<Project['others']>[number][] = separateLoops(track).map((loop) => {
     const wish = setting.others?.find((o) => typeof o?.track === 'string' && o.track + '-loop' === loop.id),
       service = known(wish?.train);
     return {
@@ -427,6 +442,19 @@ export function compose(draft: Draft): Project {
       ...(typeof wish?.backwards === 'boolean' ? { backwards: wish.backwards } : {}),
     };
   });
+  // Engines in the stalls of a roundhouse. One of them stands there even if nobody asked for it.
+  const stalls = stallsOf(track),
+    parked = (setting.others ?? []).filter((o) => stalls.some(({ run }) => run.id === o?.track));
+  for (const wish of parked) {
+    const service = known(wish.train);
+    if (service.length) others.push({ loop: 'line:' + wish.track, service, ...(typeof wish.backwards === 'boolean' ? { backwards: wish.backwards } : {}) });
+  }
+  if (stalls.length && !parked.length) {
+    const { run } = stalls[Math.floor((stalls.length - 1) / 2)],
+      room = Math.min(longestOnBridge, roomOf(run)),
+      engine = [...train, 'shunter' as const].find((id) => Object.hasOwn(catalog, id) && isEngine(id) && catalog[id].length < room - 1);
+    if (engine) others.push({ loop: 'line:' + run.id, service: [engine], backwards: true });
+  }
   const wide = round(half.x * 1.2 + 3),
     tall = round(half.z * 0.96 + 21.5);
   return {
@@ -439,7 +467,7 @@ export function compose(draft: Draft): Project {
     era: setting.era ?? 'Any era',
     save: saveName(draft.id),
     track: draft.track.plan,
-    service: train.length ? train : ['branch', 'coach', 'coach', 'coach'],
+    service: train,
     speed: clamp(setting.speed, 5, 200, 50),
     ambience: setting.ambience ?? 'meadow',
     ...(others.length ? { others } : {}),

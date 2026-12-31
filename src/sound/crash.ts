@@ -1,5 +1,5 @@
 // Bangs, clanks and clicks without recordings. Model trains are light, so nothing booms for long.
-export type CrashSound = 'crash' | 'clank' | 'thud' | 'points' | 'signal' | 'plop';
+export type CrashSound = 'crash' | 'clank' | 'thud' | 'points' | 'signal' | 'plop' | 'lock';
 
 export function crashSounds(context: AudioContext, output: AudioNode) {
   const noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate),
@@ -84,6 +84,11 @@ export function crashSounds(context: AudioContext, output: AudioNode) {
         metal(900, 0.05 * s, 0.07, wait);
       }
       tone('square', 96, 90, 0.035, 0.08);
+    } else if (name === 'lock') {
+      // The bolt that holds the bridge of a turntable in line with a track
+      tone('sine', 105, 52, 0.4 * s, 0.16);
+      metal(300, 0.09 * s, 0.3);
+      hiss('bandpass', 1900, 800, 0.4 * s, 0.05, 0.07);
     } else if (name === 'signal') {
       hiss('bandpass', 4200, 2600, 0.42 * s, 0.025);
       tone('sine', 1250, 1180, 0.06, 0.07);

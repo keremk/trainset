@@ -74,6 +74,7 @@ function drawnOval(plan: TrackPlan): Track {
     center,
     extent: board,
     bridges: [],
+    turntables: [],
     // One loop has no points to wait for.
     shared: Infinity,
     approach: network.approach,

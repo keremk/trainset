@@ -1,10 +1,11 @@
 // All trains of a layout in Run: who has rails of its own, who shares them, and who stays parked.
 // Build adds trains, takes them away and couples cars. Every train keeps its place meanwhile.
 import { Dispatcher, type Runner } from '../play/dispatcher.ts';
+import { alreadyThere, type Bridge, type Wish } from '../play/bridge.ts';
 import { legOf, otherRoute, type Points, type Way, type Yard } from '../play/yard.ts';
 import type { RailPoint, Route, Run } from '../track/network.ts';
-import { separateLoops, unit } from '../track/network.ts';
-import { bufferMargin, mm } from '../track/drive.ts';
+import { everyRun, separateLoops, unit } from '../track/network.ts';
+import { mm } from '../track/drive.ts';
 import { halfEngine, type RouteService } from '../track/running.ts';
 import type { Train } from '../vehicles/train.ts';
 import { trainNames } from './driver.ts';
@@ -12,6 +13,7 @@ import { hasEngine, type Formation, type Layout, type Stand, type Vehicle } from
 import { offsets, wrap, type Frame, type Movement } from './line.ts';
 import { catalog } from './catalog.ts';
 import type { OpenProject } from './projects.ts';
+import { Depot, YardTrain, yardSpeed } from './depot.ts';
 import {
   LoopTrain,
   MainTrain,
@@ -51,6 +53,9 @@ export class Traffic {
   private posts: Post[] = [];
   private others: Other[] = [];
   private shared: SharedTrain[] = [];
+  // The roundhouses, and the stall of each engine there
+  private depots: Depot[] = [];
+  private homes = new Map<string, string>();
   private project: OpenProject;
   private base: Pick<Layout, 'trains'>;
   private motion: Movement;
@@ -88,10 +93,13 @@ export class Traffic {
     const { line } = project,
       separate = separateLoops(line);
     this.rings = [...line.routes, ...line.circuits.filter((c) => !separate.includes(c))].map(({ id }) => line.route(id)).filter((r) => r.closed);
-    for (const run of line.runs) this.lines.set(run, 'line:' + run.id);
+    for (const run of everyRun(line)) this.lines.set(run, 'line:' + run.id);
     for (const { id } of separate) for (const run of line.route(id).path) this.lines.set(run, id);
     for (const { id } of line.routes) for (const run of line.route(id).path) this.lines.set(run, 'main');
     for (const { path } of this.rings) for (const run of path) this.lines.set(run, 'main');
+    // The tracks around a turntable belong together, except those that a timetable or a loop uses.
+    for (const { id, deck, tracks } of line.turntables)
+      for (const run of [deck, ...tracks.map((t) => t.run)]) if (waits(this.lines.get(run)!)) this.lines.set(run, 'table:' + id);
     this.box.loops = this.circles;
   }
   get trains() {
@@ -102,7 +110,7 @@ export class Traffic {
   // The line that a train stands on with its front
   private front = ({ runner }: Post) => (runner.facing > 0 ? runner.chain.at(-1)! : runner.chain[0]).run;
   private party = (post: Post) => this.lines.get(this.front(post))!;
-  private circles = (run: Run) => this.lines.get(run) !== 'main' ? !this.lines.get(run)!.startsWith('line:') : this.rings.some((r) => r.path.includes(run));
+  private circles = (run: Run) => this.lines.get(run) !== 'main' ? !waits(this.lines.get(run)!) : this.rings.some((r) => r.path.includes(run));
 
   // Where a train begins that nobody has moved yet
   private begin({ id, stand }: Formation): Place {
@@ -156,9 +164,9 @@ export class Traffic {
     this.show();
   }
   private put(runner: Runner, { route, front, facing }: Place) {
-    const { length, closed } = route,
-      low = facing > 0 ? front - runner.size : front;
-    runner.place(route, closed ? low : Math.max(5, Math.min(low, length - bufferMargin - runner.size)), facing);
+    const low = facing > 0 ? front - runner.size : front,
+      [least, most] = this.box.yard.room(route, runner.size);
+    runner.place(route, route.closed ? low : Math.max(least, Math.min(low, most)), facing);
     runner.look();
   }
   // Trains that grew, and trains that begin where another one stands now, get a free place.
@@ -208,8 +216,15 @@ export class Traffic {
     this.main = undefined;
     this.others = [];
     this.shared = [];
+    for (const { crew } of this.depots) for (const who of crew) if (who.home) this.homes.set(this.idOf(who.train) ?? '', who.home.run.id);
+    this.depots = [];
     const drivers = new Map<Post, Scheduled>();
     for (const [key, posts] of parties) {
+      const bridge = key.startsWith('table:') && this.box.yard.bridges.find((b) => key === 'table:' + b.table.id);
+      if (bridge) {
+        this.shed(posts, bridge, drivers);
+        continue;
+      }
       const pulls = posts.filter((p) => hasEngine(p.train.items)),
         circle = pulls.filter((p) => this.circles(this.front(p))),
         // On a siding a train can only wait, unless it has the timetable for itself.
@@ -235,7 +250,8 @@ export class Traffic {
       }
       (driver as { name: string }).name = post.name;
       post.driver = driver;
-      post.runner.passes = !this.shared.includes(driver as SharedTrain);
+      post.runner.works = driver instanceof YardTrain;
+      post.runner.passes = !this.shared.includes(driver as SharedTrain) && !post.runner.works;
       if (post.runner.passes) post.runner.party = '';
     });
     this.drivers = this.posts.map((p) => p.driver!);
@@ -252,6 +268,52 @@ export class Traffic {
     }
     this.box.auto = this.shared.length > 0;
     this.set.clear();
+  }
+  // Engines that fit on the bridge go out by themselves. Everything else around it only stands there.
+  private shed(posts: readonly Post[], bridge: Bridge, drivers: Map<Post, Scheduled>) {
+    const { box, table } = this,
+      crew: YardTrain[] = [];
+    for (const post of posts) {
+      const { runner, train, name, usual, driver } = post;
+      if (!hasEngine(train.items) || !box.carries(runner, bridge)) {
+        drivers.set(post, this.parked(post, hasEngine(train.items) ? 'This train is too long for the turntable.' : undefined));
+        continue;
+      }
+      runner.moving = (runner.facing * runner.gear) as Way;
+      train.path = runner.path;
+      const who = new YardTrain(table, box, runner, train, name, Math.min(usual, yardSpeed));
+      // One engine is at work when a layout opens. The others wait for somebody to start them.
+      who.paused = driver ? driver.paused : crew.some((o) => !o.paused);
+      crew.push(who);
+      drivers.set(post, who);
+    }
+    const outlets = bridge.table.tracks.filter(({ run, way }) => this.lines.get(run) === 'table:' + bridge.table.id && this.leads(run, way));
+    this.depots.push(new Depot(box, bridge, crew, outlets, this.homes, (who) => posts.find((p) => p.train === who.train)?.id ?? ''));
+  }
+  // Whether a line goes on at the end that is away from the turntable
+  private leads(run: Run, way: Way) {
+    const { yard } = this.box,
+      joint = yard.joint(run, way);
+    return yard.track.runs.some((r) => r !== run && (r.line.from === joint || r.line.to === joint));
+  }
+  atTurntable = (on: string) => !!this.project.line.turntables.some((t) => on === 'line:' + t.id || (on.startsWith('line:') && t.tracks.some((c) => 'line:' + c.run.id === on && waits(this.lines.get(c.run)!))));
+  // What the player wants a bridge to do. In Run it may have to wait for an engine at work.
+  swing(bridge: Bridge, wish: Wish): Told {
+    const { box } = this,
+      turn = () => box.wish(bridge, wish),
+      depot = this.depots.find((d) => d.bridge === bridge),
+      busy = depot?.busy ?? this.posts.find((p) => p.runner === box.holds(bridge)?.by);
+    if (bridge.granted(wish)) return { refused: alreadyThere };
+    if (depot) return depot.ask(turn) === 'now' ? {} : { waits: true, refused: busy && busy.name + ' needs the turntable first' };
+    return turn() ? {} : { refused: busy ? busy.name + ' is on the turntable' : 'The turntable is still turning' };
+  }
+  // Bridges also turn while every train stands still. Returns whether one did.
+  turn(dt: number) {
+    const { box } = this;
+    if (!box.yard.bridges.some((b) => b.moving)) return false;
+    box.arrived.push(...box.turns(dt));
+    this.draw();
+    return true;
   }
   // The place of a train on a route of the timetable that no parked train is in the way of
   private timetabled({ runner }: Post, still: readonly Post[]): { route: Route; front: number } | undefined {
@@ -327,15 +389,18 @@ export class Traffic {
     }
     runOthers(this.others, dt, time);
     for (const { train, runner } of this.standing()) train.update(runner.distance, time, dt);
-    if (this.shared.length) {
+    const crews = this.depots.flatMap((d) => d.crew);
+    if (this.shared.length || crews.length || box.yard.bridges.some((b) => b.moving)) {
       for (const driver of this.shared) {
         driver.runner.running = driver.running;
         driver.runner.target = driver.speed;
       }
       this.follow();
       this.arrange();
+      for (const depot of this.depots) depot.step(dt);
       box.step(dt);
-      for (const { train, runner } of this.shared) train.update(runner.distance, time, dt);
+      if (!this.shared.length) box.watch();
+      for (const { train, runner } of [...this.shared, ...crews]) train.update(runner.distance, time, dt);
     } else this.show();
     const fastest = Math.max(0, ...this.drivers.map((d) => (d === main ? 0 : d.now)));
     return Math.max(main ? Math.abs(motion.distance - before) : 0, (fastest / 3.6) * dt);
@@ -366,7 +431,8 @@ export class Traffic {
       changed = true;
     };
     for (const driver of this.drivers)
-      if (!(driver instanceof SharedTrain)) set(driver, driver.place.route);
+      if (driver instanceof YardTrain) continue;
+      else if (!(driver instanceof SharedTrain)) set(driver, driver.place.route);
       else if (driver.runner.party && driver.runner.party !== 'main') set(driver.runner.party, this.project.line.route(driver.runner.party));
     // Where a train stands on points, its own way counts.
     if (changed) for (const { runner } of this.posts) this.box.fit(runner);
@@ -456,7 +522,8 @@ export class Traffic {
       party = this.lines.get(run)!,
       facing = (this.posts.find((p) => this.party(p) === party)?.runner.facing ??
         this.base.trains.find((t) => t.stand?.on === party)?.stand?.facing ?? 1) as Way;
-    if (party !== 'main') return { on: party, route: line.route(party), facing: party.startsWith('line:') ? 1 : facing };
+    if (waits(party)) return { on: 'line:' + run.id, route: line.route('line:' + run.id), facing: 1 };
+    if (party !== 'main') return { on: party, route: line.route(party), facing };
     const now = (this.ring ?? this.service?.drive.route)?.name,
       through = [...line.routes, ...line.circuits]
         .map(({ id }) => line.route(id))
@@ -470,15 +537,16 @@ export class Traffic {
       probe = box.add(cars.map((c) => catalog[c.model])),
       berths: Berth[] = [];
     for (const { runner } of this.posts) runner.look();
-    for (const run of project.line.runs) {
+    for (const run of everyRun(project.line)) {
       const { on, route, facing } = this.rails(run);
       if (!allowed(on)) continue;
       const start = route.path.slice(0, route.path.indexOf(run)).reduce((sum, r) => sum + r.length, 0),
         n = Math.max(1, Math.round(run.length / 45));
       for (let i = 0; i < n; i++) {
         const s = ((i + 0.5) * run.length) / n,
-          low = start + s - probe.size / 2;
-        if (!route.closed && (low < 5 || low + probe.size > route.length - bufferMargin)) continue;
+          low = start + s - probe.size / 2,
+          [least, most] = box.yard.room(route, probe.size);
+        if (!route.closed && (low < least || low > most)) continue;
         probe.place(route, low, facing);
         if (!box.fits(probe)) continue;
         const front = probe.facing > 0 ? probe.low + probe.size : probe.low;
@@ -489,6 +557,8 @@ export class Traffic {
     return berths;
   }
 }
+// Rails that no train passes in Run
+const waits = (key: string) => /^(line|table):/.test(key);
 export interface Berth {
   run: Run;
   s: number;

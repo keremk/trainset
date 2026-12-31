@@ -10,6 +10,7 @@ import type { PiecePlan } from '../../src/project/format.ts';
 import { isVehicle } from '../../src/railway/catalog.ts';
 import { catalogChoices } from '../../src/railway/choices.ts';
 import { projects } from '../../src/railway/projects.ts';
+import { time } from '../../src/motion/air.ts';
 import { makeWorkshopReflections } from '../../src/render/light.ts';
 import { Photographer, type View } from '../../src/render/photographer.ts';
 import { ModelLibrary } from '../../src/vehicles/library.ts';
@@ -43,6 +44,8 @@ const names = () =>
   catalogChoices().flatMap((choice) =>
     (isVehicle(choice.model) ? (['stand', 'train'] as const) : (['stand'] as const)).map((view) => ({ id: choice.id, view, name: stillName(choice, view) })),
   );
+// At zero, everything that happens now and then happens at once: every rifle would fire.
+time.value = 2.65;
 async function picture(id: string, view: View) {
   const choice = catalogChoices().find((c) => c.id === id)!;
   await ensure([choice.model]);

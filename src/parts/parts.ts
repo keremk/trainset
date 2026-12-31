@@ -8,7 +8,7 @@ import { catalog, type VehicleId } from '../railway/catalog.ts';
 import type { OpenProject } from '../railway/projects.ts';
 import { plan } from '../track/drawing.ts';
 import type { Network } from '../track/network.ts';
-import { curves, straights } from '../track/parts.ts';
+import { curves, straights, turntable } from '../track/parts.ts';
 import { control, pieceName, priced, productPage, shopping, type Item } from '../track/shopping.ts';
 import { privacyLinks, track as count } from '../analytics/analytics.ts';
 
@@ -20,13 +20,15 @@ const when = new Date(priced.date + 'T12:00').toLocaleDateString('en-GB', {
   year: 'numeric',
 });
 const packs = (item: Item) =>
-  item.buy
-    .map((o) => `${o.packs} × ${link(o.article)}${o.pieces > 1 ? ` <span>pack of ${o.pieces}</span>` : ''}`)
-    .join('<br>');
+  [
+    ...(item.included ? [`${item.included} come with the turntable`] : []),
+    ...item.buy.map((o) => `${o.packs} × ${link(o.article)}${o.pieces > 1 ? ` <span>pack of ${o.pieces}</span>` : ''}`),
+  ].join('<br>');
 
 // Every piece to the same scale
 function shape(sku: number) {
   const scale = 0.115;
+  if (sku === turntable.sku) return `<svg viewBox="0 0 46 20"><circle cx="23" cy="10" r="9" fill="none" stroke="currentColor"/><path d="M14 10h18"/></svg>`;
   if (straights[sku]) {
     const w = straights[sku] * scale;
     return `<svg viewBox="0 0 46 20"><path d="M${23 - w / 2} 10h${w}"/></svg>`;
@@ -46,7 +48,7 @@ function shape(sku: number) {
 export function parts(project: OpenProject, draft?: Draft) {
   document.title = project.title + ' parts and budget — Layout Yard';
   const track = project.line.single ? undefined : (project.line as Network);
-  const list = track && shopping(track.runs);
+  const list = track && shopping(track);
   const root = document.createElement('div');
   root.id = 'parts';
   document.body.innerHTML = '';
@@ -146,6 +148,7 @@ export function parts(project: OpenProject, draft?: Draft) {
             : ''
         }
         <p class="missing">Not counted: supports for raised track, wires, the table${things.length ? ', and items without a price' : ''}.</p>
+        ${track?.turntables.length ? '<p class="missing">The turntable needs a digital controller. Its tracks get their power from wires of their own.</p>' : ''}
         ${privacyLinks()}
       </section>
       <section class="lists">
