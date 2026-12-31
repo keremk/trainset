@@ -352,11 +352,12 @@ export function desk(
   };
   root.classList.toggle('hidden', initial.clean);
   root.classList.toggle('clean', initial.clean);
-  // Leave pointer commands independent of native Space activation for keyboard users.
+  // Leave pointer commands independent of native Space activation for keyboard users. The points,
+  // signals and turntable tracks on the board are drawn, and take Space for themselves as well.
   root.addEventListener('mousedown', (event) => {
     if (
       event.target instanceof Element &&
-      event.target.closest('button') &&
+      event.target.closest('button, [role=button]') &&
       !event.target.closest('.picker, .project-switch') &&
       !keyboardTaken()
     ) {

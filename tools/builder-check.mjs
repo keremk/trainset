@@ -578,9 +578,10 @@ async function roundhouse() {
   await p.goto(url + '?layout=' + new URL(p.url()).searchParams.get('layout') + '&play&view=roundhouse');
   await ready();
   const table = p.locator('.table-state');
+  await p.locator('#trains button').last().click();
+  // After a click on the dial, Space still starts the engine.
   await p.locator('#turntable .spoke[aria-label^="' + stall + '"]').click();
   await p.waitForFunction((name) => { const now = document.querySelector('.table-state').textContent; return now.startsWith('At') && now.includes(name); }, stall);
-  await p.locator('#trains button').last().click();
   const heading = () => p.locator('#trains button').last().textContent();
   await p.keyboard.press('Space');
   // It may look at the buffer stop.
