@@ -5,6 +5,7 @@ import * as T from 'three';
 import { catalog, isVehicle } from '../railway/catalog.ts';
 import type { Item } from '../railway/layout.ts';
 import type { ModelLibrary } from '../vehicles/library.ts';
+import { indoors } from './season-kinds.ts';
 
 // "stand" is a portrait from the front corner. "train" shows every vehicle at one scale and without
 // perspective, so that the pictures couple into a train.
@@ -224,6 +225,7 @@ export class Photographer {
   private render(set: Setting, ctx: CanvasRenderingContext2D) {
     const { w, h } = set;
     this.aim(set, set.light, set.radius * 1.15);
+    indoors();
     this.renderer.render(this.scene, set.eye);
     const pixels = new Uint8Array(w * h * 4),
       image = ctx.createImageData(w, h);
@@ -268,6 +270,7 @@ export class Photographer {
           direction.set(Math.cos(a) * q, Math.sqrt(1 - q * q) + 0.12, Math.sin(a) * q);
         }
         this.aim(set, direction.normalize(), radius * 1.6);
+        indoors();
         renderer.render(scene, set.eye);
         renderer.readRenderTargetPixels(target, 0, 0, w, h, pixels);
         const share = (lamp ? 0.52 / lamps : 0.62 / room) / 255;

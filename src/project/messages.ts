@@ -1,6 +1,7 @@
 // What the app and the connector say to each other over the draft's socket.
 import type { Draft, Suggestion } from './draft.ts';
 import type { Vec } from './format.ts';
+import type { Settled, Thing } from './bench.ts';
 
 export type Look = {
   // One of the layout's views, or "table", "plan", "model"
@@ -29,7 +30,9 @@ export type Answer =
 export type FromApp =
   | { type: 'hello'; key: string; visible: boolean; have?: Record<string, number> }
   | { type: 'seen'; visible: boolean }
-  | { type: 'answer'; id: string; answer: Answer };
+  | { type: 'answer'; id: string; answer: Answer }
+  // From the paint bench: how the models look now, and what the owner did with the changes so far
+  | { type: 'bench'; things: Thing[]; settled?: { revision: number; as: Settled } };
 export type ToApp =
   | {
       type: 'draft';

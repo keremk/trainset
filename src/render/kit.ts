@@ -2,6 +2,7 @@ import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 import { PI } from '../math.ts';
+import { tagged } from './season-kinds.ts';
 import { motion, type Motion, type MotionWish } from '../motion/motions.ts';
 export { PI, TAU, clamp, random, smooth } from '../math.ts';
 
@@ -24,7 +25,10 @@ export const matte = finish(0.92),
   satin = finish(0.349, 0.21),
   enamel = finish(0.211, 0.23),
   metal = finish(0.237, 0.815),
-  blackIron = finish(0.374, 0.62);
+  blackIron = finish(0.374, 0.62),
+  // Snow on a roof, which goes when the owner takes the snow off the table
+  snowCap = tagged(finish(0.92), 'melts'),
+  petals = tagged(finish(0.92), 'flowers');
 export const warm = new T.MeshStandardMaterial({
   color: 0xffe6aa,
   emissive: 0xffb54d,

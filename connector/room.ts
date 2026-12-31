@@ -7,11 +7,13 @@ import {
   type Setting,
   type TrackVersion,
 } from '../src/project/draft.ts';
+import { benchLimits, decisions, readThings, wishProblem, type Bench, type Handover, type Wish } from '../src/project/bench.ts';
 import type { Ask, Answer, FromApp, ToApp } from '../src/project/messages.ts';
 import { isRecording, slotOf } from '../src/project/sounds.ts';
 import type { Answers, Form } from './card/form.ts';
 import {
   answerWait,
+  benches,
   day,
   earlier,
   greeting,
@@ -32,6 +34,8 @@ interface Locks {
   app: string;
   // The app's key follows from the tool's, so the tool can always give the owner their link.
   linked?: boolean;
+  // Until an AI app claims what the page handed over. The code itself is never stored.
+  handoff?: { key: string; salt: string; until: number };
 }
 interface Asked {
   form: Form;
@@ -125,17 +129,20 @@ export class Room extends DurableObject {
     );
   }
 
-  async create(id: string, title: string, locks: Locks) {
+  async create(id: string, title: string, locks: Locks, start?: { bench: Handover; files: Record<string, string> }) {
     if (this.head) throw Error('This project already exists.');
     const { files: _, ...head } = newDraft(id, title);
     this.table();
     this.ctx.storage.kv.put('locks', locks);
-    this.ctx.storage.kv.put('head', head);
-    await this.ctx.storage.setAlarm(Date.now() + keepDays * day);
+    this.ctx.storage.kv.put('head', start ? { ...head, bench: { ...start.bench, strokes: [] } } : head);
+    for (const [name, text] of Object.entries(start?.files ?? {}))
+      this.ctx.storage.sql.exec('INSERT INTO edits (name, revision, text) VALUES (?, ?, ?)', name, 1, text);
+    await this.ctx.storage.setAlarm(Date.now() + this.life(start) * day);
   }
+  private life = (of: { bench?: unknown } | undefined) => (of?.bench ? benches.keepDays : keepDays);
   async alarm() {
     const changed = this.ctx.storage.kv.get<number>('changed') ?? 0;
-    const until = changed + keepDays * day;
+    const until = changed + this.life(this.head) * day;
     if (until > Date.now()) {
       if (this.ctx.storage.kv.get('cleanup')) {
         this.trimHistory();
@@ -153,9 +160,29 @@ export class Room extends DurableObject {
       return refuse(
         'No project has this key. Copy the whole "project" value that open_project returned, or open a new one. Drafts are removed after ' +
           keepDays +
-          ' days without a change.',
+          ' days without a change, and what comes from Build after ' +
+          benches.keepDays +
+          '.',
       );
     return this.head!;
+  }
+  // The one-time code from the owner's page. It is checked and used up in one go, even if two
+  // conversations try it at once.
+  claim(key: string, by?: string) {
+    return attempt(() => {
+      const { kv } = this.ctx.storage,
+        locks = kv.get<Locks>('locks'),
+        pass = locks?.handoff;
+      if (!locks || !pass || pass.until <= Date.now() || !same(pass.key, key))
+        return refuse('This one-time value has expired or was already used. Go on with the "project" value that its first use returned, or ask the owner to choose Ask AI in Layout Yard again.');
+      delete locks.handoff;
+      kv.put('locks', locks);
+      const head = this.head!;
+      head.bench!.joined = true;
+      if (by) head.by = by;
+      this.save(head);
+      return { salt: pass.salt };
+    });
   }
   private used() {
     const used = this.ctx.storage.kv.get<{ day: number; count: number; steps?: number }>('calls');
@@ -268,6 +295,7 @@ export class Room extends DurableObject {
   propose(key: string, track: Omit<TrackVersion, 'revision'>, by: string | undefined, base?: number) {
     return attempt(() => {
       const head = this.prove(key);
+      if (head.bench) return refuse('This came from the owner\'s Build view and has no track. For a new layout, call open_project.');
       this.base(head, base);
       const revision = (head.track?.revision ?? 0) + 1;
       head.track = { ...track, revision };
@@ -298,13 +326,40 @@ export class Room extends DurableObject {
       return this.state(this.save(head));
     });
   }
+  // Paint and weather for models from Build. The owner's page applies them.
+  paint(key: string, wishes: Wish[], about: string, by: string | undefined, base?: number) {
+    return attempt(() => {
+      const head = this.enter(key),
+        { bench } = head;
+      if (!bench) return refuse('paint_models works on what the owner sent from Build with Ask AI. In a layout of yours, change the colors in the scenery files.');
+      this.base(head, base);
+      const problem = wishProblem(bench, wishes);
+      if (problem) return refuse(problem + ' Nothing was changed.');
+      if (bench.strokes.length + wishes.length > benchLimits.strokes) return refuse('This conversation has made as many changes as it may. Ask the owner to choose Ask AI again.');
+      bench.strokes.push(...wishes.map((wish) => ({ ...wish, revision: head.revision + 1 })));
+      head.latest = about;
+      if (by) head.by = by;
+      return this.state(this.save(head));
+    });
+  }
+  // The page says how its models look now. That is no change of the project.
+  private look(message: Extract<FromApp, { type: 'bench' }>) {
+    const head = this.head as (Head & { bench: Bench }) | undefined;
+    if (!head?.bench) return;
+    head.bench.things = readThings(message.things);
+    const { settled } = message;
+    if (settled && Number.isInteger(settled.revision) && decisions.includes(settled.as)) head.bench.settled = { revision: settled.revision, as: settled.as };
+    this.ctx.storage.kv.put('head', head);
+  }
   write(key: string, name: string, text: string | undefined, about: string, base?: number) {
     return attempt(() => this.put(key, name, text, about, base));
   }
   private async put(key: string, name: string, text: string | undefined, about: string, base?: number) {
     const head = this.prove(key);
     this.base(head, base);
-    if (!head.track || head.approved !== head.track.revision)
+    if (head.bench) {
+      if (name === 'landscape.js' || slotOf(name)) return refuse('This is one model or more from the owner\'s Build view, without a landscape. Write models/<name>.js or shared/<name>.js.');
+    } else if (!head.track || head.approved !== head.track.revision)
       return refuse(
         head.track
           ? `The owner has not agreed to track version ${head.track.revision} yet. Ask them in the conversation. After their yes, call start_scenery.`
@@ -484,6 +539,14 @@ export class Room extends DurableObject {
     if (!card.open) return socket.close(4009, 'Say hello first');
     if (message.type === 'seen')
       return socket.serializeAttachment({ ...card, seen: Date.now(), visible: !!message.visible } satisfies Card);
+    if (message.type === 'bench') {
+      try {
+        this.look(message);
+      } catch {
+        socket.close(4000, 'Not a message');
+      }
+      return;
+    }
     if (message.type === 'answer') {
       const pending = this.waiting.get(message.id);
       if (pending) pending.done(reply(pending.ask, message.answer));

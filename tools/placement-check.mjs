@@ -172,10 +172,10 @@ async function onDesktop() {
   await act(p, 'Paint').click();
   assert.equal(await p.textContent('#apply-model'), 'Apply to this building');
   await click('#colors button:nth-child(2)');
-  await ui().slide('#weather', 42);
+  await addLayer('Rain', 42);
   await click('#apply-model');
   const painted = await piece(first.id);
-  assert.equal(painted.weather, 42);
+  assert.deepEqual(painted.wear.coats, { Rain: 42 });
   assert.deepEqual(painted.pose, nudged);
   // Off the table, and back with one click
   await act(p, 'Take off').click();
@@ -413,6 +413,11 @@ async function people() {
   console.log('Figures, a drag out of the row, paint, search by keys and reload passed');
 }
 
+async function addLayer(name, amount) {
+  await click('#layers .more');
+  await p.locator('#layers .extra').filter({ hasText: name }).click();
+  await ui().slide('#layer-amount', amount);
+}
 async function saves() {
   await page();
   await go();
@@ -425,8 +430,9 @@ async function saves() {
   await click('[data-part="roof"]');
   await click('#colors button:nth-child(2)');
   await click('#sheens [value="Satin"]');
-  await ui().choose('#patina', 'Moss');
-  await ui().slide('#weather', 32);
+  // Two layers, one after the other
+  await addLayer('Moss', 32);
+  await addLayer('Soot', 20);
   await click('#save-variant');
   await p.fill('#variant-name', 'Green cottage');
   await click('#save-dialog [type=submit]');
@@ -434,7 +440,7 @@ async function saves() {
   const [custom] = await savedPaint(p);
   assert.ok(custom && custom.color !== original('cottage').color);
   assert.deepEqual(custom.paints.roof, { color: 0x484c50, sheen: 'Satin' });
-  assert.equal(custom.patina, 'Moss');
+  assert.deepEqual(custom.wear.coats, { Moss: 32, Soot: 20 });
   await click('#apply-model');
   await inHand();
   assert.deepEqual(await state(), saved);
@@ -442,9 +448,8 @@ async function saves() {
   await p.mouse.click(at.x, at.y);
   const first = await last();
   assert.equal(first.color, custom.color);
-  assert.equal(first.weather, 32);
   assert.deepEqual(first.paints, custom.paints);
-  assert.equal(first.patina, 'Moss');
+  assert.deepEqual(first.wear.coats, custom.wear.coats);
   const second = await place(custom.id, { x: 0.65, y: 0.45 });
   assert.equal(second.color, custom.color);
   assert.deepEqual(second.paints, first.paints);

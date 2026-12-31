@@ -208,6 +208,8 @@ export function drift(o: Drift): Air {
   material.customProgramCacheKey = () => 'drift-' + o.does;
   const mesh = new T.Mesh(geometry, material);
   mesh.name = o.name;
+  // The seasons sort them by color: snow, petals or something else.
+  mesh.userData.air = { does: o.does, color: new T.Color(o.color) };
   mesh.raycast = () => {};
   if (o.does === 'snow') mesh.frustumCulled = false;
   else {

@@ -27,4 +27,17 @@ if(abs(centre)<5.4&&z>15.&&z<54.){
   float groove=(1.-smoothstep(.018,.114,d))*smoothstep(15.,18.,z)*(1.-smoothstep(50.,54.,z));
   snow*=1.-groove*vec3(.22,.176,.111)*resolved;
 }
+#ifdef SEASON
+if(sea.w>0.){
+  // Without the snow: meadows with patches of bilberry and bare soil, up to where only rock is left.
+  // Below the lifts a strip of old snow stays for the skiers.
+  float turf=smoothstep(.60,.80,slope+.05*fine.g)*(1.-.75*smoothstep(15.,31.,alpinePoint.y+9.*strata.r+6.*marbling.g));
+  vec3 grass=mix(vec3(.105,.132,.032),vec3(.235,.225,.075),clamp(.5+1.5*marbling.r+1.1*strata.g,0.,1.));
+  grass=mix(grass,vec3(.135,.085,.04),smoothstep(.12,.34,strata.r+.7*fine.r+.3*marbling.g));
+  grass*=(.80+.75*(fine.r+.5)*mix(.75,1.,resolved))*(1.+.8*fine.g*resolved);
+  float old=smoothstep(6.6,4.6,abs(centre)+5.*strata.g+2.*fine.r)*smoothstep(13.,17.,z)*(1.-smoothstep(53.,57.,z));
+  float bare=sea.w*(1.-old);
+  snow=mix(snow,mix(granite*1.15,grass,turf),bare);
+}
+#endif
 diffuseColor.rgb*=mix(granite,snow,cap);

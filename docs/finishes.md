@@ -1,10 +1,10 @@
 # Finishing a miniature
 
-**Local editor study · 21 December 2026**
+**Paint, weathering and seasons · 30 December 2026**
 
 Try [the tank engine](http://127.0.0.1:5187/?model=engine), [the village house](http://127.0.0.1:5187/?model=house), or [the Visitor](http://127.0.0.1:5187/?model=visitor) after starting `pnpm dev`. These links open the editor directly. You can also browse all 24 entries in the portable file.
 
-![Branch service on the tank engine. The gray metal trim, burgundy body and dark wheels have separate controls.](images/finish-editor.webp)
+![A tank wagon on the paint bench with the story Forgotten at 65 years: pale paint, running rust and its layers below the age.](images/finish-editor.webp)
 
 ## Start with the part you want to change
 
@@ -13,21 +13,28 @@ The first inspector repainted one family of shades on each model. That was a use
 1. Click or tap a part, or choose its name in **Parts**. Double-click or double-tap to zoom and turn around that detail. Shift-drag or use two fingers to pan. Home resets the view.
 2. Pick a swatch, open the palette, or enter a three- or six-digit hex color. The first swatch restores the original color of that part. **Auto** keeps its original sheen. Try **Matte** on walls and fabric, **Satin** on painted boards, or **Gloss** on a polished locomotive.
 3. **Presets** shows three previews of the actual model. Each preset is one undoable edit. You can adjust any part afterward. Presets keep vehicle numbers and skin tones.
-4. Choose a weathering effect and drag the percentage. Selecting another effect at zero starts at 45% so you can see it. Bring it back to zero for clean paint.
+4. Say what happened to it. A **story** such as **Forgotten** puts several layers of weather on the model, and **Age** says how long ago that was. The layers and their amounts stand below. [More on layers](#stories-age-and-layers).
 5. Toggle **Show original** and **Show edits** at the same camera angle. **Reset all** restores the factory colors, lettering and finish. You can undo it. **Save as variant** keeps a reusable model in **My creations**, for all layouts. **Apply** changes the selected copy on the table.
 
-| Model | Independent controls on an example | Presets | Weathering |
+| Model | Independent controls on an example | Presets | Stories |
 | --- | --- | --- | --- |
-| Locomotives | Tank engine body, roof, running gear, brass | Exhibition blue, Branch service, Freight duty | Dust, Soot, Rust, Fading |
-| Wagons | Tank, bands, ironwork, walkway | Ivory and pine, Oxide red, Siding blue | Dust, Soot, Rust, Fading |
-| Buildings | Walls, roof, woodwork, shutters | Terracotta, Alpine blue, Woodland | Rain, Moss, Fading, Soot |
-| People | Coat, trousers or skirt, hat, skin tone | Sunday best, Railway green, Working blues | Dust, Fading |
+| Locomotives | Tank engine body, roof, running gear, brass | Exhibition blue, Branch service, Freight duty | Daily service, Dirt road, Forgotten, By the sea |
+| Wagons | Tank, bands, ironwork, walkway | Ivory and pine, Oxide red, Siding blue | Daily service, Dirt road, Forgotten, By the sea |
+| Buildings | Walls, roof, woodwork, shutters | Terracotta, Alpine blue, Woodland | Lived in, By the tracks, Abandoned, Forest edge |
+| People | Coat, trousers or skirt, hat, skin tone | Sunday best, Railway green, Working blues | Working day, Old coat |
 
-### Try the same tank at four ages
+### Stories, age and layers
 
-![The same tank wagon with 0, 35, 70 and 100 percent dust, in reading order.](images/track-dust.webp)
+![The same tank wagon, Forgotten at 0, 35, 65 and 100.](images/ages.webp)
 
-The pictures show **Dust** at 0%, 35%, 70% and 100% in reading order. Watch the wheel faces, walkway and bottom of the tank. Soot darkens upward-facing surfaces. Rust breaks through painted metal in patches and spares the timber load and wooden siding. The printed number stays legible. Stains stay anchored to the model as you rotate it.
+Weather comes in layers that lie on top of each other: Fading, Chips, Rust, Rain, Damp, Moss, Soot, Dust, Mud and Oil. A [story](../src/railway/stories.ts) knows which of them belong together and when each begins. In a siding the paint goes pale first, then rain marks and chips appear, rust runs down from them, and moss comes last. So one slider is enough for most models.
+
+- Click a layer to change it alone, or **Add a layer** for another one. Those that you set by hand stay when you move the age.
+- Chips show what is below the paint: metal, wood, or the bricks of a house with plaster. Rust starts there and spares the timber load and wooden siding. The printed number stays legible.
+- **New stains** gives the same layers another pattern. Every copy on the table has its own already.
+- **Weather** also reaches the rest of the train, the street or everything of that kind. The others get the same story and never quite the same age. A house next to a forgotten wagon becomes an abandoned house. Their paint stays.
+
+Finishes that were saved before there were layers look as they did. They become layers when you change their weather.
 
 ### Try a different building finish
 
@@ -62,6 +69,24 @@ Open the [Commuter reading his newspaper](http://127.0.0.1:5187/tools/figures.ht
 ![Commuter and Stationmaster in profile. The ledge behind each head on the left is gone on the right.](images/neck-fit.webp)
 
 In the left column the neck stayed upright as the head tipped forward, exposing a flat edge. On the right, the neck and head share a continuous surface. Its base stays inside the shirt and its upper end curves into the jaw and the back of the head. Both views use the same head angles.
+
+## The season of the table
+
+![Falkenried in autumn, in the snow and after rain, and Bernina Pass without its snow.](images/seasons.jpg)
+
+The season is one choice for the whole table, in the bar of Build: **Dry**, **Autumn**, **Snow** or **Just rained**. It isn't a layer of a model, so a wagon keeps its rust when the snow goes. It's an edit like any other: it can be undone, makes your own copy of a starter, and goes along when you export the layout.
+
+| | Trees and ground | Models |
+| --- | --- | --- |
+| Autumn | Leaf trees turn, larches too. Turf turns to straw, flowers go. | Fallen leaves on roofs, platforms and sleepers |
+| Snow | Leaf trees are bare, firs are white, water carries floes of ice. | Snow on everything that faces the sky. Trains keep the rails free. |
+| Just rained | Paths have puddles, turf doesn't. | Dark, glossy roofs and wet platforms |
+
+Nothing lies below a bridge, in a tunnel or under the roof of a platform. Bernina Pass and Christmas in Lapland were built in the snow. There **Dry** brings out the ground below it. The ski run and the ice rink stay. The paint bench, the models in front and the catalog are indoors and always dry.
+
+Add `season=autumn`, `snow`, `wet` or `dry` to an address to look at a layout that way, for example [Kyoto in autumn](http://127.0.0.1:5187/?layout=kyoto&season=autumn).
+
+[season.ts](../src/render/season.ts) explains how it's drawn, and the [architecture notes](architecture.md#seasons) what it costs.
 
 ## Motion and performance
 

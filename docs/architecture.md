@@ -64,6 +64,7 @@ world/ ──────────→ Three.js scene ←───────
 - **World** constructs terrain, board edges, workshop, stonework, track, viaducts, vegetation, people and buildings from fixed seeds. Instanced groups share meshes across foliage, small stones and grass.
 - **Render** supplies geometry helpers, reflection lighting, shadow setup, camera movement, picking and the lens pass. The scene uses a procedural reflection environment with bright strips that appear as highlights on boiler and tank. The background workshop is drawn separately. A fixed pixel budget keeps small parts readable as the train travels. A separate low-resolution pass estimates contact shading, then the lens combines it with the scene using depth to keep nearby surfaces apart. The steam accumulates in the scene's alpha channel so distant foliage cannot punch a sharp pattern through it.
 - **Interface** owns the HTML controls and keyboard bindings. Its callbacks change the simulation and camera. The frame loop advances motion by elapsed seconds and updates the graphics from the resulting poses.
+- **Seasons** lie over all of it. [See below](#seasons).
 - **Shaders** extend the Three.js material pipeline where needed. Check material injection points and deterministic screenshots when changing Three.js versions.
 
 ### The first editable layout
@@ -125,7 +126,7 @@ The [model library](../src/vehicles/library.ts) generates each vehicle's geometr
 
 The [builder](../src/interface/builder.ts) moves a single WebGL canvas between the table, the [paint bench](../src/render/studio.ts) and the driving view. Only the active view draws. The bench has its own camera, floor, track and lights. It reuses the renderer, reflection environment and still-image filter. Models that the owner painted have no picture on file, so [portraits.ts](../src/render/portraits.ts) draws them offscreen when they come into view and keeps a bounded cache. The [card](../src/catalog/card.ts) of a model turns it in 3D with [a viewer of its own](../src/catalog/viewer.ts), which also works without a layout. Run on its own skips the builder and all of this.
 
-The primary color, vehicle number and weathering percentage retain their original storage fields. An optional `paints` map records extra colors and sheen by part. An optional `patina` selects the weathering effect. [Presets](../src/railway/presets.ts) expand to these same values, so changing a preset later leaves earlier saves intact. The [weathering shader](../src/shaders/weather.glsl) samples a [shared procedural texture](../src/render/patina.ts) with successively smaller filtered copies. Stains stay fixed to the model while the camera turns.
+The primary color and vehicle number retain their original storage fields. An optional `paints` map records extra colors and sheen by part. `wear` holds the layers of weather with an amount for each, and the story and age that they came from. The amounts count, so a later change to a story leaves saved models alone. Finishes from before the layers have a `weather` percentage and a `patina` instead, and are drawn as that one layer. [Presets](../src/railway/presets.ts) expand to these same values, so changing a preset later leaves earlier saves intact. The [weathering shader](../src/shaders/weather.glsl) samples a [shared procedural texture](../src/render/patina.ts) with successively smaller filtered copies. Stains stay fixed to the model while the camera turns.
 
 [Catalog choices](../src/railway/choices.ts) give each of the seven starter figures its own identity using the existing style keys. For example, the Visitor has the passenger base, style `person-6` and his own coat color. This also lets old layouts keep the pose and colors of a specific traveler. The [figure review page](../tools/figures.html) is available under the development server and is excluded from the shipping entry point.
 
@@ -165,6 +166,26 @@ Build order matters. Trees mark the soil under their crowns and trunks. Stones a
 [Scenery shadows](../src/render/scenery-shadow.ts) are captured after construction and before adding the moving stock. Trees behind the camera can still shade the train. Only the part of the sunlight depth image that the train can cross is saved. Each time the train needs a new shadow, restore the rectangle covering both the previous and current consist, then draw the moving parts with the original shadow settings. This also handles a jump across the board. The previous location advances only after an actual shadow pass.
 
 At a 3,072 × 3,072 shadow resolution the saved 2,264 × 2,189 RGBA texture costs about 18.9 MiB in addition to the live shadow map. Day and dusk share the same light direction. Moving a building updates the affected ground and marks the static shadows for the next frame. Editing a tree or changing the sun angle in a future editor must also refresh the cache. A larger vehicle or a second route will also require revisiting the 8 m safety margin and the bounds of the saved region. Before upgrading Three.js, recheck packed depth encoding, shadow pass ordering and the map-jump test.
+
+### Seasons
+
+`season` in a layout is one word for the whole table, and missing while the table is as it was built. [season.ts](../src/render/season.ts) draws it. It adds [one piece of GLSL](../src/shaders/season.glsl) to every lit finish of three.js, just before the light, behind `#ifdef SEASON`. A table that never changes its season compiles and draws exactly what it did before.
+
+- **What is special is tagged.** A finish says what it is with `userData.season`: land, water, track, plants, blossom, flowers, or snow that melts. [The list](../src/render/season-kinds.ts) is short. Everything else is a surface that snow, leaves or rain can lie on. Leaves have shaders of their own, which know needles from broad leaves.
+- **Only what sees the sky.** A depth picture of the table from above, without trains and plants, tells every point whether something is over it. A train goes by the same picture, so it has no snow or rain on it for the moment that it passes under a bridge.
+- **Worlds that were built in snow** have a thaw. The ground shaders then draw what lies below, and models of snow disappear.
+- **Only on the table.** The bench, the pictures of the models and the catalog share finishes with it. Before they draw, `indoors()` takes the season off.
+- **The first time takes a moment.** The graphics card has to prepare a second version of every finish. That starts when the menu opens, a few at a time between two frames. In a cold Chrome on an Apple M2 it took 2 seconds in Falkenried and 6 in Kyoto, while the page kept drawing. After that a change takes a second.
+
+Median time for a frame of the whole table with all trains running, 1728 × 1000, waiting for the graphics card each time:
+
+| | Dry | Autumn | Snow | Just rained |
+| --- | ---: | ---: | ---: | ---: |
+| Falkenried | 17.8 ms | 17.5 ms | 18.3 ms | 18.7 ms |
+| Kyoto in Spring | 27.1 ms | 34.1 ms | 29.3 ms | 33.9 ms |
+| Christmas in Lapland | 31.8 ms | 34.9 ms | 26.0 ms | 33.6 ms |
+
+`pnpm check:season` changes the season of all five tables and compares the pictures.
 
 ### Motion in the scenery
 

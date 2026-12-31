@@ -21,6 +21,7 @@ import type { FirstChange } from './project/copies.ts';
 import { Skyline, follower } from './made/follow.ts';
 import { ModelLibrary } from './vehicles/library.ts';
 import { allCars, startingTable, trainLength, trainOf, Workshop, type Copy, type Formation, type Layout } from './railway/layout.ts';
+import { isSeason } from './railway/season.ts';
 import { Builder } from './interface/builder.ts';
 import { Ground, plantWoodland } from './world/habitat.ts';
 import { Plots } from './world/plots.ts';
@@ -32,6 +33,8 @@ import { Copies } from './render/copies.ts';
 import { height } from './world/fields.ts';
 import { rails } from './world/track.ts';
 import { bakeScenery } from './render/scenery-shadow.ts';
+import { SeasonView } from './render/season.ts';
+import { indoors } from './render/season-kinds.ts';
 import { lighting } from './render/light.ts';
 import { buildings, interior } from './world/buildings.ts';
 import { foliage } from './world/foliage.ts';
@@ -203,6 +206,9 @@ async function start(kept?: Kept, recovery?: Recovery) {
   if (!service && query.has('front') && Number.isFinite(Number(query.get('front'))))
     motion.distance = Number(query.get('front')) * unit - halfEngine(workshop.current.trains[0].cars);
   const signals = signalling(scene, project, railway.region.height);
+  const season = new SeasonView(scene, renderer, line.extent);
+  const asked = query.get('season');
+  season.show(workshop.current.season ?? (isSeason(asked) ? asked : undefined));
   // Finish all static shadow casters before adding the trains.
   const longest = Math.max(12, ...modelIds.map((id) => (isVehicle(id) ? catalog[id].length / 2 : 0)));
   const updateSun = bakeScenery(scene, renderer, light.sun, !line.single, longest);
@@ -218,6 +224,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
     (cars) => new Train(scene, library, cars),
   );
   traffic.sync(workshop.current.trains);
+  season.dress();
   // The address says how the first train runs, also when it shares its track.
   if (traffic.drivers[0] !== traffic.main) {
     const { speed, paused, direction } = motion;
@@ -415,6 +422,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
     const { view } = nav;
     if (on) {
       play.enter(traffic.drivers);
+      season.dress();
       signs.trains(play.drivers);
     } else {
       play.leave();
@@ -627,18 +635,48 @@ async function start(kept?: Kept, recovery?: Recovery) {
     builder ??= new Builder(workshop, scene, renderer, nav, traffic, library, plots, {
       resize,
       saveAs: (name) => first?.name(name) ?? name,
+      built: season.built,
+      prepareSeason: () => season.prepare(camera).then(() => void (dirty = true)),
       track: () => showTrack(),
       redraw: (shadows = true) => {
         dirty = true;
         delete canvas.dataset.settled;
         if (shadows) renderer.shadowMap.needsUpdate = true;
       },
+      async picture(wish, item) {
+        const { encode, look } = await import('./made/look.ts');
+        try {
+          const { canvas, text } = look(page, project, wish, item);
+          return { picture: encode(canvas), text };
+        } catch (e) {
+          return { error: (e as Error).message };
+        } finally {
+          page.settle();
+          resize();
+        }
+      },
+      async faults(item) {
+        const [{ look }, { watchShaders }] = await Promise.all([import('./made/look.ts'), import('./made/live.ts')]),
+          before = renderer.debug.onShaderError,
+          errors = watchShaders(renderer);
+        try {
+          look(page, project, { width: 320, height: 240 }, item);
+        } finally {
+          renderer.debug.onShaderError = before;
+          page.settle();
+          resize();
+        }
+        return [...errors];
+      },
       show: (layout, invalid) => {
         arrange(layout.trains);
         if (library.repaint(layout.scenery)) {
           settleGround(layout.scenery, invalid);
           updateSun.invalidate();
+          season.touch();
         }
+        season.dress();
+        season.show(layout.season, camera, () => (dirty = true));
         ui.update();
         dirty = true;
         renderer.shadowMap.needsUpdate = true;
@@ -755,6 +793,12 @@ async function start(kept?: Kept, recovery?: Recovery) {
     else if (!quiet) travelled += traffic.step(dt, clock);
     if (!quiet) life.update(dt, cars(), camera.position);
     if (signals.update(dt) || !quiet) dirty = true;
+    const turn = season.step(dt);
+    if (turn) {
+      dirty = true;
+      renderer.shadowMap.needsUpdate = true;
+      if (turn === 'done') updateSun.invalidate();
+    }
     // Nothing should cover a crash.
     signs.show(play.active && play.phase === 'driving');
     ui.crashed(play.phase !== 'driving');
@@ -776,26 +820,30 @@ async function start(kept?: Kept, recovery?: Recovery) {
     if (changed) stillIndex = 0;
     // Once the view settles, refine the still photograph and then stop drawing.
     const refine = quiet && !changed && stillIndex < stillSamples;
-    if (changed || refine) {
+    // While the finishes get ready for another season, the last picture stays.
+    if (studio || !season.busy) if (changed || refine) {
       if (dirty) ui.update();
       renderer.info.reset();
       if (!studio) {
         if (builder?.active && changed) builder.update();
         prepare(changed);
       }
-      const sampled = render(
-        studio?.scene ?? scene,
-        focusDistance,
-        studio ? 0 : focus ? nav.blur : 0,
-        studio ? false : dusk,
-        travelled,
-        quiet,
-        refine ? stillIndex : -1,
-        framesOf(trains()),
-        driver().train.lamp,
-        activeCamera,
-        dirty && quiet,
-      );
+      const draw = () =>
+        render(
+          studio?.scene ?? scene,
+          focusDistance,
+          studio ? 0 : focus ? nav.blur : 0,
+          studio ? false : dusk,
+          travelled,
+          quiet,
+          refine ? stillIndex : -1,
+          framesOf(trains()),
+          driver().train.lamp,
+          activeCamera,
+          dirty && quiet,
+        );
+      // The paint bench is indoors.
+      const sampled = studio ? (indoors(), draw()) : season.during(draw);
       if (play.active && play.phase === 'driving') signs.update(camera, width, height, play.drivers, nav.view === 'follow' || nav.view === 'cab' ? selected : -1);
       if (refine) stillIndex = sampled ? stillIndex + 1 : stillSamples;
       if (refine && stillIndex === stillSamples) canvas.dataset.settled = 'true';
@@ -858,6 +906,7 @@ async function start(kept?: Kept, recovery?: Recovery) {
       dirty = true;
       renderer.shadowMap.needsUpdate = true;
     },
+    season: (draw) => season.during(draw),
     // Finished pictures, drawn between two frames of the page
     photograph(w, h, evening, aim, sharp, at, film) {
       const before = dusk,
@@ -904,8 +953,8 @@ async function start(kept?: Kept, recovery?: Recovery) {
             camera.updateMatrixWorld();
             prepare(true);
             renderer.shadowMap.needsUpdate = true;
-            for (let i = 0; i < stillSamples; i++)
-              render(scene, nav.focus, sharp ? 0 : nav.blur, evening, travelled, true, i, framesOf(trains()), driver().train.lamp, camera, true);
+            for (let i = 0; i < stillSamples; i++) season.during(() =>
+              render(scene, nav.focus, sharp ? 0 : nav.blur, evening, travelled, true, i, framesOf(trains()), driver().train.lamp, camera, true));
             return copyCanvas(canvas);
           });
         });

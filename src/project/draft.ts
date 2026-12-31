@@ -8,6 +8,7 @@ import { drafted, makers } from '../catalog/sets.ts';
 import { catalog, isVehicle, type ModelId, type VehicleId } from '../railway/catalog.ts';
 import { isColor, mix, number, plainColors, themeOf, type Colors } from './colors.ts';
 import { format, type Light, type PiecePlan, type Ramp, type Project, type Shot, type Sky, type Vec } from './format.ts';
+import { readBench, type Bench } from './bench.ts';
 import { ambiences, readRecordings, type Ambience, type Recordings } from './sounds.ts';
 
 export const draftFormat = 'layoutyard/draft@1';
@@ -91,6 +92,8 @@ export interface Draft {
   latest?: string;
   // The result of the last scenery check in the app
   checked?: { revision: number; ok: boolean; notes: string[] };
+  // No layout, but models from the owner's Build view. There is no track then, and no landscape.
+  bench?: Bench;
 }
 export const newDraft = (id: string, title: string): Draft => ({
   format: draftFormat,
@@ -249,6 +252,7 @@ export function readDraft(value: unknown): Draft {
   draft.latest = text(draft.latest, 160);
   if (!draft.latest) delete draft.latest;
   if (sounds !== undefined) draft.sounds = readRecordings(sounds);
+  if (draft.bench) draft.bench = readBench(draft.bench);
   if (draft.track) {
     const { track } = draft;
     try {

@@ -107,6 +107,7 @@ export default function (kit) {
   // ---- The frozen lake ------------------------------------------------------------------------
   const RINK = { x: -119, z: -5, rx: 24, rz: 14 };
   const ice = kit.material({
+    season: 'water',
     roughness: 0.16,
     dress: {
       common: `float iceCrack(vec2 p){ float a = abs(kNoise(p) - .5); return smoothstep(.022, .0, a); }`,
@@ -118,6 +119,9 @@ export default function (kit) {
         float cr = iceCrack(p * .16) * .55 + iceCrack(p * .37 + 7.) * .3 * kSeen(.1);
         c = mix(c, vec3(.88, .95, .98), cr);
         float drift = smoothstep(.62, .80, kNoise(p * .11 + 20.) * .7 + kNoise(p * .5) * .18 + smoothstep(.72, 1.12, e) * .46) * smoothstep(.98, 1.04, k);
+        #ifdef SEASON
+          drift *= 1. - sea.w;
+        #endif
         c = mix(c, vec3(.90, .93, .97), drift * .92);
         if (k < 1.) {
           float cut = smoothstep(.035, .0, abs(kNoise(p * vec2(.55, 1.3) + 4.) - .5)) + smoothstep(.03, .0, abs(kNoise(p * vec2(1.2, .5) + 31.) - .5));
@@ -183,6 +187,9 @@ export default function (kit) {
         vec2 q = abs(p - vec2(${PL.x}., ${PL.z}.)) - vec2(${PL.w - 9}., ${PL.d - 9}.);
         float d = length(max(q, 0.)) - 9.;
         float snow = smoothstep(-4.2, -.8, d + 5. * (kFbm(p * .22) - .5)) + smoothstep(.56, .70, kFbm(p * .16 + 9.)) * .85;
+        #ifdef SEASON
+          snow *= 1. - sea.w;
+        #endif
         diffuseColor.rgb = mix(c, vec3(.88, .91, .95), clamp(snow, 0., 1.));`,
       normal: 'vec2 g2 = kPos.xz * vec2(1.9, 2.6); g2.x += .5 * mod(floor(g2.y), 2.); vec2 f2 = abs(fract(g2) - .5); normal = kBump(normal, -smoothstep(.36, .5, max(f2.x, f2.y)) * .03 * kSeen(.06), 1.);',
     },

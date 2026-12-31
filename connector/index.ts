@@ -1,6 +1,7 @@
 import { createMcpHandler, McpServer, originValidationResponse } from '@modelcontextprotocol/server';
 import { instructions } from './guide.ts';
-import { register, type Env, type Rooms } from './tools.ts';
+import { benchLimits } from '../src/project/bench.ts';
+import { openBench, register, type Env, type Rooms } from './tools.ts';
 
 export { Room } from './room.ts';
 export { Meter } from './meter.ts';
@@ -24,6 +25,19 @@ export default {
       const origin = request.headers.get('Origin');
       const allowed = origin === 'https://layoutyard.com' || (local(url) && !!origin && local(new URL(origin)));
       if (!allowed) return plain('Forbidden', 403);
+      if (draft[1] === 'bench' && request.method === 'POST') {
+        // Ask AI in Build. Only what the owner points at comes along, and no other layout.
+        const size = Number(request.headers.get('Content-Length'));
+        if (!request.headers.get('Content-Type')?.startsWith('application/json')) return plain('Expected JSON', 415);
+        if (!size || size > benchLimits.body * 1.4) return plain('This is too much at once', 413);
+        try {
+          const opened = await openBench({ env, rooms, address }, await request.json());
+          return opened ? Response.json(opened, { headers: { 'Cache-Control': 'no-store' } }) : plain('Too many requests', 429);
+        } catch (error) {
+          console.error('bench', (error as Error).message.slice(0, 200));
+          return plain('Layout Yard could not read this', 400);
+        }
+      }
       if (request.headers.get('Upgrade') !== 'websocket') return plain('Expected a WebSocket', 426);
       if (!(await env.CALLS.limit({ key: 'app:' + draft[1] + address })).success) return plain('Too many requests', 429);
       return rooms.Room.getByName(draft[1]).fetch(request);

@@ -19,7 +19,7 @@ export function bench(kit, b, F) {
   b.ball(0xf4f7fb, [0.45, 0.5, -0.02], [0.38, 0.07, 0.2], F.snow);
 }
 export function snowman(kit, b, F) {
-  const { satin, matte } = kit.finish, snow = 0xf4f7fb;
+  const satin = F.coal, matte = F.coal, snow = 0xf4f7fb;
   b.ball(snow, [0, 0.42, 0], [0.55, 0.5, 0.55], F.snow); b.ball(snow, [0, 1.12, 0], [0.4, 0.38, 0.4], F.snow); b.ball(snow, [0, 1.63, 0], [0.27, 0.27, 0.27], F.snow);
   b.cyl(0xe07a24, [0, 1.62, 0.36], 0.045, 0.28, 'z', satin, 7, 0.006);
   for (const s of [-1, 1]) { b.stone(0x15171a, [s * 0.1, 1.7, 0.24], [0.03, 0.035, 0.02], satin); b.rod(0x5a4030, [s * 0.34, 1.2, 0], [s * 0.85, 1.55, 0.1], 0.02, matte, 4); b.rod(0x5a4030, [s * 0.7, 1.44, 0.07], [s * 0.82, 1.35, 0.2], 0.013, matte, 4); }

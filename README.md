@@ -62,8 +62,10 @@ Select **Plan** in the track preview and scrub along the elevation profile. Pres
 | Add a train | **New train** lights the free track. Click where it should stand. All trains drive in Run and in Play. |
 | Bring more models | **From the catalog**. Browse by kind, maker or layout, or search. **+** adds a model to this layout. |
 | Look at a model up close | The **i** beside it. Drag to turn it. A traveler shows the size. |
-| Paint a model | Choose **Paint**, then a part, a color and sheen. **Presets** has three schemes per model. **Apply** changes only that copy. Try a slate roof with cream woodwork on [the house](http://127.0.0.1:5187/?model=house). |
+| Paint a model | Choose **Paint**, then a part, a color and sheen. **Presets** has three schemes per model. A story such as **Forgotten** and its age [weather it in layers](docs/finishes.md#stories-age-and-layers). **Apply** changes only that copy. Try a slate roof with cream woodwork on [the house](http://127.0.0.1:5187/?model=house). |
 | Keep a favorite finish | **Save as variant** puts it in **My creations** in the catalog, for all your layouts. |
+| Change the season | The button beside the lamp in the bar: dry, autumn, snow or just rained, [for the whole table](docs/finishes.md#the-season-of-the-table). |
+| Ask AI | On a model, a train or in the bar. [Claude, ChatGPT or Codex](docs/builder.md#ask-ai) changes it next to this window, and you decide what stays. |
 | Undo and redo | Use the header arrows, Ctrl or ⌘ + Z, and Shift for redo. The paint bench has its own history. |
 | Leave or start over | B switches between **Build** and **Run**. **?** has help and **Restore starting layout**. |
 
@@ -156,6 +158,8 @@ pnpm check:builder --models --shots --lap
 pnpm check:placement --shots --lap
 pnpm check:start --shots
 pnpm check:bernina --shots --lap
+pnpm check:season
+pnpm check:ask
 pnpm check:starters
 pnpm check:browser --profile --shots --lap
 pnpm check:play
@@ -167,6 +171,8 @@ pnpm check:analytics
 The Bernina check switches layouts, inspects track, tries all seven cameras, edits a train and places winter scenery. It checks mobile widths and an offline round trip. Add `--shots` for screenshots under `.local/bernina/` and `--lap` for a timed station circuit.
 
 The Play check drives two trains, holds one at a signal, tries **Auto signals**, crashes them, watches the replay and puts them back. It also tries ten window sizes on three layouts. Add `--shots` for screenshots under `.local/review/`.
+
+The season check changes all five tables with the menu, and checks the picture, undo and reloading. The Ask AI check plays the AI app and paints, weathers, rebuilds and adds models through the real connector on this computer. Add `--shots` to the season check for screenshots under `.local/season/`.
 
 The sound check measures the audio from all five layouts inside Chrome. It covers changing locomotives, speed, mute, pause, hidden tabs, phone controls, offline use and browsers without audio support. Screenshots go to `.local/sounds/`. The connector check also attaches a whistle, restores it, and plays it from browser storage and from an exported copy.
 
@@ -211,6 +217,7 @@ pnpm check:live
 | [src/track](src/track) | The track plan, elevations, routes, shared train movement, preview controls and tabletop |
 | [src/project](src/project) | The format of a layout, drafts from AI apps, their storage and the panel beside the track |
 | [src/box](src/box) · [src/made](src/made) | The scenery kit and its isolated worker · building, placing, lighting and photographing what comes out of it |
+| [src/ai](src/ai) | Ask AI: the dialog, the AI apps, the connection and the strip beside the model |
 | [src/parts](src/parts) | The parts list with order numbers and budget |
 | [connector](connector) · [plugin](plugin) | The MCP connector for AI apps · the guides and the plugin for Claude and Codex |
 | [src/alps](src/alps) | Winter terrain, forest, structures, ski run, travelers and camera sight lines |

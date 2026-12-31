@@ -2,10 +2,11 @@
 // They stay in this browser, next to the layout they belong to.
 import type { ModelInfo } from '../box/wire.ts';
 import type { Draft } from '../project/draft.ts';
-import { keep, list, load, previousScenery, type Kept } from '../project/store.ts';
+import { everything, keep, load, previousScenery, type Kept } from '../project/store.ts';
 import { enlist } from '../railway/catalog.ts';
 import { validName } from './info.ts';
 import { ownerFiles, ownerSets } from './sets.ts';
+import { enlistShops } from './shop.ts';
 
 export interface Measured {
   // The version of the files that this describes
@@ -39,7 +40,9 @@ function add({ id, draft }: Kept, { facts, revision }: Measured, files: Draft['f
 // or never measured, follows later: call the function that comes back.
 export async function enlistOwners(open?: string): Promise<(changed: () => void) => Promise<void>> {
   const late: string[] = [];
-  for (const kept of await list()) {
+  const all = await everything();
+  enlistShops(all);
+  for (const kept of all) {
     const { id } = kept,
       from = source(kept);
     if (id === open || !kept.draft || !from || !modelsIn(from.files).length) continue;

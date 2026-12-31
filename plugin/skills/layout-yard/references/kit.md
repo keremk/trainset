@@ -65,6 +65,9 @@ const thatch = kit.material({
   `kNoise(vec2)`, `kFbm(vec2)`, `kSeen(size)` (1 while a pattern of that size in metres is large enough to show, so multiply
   fine detail by it), `kBump(normal, height, strength)`.
 - Write numbers in GLSL with a point: `2.` and not `2`.
+- Seasons: the owner can switch the table to autumn, snow or rain. Ground, water, trees, grass and roofs follow by themselves, and snow only lies
+  where the sky is open. Tell the app about anything special with `season` in `kit.material`: `'melts'` for snow and icicles that you built yourself,
+  `'plant'` for crops and reeds that turn to straw, `'flowers'` for what is gone after the summer, `'blossom'` for leaves you made, bare in winter.
 - Speed: a `dress` runs for every pixel. On the land it runs for most of the picture, so 10 to 15 calls of `kNoise` are plenty there (a `kFbm`
   counts as several). Put detail for close up inside `if(kSeen(.05)>0.){ … }`, and rock, sand or fields inside an `if` for their own area.
   `check_scenery` times large surfaces and tells you when one is slow.

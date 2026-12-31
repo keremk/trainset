@@ -2,6 +2,7 @@
 // data is trusted: unknown kinds are refused, and sizes and numbers are checked.
 import * as T from 'three';
 import { finishes } from '../box/finishes.ts';
+import { seasonKinds } from '../render/season-kinds.ts';
 import { conditions, endings, joints, kinds as motions, type Motion, type Travel } from '../motion/motions.ts';
 import { drifts, pieces, type Drift } from '../motion/drift.ts';
 import { lives, maps, moves, settings, type Live, type Moving, type Numbers, type Wired, type WireAttribute, type WireMaterial, type WireValue } from '../box/wire.ts';
@@ -220,6 +221,7 @@ export function unpack(wired: Wired, live: Omit<Live, 'shared'>, budget: Budget)
       for (const [key, v] of Object.entries(o.defines))
         if (word.test(key) && /^[\w. +-]{0,40}$/.test(String(v))) defines[key] = v;
     }
+    if (o.season) m.userData.season = seasonKinds.includes(o.season) ? o.season : refuse('material');
     if (o.night) {
       const [day, evening] = reals(o.night, 2, 'material').map((n) => Math.min(20, Math.max(0, n)));
       out.lit.push({ material: m, day, evening });
@@ -238,6 +240,8 @@ export function unpack(wired: Wired, live: Omit<Live, 'shared'>, budget: Budget)
       // How deep the snow lies on the land (see soil() in the kit)
       const deep = inputs.soilSnow?.value;
       if (typeof deep === 'number') m.userData.snow = deep;
+      const leaf = inputs.leafKind?.value;
+      if (typeof leaf === 'number') m.userData.leaf = leaf;
       const text = vertex + '\u0000' + fragment;
       if (!programs.has(text)) programs.set(text, ++serial);
       const key = 'made-' + programs.get(text);

@@ -10,6 +10,7 @@ import {
   lettering,
   matte,
   metal,
+  petals,
   random,
   satin,
   signs,
@@ -115,8 +116,9 @@ function windowBox(
             j === 1 ? 0xed4230 : pigment,
             [a + 0.044 * Math.sin(j * 1.57), h + 0.057 + 0.045 * Math.cos(j * 1.57), zz + 0.154 * sign],
             [0.043, 0.044, 0.035],
+            petals,
           );
-        b.stone(0xf19c55, [a, h + 0.057, zz + 0.173 * sign], [0.022, 0.025, 0.023]);
+        b.stone(0xf19c55, [a, h + 0.057, zz + 0.173 * sign], [0.022, 0.025, 0.023], petals);
       }
     }
   }

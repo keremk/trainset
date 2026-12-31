@@ -284,6 +284,24 @@ ui-menu-separator {
   margin: 6px 10px;
   background: var(--edge);
 }
+ui-menu-trigger {
+  display: contents;
+}
+/* The paint bench is indoors. */
+#workshop.viewing #season {
+  display: none;
+}
+.season-menu small {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 480;
+  opacity: 0.72;
+}
+.season-menu ui-menu-radio-item {
+  min-height: 52px;
+  padding-right: 18px;
+}
 .layout-menu {
   min-width: 268px;
 }

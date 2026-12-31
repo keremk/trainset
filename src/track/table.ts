@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { Batch, Surface, texture, type V } from '../render/kit.ts';
+import { Batch, Surface, matte, snowCap, texture, type V } from '../render/kit.ts';
+import { tagged } from '../render/season-kinds.ts';
 import { random } from '../math.ts';
 import { pebbles, masonry } from '../world/materials.ts';
 import type { Part, RailPoint, Run, Track } from './network.ts';
@@ -211,7 +212,7 @@ function viaduct(
       const z = k * 26;
       b.box(scenery ? 0xe1e1ea : 0x746556, [length / 2, h + 4, z], [length, 10, 4], ashlar);
       if (scenery) {
-        if (!style) b.box(0xe4edf8, [length / 2, h + 10.72, z], [length, 1.14, 4.963]);
+        if (!style) b.box(0xe4edf8, [length / 2, h + 10.72, z], [length, 1.14, 4.963], snowCap);
         for (let i = 0; i < 42; i++) {
           b.box(0xc3bbc0, [((i + 0.5) * length) / 42, h - 1.6, z - k * 2], [2.06, 5.1, 5.036]);
         }
@@ -260,6 +261,8 @@ export function buildTable(scene: T.Object3D, track: Track, scenery = false, sty
     color: 0xf8eede,
     vertexColors: true,
   });
+  for (const m of [ballast, deck, rail]) tagged(m, 'track');
+  const tie = tagged(matte.clone(), 'track');
   const paint = new T.MeshBasicMaterial({ color: 0xffaf21, toneMapped: false });
   const ribbons = new Map<Run, T.Mesh>();
   const targets: T.Mesh[] = [];
@@ -377,11 +380,11 @@ export function buildTable(scene: T.Object3D, track: Track, scenery = false, sty
         rnd() < 0.6 ? ties[0] : ties[1],
         vertex(p, 0, -3.84 + lift),
         [2.85, 2.06, frog ? 38 : 28.5],
-        undefined,
+        tie,
         q,
       );
       for (const k of [-1, 1])
-        b.box(0x463d31, vertex(p, k * 8.9, -2.8 + lift), [2.53, 0.75, 4.4], undefined, q);
+        b.box(0x463d31, vertex(p, k * 8.9, -2.8 + lift), [2.53, 0.75, 4.4], tie, q);
     }
     const count = Math.ceil(run.length / 188);
     for (let j = 0; j <= count; j++) {

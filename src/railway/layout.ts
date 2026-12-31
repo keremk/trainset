@@ -2,14 +2,17 @@ import { catalog, isEngine, isVehicle, originalTrain, type ModelId, type Vehicle
 import { figures } from './figures.ts';
 import { board, gap, length, scale } from './line.ts';
 import { drafted } from '../catalog/sets.ts';
-import { paintForStorage, readPaint, validFinish, type Paints, type Patina } from './finish.ts';
+import { isSeason, type Season } from './season.ts';
+import { paintForStorage, readPaint, validFinish, weathered, type Paints, type Patina, type Wear } from './finish.ts';
 
 export interface Finish {
   color: number;
   weather: number;
   number: string;
   paints?: Paints;
+  // One effect, in finishes from before there were layers. "weather" is how much of it.
   patina?: Patina;
+  wear?: Wear;
 }
 export interface Item extends Finish {
   model: ModelId;
@@ -57,6 +60,8 @@ export interface Layout {
   version: 3;
   trains: Formation[];
   scenery: Copy[];
+  // Nothing here means the season that the landscape was built in.
+  season?: Season;
 }
 
 export function original<K extends ModelId>(model: K): Item & { model: K } {
@@ -107,7 +112,11 @@ export function millimetres(metres: number) {
 export type Edit =
   | { type: 'insert'; train: string; at: number; item: Item; turned?: boolean }
   | { type: 'replace'; id: string; item: Item }
-  | { type: 'finish'; id: string; item: Item }
+  // "others" get a weathering along with it. Their paint and numbers stay.
+  | { type: 'finish'; id: string; item: Item; others?: Record<string, Wear | null> }
+  // What an AI app has changed, on as many models as it likes: new paint, or another model in the same
+  // place. A building of another size may need another height or a step to the side, so it says where.
+  | { type: 'remake'; items: Record<string, { item: Item; pose?: Pose }> }
   | { type: 'move'; id: string; to: number }
   | { type: 'turn'; id: string }
   | { type: 'remove'; id: string }
@@ -116,6 +125,8 @@ export type Edit =
   | { type: 'scrap'; id: string }
   | { type: 'place'; item: Item; pose: Pose }
   | { type: 'relocate'; id: string; pose: Pose }
+  // For the whole table. Without one it goes back to the season that the landscape was built in.
+  | { type: 'season'; season?: Season }
   | { type: 'reset' };
 
 export const storageKey = 'falkenried.layout.v1';
@@ -310,7 +321,7 @@ function checkTrains(trains: readonly Formation[], base: Layout, rules: LayoutRu
 }
 
 export function check(data: Layout, base: Layout, rules: LayoutRules): void {
-  if (!data || data.version !== 3 || !validTrains(data.trains) || !Array.isArray(data.scenery))
+  if (!data || data.version !== 3 || !validTrains(data.trains) || !Array.isArray(data.scenery) || (data.season !== undefined && !isSeason(data.season)))
     throw Error('Invalid layout.');
   const all: Copy[] = [...allCars(data), ...data.scenery];
   const originals = new Map(base.scenery.map((c) => [c.id, c]));
@@ -389,7 +400,7 @@ function nextId(prefix: string, items: readonly { id: string }[], first = 1) {
   return prefix + i;
 }
 
-export function copyItem({ model, color, number, weather, style, paints, patina }: Item): Item {
+export function copyItem({ model, color, number, weather, style, paints, patina, wear }: Item): Item {
   return {
     model,
     color,
@@ -398,6 +409,7 @@ export function copyItem({ model, color, number, weather, style, paints, patina 
     ...(style ? { style } : {}),
     ...(paints !== undefined ? { paints: structuredClone(paints) } : {}),
     ...(patina !== undefined ? { patina } : {}),
+    ...(wear !== undefined ? { wear: structuredClone(wear) } : {}),
   };
 }
 function values(item: Item) {
@@ -417,6 +429,7 @@ export function preview(
 ): Layout {
   const scenery = layout.scenery.slice(),
     trains = layout.trains.slice();
+  let { season } = layout;
   // The train of a car, ready to be changed, and where the car is in it
   function open(id: string) {
     const t = trains.findIndex((train) => train.cars.some((c) => c.id === id));
@@ -479,6 +492,40 @@ export function preview(
           ...(style ? { style } : {}),
         };
       }
+      const { others } = edit;
+      if (others) {
+        const age = <T extends Copy>(c: T): T =>
+          c.id !== edit.id && Object.hasOwn(others, c.id) ? weathered(c, structuredClone(others[c.id]) ?? undefined) : c;
+        trains.forEach((train, t) => (trains[t] = { ...train, cars: train.cars.map(age) }));
+        scenery.forEach((c, i) => (scenery[i] = age(c)));
+      }
+      break;
+    }
+    case 'remake': {
+      const all = Object.entries(edit.items);
+      if (!all.length) throw Error('Nothing has changed.');
+      for (const [id, { item, pose }] of all) {
+        const at = open(id);
+        if (at) {
+          if (!isVehicle(item.model)) throw Error('A train is made of locomotives and wagons only.');
+          const { turned } = at.cars[at.i];
+          at.cars[at.i] = { ...values(item), model: item.model, id, ...(turned ? { turned } : {}) };
+          continue;
+        }
+        const j = scenery.findIndex((c) => c.id === id),
+          old = scenery[j];
+        if (!old) throw Error('One of these models is no longer on the table.');
+        if (old.model === item.model) {
+          const { pose: at, style } = old;
+          scenery[j] = { ...values({ ...item, style }), id, ...(at ? { pose: at } : {}) };
+          continue;
+        }
+        if (!old.pose) throw Error('This model is part of the landscape. It can be painted, but not replaced.');
+        if (isVehicle(item.model)) throw Error('Choose a building or a person.');
+        // An original piece keeps its name for "Restore starting layout". What takes its place is new.
+        const free = base.scenery.some((c) => c.id === id) ? nextId('piece-', [...base.scenery, ...layout.scenery, ...scenery], firstId) : id;
+        scenery[j] = { ...values(item), id: free, pose: { ...(pose ?? old.pose) } };
+      }
       break;
     }
     case 'turn': {
@@ -529,6 +576,9 @@ export function preview(
       }
       break;
     }
+    case 'season':
+      season = edit.season;
+      break;
     case 'reset':
       return base;
   }
@@ -538,6 +588,7 @@ export function preview(
     version: 3,
     trains: same(trains, layout.trains),
     scenery: same(scenery, layout.scenery),
+    ...(season ? { season } : {}),
   };
   check(changed, base, rules);
   return changed;
@@ -617,7 +668,7 @@ export class Workshop {
       this.current,
       command,
       this.base,
-      command.type === 'place' ? this.nextPiece : this.nextCar,
+      command.type === 'place' || command.type === 'remake' ? this.nextPiece : this.nextCar,
       this.rules,
       this.nextTrain,
     );
@@ -627,6 +678,12 @@ export class Workshop {
       const error = this.validateSite(item, this.current.scenery);
       if (error) throw Error(error);
     }
+    if (this.validateSite && command.type === 'remake')
+      for (const [i, item] of next.scenery.entries()) {
+        if (item.model === this.current.scenery[i].model) continue;
+        const error = this.validateSite(item, next.scenery);
+        if (error) throw Error(error);
+      }
     return next;
   }
   commit(command: Edit) {
@@ -636,10 +693,16 @@ export class Workshop {
       this.nextCar = Math.max(...allCars(next).map((c) => Number(c.id.slice(4)))) + 1;
     if (command.type === 'add') this.nextTrain++;
     if (command.type === 'place') this.nextPiece++;
+    if (command.type === 'remake')
+      for (const { id } of next.scenery) if (id.startsWith('piece-')) this.nextPiece = Math.max(this.nextPiece, Number(id.slice(6)) + 1);
     this.past.push(this.current);
     if (this.past.length > 80) this.past.shift();
     this.future = [];
     this.open(next);
+  }
+  // Whether one of these stands on the table, or would after an undo
+  remembers(model: string) {
+    return [this.current, ...this.past, ...this.future].some((l) => l.scenery.some((c) => c.model === model) || allCars(l).some((c) => c.model === model));
   }
   undo() {
     const last = this.past.pop();

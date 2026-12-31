@@ -33,6 +33,10 @@ export interface Events {
   design_opened: Record<never, never>;
   connect_opened: { app: string };
   design_sent: { app: string };
+  // Ask AI in Build, never with the request
+  ask_opened: { what: string };
+  ask_sent: { app: string; what: string };
+  ask_settled: { as: string };
   layout_file: { action: 'opened' | 'downloaded' };
   layout_edited: { what: string };
   sound_turned_on: Record<never, never>;
@@ -177,7 +181,7 @@ function start() {
       if (dialog) dialog.open = false;
       ask();
     }
-    // Requests to an AI app are counted as design_sent. Only the host of a link is ever sent.
+    // Requests to an AI app are counted as design_sent and ask_sent. Only the host of a link is ever sent.
     const link = e.target.closest<HTMLAnchorElement>('a[href^="https:"]:not([data-go])');
     if (link && link.origin !== location.origin)
       track('link_opened', { domain: link.hostname.replace(/^www\./, '') });

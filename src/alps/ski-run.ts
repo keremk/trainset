@@ -1,5 +1,5 @@
 import type { Scene } from 'three';
-import { Batch, PI, matte, metal, satin, enamel, blackIron, lettering, type V } from '../render/kit.ts';
+import { Batch, PI, matte, metal, satin, snowCap, enamel, blackIron, lettering, type V } from '../render/kit.ts';
 import { piste, type Snowfield } from './terrain.ts';
 import { travel, type Travel } from '../motion/motions.ts';
 
@@ -13,7 +13,7 @@ function gondola(b: Batch) {
   b.round(0x16283a, [0, 1.226, 0], [1.895, 1.229, 1.71], 0.262, satin);
   b.round(red, [0, 1.913, 0], [1.842, 0.369, 1.656], 0.142, enamel);
   b.round(rubber, [0, 0.128, 0], [1.762, 0.166, 1.516], 0.078);
-  b.round(white, [0, 2.073, 0], [1.558, 0.114, 1.37], 0.053);
+  b.round(white, [0, 2.073, 0], [1.558, 0.114, 1.37], 0.053, snowCap);
   for (const d of [-1, 1]) {
     b.round(0x293f4c, [0, 1.214, d * 0.854], [1.472, 0.944, 0.039], 0.017, satin);
     b.box(white, [0, 1.627, d * 0.879], [1.276, 0.033, 0.011], satin);
@@ -62,7 +62,7 @@ function cableway(b: Batch, field: Snowfield) {
     if (end) {
       b.cyl(rubber, [x, y, z], span, 0.19, 'y', blackIron, 32);
       b.round(red, [x, y + 0.284, z], [3.328, 0.655, 3.526], 0.265, enamel);
-      b.round(white, [x, y + 0.602, z], [3.206, 0.185, 3.376], 0.086);
+      b.round(white, [x, y + 0.602, z], [3.206, 0.185, 3.376], 0.086, snowCap);
       b.plane(0xffffff, [x, y + 0.284, z + 1.768], 1.998, 0.424, lettering('BERNINA', '#fafafa'));
     }
     for (const d of [-1, 1]) {

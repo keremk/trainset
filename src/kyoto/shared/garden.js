@@ -50,15 +50,15 @@ export function weeping(kit, b, seed, size = 1) {
       b.pipe(bark, [[0.1, y0, 0], mid, end], 0.07, S.wood);
       for (let k = 0; k < 7; k++) {
         const u = 0.35 + 0.72 * (k / 6), t = a + (r() - 0.5) * 0.55, d = reach * u, top = lift - 0.3 * Math.max(0, u - 0.6), fall = 1.6 + r() * 2.6, n = Math.ceil(fall / 0.36);
-        for (let j = 0; j < n; j++) { const v = j / n, w = 0.3 - 0.13 * v; b.add(puff(kit, 9, 0.78, 'petal', 1 + (j % 4)), [0xecb9c7, 0xf3cfd8, 0xe3a3b6, 0xf7e0e5][Math.floor(r() * 4)], [Math.cos(t) * (d + 0.25 * v) + (r() - 0.5) * 0.14, Math.max(0.7, top - v * fall), Math.sin(t) * (d + 0.25 * v) + (r() - 0.5) * 0.14], [w, 0.26, w], leafSkin(kit), [0, r() * 6, 0]); }
+        for (let j = 0; j < n; j++) { const v = j / n, w = 0.3 - 0.13 * v; b.add(puff(kit, 9, 0.78, 'petal', 1 + (j % 4)), [0xecb9c7, 0xf3cfd8, 0xe3a3b6, 0xf7e0e5][Math.floor(r() * 4)], [Math.cos(t) * (d + 0.25 * v) + (r() - 0.5) * 0.14, Math.max(0.7, top - v * fall), Math.sin(t) * (d + 0.25 * v) + (r() - 0.5) * 0.14], [w, 0.26, w], leafSkin(kit, 'blossom'), [0, r() * 6, 0]); }
       }
     }
-    for (let i = 0; i < 30; i++) { const a = r() * 6.28, d = r() * 1.9; b.add(puff(kit, 44, 0.34, 'petal', 5 + (i % 3)), [0xecb9c7, 0xf3cfd8, 0xf7e0e5][i % 3], [Math.cos(a) * d, 6.2 + r() * 0.9 - d * 0.3, Math.sin(a) * d], [0.6, 0.42, 0.6], leafSkin(kit), [0, r() * 6, 0]); }
+    for (let i = 0; i < 30; i++) { const a = r() * 6.28, d = r() * 1.9; b.add(puff(kit, 44, 0.34, 'petal', 5 + (i % 3)), [0xecb9c7, 0xf3cfd8, 0xf7e0e5][i % 3], [Math.cos(a) * d, 6.2 + r() * 0.9 - d * 0.3, Math.sin(a) * d], [0.6, 0.42, 0.6], leafSkin(kit, 'blossom'), [0, r() * 6, 0]); }
     for (const a of [0.6, 2.5, 4.4]) { b.rod(0x9b8a6a, [Math.cos(a) * 2.6, 0, Math.sin(a) * 2.6], [Math.cos(a) * 2.3, 4.3, Math.sin(a) * 2.3], 0.06, S.wood, 6); }
   });
 }
 // Clipped azalea
-export function azalea(kit, b, seed) { cushion(kit, b, [0, 0.3, 0], [0.62, 0.46, 0.6], [0x47602f, 0x5a763c], { n: 120, size: 0.19, seed }); b.add(puff(kit, 26, 0.24, 'petal', seed + 3), 0xd0587d, [0, 0.33, 0], [0.66, 0.48, 0.64], leafSkin(kit), [0, 1, 0]); b.add(puff(kit, 20, 0.22, 'petal', seed + 4), 0xeaa9bd, [0, 0.33, 0], [0.66, 0.48, 0.64], leafSkin(kit), [0, 3, 0]); }
+export function azalea(kit, b, seed) { cushion(kit, b, [0, 0.3, 0], [0.62, 0.46, 0.6], [0x47602f, 0x5a763c], { n: 120, size: 0.19, seed }); b.add(puff(kit, 26, 0.24, 'petal', seed + 3), 0xd0587d, [0, 0.33, 0], [0.66, 0.48, 0.64], leafSkin(kit, 'flowers'), [0, 1, 0]); b.add(puff(kit, 20, 0.22, 'petal', seed + 4), 0xeaa9bd, [0, 0.33, 0], [0.66, 0.48, 0.64], leafSkin(kit, 'flowers'), [0, 3, 0]); }
 // White temple wall with grey lines and a tiled coping
 export function templeWall(kit, b, p, q, y, h = 2.1) {
   const S = skins(kit), l = Math.hypot(q[0] - p[0], q[1] - p[1]), t = -Math.atan2(q[1] - p[1], q[0] - p[0]);

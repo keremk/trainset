@@ -4,15 +4,20 @@ import { builtIn, catalog, modelIds } from '../src/railway/catalog.ts';
 import { catalogChoices, catalogKey, modelName } from '../src/railway/choices.ts';
 import { figures } from '../src/railway/figures.ts';
 import {
+  coats,
+  coatsFor,
+  coatsOf,
   paintColor,
   partsFor,
   repaint,
   sameFinish,
   treatments,
   validPaint,
+  weathered,
 } from '../src/railway/finish.ts';
+import { ageAll, layered, layersAt, ownLayers, sameLife, storiesFor, tell } from '../src/railway/stories.ts';
 import { presetsFor } from '../src/railway/presets.ts';
-import { copyItem, initialLayout, original, readTrains, startingTable, Workshop } from '../src/railway/layout.ts';
+import { allCars, copyItem, initialLayout, original, readTrains, startingTable, Workshop } from '../src/railway/layout.ts';
 import { projects } from '../src/railway/projects.ts';
 import { Creations } from '../src/catalog/creations.ts';
 
@@ -154,7 +159,7 @@ test('a saved variant, two wagons and the original have independent finishes aft
     id: 'car-1',
     item: presetsFor(original('electric'), partsFor(original('electric')))[2].item,
   });
-  assert.equal(app.current.trains[0].cars[0].weather, 54);
+  assert.equal(app.current.trains[0].cars[0].wear.story, 'Dirt road');
   assert.equal(app.current.trains[0].cars[0].paints.body.sheen, 'Matte');
 });
 
@@ -201,7 +206,7 @@ test('presets keep identifying details and produce ordinary, validated, independ
       assert.ok(validPaint(preset.item), id + ' / ' + preset.name);
       assert.equal(preset.item.number, before.number);
       if (skin) assert.deepEqual(preset.item.paints.skin, before.paints.skin);
-      assert.ok(preset.item.weather >= 0 && preset.item.weather <= 100);
+      assert.equal(preset.item.weather, 0);
       assert.deepEqual(item, before);
     }
   }
@@ -300,4 +305,129 @@ test('scenery and My creations keep supported paint when individual options chan
   const shelf = new Creations(memory());
   shelf.save(house, 'Blue roof', here);
   assert.deepEqual(shelf.list(here)[0].paints, expected);
+});
+
+test('every story grows with its age, and never uses a layer that the model cannot show', () => {
+  for (const id of modelIds) {
+    const known = coatsFor(id);
+    assert.deepEqual(known, coats.filter((name) => known.includes(name)), 'Layers are named in the order in which they lie');
+    for (const effect of treatments(id)) assert.ok(known.includes(effect), id + ' has lost ' + effect);
+    for (const story of storiesFor(id)) {
+      let before = {};
+      for (let age = 0; age <= 100; age++) {
+        const now = layersAt(story, age);
+        for (const name of coats) assert.ok((now[name] ?? 0) >= (before[name] ?? 0), story.name + ' ' + name);
+        assert.ok(Object.keys(now).every((name) => known.includes(name)));
+        const item = weathered(original(id), tell(story, age));
+        assert.ok(validPaint(item), id + ' ' + story.name + ' ' + age);
+        before = now;
+      }
+      assert.ok(Object.keys(before).length >= 2);
+      assert.deepEqual(layersAt(story, 0), {});
+    }
+  }
+});
+
+test('a layer that was set by hand stays while the age changes, and a removed one stays away', () => {
+  const [story] = storiesFor('tank');
+  let item = weathered(original('tank'), tell(story, 60));
+  assert.deepEqual(ownLayers(item), {});
+  item = weathered(item, layered(item, 'Rust', 81));
+  item = weathered(item, layered(item, 'Oil', 0));
+  assert.deepEqual(ownLayers(item), { Rust: 81, Oil: 0 });
+  const older = tell(story, 90, ownLayers(item));
+  assert.equal(older.coats.Rust, 81);
+  assert.ok(!('Oil' in older.coats));
+  assert.ok(older.coats.Fading > item.wear.coats.Fading);
+  // Without any layer it is simply clean.
+  assert.deepEqual(weathered(item, layered(weathered(original('tank'), { coats: { Mud: 4 } }), 'Mud', 0)), original('tank'));
+});
+
+test('an earlier finish with one effect keeps it until a layer is changed', () => {
+  const old = { ...original('tank'), weather: 40, patina: 'Rust' };
+  assert.deepEqual(coatsOf(old), { Rust: 40 });
+  assert.ok(validPaint(old) && !('wear' in copyItem(old)));
+  const now = weathered(old, layered(old, 'Dust', 20));
+  assert.deepEqual(now.wear, { coats: { Rust: 40, Dust: 20 } });
+  assert.deepEqual([now.weather, now.patina], [0, undefined]);
+  assert.ok(!sameFinish(old, now));
+});
+
+test('one edit weathers a whole table, leaves the paint, and one undo brings all of it back', () => {
+  const storage = memory(),
+    houses = ['house', 'inn', 'mill'].map((model, i) => ({ ...original(model), id: model + '-1', pose: { ...pose, x: i * 20 - 20 } })),
+    app = new Workshop(initialLayout([...houses, { ...original('master'), id: 'master-1', pose }]), storage),
+    before = app.current,
+    car = before.trains[0].cars[1],
+    draft = { ...weathered(car, layered(weathered(car, tell(storiesFor('tank')[2], 70)), 'Mud', 33)), color: 0x224466 },
+    others = [...allCars(before), ...houses].filter((c) => c.id !== car.id);
+  app.commit({ type: 'finish', id: car.id, item: draft, others: ageAll(others, draft) });
+  const all = [...allCars(app.current), ...app.current.scenery],
+    find = (id) => all.find((c) => c.id === id);
+  assert.deepEqual(copyItem(find(car.id)), copyItem(draft));
+  for (const was of others) {
+    const now = find(was.id);
+    assert.equal(now.wear.story, was.pose ? 'Abandoned' : 'Forgotten');
+    assert.ok(Math.abs(now.wear.age - 70) <= 10);
+    assert.deepEqual({ ...now, wear: undefined }, { ...was, wear: undefined });
+  }
+  assert.ok(new Set(others.map((c) => find(c.id).wear.age)).size > 2, 'They are not all equally old');
+  assert.equal(find('master-1'), before.scenery.at(-1));
+  assert.deepEqual(new Workshop(app.base, storage).current, app.current);
+  app.undo();
+  assert.equal(app.current, before);
+  // Clean paint can go to everyone as well.
+  app.redo();
+  app.commit({ type: 'finish', id: car.id, item: car, others: ageAll(others, car) });
+  assert.deepEqual(app.current, before);
+  assert.equal(sameLife('Dirt road', 'house').name, 'By the tracks');
+  assert.equal(sameLife('Lived in', 'engine').name, 'Daily service');
+});
+
+test('layers from a later version, or damaged ones, leave what can still be shown', () => {
+  const base = initialLayout(), storage = memory(), saved = structuredClone(base),
+    wagon = saved.trains[0].cars[1];
+  wagon.wear = { coats: { Rust: 40, Glitter: 12, Dust: 400, Mud: -3 }, story: 'Dirt road', age: 60, seed: 900, more: true };
+  const raw = JSON.stringify(saved);
+  storage.setItem('', raw);
+  const app = new Workshop(base, storage);
+  assert.equal(app.warning, '');
+  assert.deepEqual(app.current.trains[0].cars[1].wear, { coats: { Rust: 40, Dust: 100 }, story: 'Dirt road', age: 60 });
+  app.commit({ type: 'turn', id: wagon.id });
+  assert.deepEqual(JSON.parse(storage.getItem()).trains[0].cars[1], { ...wagon, turned: true });
+  for (const wear of [null, [], 'Rust', { coats: {} }, { coats: { Rust: 0 } }, { coats: { Rust: 12.5 } }, { coats: { Rust: 4 }, seed: 97 }, { coats: { Rust: 4 }, age: 101 }])
+    assert.ok(!validPaint({ ...original('tank'), wear }), JSON.stringify(wear));
+  assert.ok(!validPaint({ ...original('master'), wear: { coats: { Rust: 4 } } }));
+  const shelf = new Creations(memory());
+  shelf.save(weathered(original('tank'), tell(storiesFor('tank')[0], 50, {}, 12)), 'Workhorse', here);
+  assert.equal(shelf.list(here)[0].wear.seed, 12);
+});
+
+test('the season belongs to the whole table, and choosing it is an edit like any other', () => {
+  const storage = memory(),
+    app = new Workshop(initialLayout(), storage),
+    before = app.current;
+  assert.equal(before.season, undefined, 'a layout starts in the season that it was built in');
+  app.commit({ type: 'season', season: 'snow' });
+  assert.equal(app.current.season, 'snow');
+  assert.equal(app.current.trains, before.trains, 'no model changes');
+  assert.equal(app.current.scenery, before.scenery);
+  assert.equal(new Workshop(initialLayout(), storage).current.season, 'snow', 'it is still there after a reload');
+  // Snow goes, rust stays.
+  const [wagon] = allCars(app.current).filter((c) => c.model === 'tank');
+  app.commit({ type: 'finish', id: wagon.id, item: weathered(copyItem(wagon), { coats: { Rust: 60 } }) });
+  app.commit({ type: 'season' });
+  assert.ok(!('season' in app.current));
+  assert.deepEqual(coatsOf(allCars(app.current).find((c) => c.id === wagon.id)), { Rust: 60 });
+  app.undo();
+  assert.equal(app.current.season, 'snow');
+  app.undo();
+  app.undo();
+  assert.equal(app.current.season, undefined);
+  app.redo();
+  assert.equal(app.current.season, 'snow');
+  app.commit({ type: 'reset' });
+  assert.equal(app.current.season, undefined, 'the layout is as it came');
+  assert.throws(() => app.commit({ type: 'season', season: 'monsoon' }));
+  assert.equal(app.current.season, undefined);
 });

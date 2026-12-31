@@ -4,20 +4,20 @@ import { presetsFor } from '../railway/presets.ts';
 import { catalog, isEngine } from '../railway/catalog.ts';
 import { original, type Item } from '../railway/layout.ts';
 import {
+  coatsFor,
+  coatsOf,
   paintColor,
   repaint,
   sameFinish,
+  seedOf,
+  seeds,
   sheens,
-  treatments,
+  weathered,
+  type Coat,
   type Part,
-  type Patina,
 } from '../railway/finish.ts';
-import {
-  options,
-  type UiDialogElement,
-  type UiSelectElement,
-  type UiSliderElement,
-} from './controls.ts';
+import { defaultAge, layered, ownLayers, storiesFor, storyOf, tell, type Story } from '../railway/stories.ts';
+import type { UiDialogElement, UiSliderElement } from './controls.ts';
 import { icon } from './icons.ts';
 import { $ } from './workspace.ts';
 
@@ -51,6 +51,14 @@ const paintButton = (text: string) => {
   return b;
 };
 
+// New buttons in the place of the old ones. The keyboard stays on the one with the same words.
+function fill(group: HTMLElement, ...buttons: HTMLButtonElement[]) {
+  const name = (b: Element | null) => b?.firstChild?.textContent,
+    held = group.contains(document.activeElement) ? name(document.activeElement) : undefined;
+  group.replaceChildren(...buttons);
+  if (held !== undefined) (buttons.find((b) => name(b) === held) ?? buttons[0])?.focus({ preventScroll: true });
+}
+
 type Events = {
   change: (item: Item, group?: string) => void;
   end: () => void;
@@ -66,8 +74,14 @@ export class FinishControls {
   private current!: Part;
   private comparing = false;
   private buttons = new Map<Part, HTMLButtonElement>();
-  private weather = $<UiSliderElement>('weather');
-  private effect = $<UiSelectElement>('patina');
+  // The copy on the table, whose stains the bench shows
+  private id?: string;
+  private age = $<UiSliderElement>('age');
+  // What the Age slider tells while the model is clean
+  private story!: Story;
+  private layer?: Coat;
+  private adding = false;
+  private amount = $<UiSliderElement>('layer-amount');
   private code = $<HTMLInputElement>('color-code');
   private compare = $<HTMLButtonElement>('compare-finish');
   private reset = $<HTMLButtonElement>('reset-finish');
@@ -106,17 +120,23 @@ export class FinishControls {
       }
       dialog.open = true;
     };
-    this.weather.format = (amount) => this.effect.value + ' ' + amount + '%';
-    this.weather.addEventListener('valuechange', (e) =>
-      events.change({ ...this.item, weather: Number(e.detail.value) }, 'weather'),
-    );
-    this.weather.addEventListener('valuecommit', events.end);
-    this.effect.addEventListener('valuechange', (e) => {
-      const patina = e.detail.value as Patina;
-      const next: Item = { ...this.item, weather: this.item.weather || 45, patina };
-      if (patina === treatments(next.model)[0]) delete next.patina;
-      events.change(next);
+    this.age.format = (age) => 'Age ' + age;
+    this.age.addEventListener('valuechange', (e) => {
+      const age = Number(e.detail.value);
+      this.change(tell(this.story, age, ownLayers(this.item), this.item.wear?.seed), 'age');
     });
+    this.amount.format = (n) => `${this.layer} ${n}`;
+    this.amount.addEventListener('valuechange', (e) => {
+      if (this.layer) this.change(layered(this.item, this.layer, Number(e.detail.value)), 'layer');
+    });
+    for (const s of [this.age, this.amount]) s.addEventListener('valuecommit', events.end);
+    $('layer-off').onclick = () => {
+      if (this.layer) this.change(layered(this.item, this.layer, 0));
+    };
+    $('new-stains').onclick = () => {
+      const { wear } = this.item;
+      if (wear) this.change({ ...wear, seed: (seedOf({ ...this.item, id: this.id }) + 31) % seeds });
+    };
     this.code.oninput = () => {
       const partial = this.code.value.trim().replace(/^#/, '');
       this.code.setAttribute('aria-invalid', String(!/^[a-f0-9]{0,6}$/i.test(partial)));
@@ -186,8 +206,12 @@ export class FinishControls {
     });
   }
 
-  open(item: Item) {
+  open(item: Item, id?: string) {
     this.item = item;
+    this.id = id;
+    this.layer = undefined;
+    this.adding = false;
+    this.story = storyOf(item.model, item.wear?.story) ?? storiesFor(item.model)[0];
     const { parts, base } = this.studio.finish;
     this.factory = {
       ...original(item.model),
@@ -205,9 +229,6 @@ export class FinishControls {
       group.append(b);
       this.buttons.set(part, b);
     }
-    this.effect.querySelector('ui-select-content')!.innerHTML = options(
-      treatments(item.model).map((name) => [name, name]),
-    );
     this.palette();
   }
 
@@ -220,10 +241,94 @@ export class FinishControls {
   private paint(color: number, group?: string) {
     this.events.change(repaint(this.item, this.current, { color }), group);
   }
+  private change(wear: Item['wear'], group?: string) {
+    this.events.change(weathered(this.item, wear), group);
+  }
+  private weathering() {
+    const { item } = this,
+      { wear } = item,
+      layers = coatsOf(item),
+      names = Object.keys(layers) as Coat[],
+      stories = storiesFor(item.model),
+      told = storyOf(item.model, wear?.story);
+    if (told) this.story = told;
+    const button = (text: string, pressed: boolean, run: () => void) => {
+      const b = paintButton(text);
+      b.setAttribute('aria-pressed', String(pressed));
+      b.onclick = run;
+      return b;
+    };
+    fill(
+      $('stories'),
+      button('Clean', !names.length, () => {
+        this.layer = undefined;
+        this.change(undefined);
+      }),
+      ...stories.map((story) =>
+        button(story.name, story === told, () => {
+          this.layer = undefined;
+          this.story = story;
+          this.change(tell(story, wear?.age || defaultAge, {}, wear?.seed));
+        }),
+      ),
+    );
+    $('story-about').textContent = told?.about ?? (names.length ? 'Layers of your own. A story replaces them.' : 'Choose what happened to it, then drag its age.');
+    this.age.value = wear?.age ?? 0;
+    $('age-amount').textContent = String(wear?.age ?? 0);
+    $('new-stains').hidden = !wear;
+    if (this.layer && !layers[this.layer]) this.layer = undefined;
+    const rest = coatsFor(item.model).filter((name) => !layers[name]);
+    // In the order in which they lie on the model
+    fill(
+      $('layers'),
+      ...coatsFor(item.model)
+        .filter((name) => layers[name])
+        .map((name) => {
+          const b = button(name, name === this.layer, () => {
+            this.layer = name === this.layer ? undefined : name;
+            this.weathering();
+          });
+          b.append(Object.assign(document.createElement('small'), { textContent: String(layers[name]) }));
+          return b;
+        }),
+      ...(rest.length
+        ? [
+            Object.assign(
+              button(this.adding ? 'Close' : 'Add a layer', false, () => {
+                this.adding = !this.adding;
+                this.weathering();
+              }),
+              { className: 'more' },
+            ),
+          ]
+        : []),
+      ...(this.adding
+        ? rest.map((name) =>
+            Object.assign(
+              button(name, false, () => {
+                this.layer = name;
+                this.adding = false;
+                this.change(layered(this.item, name, 40));
+              }),
+              { className: 'extra' },
+            ),
+          )
+        : []),
+    );
+    const more = $('layers').querySelector('.more');
+    more?.removeAttribute('aria-pressed');
+    more?.setAttribute('aria-expanded', String(this.adding));
+    $('layer-control').hidden = !this.layer;
+    if (this.layer) {
+      $('layer-name').textContent = this.layer;
+      this.amount.value = layers[this.layer]!;
+    }
+  }
   private display() {
     this.compare.setAttribute('aria-pressed', String(this.comparing));
     this.compare.querySelector('span')!.textContent = this.comparing ? 'Show edits' : 'Show original';
-    this.studio.set(this.comparing ? this.factory : this.item);
+    const shown = this.comparing ? this.factory : this.item;
+    this.studio.set(this.id ? { ...shown, id: this.id } as Item : shown);
     this.events.draw();
   }
 
@@ -257,9 +362,7 @@ export class FinishControls {
     }
     custom.parentElement!.classList.toggle('picked', !known);
     custom.parentElement!.style.setProperty('--color', known ? 'transparent' : hex(color));
-    this.effect.value = item.patina ?? treatments(item.model)[0];
-    this.weather.value = item.weather;
-    $('wear-amount').textContent = item.weather + '%';
+    this.weathering();
     this.display();
   }
 

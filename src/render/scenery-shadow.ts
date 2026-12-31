@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { indoors } from './season-kinds.ts';
 import { length, track, type Point, type Frame } from '../railway/line.ts';
 
 // The direction of the workshop sun is fixed. Cache the scenery depths
@@ -116,6 +117,8 @@ export function bakeScenery(
     target.scissorTest = false;
     try {
       renderer.shadowMap.needsUpdate = true;
+      // Only the shadows count here, and they are the same in every season.
+      indoors();
       renderer.render(scene, emptyView);
       renderer.setRenderTarget(target);
       renderer.copyFramebufferToTexture(depths, crop.min);

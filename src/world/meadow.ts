@@ -3,6 +3,7 @@ import { Surface, TAU, random, clamp, smooth, texture } from '../render/kit.ts';
 import { riverY, path, noise } from './fields.ts';
 import { cell, builtUp, railwayDistance, type Ground } from './habitat.ts';
 import { wildflowers } from './wildflowers.ts';
+import { leafKinds } from '../render/season-kinds.ts';
 import { leafSurface } from './leaves.ts';
 
 export function grass() {
@@ -59,7 +60,7 @@ function buildMeadow(scene: T.Scene, ground: Ground) {
     }
   }
   const blade = b.data(),
-    mat = leafSurface(grass());
+    mat = leafSurface(grass(), leafKinds.grass);
   const colour = new T.Color(),
     straw = new T.Color(0xb29c59),
     moss = new T.Color(0x647738);

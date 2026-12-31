@@ -109,6 +109,7 @@ export class Train {
     while (this.couplers.length > items.length - 1) this.scene.remove(this.couplers.pop()!);
     while (this.couplers.length < items.length - 1) {
       const bar = this.template.clone();
+      bar.userData.train = this;
       this.couplers.push(bar);
       this.scene.add(bar);
     }

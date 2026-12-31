@@ -1,6 +1,6 @@
 # Build
 
-**Placing models, assembling trains and painting · 28 December 2026**
+**Placing models, assembling trains, painting and seasons · 30 December 2026**
 
 After [starting the project](../README.md#start-here), open [Build at Falkenried](http://127.0.0.1:5187/?build), [a cottage in the hand](http://127.0.0.1:5187/?place=cottage) or [the tank engine on the paint bench](http://127.0.0.1:5187/?model=engine). The colors come from the layout. See [the interface guide](interface.md).
 
@@ -31,6 +31,7 @@ Whatever can be placed can be chosen: buildings, people, animals and carts, also
 | Zoom | Scroll or pinch. It goes to what is under the pointer. |
 | Whole table, chosen model | 0, Home. The button at the top left also shows the whole table. |
 | Day and dusk | L |
+| Season | The button beside it, for the whole table. [What each season does](finishes.md#the-season-of-the-table) |
 
 On a touch screen one finger turns the table, two move and zoom, and a tap is a click.
 
@@ -124,15 +125,28 @@ Two identical tankers are two cars, each with its own paint and number. Build re
 
 ## Paint a model
 
-![The tank engine in its Branch service finish, showing four paint regions and the soot slider](images/finish-editor.webp)
+![A tank wagon on the bench, with its parts, a story, its age and the layers](images/finish-editor.webp)
 
 **Paint** in the actions of a model on the table opens that copy. **Paint** on the card of a model starts from the original.
 
-Click a surface such as the cab roof, or choose its name under **Parts**. The swatches and sheen follow. **Presets** offers three coordinated treatments for each model. Weathering applies to the whole miniature, with different effects on different surfaces. [See finish examples and shortcuts](finishes.md). Double-click or double-tap a detail to turn around it. Shift-drag or use two fingers to pan. **Home** or the target button frames the miniature again.
+Click a surface such as the cab roof, or choose its name under **Parts**. The swatches and sheen follow. **Presets** offers three coordinated treatments for each model. For its weather, choose a story such as **Forgotten** and drag its age. Each one puts several layers on the model, and every layer can be changed alone. [More on stories and layers](finishes.md#stories-age-and-layers). Double-click or double-tap a detail to turn around it. Shift-drag or use two fingers to pan. **Home** or the target button frames the miniature again.
 
 **Apply** changes only the copy you opened, and the model in the catalog stays as it is. **Save as variant** keeps the paint under a name as a model of its own. It stands in front with the others and in **My creations** in the catalog, so every layout can use it. Paint the second tanker cream, call it “Dairy wagon”, and couple as many as you like. The first tanker stays red. **Delete this painted model** on its card takes it out of the catalog. Copies on your tables keep their paint.
 
 A model's real identity is separate from its paint. The article number and dimensions of a product are facts on its card. A number painted on the body is editable.
+
+## Ask AI
+
+![A boxcar on the bench after an AI app gave it windows and a stove pipe, with the choice to keep them](images/ask-ai.jpg)
+
+**Ask AI** on a model, on a train or in the bar opens Claude, ChatGPT or Codex next to this window. Say what should change, for yourself or with one of the ideas, and carry on in the conversation there. The model turns in front of you, and every change shows up on it at once.
+
+- On one model it can paint, weather and rebuild: a taller chimney, a ladder, an open door. On a train or the whole table it changes the paint and weather of many at once. It can also make a model that isn't there yet.
+- You decide what stays. **Keep on this one**, on all like it, or **As a new model** for one model, and **Keep** for a train or the table. It's one step that can be undone. **Discard** forgets it. Until then your layout stays as it was.
+- What an AI app rebuilds is a model of its own. The original in the catalog never changes.
+- An AI app has to be connected once. The dialog says how.
+
+[How it works](ai-layouts.md#ask-ai-on-the-bench). The offline file has no Ask AI, because no AI app can reach it.
 
 ## The catalog
 

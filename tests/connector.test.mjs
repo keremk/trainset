@@ -26,10 +26,10 @@ globalThis.WebSocketPair = class {
 };
 globalThis.WebSocketRequestResponsePair = class {};
 crypto.subtle.timingSafeEqual ??= (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
-const { register } = await import('../connector/tools.ts');
+const { openBench, register } = await import('../connector/tools.ts');
 const { Room, digest } = await import('../connector/room.ts');
 const { Meter } = await import('../connector/meter.ts');
-const { day, earlier, keepDays, perDay, perMinute, sockets, strangers } = await import('../connector/limits.ts');
+const { benches, day, earlier, keepDays, perDay, perMinute, sockets, strangers } = await import('../connector/limits.ts');
 
 function page(open = false, seen = Date.now()) {
   let card = { open, seen, visible: true };
@@ -399,4 +399,105 @@ test('history maintenance preserves the original 30-day expiry and closes connec
   const later = page();
   await it.webSocketMessage(later, JSON.stringify({ type: 'hello', key: 'app' }));
   assert.equal(later.closed, 4004);
+});
+
+// ---- Ask AI in Build
+const thing = (id = 'model') => ({
+  id, name: 'Boxcar', model: 'montana/boxcar', kind: 'Wagons',
+  parts: [{ id: 'body', label: 'Boards', color: '#7d2c24' }, { id: 'roof', label: 'Roof', color: '#333333' }],
+});
+const weathering = { Wagons: { stories: [{ name: 'Forgotten', about: 'Left in a siding' }], layers: ['Rust', 'Moss'] } };
+async function bench(change = {}) {
+  const ctx = context(),
+    it = new Room(ctx),
+    set = connector(it),
+    rooms = { Room: { getByName: () => it }, Meter: { getByName: (name) => ({ take: async () => (assert.equal(name, 'bench'), true) }) } };
+  const opened = await openBench(
+    { env: { NEW: { limit: async () => set.answer } }, rooms, address: '1.2.3.4' },
+    {
+      bench: { scope: 'model', layout: 'Montana', things: [thing()], weathering, file: 'models/boxcar.js', ...change },
+      files: { 'models/boxcar.js': "import { planks } from '../shared/wood.js';\nexport default () => {};", 'shared/wood.js': 'export const planks = 1;' },
+    },
+  );
+  return { ctx, it, ...set, opened };
+}
+const json = (answer) => JSON.parse(text(answer));
+test('the code from Ask AI works once, for half an hour, and turns into a key of its own', async () => {
+  const { ctx, tools, opened } = await bench();
+  assert.match(opened.handoff, /^bench-[a-z\d]{16}\.once-[\w-]{32}$/);
+  // Nothing that is stored opens the room.
+  const locks = JSON.stringify(ctx.kv.get('locks'));
+  assert.ok(!locks.includes(opened.key) && !locks.includes(opened.handoff.split('.')[1]));
+  assert.equal(Math.round((ctx.kv.get('alarm') - Date.now()) / day), benches.keepDays);
+  const first = json(await tools.get_status({ project: opened.handoff }));
+  assert.match(first.project, /^bench-[a-z\d]{16}\.[\w-]{40,}$/);
+  assert.equal(first.models[0].id, 'model');
+  assert.match(first.models[0].parts, /body “Boards” #7d2c24/);
+  assert.match(first.next, /paint_models/);
+  assert.match(first.next, /models\/boxcar\.js/);
+  assert.deepEqual(first.files, ['models/boxcar.js', 'shared/wood.js']);
+  assert.equal(ctx.kv.get('head').bench.joined, true);
+  assert.match(text(await tools.get_status({ project: opened.handoff })), /already used/);
+  assert.match(text(await tools.paint_models({ project: opened.handoff, about: 'x', changes: [{ ids: ['all'], age: 5 }] })), /not a project value|No project/);
+  assert.match(json(await tools.get_status({ project: first.project, detail: 'models/boxcar.js' }))['models/boxcar.js'], /planks/);
+
+  const late = await bench();
+  const held = late.ctx.kv.get('locks');
+  late.ctx.kv.set('locks', { ...held, handoff: { ...held.handoff, until: Date.now() - 1 } });
+  assert.match(text(await late.tools.get_status({ project: late.opened.handoff })), /expired/);
+});
+
+test('paint arrives at the page as strokes, and only for what is there', async () => {
+  const { it, ctx, tools, opened } = await bench();
+  const { project } = json(await tools.get_status({ project: opened.handoff }));
+  const owner = page();
+  ctx.pages.push(owner);
+  await it.webSocketMessage(owner, JSON.stringify({ type: 'hello', key: opened.key }));
+  const paint = (...changes) => tools.paint_models({ project, about: 'Paints it red', changes });
+  assert.match(text(await paint({ ids: ['model'], paints: [{ part: 'hull', color: '#ffffff' }] })), /no part “hull”.*Nothing was changed/);
+  assert.match(text(await paint({ ids: ['model'], layers: { Snow: 4 } })), /“Rust”, “Moss”/);
+  const before = ctx.kv.get('head').revision;
+  assert.ok(!(await paint({ ids: ['model'], story: 'Forgotten', age: 60 }, { ids: ['model'], layers: { Rust: 80 } })).isError);
+  const { draft } = owner.sent.at(-1);
+  assert.equal(draft.latest, 'Paints it red');
+  assert.deepEqual(draft.bench.strokes.map((s) => s.revision), [before + 1, before + 1]);
+
+  // The owner moves a slider and keeps the result. The next question starts from there.
+  const now = { ...thing(), layers: { Rust: 30 } };
+  await it.webSocketMessage(owner, JSON.stringify({ type: 'bench', things: [now], settled: { revision: before + 1, as: 'kept on this one' } }));
+  assert.equal(ctx.kv.get('head').revision, before + 1, 'looking is no change');
+  const status = json(await tools.get_status({ project }));
+  assert.match(status.models[0].weathering, /Rust 30/);
+  assert.match(status.owner, /kept on this one/);
+  await it.webSocketMessage(owner, JSON.stringify({ type: 'bench', things: [{ id: '../x' }] }));
+  assert.equal(owner.closed, 4000);
+  const stranger = page();
+  ctx.pages.push(stranger);
+  await it.webSocketMessage(stranger, JSON.stringify({ type: 'bench', things: [] }));
+  assert.equal(ctx.kv.get('head').bench.things.length, 1, 'only the owner’s page can say how it looks');
+});
+
+test('models from Build have no track and no landscape, and layouts take no paint', async () => {
+  const { tools, opened } = await bench();
+  const { project } = json(await tools.get_status({ project: opened.handoff }));
+  const write = (file, code = land(1)) => tools.write_scenery({ project, about: 'Adds a bunk', file, code });
+  assert.ok(!(await write('models/bunkhouse.js')).isError);
+  assert.ok(!(await write('shared/wood.js')).isError);
+  assert.match(text(await write('landscape.js')), /without a landscape/);
+  assert.match(text(await tools.propose_track({ project, design: loop })), /has no track/);
+  assert.match(text(await tools.start_scenery({ project, track: 1 })), /track/);
+  assert.ok((await tools.start_scenery({ project, track: 1 })).isError);
+  const other = connector((await room()).it);
+  assert.match(text(await other.tools.paint_models({ project: 'test-room.tool', about: 'x', changes: [{ ids: ['all'], age: 5 }] })), /Ask AI/);
+});
+
+test('Ask AI takes only what belongs to a model', async () => {
+  const send = (input) => openBench({ env: { NEW: { limit: async () => ({ success: true }) } }, rooms: {}, address: 'x' }, input);
+  const good = { scope: 'model', layout: 'Montana', things: [thing()], weathering };
+  await assert.rejects(send({}));
+  await assert.rejects(send({ bench: { ...good, scope: 'world' } }));
+  await assert.rejects(send({ bench: good, files: { 'landscape.js': 'x' } }));
+  await assert.rejects(send({ bench: good, files: { '../models/x.js': 'x' } }));
+  await assert.rejects(send({ bench: { ...good, file: 'models/gone.js' }, files: {} }));
+  await assert.rejects(send({ bench: good, files: Object.fromEntries(Array.from({ length: 41 }, (_, i) => ['models/a' + i + '.js', 'x'])) }));
 });

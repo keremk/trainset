@@ -142,6 +142,7 @@ function stream(scene: T.Scene, grain: T.Texture) {
     }
   }
   const water = new T.Mesh(b.data(), mat);
+  water.name = 'Water';
   water.receiveShadow = true;
   scene.add(water);
   return time;

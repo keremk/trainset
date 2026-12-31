@@ -1,9 +1,11 @@
 // Foliage from many small leaves on a rounded shape. Normals point outwards, so a bush shades like a bush.
 const kept = new Map();
 import { tone } from './skin.js';
-export function leafSkin(kit) {
-  if (!kept.has('skin')) kept.set('skin', kit.material({ roughness: 0.95, side: 2, dress: { color: 'diffuseColor.rgb *= .8 + .36 * kHash(floor(kPos.xz * 9.) + floor(kPos.y * 9.));' } }));
-  return kept.get('skin');
+// "season" is for petals: 'blossom' on a tree turns into red leaves, 'flowers' are gone in autumn.
+export function leafSkin(kit, season) {
+  const key = 'skin' + (season ?? '');
+  if (!kept.has(key)) kept.set(key, kit.material({ season, roughness: 0.95, side: 2, dress: { color: 'diffuseColor.rgb *= .8 + .36 * kHash(floor(kPos.xz * 9.) + floor(kPos.y * 9.));' } }));
+  return kept.get(key);
 }
 // kind: 'leaf' lies on the surface, 'needle' points outwards, 'petal' is a small six-sided flower
 export function puff(kit, n = 60, size = 0.16, kind = 'leaf', seed = 1) {

@@ -101,6 +101,20 @@ AI apps refresh their list of tools only now and then. After a release, the conn
 
 Every change also comes with one plain sentence about what it does. An AI app that does ask shows it beside the code, and the owner's page shows it as progress.
 
+### Ask AI on the bench
+
+**Ask AI** in Build uses the same connector and the same kind of room, for models in place of a layout. The page sends what the owner chose to `/connect/bench` and gets back a request for the AI app. Of the rest of the layout only its name, place and era go along.
+
+1. [The dialog](../src/ai/ask.ts) takes the wish. [The handover](../src/project/bench.ts) has the name, paint, weather and place of each model and the code of the one on the bench, if it has any.
+2. The request holds a project value with a code that works once, within 30 minutes. `get_status` answers with a [description](../connector/bench.ts) of the models and their parts, and with the value for the calls after it.
+3. The AI app reads the topic [bench](../plugin/skills/layout-yard/references/bench.md). `paint_models` sets colors, sheen, numbers, stories and layers. `write_scenery` changes the code of a model or adds one.
+4. [The session](../src/ai/session.ts) in the page keeps the models as they were and as they are now, apart from the layout. The bench or the table shows the changes at once. `look` takes pictures of them, and the AI app compares those with the wish.
+5. The owner keeps or discards. Only then does the layout change, with one edit. A model with another shape goes into [the owner's own set](../src/catalog/shop.ts) in this browser, also when it began as one from the catalog.
+
+Paint and weather never go into code, so that the owner can still move every slider. The room is deleted 7 days after the last change. Limits are 1500 of these a day for the whole service and 200 from one address.
+
+`pnpm check:ask` goes through all of it with [the connector on this computer](../tools/local-connector.mjs).
+
 ### Cards in the conversation
 
 `ask_owner` and `propose_track` show [a card](../connector/card/card.ts) in chats with Claude and ChatGPT, by the [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps) standard that both share. The [bundler](../tools/card.mjs) puts its script and styles into one HTML text, and it loads nothing from outside. A button in a card writes a message for the owner to send, so the conversation always holds what they decided. The card also saves the answers in the room, to show them when the conversation is opened again.

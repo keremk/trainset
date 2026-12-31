@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { ensure, isReady } from '../catalog/bodies.ts';
 import { stillOf } from '../catalog/stills.ts';
+import { seedOf } from '../railway/finish.ts';
 import type { ModelLibrary } from '../vehicles/library.ts';
 import { makeWorkshopReflections } from './light.ts';
 import { Photographer, type Frame, type Sitter, type View } from './photographer.ts';
@@ -49,8 +50,8 @@ export class Portraits {
   }
   // With a site, the picture shows the piece that stands there, not the one from the catalog.
   draw = (item: Sitter, view: View = 'stand', site?: string): Promise<Drawn> => {
-    const { model, style, color, weather, number, paints, patina, turned } = item,
-      key = JSON.stringify([model, style, color, weather, number, paints, patina, view, site, turned]);
+    const { model, style, color, weather, number, paints, patina, wear, turned } = item,
+      key = JSON.stringify([model, style, color, weather, number, paints, patina, wear, wear && seedOf(item), view, site, turned]);
     let picture = this.cache.get(key);
     if (picture) return picture;
     picture = this.queue.then(() => this.make(item, view, site));

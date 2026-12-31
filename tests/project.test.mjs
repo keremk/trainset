@@ -161,6 +161,8 @@ test('new scenery keeps what the owner moved, painted and removed', () => {
   assert.ok(!at.c, 'removed by the owner');
   assert.equal(at.d.pose.x, 91, 'left alone, so it follows the model');
   assert.ok(at.e && at['piece-1'], 'new on either side');
+  assert.ok(!('season' in next));
+  assert.equal(merge({ ...saved, season: 'autumn' }, before, base, () => true, (item) => item.pose, rules).season, 'autumn', 'the season is the choice of the owner');
 });
 
 test('a new design keeps the trains that the owner changed, added and took off', () => {

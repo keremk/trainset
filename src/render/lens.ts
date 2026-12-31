@@ -22,6 +22,17 @@ export interface Spots {
   places: T.Vector4[];
   colors: T.Vector3[];
 }
+// The table is drawn into a picture of this kind.
+export function photograph(renderer: T.WebGLRenderer) {
+  const hdr = !!renderer.extensions.get('EXT_color_buffer_float');
+  return new T.WebGLRenderTarget(1, 1, {
+    type: hdr ? T.HalfFloatType : T.UnsignedByteType,
+    depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
+    samples: 4,
+    generateMipmaps: true,
+    minFilter: T.LinearMipmapLinearFilter,
+  });
+}
 export function lens(
   renderer: T.WebGLRenderer,
   camera: T.PerspectiveCamera,
@@ -30,16 +41,10 @@ export function lens(
   bounds: { x: number; z: number },
   look: Look,
 ) {
-  const hdr = !!renderer.extensions.get('EXT_color_buffer_float');
   const { far: usual } = camera,
     walls = roomRadius(bounds);
-  const rt = new T.WebGLRenderTarget(1, 1, {
-    type: hdr ? T.HalfFloatType : T.UnsignedByteType,
-    depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
-    samples: 4,
-    generateMipmaps: true,
-    minFilter: T.LinearMipmapLinearFilter,
-  });
+  const rt = photograph(renderer),
+    hdr = rt.texture.type === T.HalfFloatType;
   const shade = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   let previousShadow = Number.NaN;
   const screen = new T.Scene(),

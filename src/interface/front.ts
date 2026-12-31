@@ -367,7 +367,7 @@ export class Front {
       img.alt = '';
       img.draggable = false;
       Object.assign(img.style, { width: px(frame.w * k), height: px(frame.h * k), left: px(-bx * k), top: px(-by * k) });
-      const finish = JSON.stringify([car.model, car.color, car.weather, car.number, car.paints, car.patina, car.turned]);
+      const finish = JSON.stringify([car.model, car.color, car.weather, car.number, car.paints, car.patina, car.wear, car.turned]);
       if (button.dataset.finish !== finish) {
         button.dataset.finish = finish;
         const put = (url?: string) => url && button.dataset.finish === finish && (img.src = url);

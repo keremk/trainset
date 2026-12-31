@@ -6,6 +6,7 @@ import { broadleaf, plantGroves, roughBark } from '../world/foliage.ts';
 import { grass as blades } from '../world/meadow.ts';
 import { leafSurface } from '../world/leaves.ts';
 import type { Plant } from '../world/habitat.ts';
+import { leafKinds } from '../render/season-kinds.ts';
 import { rgb, type Paint } from './ground.ts';
 
 export type TreeKind = 'spruce' | 'broadleaf' | 'blossom' | 'bush' | 'shrub';
@@ -114,7 +115,7 @@ function flowers() {
   });
 }
 function blossom(out: T.Scene, trees: Grown[], pick: (list: number[]) => number) {
-  const skin = leafSurface((bloom ??= flowers())),
+  const skin = leafSurface((bloom ??= flowers()), leafKinds.blossom),
     bark = roughBark(),
     place = new T.Object3D();
   for (let kind = 0; kind < 2; kind++) {
@@ -188,7 +189,7 @@ export function drawGrass(tufts: Tuft[]) {
     }
   }
   const blade = b.data(),
-    skin = onLand(leafSurface(blades())),
+    skin = onLand(leafSurface(blades(), leafKinds.grass)),
     matrix = new T.Matrix4();
   return [...regions(tufts, 18)].map((group) => {
     const patch = new T.InstancedMesh(blade, skin, group.length);

@@ -5,14 +5,11 @@
 //   node tools/connector-check.mjs --live   https://layoutyard.com
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { request as forward } from 'node:http';
-import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { chromium } from 'playwright-core';
-import { card } from './card.mjs';
 import { chat } from './chat.mjs';
-import { serveSite } from './site.mjs';
+import { serveLocal } from './local-connector.mjs';
 import { unwrap } from '../src/project/transfer.ts';
 import { attachSound } from '../plugin/skills/layout-yard/scripts/attach-sound.mjs';
 
@@ -22,55 +19,7 @@ const host = live ? undefined : process.argv.includes('--codex') ? 'Codex' : 'Cl
 const dir = '.local/connector';
 await mkdir(dir, { recursive: true });
 
-// ---- The site and the connector under one address, as in production
-async function local() {
-  const { createServer: vite } = await import('vite');
-  const { cloudflare } = await import('@cloudflare/vite-plugin');
-  const connector = await vite({
-    configFile: false,
-    root: resolve('connector'),
-    publicDir: false,
-    cacheDir: resolve('node_modules/.vite-connector-check'),
-    server: { host: '127.0.0.1', port: 0, hmr: false, watch: null },
-    plugins: [card(), cloudflare({ inspectorPort: false, persistState: false })],
-    logLevel: 'error',
-  });
-  await connector.listen();
-  const port = connector.httpServer.address().port;
-  const { site, origin, close } = await serveSite((path, request, response) => {
-    if (path !== '/mcp' && !path.startsWith('/connect/')) return false;
-    const headers = { ...request.headers, 'user-agent': 'layout-yard-test-' + host };
-    const onward = forward({ host: '127.0.0.1', port, path: request.url, method: request.method, headers }, (answer) => {
-      response.writeHead(answer.statusCode, answer.headers);
-      answer.pipe(response);
-    });
-    onward.on('error', () => response.writeHead(502).end());
-    request.pipe(onward);
-    return true;
-  });
-  site.on('upgrade', (request, socket, head) => {
-    const onward = forward({ host: '127.0.0.1', port, path: request.url, headers: request.headers });
-    onward.on('upgrade', (answer, other, rest) => {
-      const lines = Object.entries(answer.headers).map(([k, v]) => k + ': ' + v);
-      socket.write('HTTP/1.1 101 Switching Protocols\r\n' + lines.join('\r\n') + '\r\n\r\n');
-      if (rest.length) socket.write(rest);
-      if (head.length) other.write(head);
-      other.pipe(socket).pipe(other);
-      for (const s of [socket, other]) s.on('error', () => (socket.destroy(), other.destroy()));
-    });
-    onward.on('response', (answer) => socket.end('HTTP/1.1 ' + answer.statusCode + ' Refused\r\n\r\n'));
-    onward.on('error', () => socket.destroy());
-    onward.end();
-  });
-  return {
-    origin,
-    close: async () => {
-      close();
-      await connector.close();
-    },
-  };
-}
-const { origin, close } = live ? { origin: 'https://layoutyard.com', close: async () => {} } : await local();
+const { origin, close } = live ? { origin: 'https://layoutyard.com', close: async () => {} } : await serveLocal(host);
 
 // ---- The AI app
 const client = new Client({ name: host ? 'test-' + host : 'layout-yard-check', version: '1' });
@@ -98,11 +47,11 @@ try {
   const { tools } = await client.listTools();
   assert.deepEqual(
     tools.map((t) => t.name).sort(),
-    ['ask_owner', 'card_state', 'check_scenery', 'get_status', 'list_parts', 'look', 'open_project', 'propose_track', 'read_guide', 'start_scenery', 'try_track', 'update_project', 'write_scenery', 'write_sound'],
+    ['ask_owner', 'card_state', 'check_scenery', 'get_status', 'list_parts', 'look', 'open_project', 'paint_models', 'propose_track', 'read_guide', 'start_scenery', 'try_track', 'update_project', 'write_scenery', 'write_sound'],
   );
   // One tool with this label is enough to stop a build that runs while its owner is away.
   assert.deepEqual(tools.filter((t) => t.annotations?.destructiveHint !== false).map((t) => t.name), []);
-  for (const topic of ['track', 'colours', 'models', 'scenery', 'kit', 'motion', 'look', 'sounds'])
+  for (const topic of ['track', 'colours', 'models', 'scenery', 'kit', 'motion', 'look', 'sounds', 'bench'])
     assert.ok((await good('read_guide', { topic })).text.length > 800, topic);
   const opened = JSON.parse((await good('open_project', { title: 'Check' })).text);
   const { project } = opened,

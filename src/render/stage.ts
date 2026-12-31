@@ -372,6 +372,34 @@ export class Stage {
     if (item.pose) this.around(item, item.pose);
     else this.beside(item, this.rails);
   }
+  // Rings and lines around what an AI app has just changed. They go again by themselves.
+  private news: { rings: Footprint[]; lines: T.Group[]; timer: number } = { rings: [], lines: [], timer: 0 };
+  announce(items: readonly Copy[], redraw: () => void) {
+    const { news, nav } = this,
+      { x, z } = nav.aim.center,
+      // A ring follows the ground, which takes a moment to work out. The nearest come first.
+      pieces = items
+        .filter((c) => c.pose)
+        .sort((a, b) => Math.hypot(a.pose!.x - x, a.pose!.z - z) - Math.hypot(b.pose!.x - x, b.pose!.z - z))
+        .slice(0, 60),
+      cars = items.filter((c) => !c.pose);
+    const hide = () => {
+      for (const ring of news.rings) ring.mesh.visible = false;
+      for (const line of news.lines) line.visible = false;
+      redraw();
+    };
+    clearTimeout(news.timer);
+    hide();
+    pieces.forEach((item, i) => {
+      const { w, d } = footprint(item, item.pose!),
+        ring = (news.rings[i] ??= new Footprint(this.scene, false)),
+        person = isPerson(item);
+      ring.show(this.plots, item.pose!, person ? 0.72 : w + 0.7, person ? 0.72 : d + 0.7, person ? 0.71 : 0.6, person ? 0.42 : 0.62);
+    });
+    cars.forEach((item, i) => this.beside(item, (news.lines[i] ??= this.lines(1))));
+    redraw();
+    news.timer = window.setTimeout(hide, 2600);
+  }
   private beside(item: Copy, lines: T.Group) {
     const { train, i } = this.car(item);
     if (train) this.line(train.frames[i], train.stock[i].length, lines);

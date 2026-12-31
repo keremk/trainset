@@ -3,6 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import card from 'virtual:card';
 import { z } from 'zod';
 import { DesignError, design, spent, type Design, type Finding, type TrackDesign } from '../src/track/design.ts';
+import { benchLimits, readHandover, sheenNames, type Handover, type Wish } from '../src/project/bench.ts';
 import { fileName, limits, type Setting, type TrackVersion } from '../src/project/draft.ts';
 import { ambiences, encodedLimit, slotOf, slots, soundPath } from '../src/project/sounds.ts';
 import { crossingsOf, euro, factsOf, pathOf, placesOf } from '../src/project/facts.ts';
@@ -11,9 +12,10 @@ import { catalog, isEngine, isVehicle, type ModelId, type VehicleId } from '../s
 import type { PiecePlan } from '../src/project/format.ts';
 import { separateLoops, type Network } from '../src/track/network.ts';
 import { pieceName, priced, type Item } from '../src/track/shopping.ts';
+import { brief, nextFor } from './bench.ts';
 import { answered } from './card/form.ts';
 import { guide, topics } from './guide.ts';
-import { keepDays, perDay } from './limits.ts';
+import { benches, keepDays, perDay } from './limits.ts';
 import { lineColors, lineColorsOf, planPicture, trackName } from './picture.ts';
 import { digest, type Reply, type Room } from './room.ts';
 import type { Meter } from './meter.ts';
@@ -30,7 +32,7 @@ export interface Rooms {
 // What the tools call. Every method answers with a value or a refusal.
 type Calls = Pick<
   Room,
-  'create' | 'read' | 'charge' | 'question' | 'answer' | 'file' | 'propose' | 'begin' | 'update' | 'write' | 'ask'
+  'create' | 'claim' | 'paint' | 'read' | 'charge' | 'question' | 'answer' | 'file' | 'propose' | 'begin' | 'update' | 'write' | 'ask'
 >;
 interface Caller {
   env: Env;
@@ -71,10 +73,42 @@ const token = (bytes: number) =>
     .replaceAll('/', '_')
     .replace(/=+$/, '');
 
+const word = (length: number) => [...crypto.getRandomValues(new Uint8Array(length))].map((b) => 'abcdefghjkmnpqrstvwxyz2345678901'[b & 31]).join('');
+
+// The owner chose Ask AI in Build. The page gets its key, and the request in the AI app a code that
+// works once and for half an hour, because that request may end up in a browser's history.
+const onceCode = /^(bench-[a-z\d]{16})\.(once-[\w-]{32})$/;
+export async function openBench({ env, rooms, address }: Omit<Caller, 'agent' | 'site'>, input: unknown) {
+  const { bench, files: list } = (input ?? {}) as { bench?: unknown; files?: unknown };
+  const handover: Handover = readHandover(bench),
+    files: Record<string, string> = {};
+  let size = 0;
+  for (const [name, text] of Object.entries(list ?? {})) {
+    if (!fileName.test(name) || name === 'landscape.js' || typeof text !== 'string' || text.length > limits.file) throw Error('Bad file');
+    size += text.length;
+    files[name] = text;
+  }
+  if (size > benchLimits.body || Object.keys(files).length > 40 || (handover.file && !(handover.file in files))) throw Error('Bad files');
+  if (!(await env.NEW.limit({ key: address })).success) return;
+  if (!(await rooms.Meter.getByName('bench').take(benches.projects, benches.share, address))) return;
+  const id = 'bench-' + word(16),
+    code = 'once-' + token(24),
+    salt = token(24),
+    tool = await digest(salt + code),
+    key = await ownerKey(tool);
+  await rooms.Room.getByName(id).create(
+    id,
+    handover.scope === 'model' ? (handover.things[0]?.name ?? 'Model') : handover.layout,
+    { tool: await digest(tool), app: await digest(key), handoff: { key: await digest(code), salt, until: Date.now() + benches.code } },
+    { bench: handover, files },
+  );
+  return { id, key, handoff: id + '.' + code };
+}
+
 // ---- What the tools accept. Plain shapes only, since some clients can't read unions.
 const point = z.array(z.number()).length(2).describe('[x, z] in table millimetres');
 const place3 = z.array(z.number()).length(3).describe('[x, y, z] in scene metres');
-const project = z.string().max(120).describe('The private "project" value from open_project');
+const project = z.string().max(160).describe('The private "project" value from open_project, or from get_status when the owner sent something from Build');
 const base = z.number().int().optional().describe('Revision you last saw. The call is refused if someone changed the project since.');
 const name = z.string().min(1).max(60);
 const color = z
@@ -287,15 +321,14 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
         return fail('Too many new projects right now. Wait a minute, then try again.');
       if (!(await rooms.Meter.getByName('all').take(perDay.projects, perDay.share, address)))
         return fail('Layout Yard has reached its limit of new projects for today. Existing projects still work.');
-      const word = title
+      const slug = title
         .normalize('NFKD')
         .toLowerCase()
         .replace(/[^a-z\d]+/g, '-')
         .replace(/^-+|-+$/g, '')
         .slice(0, 24)
         .replace(/-+$/, '');
-      const random = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => 'abcdefghjkmnpqrstvwxyz2345678901'[b & 31]).join('');
-      const id = (word ? word + '-' : 'layout-') + random;
+      const id = (slug ? slug + '-' : 'layout-') + word(8);
       const tool = token(24),
         app = await ownerKey(tool);
       await rooms.Room.getByName(id).create(id, title, { tool: await digest(tool), app: await digest(app), linked: true });
@@ -609,7 +642,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
     {
       title: 'Build scenery',
       description:
-        'Write one JavaScript file of the scenery, once the owner has agreed to the track. landscape.js shapes the land and places models. models/<name>.js builds one building, person or vehicle. shared/<name>.js holds helpers. Read the guide topics "scenery", "kit" and "motion" first. Send code for a whole file, replace for small changes, restore for an earlier version, or remove. Recent revisions are available for restore, including for a removed file.',
+        'Write one JavaScript file of the scenery, once the owner has agreed to the track. landscape.js shapes the land and places models. models/<name>.js builds one building, person or vehicle. shared/<name>.js holds helpers. Read the guide topics "scenery", "kit" and "motion" first. Send code for a whole file, replace for small changes, restore for an earlier version, or remove. Recent revisions are available for restore, including for a removed file. For models that the owner sent from Build with Ask AI, this changes or adds a model without any track: read the topic "bench" first.',
       inputSchema: earlier(z.strictObject({
         about: z.string().min(1).max(140).describe('What this adds or changes, in plain words for the owner, such as: Adds the stone bridge and the path along the river'),
         project,
@@ -650,6 +683,12 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
           if (problem) return fail(`${file} was not saved. ${problem}`);
           const state = await room.write(key, file, text, about, from);
           if ('refused' in state) return fail(state.refused);
+          if (state.draft.bench)
+            return say({
+              ...summary(state),
+              files: state.files.map(([n]) => n),
+              next: 'The owner sees the model as soon as it builds. Call check_scenery, then look, and compare it with what the owner asked for.',
+            });
           return say({
             ...summary(state),
             files: state.files.map(([n]) => n),
@@ -658,6 +697,52 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
         },
       );
     },
+  );
+
+  server.registerTool(
+    'paint_models',
+    {
+      title: 'Paint and weather models',
+      description:
+        'Paint and weather the models that the owner sent from Build in Layout Yard with Ask AI: one model, a train or everything on the table. You set the same colors, stories and layers as the owner has there, so they can go on with every one of them. The change appears in front of the owner at once, and they decide whether to keep it. Read the guide topic "bench" first. What a change leaves out stays as it is. Later changes in the list go on top of earlier ones.',
+      inputSchema: z.strictObject({
+        about: z.string().min(1).max(140).describe('What this changes, in plain words for the owner, such as: Red paint that has faded, and rust along the lower edge'),
+        project,
+        base,
+        changes: z
+          .array(
+            z.strictObject({
+              ids: z.array(z.string().max(40)).min(1).max(benchLimits.things).describe('Ids from get_status, or ["all"]'),
+              paints: z
+                .array(z.strictObject({ part: z.string().max(24), color: color.optional(), sheen: z.enum([...sheenNames, 'Auto']).optional() }))
+                .max(8)
+                .optional(),
+              story: z.string().max(24).optional().describe('One of the stories for this kind of model, or Clean for no weathering at all'),
+              age: z.number().int().min(1).max(100).optional().describe('How far the story has gone: 20 is a season, 55 some years, 90 a wreck'),
+              layers: z
+                .record(z.string().max(24), z.number().int().min(0).max(100))
+                .optional()
+                .describe('Layers on top of the story, such as {"Rust": 70}. 0 takes a layer away.'),
+              number: z.string().max(12).optional().describe('Running number, for vehicles that have a number plate'),
+              stains: z.boolean().optional().describe('The same weathering with other stains'),
+            }),
+          )
+          .min(1)
+          .max(benchLimits.wishes),
+      }),
+      annotations: change,
+    },
+    async ({ project: value, base: from, about, changes }) =>
+      using(
+        value,
+        ({ room, key }) => room.paint(key, JSON.parse(JSON.stringify(changes)) as Wish[], about, appName(`${server.server.getClientVersion()?.name} ${agent}`), from),
+        (state) =>
+          say({
+            revision: state.draft.revision,
+            app: state.app,
+            next: 'Look at the result with look and compare it with what the owner asked for. Then tell them in a sentence or two what you did, and that they can keep it in Layout Yard or ask for more here.',
+          }),
+      ),
   );
 
   server.registerTool(
@@ -731,7 +816,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
         from: place3.optional(),
         look: place3.optional(),
         angle: z.number().min(10).max(90).optional(),
-        model: z.string().max(48).optional().describe('A model file name, such as pagoda'),
+        model: z.string().max(48).optional().describe('A model file name, such as pagoda. For models that the owner sent from Build, an id from get_status. Without model and view you see what the owner has in front of them.'),
         evening: z.boolean().optional(),
         train: z
           .string()
@@ -760,7 +845,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
     {
       title: 'See where the layout stands',
       description:
-        "Where the layout stands: the owner's answers, the track version and whether they agreed to it, the scenery files and whether their page is open. With detail it also returns the design, the track path for scenery, the settings or one scenery file with its earlier versions. It gives you the owner's link again, too.",
+        "Where the layout stands, or the models that the owner sent from Build with Ask AI. Start with this when a request brings a project value. For a layout: the owner's answers, the track version and whether they agreed to it, the scenery files and whether their page is open. With detail it also returns the design, the track path for scenery, the settings or one scenery file with its earlier versions. It gives you the owner's link again, too.",
       inputSchema: earlier(
         z.strictObject({
           project,
@@ -770,12 +855,34 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
       ),
       annotations: read,
     },
-    async ({ project: value, detail }) =>
-      using(
-        value,
+    async ({ project: value, detail }) => {
+      // The first call after Ask AI. The code turns into the value for all other calls.
+      const [, id, code] = onceCode.exec(value.trim()) ?? [];
+      let lasting: string | undefined;
+      if (id) {
+        if (!(await env.CALLS.limit({ key: id + address })).success) return fail('Too many calls in one minute. Wait a moment, then go on.');
+        const claim = await (rooms.Room.getByName(id) as unknown as Calls).claim(await digest(code), appName(`${server.server.getClientVersion()?.name} ${agent}`));
+        if ('refused' in claim) return fail(claim.refused);
+        lasting = id + '.' + (await digest(claim.salt + code));
+      }
+      return using(
+        lasting ?? value,
         ({ room, key }) => room.read(key),
         async (state, { room, key, link }) => {
           const { draft, files, asked } = state;
+          if (draft.bench) {
+            const file = detail && fileName.test(detail) ? await room.file(key, detail) : undefined;
+            return say({
+              ...(lasting ? { project: lasting, keep: 'Use this project value for all further calls, and don’t show it to anyone. The one from the request no longer works.' } : {}),
+              ...brief(draft.bench, draft.revision),
+              revision: draft.revision,
+              app: state.app,
+              files: files.map(([n]) => n),
+              ...(draft.checked ? { lastCheck: { ...draft.checked, current: draft.checked.revision === draft.revision } } : {}),
+              ...(file ? { [detail!]: 'refused' in file ? file.refused : (file.text ?? 'There is no such file.'), ...('earlier' in file && file.earlier.length ? { earlierRevisions: file.earlier } : {}) } : {}),
+              ...(lasting ? { next: nextFor(draft.bench) } : {}),
+            });
+          }
           const track = draft.track;
           const more: Record<string, unknown> = {};
           if (detail === 'design') more.design = track?.design;
@@ -801,7 +908,8 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
             ...more,
           });
         },
-      ),
+      );
+    },
   );
 
   server.registerTool(

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { offset, type Frame } from '../railway/line.ts';
 import { random, texture, TAU, Surface } from '../render/kit.ts';
+import { tagged } from '../render/season-kinds.ts';
 import { height } from './fields.ts';
 
 // Paint the cross-grain on the visible face of the sleepers.
@@ -27,13 +28,13 @@ export function sleeperWood() {
     c.fillStyle = edge;
     c.fillRect(0, 0, 96, 512);
   });
-  return new T.MeshStandardMaterial({
+  return tagged(new T.MeshStandardMaterial({
     map: wood,
     bumpMap: wood,
     bumpScale: 0.146,
     roughness: 0.827,
     vertexColors: true,
-  });
+  }), 'track');
 }
 
 // Each angular chip keeps all eight faces, but shares its six corners.
@@ -56,7 +57,7 @@ function chip() {
   return shape.data();
 }
 const fragment = chip(),
-  crushedStone = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  crushedStone = tagged(new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 'track');
 const colours = [
   0x786656, 0x897562, 0xac9f87, 0x847361, 0x998775, 0x5d554d, 0xc0ad8e, 0x7d7268, 0x5e493a, 0x574b3e,
 ];

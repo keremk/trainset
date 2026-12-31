@@ -184,15 +184,27 @@ export function soil({ grain = 1, relief = 1, rough = 0.95, rock = 0x8f8474, sno
       }
       ${
         snowy
-          ? `float tone=snowTone();
+          ? `float lying=soilSnow;
+      #ifdef SEASON
+        // The turf below the snow of the author was never meant to be seen.
+        lying*=1.-sea.w;
+        vec3 meadow=mix(vec3(.115,.13,.036),vec3(.23,.205,.085),kFbm(kPos.xz*.085+5.))*(.45+.8*field+.35*(chips.g-.5));
+        meadow=mix(meadow,vec3(.15,.098,.052)*(.5+field),smoothstep(.56,.72,kFbm(kPos.xz*.19+40.)));
+        diffuseColor.rgb=mix(diffuseColor.rgb,meadow,sea.w*.86*smoothstep(.62,.86,kUp.y));
+      #endif
+      float tone=snowTone();
       vec3 white=mix(vec3(.525,.633,.788),vec3(.77,.862,.974),clamp(.52+tone*.64,0.,1.))*(1.+.12*(chips.r-.5));
-      soilDeep=smoothstep(.537,.842,kUp.y+.369*tone+.048*sin(kPos.z*1.1)+(soilSnow-1.)*.62);
-      diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.34*soilSnow),white,soilDeep);`
+      soilDeep=smoothstep(.537,.842,kUp.y+.369*tone+.048*sin(kPos.z*1.1)+(soilSnow-1.)*.62)*step(.01,lying)*smoothstep(0.,1.,lying/soilSnow);
+      diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.34*lying),white,soilDeep);`
           : ''
       }`,
     normal: 'normal=kBump(normal,soilHigh*soilRelief*(.25+.75*kSeen(.3))*(1.-.88*soilDeep),1.);',
     // Snow is so bright that the light of the sky would flatten it. Leave its shade deep and blue.
-    ...(snowy ? { light: 'reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.39,.5,.624),min(1.,soilSnow*1.3));' } : {}),
+    ...(snowy ? { light: `float cold=min(1.,soilSnow*1.3);
+#ifdef SEASON
+  cold*=1.-sea.w;
+#endif
+reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.39,.5,.624),cold);` } : {}),
   });
 }
 

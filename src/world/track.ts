@@ -10,6 +10,7 @@ import {
   siding,
   type Frame,
 } from '../railway/line.ts';
+import { tagged } from '../render/season-kinds.ts';
 import { pebbles } from './materials.ts';
 import { ballast, sleeperWood } from './ballast.ts';
 
@@ -30,6 +31,7 @@ export function rails(scene: T.Scene) {
     metalness: 0.31,
     vertexColors: true,
   });
+  for (const m of [bed, metalTop, rust]) tagged(m, 'track');
   const b = new Batch();
   const rnd = random(941);
   const tie = new Batch();

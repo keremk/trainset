@@ -1,4 +1,5 @@
 // The guide that design tools read. The same files are part of the skill.
+import bench from '../plugin/skills/layout-yard/references/bench.md?raw';
 import colours from '../plugin/skills/layout-yard/references/colours.md?raw';
 import kit from '../plugin/skills/layout-yard/references/kit.md?raw';
 import look from '../plugin/skills/layout-yard/references/look.md?raw';
@@ -13,6 +14,7 @@ import { dimensions } from '../src/world/plots.ts';
 // Some apps show a model only the first 512 characters. They have to stand on their own.
 export const instructions = `Layout Yard turns a sketch or a wish into a model railway: real Märklin H0 C Track with a parts list, then a full 3D landscape. Work in this order: open_project, give the owner its link, ask_owner and end your turn, read_guide "track", try_track, propose_track, update_project, ask whether they like it. A yes in the conversation is all you need: start_scenery, read_guide "scenery", "kit" and "motion", write_scenery, check_scenery, look, and improve until it is as detailed as a museum layout.
 
+If a request brings a project value that starts with "bench-", the owner sent models from Build with Ask AI: call get_status with it, then read_guide "bench". None of the steps above apply.
 Never list rails or prices yourself. You draw the outline of the track in millimetres. The app chooses pieces, slopes and prices, and reports what doesn't fit. Compare every returned picture with what the owner drew or asked for before you show it.
 Pictures and scenery checks come from the owner's open browser page, so ask them to keep it open.
 Choose a built-in ambience with update_project. For custom sound effects, read_guide "sounds". Codex with Sound can generate recordings. If generation is unavailable, including in Claude, mention that when relevant and keep building with the built-in sounds.
@@ -53,7 +55,8 @@ export const topics = {
   kit: 'every function that scenery code can use',
   motion: 'what moves, notices the train, smokes, falls or walks, with examples',
   look: 'how to judge pictures and fix what is wrong',
+  bench: 'painting, weathering and rebuilding models that the owner sent from Build with Ask AI',
 } as const;
 const soundGuide = sounds + '\n## scripts/attach-sound.mjs\n\n```js\n' + attach + '\n```\n';
 export const guide = (topic: string) =>
-  ({ track, colours, models: models(), scenery, kit, motion, look, sounds: soundGuide })[topic as keyof typeof topics] ?? track;
+  ({ bench, track, colours, models: models(), scenery, kit, motion, look, sounds: soundGuide })[topic as keyof typeof topics] ?? track;

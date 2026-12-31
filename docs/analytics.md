@@ -49,8 +49,11 @@ Only after a Yes. Each one also carries the `section` and `layout` of its page.
 | `design_opened` | Design with AI opens | |
 | `connect_opened` | The steps to connect an AI app are shown | `app` |
 | `design_sent` | A request is opened in an AI app | `app` |
+| `ask_opened` | Ask AI opens in Build | `what`: `model`, `train` or `table` |
+| `ask_sent` | A request from Ask AI is opened in an AI app | `app`, `what` |
+| `ask_settled` | The owner decides about the changes | `as`, for example `kept` or `discarded` |
 | `layout_file` | A layout is imported (`opened`) or exported (`downloaded`) | `action` |
-| `layout_edited` | A change to the train or scenery is applied | `what`, the type of the edit |
+| `layout_edited` | A change to the trains, the scenery or the season is applied | `what`, the type of the edit |
 | `sound_turned_on` | The sound is turned on | |
 | `parts_list_used` | The parts list is copied or printed | `how` |
 | `link_opened` | An outside link is followed | `domain` |

@@ -2,6 +2,7 @@
 // the same tools for one building, person or vehicle that stands at 0, 0, 0.
 import * as T from 'three';
 import { Batch, PI, TAU, clamp, lettering, random, smooth, texture, type V } from '../render/kit.ts';
+import { seasonKinds, tagged, type SeasonKind } from '../render/season-kinds.ts';
 import { granules, masonry, pebbles, timber } from '../world/materials.ts';
 import { person } from '../world/figures.ts';
 import type { Figure } from '../railway/figures.ts';
@@ -237,9 +238,13 @@ export class Kit {
     return this.add(mesh, name);
   }
   // A surface of your own. "dress" has GLSL for its color, roughness, relief and glow.
-  material(look: T.MeshStandardMaterialParameters & { dress?: Dress } = {}) {
-    const { dress: parts, ...rest } = look;
+  // "season" says how it goes through the year: "melts" for snow and what stands only with it, or
+  // "land", "water", "track", "plant", "blossom" and "flowers"
+  material(look: T.MeshStandardMaterialParameters & { dress?: Dress; season?: SeasonKind } = {}) {
+    const { dress: parts, season, ...rest } = look;
+    if (season !== undefined && !seasonKinds.includes(season)) throw Error('season must be one of: ' + seasonKinds.join(', ') + '.');
     const m = new T.MeshStandardMaterial({ roughness: 0.85, vertexColors: rest.color === undefined, ...rest });
+    if (season) tagged(m, season);
     return parts ? dress(m, parts) : m;
   }
   // Something that shines: by day and in the evening, from 0 to about 4
@@ -675,7 +680,7 @@ export class LandscapeKit extends Kit {
   rocks(spots: Spot[], color: Paint = 0x8b857a) {
     const skin = dress(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, flatShading: true }), {
       uniforms: { rockSnow: this.winter ? 1 : 0 },
-      color: 'diffuseColor.rgb*=.62+.5*kFbm(kPos.xz*1.3+kPos.y)+.25*(kNoise(kPos.zy*7.)-.5)*kSeen(.14); diffuseColor.rgb*=.8+.24*kUp.y; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.83,.94),rockSnow*smoothstep(.12,.5,kUp.y+.3*(kNoise(kPos.xz*3.)-.5)));',
+      color: 'float lying=1.;\n#ifdef SEASON\nlying-=sea.w;\n#endif\ndiffuseColor.rgb*=.62+.5*kFbm(kPos.xz*1.3+kPos.y)+.25*(kNoise(kPos.zy*7.)-.5)*kSeen(.14); diffuseColor.rgb*=.8+.24*kUp.y; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.83,.94),rockSnow*lying*smoothstep(.12,.5,kUp.y+.3*(kNoise(kPos.xz*3.)-.5)));',
       normal: 'normal=kBump(normal,kNoise(kPos.xy*5.+kPos.z*3.)*.05*kSeen(.2),1.);',
     });
     const r = random(77);

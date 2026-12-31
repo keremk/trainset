@@ -372,15 +372,22 @@ export const builtIn: ReadonlySet<string> = new Set(modelIds);
 // Models that come as files, written with the building kit. Their shapes are built when a page needs
 // them (src/catalog/bodies.ts), but every page knows from the start what there is.
 export const listed = new Map<string, Listed>();
-export function enlist(id: string, facts: Facts, about?: string) {
+// A model that is still being made can be shown, but no list has it before the owner keeps it.
+export function enlist(id: string, facts: Facts, about?: string, unfinished = false) {
   const model = describe(id.slice(id.indexOf('/') + 1), facts, about),
-    known = listed.has(id);
+    known = modelIds.includes(id as ModelId);
   listed.set(id, model);
   Object.assign(catalog, { [id]: model.entry });
-  if (known) return id as ModelId;
+  if (known || unfinished) return id as ModelId;
   modelIds.push(id as ModelId);
   if (facts.kind === 'building') buildingModels.push(id as SceneryId);
   if (facts.kind === 'person') peopleModels.push(id as SceneryId);
   return id as ModelId;
+}
+export function delist(id: string) {
+  for (const list of [modelIds, buildingModels, peopleModels] as string[][]) {
+    const at = list.indexOf(id);
+    if (at >= 0) list.splice(at, 1);
+  }
 }
 for (const [id, facts] of Object.entries(models)) enlist(id, facts);

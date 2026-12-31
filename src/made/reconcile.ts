@@ -118,7 +118,7 @@ export function merge(
   );
   // On another track there may be less room. The train that came last goes first.
   for (;; trains.pop()) {
-    const layout: Layout = { version: 3, trains, scenery };
+    const layout: Layout = { version: 3, trains, scenery, ...(saved.season ? { season: saved.season } : {}) };
     try {
       checkedSave({ ...layout, scenery: base.scenery }, base, rules);
       return layout;

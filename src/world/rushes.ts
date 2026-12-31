@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { Surface, random, TAU } from '../render/kit.ts';
+import { tagged } from '../render/season-kinds.ts';
 import { channel, noise, riverWidth, riverY } from './fields.ts';
 import { radius } from '../railway/line.ts';
 import type { Ground } from './habitat.ts';
@@ -41,7 +42,7 @@ export function rushes(scene: T.Scene, ground: Ground) {
     for (const g of [0.18, 0.27, 0.87, 1.14, 1.66]) b.tints.push(g * f, g * f, g * f);
     b.indexes.push(k, k + 1, k + 3, k, k + 3, k + 2, k + 2, k + 3, k + 4);
   }
-  const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+  const mat = tagged(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), 'plant');
   mat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <normal_fragment_begin>',

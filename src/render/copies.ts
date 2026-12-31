@@ -6,7 +6,7 @@ import * as T from 'three';
 import type { Part } from '../railway/finish.ts';
 import { swept, type Rig } from '../motion/rig.ts';
 import type { Motion } from '../motion/motions.ts';
-import { mask, paintRow, weathering } from '../vehicles/appearance.ts';
+import { mask, paintRow, weathering, type WearValues } from '../vehicles/appearance.ts';
 
 const solid = new T.MeshBasicMaterial({ visible: false, side: T.DoubleSide }),
   // The pointer looks through glass and through the letters on a sign.
@@ -126,10 +126,11 @@ export class Piece {
     this.version++;
   }
   // Its own colors, sheen and weather. "active" has a bit for every part with another color or sheen.
-  paint(palette: readonly T.Vector4[], wear: T.Vector3, active: number, parts: Part[], person: boolean) {
+  paint(palette: readonly T.Vector4[], wear: WearValues, active: number, parts: Part[], person: boolean) {
     this.home.write(this.row, palette, wear);
-    if (active || wear.x)
-      for (const kind of this.kinds) if (!kind.painted) this.home.prime(kind, active, !!wear.x, parts, person);
+    const worn = wear.kind.x > 0;
+    if (active || worn)
+      for (const kind of this.kinds) if (!kind.painted) this.home.prime(kind, active, worn, parts, person);
   }
 }
 const ball = new T.Sphere(),
@@ -232,11 +233,12 @@ export class Copies {
     mesh.material = this.skin(kind, { slots: !!slots, person });
     kind.painted = true;
   }
-  write(row: number, palette?: readonly T.Vector4[], wear?: T.Vector3) {
+  write(row: number, palette?: readonly T.Vector4[], wear?: WearValues) {
     const at = row * paintRow * 4;
     this.data.fill(-1, at, at + 16);
+    this.data.fill(0, at + 16, at + paintRow * 4);
     palette?.forEach((v, i) => v.toArray(this.data, at + i * 4));
-    this.data.set(wear ? [wear.x, wear.y, wear.z, 0] : [0, 0, 0, 0], at + 16);
+    if (wear) [wear.kind, ...wear.layers].forEach((v, i) => v.toArray(this.data, at + 16 + i * 4));
     this.paints.value!.needsUpdate = true;
   }
   private reserve() {

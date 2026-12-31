@@ -5,7 +5,7 @@ import { sceneOf, tableTop } from '../project/draft.ts';
 import type { Vec } from '../project/format.ts';
 import type { Look } from '../project/messages.ts';
 import { catalog, isVehicle, type ModelId } from '../railway/catalog.ts';
-import { original } from '../railway/layout.ts';
+import { original, type Item } from '../railway/layout.ts';
 import type { OpenProject } from '../railway/projects.ts';
 import type { Frame } from '../railway/line.ts';
 import { time } from '../motion/air.ts';
@@ -15,6 +15,7 @@ import { Life } from '../motion/life.ts';
 import { travel, type Motion } from '../motion/motions.ts';
 import { modelBounds, studioLight } from '../render/portraits.ts';
 import type { Navigation } from '../render/navigation.ts';
+import { indoors } from '../render/season-kinds.ts';
 import { displayTrack } from '../render/studio.ts';
 import type { ModelLibrary } from '../vehicles/library.ts';
 import { sleeperWood } from '../world/ballast.ts';
@@ -29,6 +30,8 @@ export interface Stage {
   nav: Navigation;
   library: ModelLibrary;
   // With "film", several moments while the trains run
+  // Draws the table as it is in its season
+  season: <R>(draw: () => R) => R;
   photograph: (w: number, h: number, evening: boolean, aim: () => void, sharp: boolean, at?: number, film?: Film) => HTMLCanvasElement[];
   frames: () => Frame[];
   distance: () => number;
@@ -51,11 +54,12 @@ const filmOf = ({ moments, seconds }: Look): Film | undefined => {
   if (!(n >= 2 && n <= 6) || !(s >= 0.1 && s <= 10)) throw Error('A film has 2 to 6 moments, 0.1 to 10 seconds apart.');
   return { moments: n, seconds: s };
 };
-export function look(stage: Stage, project: OpenProject, wish: Look): Shown {
+// "shown" is a model as the owner has painted it, instead of a plain one.
+export function look(stage: Stage, project: OpenProject, wish: Look, shown?: Item): Shown {
   const film = filmOf(wish),
     w = Math.round(Math.min(1600, Math.max(320, wish.width ?? (film ? 800 : 1280)))),
     h = Math.round(Math.min(1200, Math.max(240, wish.height ?? (film ? 500 : 800))));
-  if (wish.model !== undefined) return model(stage, wish, wish.model, w, h, film);
+  if (shown || wish.model !== undefined) return model(stage, wish, wish.model ?? '', w, h, film, shown);
   const { nav } = stage,
     { camera, controls } = nav;
   const places = project.scene.kind === 'made' ? project.scene.places : [];
@@ -236,10 +240,10 @@ function label(canvas: HTMLCanvasElement) {
 
 // ---- One model alone, from the front and from behind, beside a person for scale
 let table: { scene: T.Scene; floor: T.Mesh; key: T.DirectionalLight } | undefined;
-function model({ renderer, scene, library, drifts }: Stage, wish: Look, name: string, w: number, h: number, film?: Film): Shown {
+function model({ renderer, scene, library, drifts }: Stage, wish: Look, name: string, w: number, h: number, film?: Film, shown?: Item): Shown {
   const own = good(wish.from) && good(wish.look) ? { from: wish.from, look: wish.look } : undefined;
   if (!own && (wish.from || wish.look)) throw Error('Give both from and look, each as [x, y, z] in the model’s own metres.');
-  const id = (Object.hasOwn(catalog, 'made/' + name) ? 'made/' + name : name) as ModelId;
+  const id = shown?.model ?? ((Object.hasOwn(catalog, 'made/' + name) ? 'made/' + name : name) as ModelId);
   if (!Object.hasOwn(catalog, id) || !isReady(id)) {
     const known = Object.keys(catalog).filter((key) => key.startsWith('made/'));
     throw Error('There is no model "' + String(name).slice(0, 40) + '". ' + (known.length ? 'Yours: ' + known.map((k) => k.slice(5)).join(', ') : 'You have written none yet.'));
@@ -261,7 +265,7 @@ function model({ renderer, scene, library, drifts }: Stage, wish: Look, name: st
     table = { scene: s, floor, key };
   }
   const { scene: studio, floor, key } = table;
-  const { root, finish } = library.display(original(id));
+  const { root, finish } = library.display(shown ?? original(id));
   const bounds = modelBounds(root),
     size = bounds.getSize(new T.Vector3()),
     center = bounds.getCenter(new T.Vector3()),
@@ -328,6 +332,7 @@ function model({ renderer, scene, library, drifts }: Stage, wish: Look, name: st
       camera.updateProjectionMatrix();
       renderer.shadowMap.needsUpdate = true;
       renderer.setRenderTarget(null);
+      indoors();
       renderer.render(studio, camera);
       const picture = document.createElement('canvas');
       picture.width = w;
@@ -384,6 +389,7 @@ function model({ renderer, scene, library, drifts }: Stage, wish: Look, name: st
     camera.updateProjectionMatrix();
     renderer.shadowMap.needsUpdate = true;
     renderer.setRenderTarget(null);
+    indoors();
     renderer.render(studio, camera);
     c.drawImage(renderer.domElement, vehicle ? 0 : i * across, vehicle ? i * tall : 0, across, tall);
   }

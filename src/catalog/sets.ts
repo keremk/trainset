@@ -7,10 +7,15 @@ const bernina: ReadonlySet<string> = new Set([...Object.keys(swiss), 'chalet', '
 // The models that an AI app writes for the layout it is working on. The page knows no more about them.
 export const drafted = 'made';
 
+// Models that the owner made with an AI app from the paint bench. Each version has a set of its own,
+// "shop-" and its name, so a copy on a table always finds the shape that it had.
+export const fromShop = (id: string) => id.startsWith('shop-');
+// Where the files of a model are
+export const homeOf = (model: string) => (fromShop(model) ? model.slice(0, model.indexOf('/')) : setOf(model));
 export function setOf(model: string) {
   const at = model.indexOf('/');
-  // What the owner painted belongs to no layout.
-  if (model.startsWith('variant-')) return mine;
+  // What the owner painted or made on the bench belongs to no layout.
+  if (model.startsWith('variant-') || fromShop(model)) return mine;
   return at > 0 ? model.slice(0, at) : bernina.has(model) ? 'bernina' : 'falkenried';
 }
 

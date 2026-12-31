@@ -1,12 +1,14 @@
 import * as T from 'three';
 import { Surface, random, TAU, texture, type V } from '../render/kit.ts';
 import { time, wind } from '../motion/air.ts';
+import { leafKinds } from '../render/season-kinds.ts';
 import vertex from '../shaders/foliage.vert.glsl?raw';
 import fragment from '../shaders/foliage.frag.glsl?raw';
 
+// "kind" says what the seasons do to them.
 // The sun still sees the cutout mask for shadows. In the colour pass
 // coverage goes to the existing MSAA samples and never into exhaust alpha.
-export function leafSurface(map: T.Texture) {
+export function leafSurface(map: T.Texture, kind: number = leafKinds.broad) {
   map.wrapS = map.wrapT = T.ClampToEdgeWrapping;
   map.anisotropy = 1;
   map.colorSpace = T.NoColorSpace;
@@ -26,9 +28,11 @@ export function leafSurface(map: T.Texture) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.kTime = time;
     shader.uniforms.kWind = wind;
+    shader.uniforms.leafKind = { value: kind };
     shader.vertexShader = vertex;
     shader.fragmentShader = fragment;
   };
+  mat.userData.leaf = kind;
   return mat;
 }
 

@@ -33,6 +33,8 @@ The typeface is [Archivo](https://github.com/Omnibus-Type/Archivo), in its wider
 
 The track board in the corner is one SVG in [board.ts](../src/interface/board.ts), used by Run and Play. Points, signals and trains on it are buttons that also work with the keyboard. Below 1180 px of width or 540 px of height it opens from a button instead. The signs over the scene in Play are HTML that follows the camera. They hide where a hill or the edge of the window is in the way, and signals give way to train names where there is no room.
 
+The season is a menu in the bar of Build, with an icon that shows the current one. Its names and icons are in [season.ts](../src/railway/season.ts).
+
 The railway has single-key shortcuts. An open menu, list or dialog keeps the keyboard to itself, and so does a focused slider for its arrow keys. Use `keyboardTaken` and `movesSlider` when adding a shortcut.
 
 Run starts muted. The speaker button and **M** enable sound. The next button and **T** play the lead engine's whistle or horn while the train runs. The **?** dialog holds the Trains and Scenery volume sliders. Their levels persist across layouts. Verify the buttons against each layout color and at phone widths with `pnpm check:sound --shots`.

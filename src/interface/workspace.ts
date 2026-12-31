@@ -1,6 +1,8 @@
 import { brand } from './layouts.ts';
 import { activeProject } from '../railway/projects.ts';
 import { modal, modalHead, picker, slider } from './controls.ts';
+import { reachable } from '../ai/apps.ts';
+import { seasonNames, seasons } from '../railway/season.ts';
 import { icon, type Icon } from './icons.ts';
 import { privacyLinks } from '../analytics/analytics.ts';
 
@@ -17,6 +19,18 @@ export const button = (id: string, image: Icon, label: string, word = '') =>
   (word ? '<span>' + word + '</span>' : '') +
   '</button>';
 
+// In the offline file the buttons stay out of sight.
+const ask = (id: string, what: string) =>
+  button(id, 'spark', 'Let Claude, ChatGPT or Codex change ' + what, 'Ask AI').replace('<button', reachable ? '<button' : '<button hidden');
+
+const seasonMenu = () =>
+  `<ui-menu-trigger for="season-menu">${button('season', 'tree', 'Season of the table')}</ui-menu-trigger>
+        <ui-menu id="season-menu"><ui-menu-content class="pop season-menu" align="end" side-offset="8">
+          <ui-menu-radio-group>${seasonNames
+            .map((name) => `<ui-menu-radio-item value="${name}">${icon(seasons[name].icon)}<span>${seasons[name].name}<small>${seasons[name].about}</small></span></ui-menu-radio-item>`)
+            .join('')}</ui-menu-radio-group>
+        </ui-menu-content></ui-menu>`;
+
 export function workspace() {
   const root = document.createElement('div');
   root.id = 'workshop';
@@ -32,6 +46,8 @@ export function workspace() {
       <div class="bar-tools">
         <button class="track-view" data-track title="Preview the track without scenery">Track plan</button>
         <button id="open-catalog" class="word" title="Every model there is">Catalog</button>
+        ${ask('ask-table', 'the models on the table')}
+        ${seasonMenu()}
         ${button('build-light', 'sun', 'Switch to dusk')}${button('undo', 'undo', 'Undo')}${button('redo', 'redo', 'Redo')}${button('build-help', 'help', 'Builder controls')}
       </div>
     </div>
@@ -67,6 +83,7 @@ export function workspace() {
           <p id="reference"></p>
           <div class="inspect-tabs" role="group" aria-label="Model information">
             <button id="finish-tab" aria-pressed="true">Finish</button><button id="details-tab" aria-pressed="false">Details</button>
+            ${ask('ask-model', 'this model')}
           </div>
           <div id="finish-pane">
             <div class="control part-control">
@@ -84,8 +101,16 @@ export function workspace() {
               <span id="sheen-heading">Sheen</span><div id="sheens" class="segments" role="group" aria-labelledby="sheen-heading"></div>
             </div>
             <div class="control wear">
-              <div class="finish-heading"><span>Weathering</span><output id="wear-amount"></output></div>
-              <div class="wear-line">${picker('patina', 'Weathering effect')}${slider('weather', 'Weathering', 0, 100)}</div>
+              <div class="finish-heading"><span id="wear-heading">Weathering</span>
+                <button id="new-stains" title="The same story with other stains">${icon('replay')}New stains</button>
+              </div>
+              <div id="stories" role="group" aria-labelledby="wear-heading"></div>
+              <p id="story-about"></p>
+              <div class="wear-line"><span>Age</span>${slider('age', 'Age', 0, 100)}<output id="age-amount"></output></div>
+              <div id="layers" role="group" aria-label="Layers of weathering"></div>
+              <div id="layer-control" class="wear-line" hidden><span id="layer-name"></span>${slider('layer-amount', 'How much of this layer', 1, 100)}<button id="layer-off">Remove</button></div>
+              <div id="reach-control"><span>Weather</span>${picker('reach', 'What gets this weathering')}</div>
+              <p id="reach-note" hidden>Each gets its own stains and a slightly different age. Paint and numbers stay as they are.</p>
             </div>
             <label id="number-control" class="control">Number
               <input id="model-number" class="field-text" type="text" maxlength="12" spellcheck="false" autocomplete="off">
@@ -162,9 +187,11 @@ export function workspace() {
         <div><dt>Change the order</dt><dd>Drag it within the train</dd></div>
         <div><dt>Another train</dt><dd><b>New train</b>, then click the lit track</dd></div>
       </dl>
+      ${reachable ? `<h3>Ask AI</h3><p><b>Ask AI</b> on a model, a train or in the bar opens Claude, ChatGPT or Codex next to this window. Say there what should change. It appears here, and you decide what stays.</p>` : ''}
       <h3>Everything else</h3>
       <dl>
         <div><dt>Find a model</dt><dd>/</dd></div>
+        <div><dt>Season</dt><dd><b>Season</b> in the bar, for the whole table: dry, autumn, snow or just rained</dd></div>
         <div><dt>Undo / redo</dt><dd>⌘ or Ctrl + Z<br>Add Shift to redo</dd></div>
         <div><dt>Build / Run</dt><dd>B</dd></div>
       </dl>

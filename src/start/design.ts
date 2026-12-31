@@ -1,56 +1,10 @@
 // Start a layout with an AI app: say what to build, then carry on in the app with that request
 // filled in. An app that isn't connected yet is connected on the way, once.
-//
-// Links that fill in a request, checked in December 2026:
-// claude.ai/code https://code.claude.com/docs/en/web-quickstart#pre-fill-sessions and, for its phone
-// app, https://code.claude.com/docs/en/mobile#start-a-session-from-a-link
-// claude-cli:// https://code.claude.com/docs/en/deep-links
-// codex:// https://learn.chatgpt.com/docs/reference/commands#deep-links
-// ChatGPT documents no such link for the web. It fills the box and waits for the owner to send it.
-// In case that changes, the last step can copy the request.
 import { modal, modalHead, type UiDialogElement } from '../interface/controls.ts';
-import { icon } from '../interface/icons.ts';
+import { aiApps as apps, online } from '../ai/apps.ts';
 import { connectedApps, rememberApp, type App } from '../project/connected.ts';
 import { track } from '../analytics/analytics.ts';
 
-const address = 'https://layoutyard.com/mcp';
-const copy = (text: string) =>
-  `<span class="copy"><code>${text}</code><button type="button" data-copy="${text}" title="Copy" aria-label="Copy ${text}">${icon('copy')}</button></span>`;
-
-const apps: { id: App; name: string; open: string; first?: string; connect: string }[] = [
-  {
-    // A landscape is code, so Claude builds it in a cloud session of Claude Code. The connector
-    // belongs to the Claude account and works there, too.
-    id: 'claude',
-    name: 'Claude Code',
-    open: 'https://claude.ai/code/new?q=',
-    first: 'Choose <b>No repository</b>.',
-    connect: `<p><a class="primary" target="_blank" rel="noopener" href="https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Layout%20Yard&connectorUrl=${encodeURIComponent(address)}">Add to Claude</a></p>
-      <p>Choose <b>Add</b> there, then come back.</p>`,
-  },
-  {
-    id: 'chatgpt',
-    name: 'ChatGPT',
-    open: 'https://chatgpt.com/?prompt=',
-    connect: `<ol><li>In <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener">ChatGPT Plugins</a>, press plus and choose <b>Add custom MCP server</b>.</li>
-      <li>Enter ${copy(address)}</li>
-      <li>Choose <b>Create as a plugin</b>, then install it.</li></ol>`,
-  },
-  {
-    id: 'claude-code',
-    name: 'Claude Code CLI',
-    open: 'claude-cli://open?q=',
-    // The link opens a session in the home folder, so every folder needs the server.
-    connect: `<p>Run this in a terminal:</p><p>${copy('claude mcp add --transport http --scope user layout-yard ' + address)}</p>`,
-  },
-  {
-    id: 'codex',
-    name: 'Codex',
-    open: 'codex://new?prompt=',
-    connect: `<p>Run this in a terminal:</p><p>${copy('codex mcp add layout-yard --url ' + address)}</p>
-      <p>Or in <b>Settings</b>, <b>MCP servers</b>, add a <b>Streamable HTTP</b> server:</p><p>${copy(address)}</p>`,
-  },
-];
 const ideas = [
   ['My drawing', 'Follow the drawing I’m attaching. '],
   ['Kyoto in spring', 'A Shinkansen line through Kyoto in spring.'],
@@ -116,7 +70,7 @@ function build(root: HTMLElement) {
     for (const a of every<HTMLAnchorElement>('[data-go]')) {
       a.textContent = 'Open in ' + app.name;
       // Another app takes its own kind of link. A new tab for it would stay empty.
-      a.target = app.open.startsWith('https:') ? '_blank' : '';
+      a.target = online(app) ? '_blank' : '';
       a.rel = 'noopener';
     }
     $('#connect-app').textContent = 'Connect ' + app.name;

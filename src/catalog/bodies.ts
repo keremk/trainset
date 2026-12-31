@@ -15,7 +15,7 @@ import { plainAxles } from '../vehicles/plain-axles.ts';
 import { trucks } from '../vehicles/swiss-gear.ts';
 import { village } from '../world/village.ts';
 import { filesOf } from './texts.ts';
-import { setOf } from './sets.ts';
+import { homeOf } from './sets.ts';
 
 export const live = { time, night, wind, trains };
 const bodies = new Map<string, Unpacked>();
@@ -131,8 +131,8 @@ function soon(id: string) {
     const ids = new Set<string>();
     const done = Promise.resolve().then(async () => {
       next = undefined;
-      const sets = new Set([...ids].map(setOf));
-      await Promise.all([...sets].map((set) => make(set, [...ids].filter((id) => setOf(id) === set))));
+      const sets = new Set([...ids].map(homeOf));
+      await Promise.all([...sets].map((set) => make(set, [...ids].filter((id) => homeOf(id) === set))));
       for (const id of ids) building.delete(id);
     });
     next = { ids, done };

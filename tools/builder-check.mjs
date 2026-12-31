@@ -8,7 +8,8 @@ import { catalog, isVehicle, listed, originalTrain } from '../src/railway/catalo
 import { catalogChoices } from '../src/railway/choices.ts';
 import { setOf } from '../src/catalog/sets.ts';
 import { projects } from '../src/railway/projects.ts';
-import { partsFor, treatments } from '../src/railway/finish.ts';
+import { partsFor } from '../src/railway/finish.ts';
+import { storiesFor } from '../src/railway/stories.ts';
 import { modelsName } from '../src/catalog/layout-models.ts';
 import { act, controls, cutout, inFront, onTable, pictured, savedLayout, savedPaint, say, swapEngine } from './controls.mjs';
 
@@ -213,29 +214,46 @@ async function checkModels() {
       expect(!before.equals(await photo()), id + ' has no visible number plate');
       await click('#undo');
     }
-    await ui().slide('#weather', 85);
+    await ui().slide('#age', 85);
     await settle();
     expect(!before.equals(await photo()), id + ' did not respond to weathering');
     await click('#undo');
     if (['house', 'tank', 'master'].includes(id)) {
       const looks = [];
-      for (const effect of treatments(model)) {
-        await ui().choose('#patina', effect);
-        await ui().slide('#weather', 24);
+      const story = (name) => p.locator('#stories').getByRole('button', { name, exact: true }).click();
+      for (const { name } of storiesFor(model)) {
+        await story(name);
+        await ui().slide('#age', 30);
         await settle();
         const low = await photo();
-        expect(!before.equals(low), id + ' ' + effect + ' low');
-        await ui().slide('#weather', 76);
+        expect(!before.equals(low), id + ' ' + name + ' young');
+        await ui().slide('#age', 90);
         await settle();
         const high = await photo();
-        expect(!low.equals(high), id + ' ' + effect + ' high');
-        expect(!looks.some((previous) => previous.equals(high)), effect + ' should be distinct');
+        expect(!low.equals(high), id + ' ' + name + ' old');
+        expect(!looks.some((previous) => previous.equals(high)), name + ' should be distinct');
         looks.push(high);
-        await ui().slide('#weather', 0);
+        if (looks.length === 1) {
+          await click('#new-stains');
+          await settle();
+          expect(!high.equals(await photo()), id + ' has the same stains again');
+          await click('#undo');
+          await click('#layers button:first-child');
+          await ui().slide('#layer-amount', 100);
+          await settle();
+          expect(!high.equals(await photo()), id + ' did not respond to one layer');
+          await click('#layer-off');
+          const left = await p.locator('#layers button:not(.more)').count();
+          await click('#layers .more');
+          await p.locator('#layers .extra').first().click();
+          assert.equal(await p.locator('#layers button:not(.more)').count(), left + 1);
+        }
+        await ui().slide('#age', 0);
+        await story('Clean');
         await settle();
-        expect(before.equals(await photo()), id + ' zero should be clean');
+        expect(before.equals(await photo()), id + ' clean should be clean');
       }
-      await click('#reset-finish');
+      assert.ok(await p.isDisabled('#reset-finish'), id + ' is as it was, so there is nothing to reset');
       await click('#finish-presets');
       await p.waitForFunction(() =>
         [...document.querySelectorAll('#preset-choices img')].every((i) => i.naturalWidth),
@@ -389,18 +407,18 @@ async function phones() {
 
 async function overlays() {
   await paint('tank');
-  await click('#patina button');
-  await p.waitForSelector('#patina ui-select-content[data-open]');
+  await click('#finish-presets');
+  await p.waitForSelector('#preset-dialog ui-dialog-content[data-open]');
   await p.keyboard.press('b');
   await p.keyboard.press('Escape');
-  await p.waitForSelector('#patina ui-select-content', { state: 'hidden' });
-  assert.ok(await p.isVisible('#model-view'), 'Escape closed the model along with the list');
-  await p.focus('#weather input');
+  await p.waitForSelector('#preset-dialog ui-dialog-content', { state: 'hidden' });
+  assert.ok(await p.isVisible('#model-view'), 'Escape closed the model along with the presets');
+  await p.focus('#age input');
   await p.keyboard.press('ArrowRight');
   await p.keyboard.press('PageUp');
-  const wear = Number(await ui().value('#weather'));
+  const wear = Number(await ui().value('#age'));
   assert.ok(wear > 1, 'The keyboard should move the slider');
-  assert.equal(await p.textContent('#wear-amount'), wear + '%');
+  assert.equal(await p.textContent('#age-amount'), String(wear));
   // An unsaved finish asks before leaving, for the start page and other layouts.
   for (const leave of [
     () => ui().fromMenu('#workshop .project-switch', 'Bernina Pass'),
@@ -412,7 +430,7 @@ async function overlays() {
     await click('#stay');
     await p.waitForSelector('#discard-dialog ui-dialog-content', { state: 'hidden' });
   }
-  assert.equal(await ui().value('#weather'), String(wear));
+  assert.equal(await ui().value('#age'), String(wear));
   while (await p.isEnabled('#undo')) await click('#undo');
   await click('#back-to-layout');
   await click('#build-help');
@@ -648,8 +666,8 @@ try {
   await click('#colors button:nth-child(2)');
   await click('[data-part="trim"]');
   await click('#sheens [value="Satin"]');
-  await ui().choose('#patina', 'Soot');
-  await ui().slide('#weather', 42);
+  await p.locator('#stories').getByRole('button', { name: 'Dirt road' }).click();
+  await ui().slide('#age', 42);
   await p.fill('#model-number', '42 001');
   await click('#back-to-layout');
   await click('#stay');
@@ -668,10 +686,10 @@ try {
   const edited = await state();
   const second = edited.trains[0].cars[4];
   assert.equal(second.number, '42 001');
-  assert.equal(second.weather, 42);
+  assert.equal(second.wear.age, 42);
   assert.equal(second.color, 0xe6d6ad);
   assert.equal(second.paints.trim.sheen, 'Satin');
-  assert.equal(second.patina, 'Soot');
+  assert.equal(second.wear.story, 'Dirt road');
   assert.equal(edited.trains[0].cars[1].paints, undefined);
   assert.equal(edited.trains[0].cars[1].number, '24 136');
   assert.equal(edited.trains[0].cars[1].color, catalog.tank.color);
@@ -683,7 +701,7 @@ try {
   await paint(dairy.id);
   assert.equal(await p.inputValue('#model-number'), '42 001');
   await click('[data-part="trim"]');
-  assert.equal(await ui().value('#patina'), 'Soot');
+  assert.equal(await p.locator('#stories [aria-pressed=true]').textContent(), 'Dirt road');
   assert.equal(await p.getAttribute('#sheens [aria-pressed=true]', 'value'), 'Satin');
   await click('#back-to-layout');
   await trains();
@@ -852,9 +870,9 @@ try {
   }
   await tap('#finish-presets');
   await tap('#preset-choices button:nth-child(2)');
-  assert.equal(await ui().value('#weather'), '32');
+  assert.equal(await ui().value('#age'), '45');
   await tap('#undo');
-  assert.equal(await ui().value('#weather'), '0');
+  assert.equal(await ui().value('#age'), '0');
   await p.locator('#other-models button').filter({ hasText: 'Shunter' }).tap();
   await tap('#apply-model');
   assert.equal((await models())[0], 'shunter');
@@ -882,6 +900,8 @@ try {
   await click('#back-to-layout');
   await pick('coach');
   assert.equal((await models()).length, 5);
+  // No AI app reaches a file on somebody's disk.
+  assert.equal(await p.getByText('Ask AI').filter({ visible: true }).count(), 0);
   assert.deepEqual(failures, []);
   console.log('Touch and standalone HTML passed. No failed requests or WebGL errors.');
 } catch (e) {

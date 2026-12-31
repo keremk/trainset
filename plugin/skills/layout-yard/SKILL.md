@@ -1,6 +1,6 @@
 ---
 name: layout-yard
-description: Design a complete model railway in Layout Yard from a drawing, photo or description. Turns a rough sketch into real Märklin H0 C Track with a parts list and prices, then builds the 3D landscape, buildings, people and trains. Use when someone wants a train layout, track plan, model railway, diorama or scenery, shares a sketch of a track, or asks about a Layout Yard project.
+description: Design a complete model railway in Layout Yard from a drawing, photo or description. Turns a rough sketch into real Märklin H0 C Track with a parts list and prices, then builds the 3D landscape, buildings, people and trains. Also paints, weathers and rebuilds single models that the owner sends from Layout Yard with Ask AI. Use when someone wants a train layout, track plan, model railway, diorama or scenery, shares a sketch of a track, or asks about a Layout Yard project.
 ---
 
 # Layout Yard
@@ -36,6 +36,11 @@ to fill in.
 
 From step 6 on the owner may be away for hours. Work through to the end without questions, and decide small things yourself. Mention them
 at the end.
+
+## Models from Build
+
+A request with a project value that starts with `bench-` comes from **Ask AI** in Build. None of the steps above apply. Call `get_status` with
+that value, read [bench](references/bench.md), and change the models with `paint_models` and `write_scenery`.
 
 `read_guide` returns the same guides, and also `models`: the vehicles, buildings and people that the app already has.
 

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { contains, type Plot } from './plots.ts';
 import { Batch, Surface, TAU, random, texture, type V } from '../render/kit.ts';
+import { leafKinds } from '../render/season-kinds.ts';
 import { cell, type Ground, type Plant } from './habitat.ts';
 import { card, leafSurface, sprig } from './leaves.ts';
 import { meadow } from './meadow.ts';
@@ -186,8 +187,11 @@ export function plantGroves(
     matrices: Float32Array;
     hidden: Set<number>;
   }[] = [];
-  const fir = leafSurface(sprig(true, winter)),
-    oak = winter ? fir : leafSurface(sprig(false));
+  const fir = leafSurface(sprig(true, winter), winter ? leafKinds.frosted : leafKinds.needles),
+    twigs = winter ? undefined : sprig(false),
+    oak = twigs ? leafSurface(twigs) : fir,
+    // A shrub has no trunk to show in winter, so it keeps its twigs.
+    shrubs = twigs ? leafSurface(twigs, leafKinds.shrub) : fir;
   const bark = roughBark();
   const obj = new T.Object3D(),
     tint = new T.Color();
@@ -207,7 +211,7 @@ export function plantGroves(
       groups.get(key)!.push(plant);
     }
     for (const group of groups.values()) {
-      const leaves = new T.InstancedMesh(leaf, kind < 3 ? fir : oak, group.length);
+      const leaves = new T.InstancedMesh(leaf, kind < 3 ? fir : kind < 5 ? oak : shrubs, group.length);
       const trunks = trunk ? new T.InstancedMesh(trunk, bark, group.length) : null;
       group.forEach(({ x, y, z, h, w, angle, light, tint: ink }, i) => {
         obj.position.set(x, y, z);

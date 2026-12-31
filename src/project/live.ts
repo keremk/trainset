@@ -13,8 +13,10 @@ export interface Listener {
   ask: (ask: Ask) => Promise<Answer>;
   // Whether the page is connected, and why not when the draft is gone
   state?: (state: 'on' | 'off' | 'gone') => void;
+  // For models from Build: they are no layout, so nothing of them goes into the list of layouts.
+  loose?: boolean;
 }
-export function follow(kept: Kept, { change, ask, state }: Listener, joining = false) {
+export function follow(kept: Kept, { change, ask, state, loose = false }: Listener, joining = false) {
   let socket: WebSocket | undefined,
     draft = kept.draft,
     tries = 0,
@@ -56,7 +58,7 @@ export function follow(kept: Kept, { change, ask, state }: Listener, joining = f
     const next = readDraft({ ...message.draft, files, ...(message.sounds?.length ? { sounds } : {}) });
     draft = next;
     saving = saving.then(async () => {
-      if (over) return;
+      if (over || loose) return;
       await keep({ id: kept.id, draft: next, ...(joining ? { key: kept.key } : {}) }, { create: joining });
       recognize({ id: kept.id, draft: next });
       joining = false;
@@ -113,7 +115,7 @@ export function follow(kept: Kept, { change, ask, state }: Listener, joining = f
       // The key is wrong or the draft has expired. The copy in this browser stays.
       if (code === 4001 || code === 4004) {
         close();
-        if (!joining) void forgetKey(kept.id, kept.key!).catch(console.warn);
+        if (!joining && !loose) void forgetKey(kept.id, kept.key!).catch(console.warn);
         return state?.('gone');
       }
       state?.('off');
@@ -137,6 +139,6 @@ export function follow(kept: Kept, { change, ask, state }: Listener, joining = f
     document.removeEventListener('visibilitychange', seen);
     socket?.close();
   }
-  return { close };
+  return { close, send };
 }
 export type Live = ReturnType<typeof follow>;

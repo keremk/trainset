@@ -28,7 +28,7 @@ quad.frustumCulled = false;
 const print = new T.Scene().add(quad),
   flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-function cutOut({ renderer, scene }: Page, camera: T.Camera, w: number, h: number) {
+function cutOut({ renderer, scene, season }: Page, camera: T.Camera, w: number, h: number) {
   const { background, fog } = scene,
     around = scene.children.filter((o) => o.name === 'Workshop'),
     clear = renderer.getClearColor(new T.Color()).clone();
@@ -41,7 +41,7 @@ function cutOut({ renderer, scene }: Page, camera: T.Camera, w: number, h: numbe
     renderer.setClearColor(color, 1);
     renderer.setRenderTarget(plate);
     renderer.clear();
-    renderer.render(scene, camera);
+    season(() => renderer.render(scene, camera));
     return plate;
   });
   Object.assign(scene, { background, fog });

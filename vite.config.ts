@@ -4,7 +4,12 @@ import { box } from './tools/box.mjs';
 export default defineConfig({
   base: './',
   plugins: [box()],
-  server: { host: '127.0.0.1', port: 5187 },
+  server: {
+    host: '127.0.0.1',
+    port: 5187,
+    // Ask AI in Build starts at the connector, "pnpm connector". The live site has both at one address.
+    proxy: { '/connect': { target: 'http://127.0.0.1:5188' } },
+  },
   // Pages load these on demand. Preparing one late would make Vite reload the page.
   optimizeDeps: {
     include: [

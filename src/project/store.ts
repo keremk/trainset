@@ -22,6 +22,15 @@ export interface Kept {
   pictures?: { window: string; table: string; top: string; revision: number; shows?: number };
   // What the catalog of the other layouts says about the models of this one
   models?: Measured;
+  // No layout, but a model that the owner made with an AI app on the paint bench, with its files
+  shop?: Shop;
+}
+export interface Shop {
+  title: string;
+  by?: string;
+  files: Record<string, string>;
+  // Only for a painted model that stands in the catalog under its own name
+  hidden?: boolean;
 }
 // Only scenery that worked on this same approved track can stand in for the latest draft.
 export function previousScenery({ draft, working }: Pick<Kept, 'draft' | 'working'>) {
@@ -51,7 +60,7 @@ async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) =>
   }
 }
 export const load = (id: string) => run<Kept | undefined>('readonly', (store) => store.get(id));
-export async function list() {
+export async function everything() {
   try {
     const all = await run<Kept[]>('readonly', (store) => store.getAll());
     return all.sort((a, b) => b.saved - a.saved);
@@ -60,6 +69,7 @@ export async function list() {
     return [];
   }
 }
+export const list = async () => (await everything()).filter((kept) => !kept.shop);
 // A picture, a sketch, and a draft with new sounds can arrive from different tabs. Merge each
 // change with the latest copy inside one transaction. A late save can't revive a deleted layout.
 export async function keep({ id, ...change }: Omit<Kept, 'saved'>, { create = true } = {}) {

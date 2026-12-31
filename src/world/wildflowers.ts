@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { tagged } from '../render/season-kinds.ts';
 import { cell, type Ground, builtUp, railwayDistance } from './habitat.ts';
 import { noise, path, riverY } from './fields.ts';
 import { random, Surface, TAU, type V } from '../render/kit.ts';
@@ -47,7 +48,7 @@ function stems() {
 
 export function wildflowers(scene: T.Scene, ground: Ground) {
   const shape = stems();
-  const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+  const mat = tagged(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), 'flowers');
   mat.onBeforeCompile = (shader) => {
     // Keep stems green even in patches of orange flowers.
     shader.vertexShader = shader.vertexShader.replace(

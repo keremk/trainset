@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { Batch, Surface, random, matte } from '../render/kit.ts';
+import { Batch, Surface, random, matte, snowCap } from '../render/kit.ts';
 import { noise } from '../world/fields.ts';
 import { grain } from '../vehicles/finishes.ts';
 import { timber } from '../world/materials.ts';
@@ -36,7 +36,12 @@ function snowSkin() {
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + snow)
         .replace(
           '#include <lights_fragment_end>',
-          '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse*=vec3(.39,.50,.624);reflectedLight.indirectSpecular*=.56;',
+          `#include <lights_fragment_end>
+          vec3 cold=vec3(.39,.50,.624);
+          #ifdef SEASON
+            cold=mix(cold,vec3(.8),sea.w);
+          #endif
+          reflectedLight.indirectDiffuse*=cold;reflectedLight.indirectSpecular*=.56;`,
         )
         .replace(
           '#include <normal_fragment_maps>',
@@ -123,6 +128,7 @@ function river(scene: T.Scene, ground: Snowfield) {
   basin.geometry.computeVertexNormals();
   basin.rotation.x = -Math.PI / 2;
   basin.position.set(35, waterY, 22);
+  basin.name = 'Water';
   basin.receiveShadow = true;
   scene.add(basin);
   b.box(0x235264, [35, waterY - 0.142, 30.838], [14, 0.292, 0.075], matte);
@@ -139,7 +145,7 @@ function river(scene: T.Scene, ground: Snowfield) {
       rng() * 0.366,
     ]);
     if (h + 0.368 * r > waterY && riverBank(x, z) > 0.09)
-      b.stone(0xe2ebf5, [x, h + r * 0.334, z], [r * 0.862, 0.384 * r, 0.581 * r], matte);
+      b.stone(0xe2ebf5, [x, h + r * 0.334, z], [r * 0.862, 0.384 * r, 0.581 * r], snowCap);
   }
   for (let i = 0; i < 174; i++) {
     const z = 14.264 + rng() * 16.09,

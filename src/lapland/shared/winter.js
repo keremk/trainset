@@ -2,12 +2,15 @@
 export function winter(kit) {
   return {
     snow: kit.material({
+      season: 'melts',
       roughness: 0.92,
       dress: {
         color: 'diffuseColor.rgb *= .93 + .09 * kNoise(kPos.xz * 2.6);',
         normal: 'normal = kBump(normal, kNoise(kPos.xz * 4.) * .04 * kSeen(.12), 1.);',
       },
     }),
+    // What stands only as long as the snow under it
+    coal: kit.material({ season: 'melts', roughness: 0.6 }),
     logs: kit.material({
       roughness: 0.86,
       dress: {

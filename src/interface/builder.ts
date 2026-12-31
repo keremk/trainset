@@ -1,18 +1,23 @@
 // Build: the table in full view, and the models for this layout in front of it. A drag always looks
 // around. A click chooses what stands on the table, or puts down the model in the hand.
 import { Matrix4, type Scene, type WebGLRenderer } from 'three';
+import { reachable } from '../ai/apps.ts';
+import { Assistant } from '../ai/assistant.ts';
 import { track } from '../analytics/analytics.ts';
 import { ensure, isReady } from '../catalog/bodies.ts';
 import { ModelCard, type Action } from '../catalog/card.ts';
 import { LayoutModels, localPaint, modelsName } from '../catalog/layout-models.ts';
 import { creations, creationsKey, isCreation } from '../catalog/creations.ts';
 import { drafted, setOf } from '../catalog/sets.ts';
+import { forgetModel, isShopModel } from '../catalog/shop.ts';
+import type { Answer, Look } from '../project/messages.ts';
 import type { CatalogOverlay } from '../catalog/overlay.ts';
 import { catalog, isEngine, isVehicle, type Category } from '../railway/catalog.ts';
 import { choiceList, layoutChoices, modelName, type Choice } from '../railway/choices.ts';
 import { trainColor, trainNames } from '../railway/driver.ts';
 import { allCars, hasEngine, leadOf, original, trainOf, type Copy, type Edit, type Formation, type Item, type Layout, type Stand, type Workshop } from '../railway/layout.ts';
 import type { Point } from '../railway/line.ts';
+import { isSeason, seasons, type Season } from '../railway/season.ts';
 import { activeProject, firstBuilding, projects } from '../railway/projects.ts';
 import type { Traffic } from '../railway/traffic.ts';
 import type { Navigation } from '../render/navigation.ts';
@@ -22,7 +27,7 @@ import { Stage, type Free } from '../render/stage.ts';
 import { Studio } from '../render/studio.ts';
 import type { ModelLibrary } from '../vehicles/library.ts';
 import { dimensions, type Plots, type Survey } from '../world/plots.ts';
-import { keyboardTaken, type UiDialogElement } from './controls.ts';
+import { keyboardTaken, type UiDialogElement, type UiMenuElement } from './controls.ts';
 import { Everything } from './everything.ts';
 import { Front, kindOf, phone } from './front.ts';
 import { picture, scaleOf } from '../catalog/tile.ts';
@@ -38,9 +43,16 @@ interface Actions {
   track: () => void;
   // Where the browser keeps something of this layout. It changes when a starter becomes the owner's copy.
   saveAs: (name: string) => string;
+  // The season that the landscape was built in
+  built: Season;
+  // The first other season needs a moment.
+  prepareSeason: () => Promise<void>;
   show: (layout: Layout, invalid?: string) => void;
   // Draw the table again, with new shadows if something moved
   redraw: (shadows?: boolean) => void;
+  // For an AI app: a picture of the table or of one model as it's painted, and what is wrong with a new shape
+  picture: (wish: Look, item?: Item) => Promise<Answer>;
+  faults: (item: Item) => Promise<string[]>;
 }
 // The model in the hand
 interface Held {
@@ -89,6 +101,7 @@ export class Builder {
   private everything: Everything;
   private card: ModelCard;
   private editor: ModelEditor;
+  private assistant: Assistant;
   private portraits: Portraits;
   // The models at hand for this layout, and the catalog of everything over it
   private models: LayoutModels;
@@ -168,7 +181,10 @@ export class Builder {
     this.front = new Front(this.title, draw, {
       choices: () => layoutChoices(db, models),
       trains: () => this.trainList,
-      train: () => this.train,
+      train: () => {
+        const { id } = this.train;
+        return this.table.trains.find((t) => t.id === id)!;
+      },
       pick: (train) => this.pickTrain(train),
       start: () => this.startTrain(),
       scrap: (train) => this.commit({ type: 'scrap', id: train }),
@@ -204,7 +220,54 @@ export class Builder {
       redraw: hooks.redraw,
       toast: (s) => this.say(s),
       ready: (model, then) => this.ready(model, then),
+      save: (item, name) => this.assistant.save(item, name),
+      site: (item, copy) => this.siteFor(item, copy),
+      changed: (item) => this.assistant.edited(item),
+      ask: (item, target) => this.assistant.askBench(item, target),
     });
+    const { title: layout, place, era, scene: { ...made } } = projects[id];
+    this.assistant = new Assistant({
+      root: this.root,
+      key: () => hooks.saveAs(db.rules.key),
+      rules: db.rules,
+      about: { layout, place, era },
+      files: 'files' in made ? (made.files as Record<string, string>) : undefined,
+      editor: this.editor,
+      current: () => db.current,
+      trains: () => this.trainList,
+      active: () => this.active,
+      benched: () => this.inspecting,
+      bench: (item, target) => this.inspect(item as Copy, target),
+      leaveBench: () => this.exitViewer(),
+      show: () => {
+        this.show();
+        this.front.draw(true);
+        this.showTag();
+        hooks.redraw();
+      },
+      news: (ids) => this.stage.announce(this.everyCopy.filter((c) => ids.includes(c.id)), () => hooks.redraw(false)),
+      commit: (edit) => this.commit(edit),
+      put: (item) => {
+        if (isVehicle(item.model)) return this.exitViewer(this.coupling(item));
+        this.exitViewer();
+        this.take({ ...item, id: preview, name: modelName(item) });
+      },
+      bring: (choice) => {
+        models.add(choice.id);
+        this.front.show(kindOf(choice));
+        this.bring(choice);
+      },
+      say: (text, acts, time) => this.say(text, acts, time),
+      resize: hooks.resize,
+      settle: () => this.settle(),
+      picture: hooks.picture,
+      faults: hooks.faults,
+    });
+    $('ask-table').onclick = () => {
+      this.putBack(true);
+      if (this.inspecting) this.editor.leave(() => (this.exitViewer(), this.assistant.askTable()));
+      else this.assistant.askTable(this.front.kind === 'Trains' ? this.train : undefined);
+    };
     this.ghost.className = 'ghost';
     document.body.append(this.ghost);
     // Models of the owner's other layouts can arrive while this page is open.
@@ -225,6 +288,24 @@ export class Builder {
       this.light();
     };
     $('whole-table').onclick = () => this.seeTable();
+    const menu = $('season-menu') as UiMenuElement;
+    $('season').addEventListener('click', () => void hooks.prepareSeason());
+    menu.querySelector('ui-menu-radio-group')!.addEventListener('valuechange', (e) => {
+      // The mark follows the layout, which may refuse.
+      e.preventDefault();
+      menu.open = false;
+      const { value } = e.detail;
+      if (!isSeason(value) || value === this.season) return;
+      this.putBack(true);
+      this.commit({ type: 'season', season: value === hooks.built ? undefined : value });
+      // The first time takes a moment on a large layout.
+      const words = 'The season is changing…',
+        slow = window.setTimeout(() => this.say(words, [], 20_000), 600);
+      void hooks.prepareSeason().then(() => {
+        clearTimeout(slow);
+        if ($('say').textContent === words) this.say();
+      });
+    });
     $('undo').onclick = () => this.history(false);
     $('redo').onclick = () => this.history(true);
     $('build-help').onclick = () => {
@@ -260,6 +341,7 @@ export class Builder {
   }
   becameCopy(title: string) {
     this.title = title;
+    this.assistant.renamed();
     this.news = `This is your own copy now: ${title}`;
     if (this.active && $('say').hidden) this.say();
   }
@@ -274,6 +356,9 @@ export class Builder {
     this.warning();
     this.refresh();
     this.stage.frame(this.free(), true);
+    // An AI app may have gone on in the meantime.
+    this.show();
+    this.assistant.draw();
     const find = (id: string) => choiceList(this.db).find((c) => c.id === id);
     const model = modelId && find(modelId),
       place = placeId != null && find(placeId || firstBuilding(this.db.rules));
@@ -309,6 +394,9 @@ export class Builder {
       this.canvas.classList.remove('building');
       this.stage.mark();
       this.stage.follow();
+      // The trains run as the owner has them, without what waits for an answer.
+      this.hooks.show(this.db.current);
+      this.assistant.draw();
       this.hooks.run(chosen, playing);
     });
   }
@@ -320,6 +408,9 @@ export class Builder {
     else if (this.everything.active) this.showEverything(false);
     else if (this.front.searching) this.front.clear();
     else if (this.selected) this.select();
+  }
+  private get season(): Season {
+    return this.db.current.season ?? this.hooks.built;
   }
   private light() {
     const button = $('build-light'),
@@ -346,8 +437,8 @@ export class Builder {
   private free(front = this.front.high): Free {
     const { clientWidth: right, clientHeight: h } = this.window,
       tools = this.root.querySelector<HTMLElement>('.bar-tools')!.getBoundingClientRect(),
-      below = Math.max(0, tools.bottom - this.window.getBoundingClientRect().top);
-    return { left: 0, right, top: below + 8, bottom: Math.max(h - front, h * 0.5) };
+      below = Math.max(0, tools.bottom - this.window.getBoundingClientRect().top, this.inspecting ? 0 : this.assistant.high - this.window.getBoundingClientRect().top);
+    return { left: 0, right: Math.max(right - this.assistant.covered, right * 0.4), top: below + 8, bottom: Math.max(h - front, h * 0.5) };
   }
   private get overview() {
     return this.whole && !this.nav.cameraAdjusted;
@@ -423,7 +514,10 @@ export class Builder {
     this.held = held;
     this.stage.mark();
     this.stage.hold(held.item);
-    if (moving) this.hooks.show({ ...this.db.current, scenery: this.others });
+    if (moving) {
+      const { table } = this;
+      this.hooks.show({ ...table, scenery: table.scenery.filter((c) => c.id !== moving.id) });
+    }
     this.root.classList.toggle('carrying', !this.quiet);
     this.canvas.classList.toggle('holding', !this.quiet);
     this.hover();
@@ -546,7 +640,7 @@ export class Builder {
     if (!held) return;
     this.release();
     if (held.moving) {
-      this.hooks.show(this.db.current);
+      this.show();
       this.select(held.moving.id);
     }
     if (!quiet) this.goHome();
@@ -758,6 +852,26 @@ export class Builder {
   private get chosen(): Copy | undefined {
     return this.find(this.selected);
   }
+  // The layout as it looks now, with what an AI app has changed and nobody has decided yet
+  private get table() {
+    return this.assistant.layout(this.db.current);
+  }
+  private show() {
+    this.hooks.show(this.table);
+  }
+  private get everyCopy(): Copy[] {
+    const { scenery } = this.db.current;
+    return [...scenery.filter((c) => c.pose), ...allCars(this.db.current)];
+  }
+  // Where another shape of a piece can stand: in its place, or a step beside it
+  private siteFor(item: Item, { id, pose }: Copy) {
+    const others = this.db.current.scenery.filter((c) => c.id !== id),
+      { x, z, yaw } = pose!,
+      here = this.plots.inspect(item, others, x, z, yaw),
+      { issue, pose: at } = here.issue ? this.plots.suggest(item, others, pose, yaw) : here;
+    if (issue) throw Error('It has no room there. Keep it as a new model, and place it where it fits.');
+    return at;
+  }
   private nameOf(item: Item) {
     return modelName(item);
   }
@@ -792,6 +906,7 @@ export class Builder {
       i = cars.findIndex((c) => c.id === item.id);
     type Tag = { label: string; word?: string; image?: Icon; run: (e: MouseEvent) => void; main?: boolean; off?: boolean; spare?: boolean };
     const paint: Tag = { label: 'Paint', word: 'Paint', run: () => this.inspect(item, item) },
+      ask: Tag[] = reachable ? [{ label: 'Let an AI app change it', word: 'Ask AI', image: 'spark', run: () => this.assistant.askCopy(item) }] : [],
       off: Tag = { label: 'Take off', word: 'Take off', run: () => this.commit({ type: 'remove', id: item.id }) };
     const tools: Tag[] = item.pose
       ? [
@@ -799,10 +914,12 @@ export class Builder {
           { label: 'Turn it left (R)', image: 'left', run: () => this.turn() },
           { label: 'Turn it right (Shift + R)', image: 'right', spare: true, run: () => this.turn(true) },
           paint,
+          ...ask,
           off,
         ]
       : [
           paint,
+          ...ask,
           ...(cars.length > 1
             ? ([
                 { label: 'Move forward in the train', image: 'back', off: !i, run: () => this.commit({ type: 'move', id: item.id, to: i - 1 }) },
@@ -823,7 +940,8 @@ export class Builder {
         b.disabled = !!off;
         b.classList.toggle('go', !!main);
         b.classList.toggle('spare', !!spare);
-        if (word) b.textContent = word;
+        if (word && image) b.innerHTML = icon(image) + `<span>${word}</span>`;
+        else if (word) b.textContent = word;
         else {
           b.setAttribute('aria-label', label);
           b.innerHTML = icon(image!);
@@ -1017,6 +1135,7 @@ export class Builder {
           ]
         : []),
       { label: 'Paint', run: () => (this.card.close(), this.inspect(choice)) },
+      ...(reachable ? [{ label: 'Ask AI', run: () => (this.card.close(), this.ready(choice.model, () => this.assistant.askChoice(choice))) }] : []),
       ...(foreign && !models.copies(choice.id)
         ? [
             {
@@ -1032,6 +1151,7 @@ export class Builder {
           ]
         : []),
       ...(painted ? [{ label: 'Delete this painted model', quiet: true, run: () => (this.card.close(), this.forget(choice.id)) }] : []),
+      ...(!painted && isShopModel(choice.id) && !this.everyCopy.some((c) => c.model === choice.model) ? [{ label: 'Delete this model', quiet: true, run: () => (this.card.close(), void this.forgetShape(choice)) }] : []),
     ];
   }
   // A finish that the owner saved leaves the catalog. What is painted that way keeps its paint.
@@ -1059,6 +1179,21 @@ export class Builder {
     } catch (error) {
       this.say((error as Error).message);
     }
+  }
+  // A model that an AI app made. A layout that has one on its table couldn't open without it, and
+  // Undo here may bring one back.
+  private async forgetShape({ model, name }: Choice) {
+    if (this.db.remembers(model) || usedElsewhere(model)) return this.say(`${name} is in use. Take it off every table first.`);
+    const here = this.models.has(model),
+      restore = await forgetModel(model).catch(() => undefined);
+    if (!restore) return this.say('This model couldn’t be deleted');
+    if (here) this.models.remove(model);
+    this.redrawModels();
+    this.say(`${name} was deleted`, [{ label: 'Undo', run: () => void restore().then(() => {
+      if (here) this.models.add(model);
+      this.redrawModels();
+      this.say('It’s back');
+    }) }], 5200);
   }
   // The most direct way to have a model on the layout
   private bring(choice: Choice) {
@@ -1131,7 +1266,12 @@ export class Builder {
   // ---- Painting
 
   private inspect(item: Copy & { name?: string }, target?: Copy) {
-    this.ready(item.model, () => this.view(item, target));
+    this.ready(item.model, () => {
+      const copy = target && (this.find(target.id) ?? target),
+        // What an AI app has made of it so far
+        now = copy && (this.assistant.joinedItem(item, copy) ?? this.assistant.over(copy));
+      this.ready((now ?? item).model, () => this.view(now && item === target ? { ...item, ...now, id: copy!.id } : item, copy));
+    });
   }
   private view(item: Copy & { name?: string }, target?: Copy) {
     this.putBack(true);
@@ -1152,6 +1292,8 @@ export class Builder {
     $('model-view').hidden = true;
     $('board-view').hidden = false;
     this.hooks.resize();
+    this.assistant.benchClosed();
+    this.show();
     this.refresh();
     if (cmd) this.commit(cmd);
     this.canvas.focus({ preventScroll: true });
@@ -1167,7 +1309,7 @@ export class Builder {
     try {
       this.db.commit(cmd);
     } catch (error) {
-      this.hooks.show(this.db.current);
+      this.show();
       this.refresh();
       this.say((error as Error).message);
       return false;
@@ -1182,9 +1324,14 @@ export class Builder {
     if (cmd.type === 'place') this.selected = layout.scenery.at(-1)!.id;
     else if (cmd.type === 'remove' || cmd.type === 'reset' || cmd.type === 'scrap') this.selected = undefined;
     else if (cmd.type === 'insert' || cmd.type === 'add') this.selected = quiet ? this.selected : news?.id;
-    else this.selected = cmd.id;
+    else if (cmd.type === 'remake') {
+      // A building with another shape is a new piece in the same place.
+      const at = before.scenery.findIndex((c) => c.id === this.selected);
+      if (at >= 0) this.selected = layout.scenery[at].id;
+    } else if (cmd.type !== 'season') this.selected = cmd.id;
     this.inFront = inFront && cmd.type !== 'add' && !!this.selected && allCars(layout).some((c) => c.id === this.selected);
-    this.hooks.show(layout);
+    this.assistant.tableChanged();
+    this.show();
     this.refresh();
     if (quiet) return true;
     const name = (id: string) => {
@@ -1207,6 +1354,10 @@ export class Builder {
         4600,
       );
     else if (cmd.type === 'finish') this.say('New paint is on');
+    else if (cmd.type === 'remake') {
+      const n = Object.keys(cmd.items).length;
+      this.say(n === 1 ? 'The change is on your table' : `The changes to ${n} models are on your table`, undo, 5200);
+    }
     else if (cmd.type === 'replace') this.say(`${name(cmd.id)} was replaced`);
     else if (cmd.type === 'reset') this.say('The layout is as it came');
     return true;
@@ -1233,7 +1384,8 @@ export class Builder {
     else this.db.undo();
     this.stock();
     const layout = this.db.current;
-    this.hooks.show(layout);
+    this.assistant.tableChanged();
+    this.show();
     // An undone move or a restored piece is chosen, even after a deletion.
     const changed = layout.scenery.filter((s) => s.pose && !before.includes(s));
     if (changed.length === 1) this.selected = changed[0].id;
@@ -1249,6 +1401,15 @@ export class Builder {
     this.front.draw(true);
     if (this.everything.active) this.everything.draw();
     this.showTag();
+    const { season } = this,
+      choice = $('season'),
+      title = 'Season: ' + seasons[season].name;
+    if (choice.title !== title) {
+      choice.title = title;
+      choice.setAttribute('aria-label', title);
+      choice.innerHTML = icon(seasons[season].icon);
+      $('season-menu').querySelector('ui-menu-radio-group')!.setAttribute('value', season);
+    }
     $<HTMLButtonElement>('undo').disabled = !this.db.canUndo;
     $<HTMLButtonElement>('redo').disabled = !this.db.canRedo;
     this.warning();
@@ -1335,6 +1496,14 @@ export class Builder {
         this.nudge((key === 'ArrowRight' ? by : key === 'ArrowLeft' ? -by : 0), key === 'ArrowDown' ? by : key === 'ArrowUp' ? -by : 0);
       });
     }
+  }
+}
+// In a saved layout or a finish, but not only among the models at hand
+function usedElsewhere(model: string) {
+  try {
+    return Object.keys(localStorage).some((key) => !key.endsWith(modelsName('')) && localStorage.getItem(key)!.includes(JSON.stringify(model)));
+  } catch {
+    return false;
   }
 }
 const touch = () => matchMedia('(hover: none)').matches;

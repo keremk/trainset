@@ -178,13 +178,90 @@ export function treatments(id: ModelId): Patina[] {
 export const isColor = (c: unknown): c is number =>
   typeof c === 'number' && Number.isInteger(c) && c >= 0 && c <= 0xffffff;
 
+// Layers of weather, in the order in which they lie on a model: the sun and the years first, then
+// water and growth, then the dirt of work. The shader has them in the same order.
+export const coats = ['Fading', 'Chips', 'Rust', 'Rain', 'Damp', 'Moss', 'Soot', 'Dust', 'Mud', 'Oil'] as const;
+export type Coat = (typeof coats)[number];
+export type Coats = Partial<Record<Coat, number>>;
+export interface Wear {
+  // How much there is of each layer, from 1 to 100. Always the concrete amounts, so changing a story
+  // in a later release never silently repaints someone's layout.
+  coats: Coats;
+  // The story and the age that the amounts came from, for the slider on the bench
+  story?: string;
+  age?: number;
+  // Which stains it has. Without it every copy on the table has its own, by its id.
+  seed?: number;
+}
+export const seeds = 97;
+const amount = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 100;
+export function coatsFor(id: ModelId): Coat[] {
+  switch (catalog[id].kind) {
+    case 'People':
+      return ['Fading', 'Dust', 'Mud'];
+    case 'Buildings':
+      return ['Fading', 'Chips', 'Rust', 'Rain', 'Damp', 'Moss', 'Soot', 'Dust', 'Mud'];
+    default:
+      return [...coats];
+  }
+}
+// What comes out where the paint is gone. Bricks are only under the plaster of houses that have some.
+export function surfaceOf(model: ModelId): 'metal' | 'wood' | 'plaster' {
+  if (['station', 'cottage', 'house', 'inn', 'chapel', 'alpineStation'].includes(model)) return 'plaster';
+  if (catalog[model].kind === 'Buildings') return 'wood';
+  return /van|boxcar|stockcar|shedcar/.test(model) ? 'wood' : 'metal';
+}
+// The layers that a model shows. Finishes from before the layers have one effect, which keeps its look.
+export const coatsOf = (item: Item): Coats =>
+  item.wear?.coats ?? (item.weather > 0 ? { [item.patina ?? treatments(item.model)[0]]: item.weather } : {});
+export const isWorn = (item: Item) => item.weather > 0 || !!item.wear;
+export const seedOf = (item: Item & { id?: string }) =>
+  item.wear?.seed ?? [...(item.id ?? '')].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % seeds, 0);
+// Another weathering for the same paint
+export function weathered<I extends Item>(item: I, wear?: Wear): I {
+  const { patina: _, wear: __, ...rest } = item,
+    next = { ...rest, weather: 0 } as I;
+  if (wear && Object.keys(wear.coats).length) next.wear = wear;
+  return next;
+}
+const validWear = ({ model, wear, weather }: Item) => {
+  if (wear === undefined) return true;
+  if (!wear || typeof wear !== 'object' || weather || !wear.coats || typeof wear.coats !== 'object' || Array.isArray(wear.coats)) return false;
+  const layers = Object.entries(wear.coats),
+    known: string[] = coatsFor(model);
+  return (
+    layers.length > 0 &&
+    layers.every(([name, n]) => known.includes(name) && amount(n)) &&
+    Object.keys(wear).every((k) => k === 'coats' || k === 'story' || k === 'age' || k === 'seed') &&
+    (wear.story === undefined || (typeof wear.story === 'string' && wear.story.length <= 24)) &&
+    (wear.age === undefined || wear.age === 0 || amount(wear.age)) &&
+    (wear.seed === undefined || (Number.isInteger(wear.seed) && wear.seed >= 0 && wear.seed < seeds))
+  );
+};
+// What this version understands of a weathering
+function readWear({ model, wear }: Item): Wear | undefined {
+  if (!wear || typeof wear !== 'object' || !wear.coats || typeof wear.coats !== 'object') return;
+  const layers = coatsFor(model).flatMap((name) => {
+    const n = Math.round(Number(wear.coats[name]));
+    return n >= 1 ? [[name, Math.min(100, n)] as const] : [];
+  });
+  if (!layers.length) return;
+  const { story, age, seed } = wear;
+  return {
+    coats: Object.fromEntries(layers),
+    ...(typeof story === 'string' && story.length <= 24 ? { story } : {}),
+    ...(age === 0 || amount(age) ? { age } : {}),
+    ...(Number.isInteger(seed) && seed! >= 0 && seed! < seeds ? { seed } : {}),
+  };
+}
+
 const validPatina = ({ model, patina }: Item) => patina === undefined || treatments(model).includes(patina);
 const partColor = (id: string, color: unknown) => id !== 'body' && isColor(color);
 const partSheen = (id: string, sheen: Sheen) => id !== 'skin' && sheens.includes(sheen);
 
 // The editor may only produce a finish the current renderer understands.
 export function validPaint(item: Item) {
-  if (!validPatina(item)) return false;
+  if (!validPatina(item) || !validWear(item)) return false;
   const { paints } = item;
   if (paints === undefined) return true;
   if (!paints || typeof paints !== 'object' || Array.isArray(paints)) return false;
@@ -218,15 +295,21 @@ export function paintForStorage<T extends Item>(item: T & { [savedFinish]?: Fini
 export function readPaint<T extends Item>(item: T): T {
   if (!item || typeof item.model !== 'string' || !Object.hasOwn(catalog, item.model)) return item;
   if (validFinish(item)) return item;
-  const { model, color, number, weather, patina, paints } = item;
+  const { model, color, number, weather, patina, paints, wear } = item;
 
-  const result = { ...item, [savedFinish]: { color, number, weather, patina, paints } };
+  const result = { ...item, [savedFinish]: { color, number, weather, patina, paints, ...(wear === undefined ? {} : { wear }) } };
   if (!isColor(color)) result.color = catalog[model].color;
   result.number = typeof number === 'string' ? number.slice(0, numberLength) : '';
   result.weather = Number.isFinite(weather) ? Math.round(Math.min(100, Math.max(0, weather))) : 0;
   if (!validPatina(item)) {
     // Don't turn an unrecognized effect into a heavy coat of the default effect.
     delete result.patina;
+    result.weather = 0;
+  }
+  delete result.wear;
+  const layers = readWear(item);
+  if (layers) {
+    result.wear = layers;
     result.weather = 0;
   }
   delete result.paints;
@@ -247,6 +330,10 @@ export function paintColor(item: Item, part: Part) {
   return part.id === 'body' ? item.color : (item.paints?.[part.id]?.color ?? part.color);
 }
 
+const sameWear = (a?: Wear, b?: Wear) =>
+  a === b ||
+  (!!a && !!b && a.story === b.story && a.age === b.age && a.seed === b.seed && coats.every((name) => a.coats[name] === b.coats[name]));
+
 // Two drafts may have been painted in opposite orders. Compare settings,
 // ignoring property insertion order and copy-only fields such as the pose.
 export function sameFinish(a: Item, b: Item) {
@@ -257,7 +344,8 @@ export function sameFinish(a: Item, b: Item) {
     a.color !== b.color ||
     a.number !== b.number ||
     a.weather !== b.weather ||
-    a.patina !== b.patina
+    a.patina !== b.patina ||
+    !sameWear(a.wear, b.wear)
   )
     return false;
   if (a.paints === b.paints) return true;

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { catalog } from '../railway/catalog.ts';
-import { Batch, PI, TAU, lettering, matte, metal, random, warm } from '../render/kit.ts';
+import { Batch, PI, TAU, lettering, matte, metal, random, snowCap, warm } from '../render/kit.ts';
 import { brick, plaster, limestone } from '../world/buildings.ts';
 import { sillWood, upright, curtains, pane } from '../world/joinery.ts';
 import { patch } from '../world/sculpt.ts';
@@ -35,7 +35,7 @@ function casement(b: Batch, x: number, y: number, z: number, shade: boolean, lit
     }
   }
   b.box(beam, [x, y - 0.78, z + 0.09], [1.531, 0.142, 0.358], sillWood);
-  b.round(0xdfe7ee, [x, y - 0.685, z + 0.217], [1.468, 0.093, 0.198], 0.043);
+  b.round(0xdfe7ee, [x, y - 0.685, z + 0.217], [1.468, 0.093, 0.198], 0.043, snowCap);
 }
 
 function balcony(b: Batch, w: number, z: number, y: number) {
@@ -48,7 +48,7 @@ function balcony(b: Batch, w: number, z: number, y: number) {
     b.box(beam, [x, y + 0.642, z + 1.067], [0.147, 0.932, 0.072], upright);
     b.box(0x864723, [x, y + 0.661, z + 1.09], [0.206, 0.252, 0.093], upright, [0, 0, 0.068]);
   }
-  b.round(snow, [0, y + 1.204, z + 1.072], [w + 0.025, 0.115, 0.213], 0.056);
+  b.round(snow, [0, y + 1.204, z + 1.072], [w + 0.025, 0.115, 0.213], 0.056, snowCap);
   for (let j = 0; j < 5; j++) {
     const x = (j - 2) * (w - 0.27) * 0.25;
     b.box(beam, [x, y + 0.613, z + 1.069], [0.219, 1.119, 0.217], upright);
@@ -134,7 +134,7 @@ function lodge(station: boolean) {
         b.box(0x1e344e, [0, 2.976, d + 0.143], [4.494, 0.773, 0.21]);
         b.plane(0xffffff, [0, 2.977, d + 0.261], 3.776, 0.63, lettering('Alp Grüm', '#fff'), [0, 0, 0]);
         b.box(beam, [0, 3.456, d + 1.034], [11.68, 0.176, 2.133], sillWood, [0.092, 0, 0]);
-        b.round(0xedf2ff, [0, 3.602, d + 1.034], [11.756, 0.208, 2.232], 0.084, matte, [0.092, 0, 0]);
+        b.round(0xedf2ff, [0, 3.602, d + 1.034], [11.756, 0.208, 2.232], 0.084, snowCap, [0.092, 0, 0]);
         for (const x of [-5.48, -1.36, 1.36, 5.48])
           b.rod(beam, [x, 2.448, d + 0.016], [x, 3.373, d + 1.377], 0.086, sillWood, 8);
       }
@@ -171,7 +171,7 @@ function lodge(station: boolean) {
       l = e / Math.cos(angle);
     b.stamp([(f * e) / 2, peak - (e * Math.tan(angle)) / 2, 0], [0, 0, -f * angle], [1, 1, 1], () => {
       b.box(beam, [0, 0.035, 0], [l + 0.101, 0.241, d * 2 + 2.423], sillWood);
-      b.round(snow, [0, 0.311, 0], [l + 0.289, 0.418, d * 2 + 2.577], 0.19);
+      b.round(snow, [0, 0.311, 0], [l + 0.289, 0.418, d * 2 + 2.577], 0.19, snowCap);
       for (const k of both)
         b.box(0x85482a, [0, -0.116, k * (d + 1.071)], [l + 0.042, 0.27, 0.198], sillWood);
       for (let j = 0; j < 11; j++) {
@@ -184,7 +184,7 @@ function lodge(station: boolean) {
             0.011,
             0.21 + dice() * 0.53,
             'y',
-            matte,
+            snowCap,
             6,
             0.037,
           );
@@ -193,11 +193,11 @@ function lodge(station: boolean) {
     b.cyl(0x47473e, [f * (e - 0.02), h - 0.378, 0], 0.078, 2 * d + 2.376, 'z', metal, 10);
     b.cyl(0x444349, [f * (w + 0.118), h * 0.5, d - 0.346], 0.079, h, 'y', metal, 10);
   }
-  b.round(snow, [0, peak + 0.287, 0], [0.526, 0.394, d * 2 + 2.513], 0.16);
+  b.round(snow, [0, peak + 0.287, 0], [0.526, 0.394, d * 2 + 2.513], 0.16, snowCap);
   const stack = peak + 0.967;
   b.box(0x927966, [-1.923, stack - 1.153, -1.035], [0.721, 2.325, 0.974], brick);
   b.box(0x463c36, [-1.923, stack, -1.035], [0.975, 0.136, 1.171], metal);
-  b.round(snow, [-1.923, stack + 0.131, -1.035], [1.005, 0.173, 1.211], 0.084);
+  b.round(snow, [-1.923, stack + 0.131, -1.035], [1.005, 0.173, 1.211], 0.084, snowCap);
   for (const s of both)
     b.cyl(0x53463f, [-1.923, stack + 0.23, -1.035 + s * 0.242], 0.142, 0.492, 'y', metal, 14);
   const group = b.build(new T.Group(), station ? 'Alp Grüm station' : 'Engadin chalet');

@@ -2,6 +2,7 @@
 // describes that data and writes it. src/made/unpack.ts checks and reads it.
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { SeasonKind } from '../render/season-kinds.ts';
 import type { Spot } from '../track/design.ts';
 import type { PiecePlan } from '../project/format.ts';
 import type { ModelInfo, Slot } from '../catalog/info.ts';
@@ -54,6 +55,8 @@ export interface WireMaterial {
   shader?: { vertex: string; fragment: string; uniforms: Record<string, WireValue> };
   // How strongly it shines by day and in the evening
   night?: [number, number];
+  // What the season of the table does to it
+  season?: SeasonKind;
 }
 export const moves = ['turn', 'circle', 'slide', 'link'] as const;
 export interface Moving {
@@ -427,6 +430,7 @@ export function wire(root: T.Object3D, live: Live, transfers: Set<ArrayBuffer>, 
       if (all.normalScale instanceof T.Vector2) o.normalScale = all.normalScale.toArray();
       for (const key of maps) if (all[key] instanceof T.Texture) o.maps[key] = texture(all[key]);
       if (all.defines) o.defines = all.defines as WireMaterial['defines'];
+      if (m.userData.season) o.season = m.userData.season as SeasonKind;
       if (Array.isArray(m.userData.night)) o.night = m.userData.night as [number, number];
       const shader = {
         uniforms: {} as Record<string, T.IUniform>,

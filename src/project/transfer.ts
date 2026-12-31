@@ -4,6 +4,7 @@
 import { isEarlier, readSave, readTable } from '../railway/layout.ts';
 import { finishesFor } from '../catalog/creations.ts';
 import { modelsName, portableNote, readNote } from '../catalog/layout-models.ts';
+import { addShops, readShops, shopsIn, type ShopKept } from '../catalog/shop.ts';
 import { readCopy, type Copied } from './copies.ts';
 import { readDraft, readFiles, saveName, type Draft } from './draft.ts';
 import { encodedLimit, slots } from './sounds.ts';
@@ -19,12 +20,14 @@ interface Extras extends Pick<Kept, 'pictures' | 'working'> {
   baseline?: string;
   // The models that the owner added to the layout from the catalog, or took away
   models?: string;
+  // The models that the owner made for it with an AI app on the paint bench
+  shops?: ShopKept[];
 }
 export type Exported = Pick<Kept, 'id' | 'pictures' | 'working' | 'draft' | 'copy'>;
 // A copy of a starter has its own kind of file. Its models come with the app.
 const copyFormat = 'layoutyard/copy@1';
 
-export function pack({ id, draft, copy, pictures, working }: Exported, storage?: Pick<Storage, 'getItem'>) {
+export function pack({ id, draft, copy, pictures, working }: Exported, storage?: Pick<Storage, 'getItem'>, shops?: ShopKept[]) {
   const save = saveName(id), note = readNote(storage?.getItem(modelsName(save)));
   const extras: Extras = {
     pictures,
@@ -33,6 +36,7 @@ export function pack({ id, draft, copy, pictures, working }: Exported, storage?:
     arrangement: storage?.getItem(save) ?? undefined,
     baseline: storage?.getItem(save + '.base') ?? undefined,
     models: storage && portableNote(note, finishesFor(storage, id, note.added)),
+    ...(shops?.length ? { shops } : {}),
   };
   return zip(nameOf((draft ?? copy)!) + ending, JSON.stringify({ ...(draft ?? { format: copyFormat, ...copy }), ...extras }));
 }
@@ -56,7 +60,14 @@ export async function exportLayout(layout: Exported) {
   } catch {
     /* private mode */
   }
-  const file = await pack(layout, storage),
+  const save = saveName(layout.id),
+    note = readNote(storage?.getItem(modelsName(save))),
+    shops = await shopsIn(
+      storage?.getItem(save) ?? undefined,
+      storage?.getItem(save + '.base') ?? undefined,
+      JSON.stringify([note.added.map((name) => name + '/'), storage ? finishesFor(storage, layout.id, note.added) : []]),
+    );
+  const file = await pack(layout, storage, shops),
     name = nameOf((layout.draft ?? layout.copy)!) + '.zip';
   const page = window as { showSaveFilePicker?: SavePicker };
   let handle: FileSystemFileHandle | undefined;
@@ -134,7 +145,7 @@ const text = (v: unknown) => (typeof v === 'string' && v.length < 2_000_000 ? v 
 
 // Check everything that comes from a file. Without a valid extra, the layout still works.
 export function readLayout(value: unknown): Extras & { draft?: Draft; copy?: Copied } {
-  const { arrangement, baseline, models, pictures, working, ...rest } = (value ?? {}) as Extras & { format?: string };
+  const { arrangement, baseline, models, pictures, working, shops, ...rest } = (value ?? {}) as Extras & { format?: string };
   const copy = rest.format === copyFormat ? readCopy(rest) : undefined,
     draft = copy ? undefined : readDraft(rest);
   const changes = attempt(() => {
@@ -156,6 +167,7 @@ export function readLayout(value: unknown): Extras & { draft?: Draft; copy?: Cop
       return raw;
     }),
     models: attempt(() => portableNote(readNote(text(models)), changes?.paint)),
+    ...(shops ? { shops: attempt(() => readShops(shops)) } : {}),
     pictures: attempt(() => {
       if (!pictures) return;
       const { window, table, top, revision } = pictures;
@@ -173,7 +185,7 @@ export function readLayout(value: unknown): Extras & { draft?: Draft; copy?: Cop
 
 export async function importLayout(file: File) {
   if (file.size > largest) throw Error('This file is too large to be a layout.');
-  const { draft, copy, arrangement, baseline, models, ...extras } = readLayout(await unwrap(new Uint8Array(await file.arrayBuffer())));
+  const { draft, copy, arrangement, baseline, models, shops, ...extras } = readLayout(await unwrap(new Uint8Array(await file.arrayBuffer())));
   if (extras.pictures && typeof createImageBitmap === 'function') {
     const { window, table, top } = extras.pictures;
     try {
@@ -196,6 +208,7 @@ export async function importLayout(file: File) {
     written.push(key);
   };
   try {
+    if (shops) await addShops(shops);
     write(save + '.base', baseline);
     write(save, arrangement);
     write(modelsName(save), models);

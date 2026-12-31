@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { PI, TAU, Batch, lettering, warm, metal, matte, satin, Surface } from '../render/kit.ts';
+import { PI, TAU, Batch, lettering, warm, metal, matte, satin, snowCap, Surface } from '../render/kit.ts';
 import { type Snowfield, stationDeck, platformY } from './terrain.ts';
 
 function flag(b: Batch, x: number, y: number, z: number) {
@@ -102,7 +102,7 @@ export function station(scene: T.Scene, ground: Snowfield) {
   b.box(0xb8b4ac, [x, h - 0.077, z], [w, 0.146, d]);
   b.box(0xe4decb, [x, h - 0.051, z - d / 2], [w, 0.1, 0.572]);
   b.box(0xf6da96, [x, h, z - d / 2 + 0.563], [w, 0.01, 0.111]);
-  b.box(0xe3e9ee, [x, h, z + d / 2 - 0.155], [w, 0.123, 0.458]);
+  b.box(0xe3e9ee, [x, h, z + d / 2 - 0.155], [w, 0.123, 0.458], snowCap);
   for (let j = 0; j < 36; j++)
     b.box(0x857a72, [x - w / 2 + 0.553 + j, h - 0.048, z - d / 2], [0.021, 0.105, 0.577]);
   for (const u of lamps) {
@@ -112,7 +112,7 @@ export function station(scene: T.Scene, ground: Snowfield) {
     b.cyl(0x424749, [u, h + 0.315, v], 0.096, 0.63, 'y', metal, 10);
     b.cyl(0x363840, [u, h + 3.717, v], 0.349, 0.227, 'y', metal, 16, 0.129);
     b.cyl(0xffedb5, [u, h + 3.588, v], 0.311, 0.092, 'y', warm);
-    b.cyl(0xeaefff, [u, h + 3.817, v], 0.261, 0.116, 'y', matte, 16, 0.104);
+    b.cyl(0xeaefff, [u, h + 3.817, v], 0.261, 0.116, 'y', snowCap, 16, 0.104);
   }
   for (const u of [-24.61, -1.43]) {
     b.box(0x192f4e, [u, h + 2.35, 7.931], [3.337, 0.722, 0.092]);

@@ -3,6 +3,8 @@
 // solving steps for each project: a step is one combination of rails that the solver tries. A rich
 // track takes up to six million, and a million take up to half a second.
 export const perDay = { projects: 300, share: 100, calls: 600, steps: 400e6 };
+// Models, trains and tables that go from Build to an AI app. They need no track, so they cost far less.
+export const benches = { projects: 1500, share: 200, keepDays: 7, code: 30 * 60_000 };
 // Messages from one of the owner's pages
 export const perMinute = 240;
 export const keepDays = 30;

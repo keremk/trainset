@@ -1,7 +1,7 @@
 // Pieces that most layouts need: roofs, windows, walls, platforms, overhead wire, roads,
 // water and fences. Sizes are metres of the real thing.
 import * as T from 'three';
-import { Batch, PI, Surface, enamel, lettering, matte, metal, satin, type Color, type Rot, type V } from '../render/kit.ts';
+import { Batch, PI, Surface, enamel, lettering, matte, metal, satin, snowCap, type Color, type Rot, type V } from '../render/kit.ts';
 import { brick, limestone, pane, roofTiles } from '../world/buildings.ts';
 import { curtains } from '../world/joinery.ts';
 import { dress } from './dress.ts';
@@ -68,7 +68,7 @@ function slopes(b: Batch, w: RoofWish, hip: boolean) {
         over,
         gableOver: (w.gableOver ?? (w.over ?? 0.5) * 0.8) - 0.06,
         color: 0xe9f0f8,
-        skin: matte,
+        skin: snowCap,
         thick: snow,
         ribs: 0,
         gable: undefined,

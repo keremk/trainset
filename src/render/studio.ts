@@ -103,6 +103,25 @@ export class Studio {
     this.scene.add(this.floor, this.contact, this.key.target);
   }
 
+  // Another shape of the model that stands here. Someone who has moved the camera, or who compares the
+  // two, goes on looking from the same place.
+  swap(item: Item, site?: string, still = false) {
+    const { camera, controls, moved, rotating, bounds } = this,
+      eye = camera.position.clone(),
+      aim = controls.target.clone(),
+      old = bounds.getSize(new T.Vector3());
+    this.open(item, site);
+    const size = this.bounds.getSize(new T.Vector3()),
+      alike = Math.max(size.x / old.x, size.y / old.y, size.z / old.z, old.x / size.x, old.y / size.y, old.z / size.z) < 1.35;
+    // One that is much larger or smaller needs its own distance.
+    if (still || ((moved || rotating) && alike)) {
+      camera.position.copy(eye);
+      controls.target.copy(aim);
+      controls.update();
+      this.moved = moved;
+    }
+    this.turn(rotating);
+  }
   open(item: Item, site?: string, beside?: Item) {
     this.close();
     const kit = (this.current = this.library.display(item, site));
@@ -165,6 +184,9 @@ export class Studio {
 
   get finish() {
     return this.current!.finish;
+  }
+  get shows() {
+    return !!this.current;
   }
 
   // Only test taps, never the drag path. The triangle and paint shader
