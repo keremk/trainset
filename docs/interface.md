@@ -14,6 +14,8 @@ The owner's layouts come first: [copies of starters](builder.md#your-own-copy) a
 
 The bare address opens the start page. A link with a layout, view or model opens that view directly, so older links still work. The page loads pictures and clips only. Once it rests, it fetches the header and controls of a layout, about 100 kB, so that the first click is answered at once. The 3D code arrives with the first layout.
 
+The start page and the catalog are pages of their own. On the way from one to the other, the browser keeps the old page in view until the new one is built, and then fades it out ([index.html](../index.html), [entry.ts](../src/entry.ts)). A browser without this feature changes pages at once.
+
 ## Header
 
 One bar on every page, in [header.ts](../src/interface/header.ts) for a layout and [site-header.ts](../src/interface/site-header.ts) for the start page and the catalog. In a layout it wears the colors of the coach. Everything in it has one kind of job:
