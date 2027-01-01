@@ -115,6 +115,7 @@ try {
   await page.click('#top .home');
   await page.click('#open-yard');
   await page.click('#wall [data-to=bernina]');
+  await coachAtRest(page, 'bernina');
   await page.click('[data-coach=bernina] .go a:has-text("Plan")');
   await opened(page);
   assert.equal(await page.textContent('#track-plan-name'), 'High Crossing');
