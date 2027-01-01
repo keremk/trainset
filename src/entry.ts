@@ -13,7 +13,8 @@ const query = new URLSearchParams(location.search);
 // including one with a campaign tag, is the start page.
 const views =
   'layout track parts build run play model place car view s cam frame front route pending reverse speed still paused clean dusk fullres adaptive motion signals';
-const inside = !query.has('layouts') && views.split(' ').some((name) => query.has(name));
+const layoutIn = (query: URLSearchParams) => !query.has('layouts') && views.split(' ').some((name) => query.has(name));
+const inside = layoutIn(query);
 // A design tool gives the owner this link. The part after # never leaves the browser.
 const invitation = /^#draft=([a-z\d-]{3,64})\.([\w-]{16,64})$/;
 const railway = document.getElementById('railway')!,
@@ -26,7 +27,21 @@ async function theme(load: Promise<{ default: string }>) {
   document.head.append(style);
   return style;
 }
-const bare = () => document.getElementById('boot')?.remove();
+// index.html keeps the last page in view until this one is built. Now it may fade.
+async function built() {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // The browser may need a moment before it has both pages.
+  for (let i = 0; i < 10; i++) {
+    const fades = document.getAnimations().filter((a) => a instanceof CSSAnimation && /^(old|new)-page$/.test(a.animationName));
+    for (const fade of fades) calm ? fade.finish() : (fade.currentTime = fade.effect!.getTiming().delay!);
+    if (fades.length) return;
+    await new Promise(requestAnimationFrame);
+  }
+}
+const bare = () => {
+  document.getElementById('boot')?.remove();
+  void built();
+};
 
 async function openStart() {
   document.documentElement.classList.add('at-start');
@@ -209,12 +224,26 @@ function later(late: Awaited<ReturnType<typeof enlistOwners>> | void) {
 }
 function failed(e: unknown) {
   console.error(e);
+  void built();
   const boot = document.getElementById('boot') ?? document.body.appendChild(document.createElement('div'));
   boot.id = 'boot';
   boot.className = 'failed';
   boot.innerHTML = `<div class="wait">${logo}<div><b>This page didn’t open</b><span>Check your connection and try again.</span></div><button type="button">Reload</button></div>`;
   boot.querySelector('button')!.onclick = () => location.reload();
 }
+// Layouts and Catalog fade into each other. A layout opens and closes in its own way.
+window.addEventListener('pageswap', ({ viewTransition, activation }) => {
+  const next = activation?.entry.url;
+  if (!next || [location.href, next].some((url) => layoutIn(new URL(url).searchParams))) return viewTransition?.skipTransition();
+  document.documentElement.classList.add('leaving');
+});
+// Back can bring a page that the browser kept as it was.
+window.addEventListener('pagereveal', async ({ viewTransition }) => {
+  if (!document.documentElement.classList.contains('leaving')) return;
+  void built();
+  await viewTransition?.finished;
+  document.documentElement.classList.remove('leaving');
+});
 window.addEventListener('hashchange', () => {
   if (invitation.test(location.hash)) location.reload();
 });

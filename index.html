@@ -34,6 +34,33 @@
         width: 100vw;
         height: 100dvh;
       }
+      /* From Layouts to Catalog and back, the old page stays on top until the new one is built, and
+         then fades (see entry.ts). After four seconds it goes in any case. */
+      @view-transition {
+        navigation: auto;
+        types: page;
+      }
+      html:active-view-transition-type(page)::view-transition-old(root) {
+        z-index: 1;
+        animation: old-page 0.26s 4s both !important;
+      }
+      html:active-view-transition-type(page)::view-transition-new(root) {
+        animation: new-page 1ms 4s both !important;
+      }
+      @keyframes old-page {
+        to {
+          opacity: 0;
+        }
+      }
+      @keyframes new-page {
+        from {
+          opacity: 0;
+        }
+      }
+      /* The old page fades as one picture. */
+      .leaving * {
+        view-transition-name: none !important;
+      }
     </style>
   </head>
   <body>
