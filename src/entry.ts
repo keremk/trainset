@@ -1,125 +1,77 @@
 import './interface/livery.css';
-import { activeProject, open, openingLayout, projects, starters, type OpenProject } from './railway/projects.ts';
+import { activeProject, open, projects, starters, type OpenProject } from './railway/projects.ts';
 import { installThemes } from './project/theme.ts';
 import type { Kept } from './project/store.ts';
 import { enlistOwners } from './catalog/owners.ts';
-import { allCars, readTrains } from './railway/layout.ts';
-import { layoutUrl, switchView } from './interface/layouts.ts';
+import { goTo, layoutUrl } from './interface/layouts.ts';
+import type { Opening } from './interface/opening.ts';
+import { logo } from './interface/logo.ts';
 import { trackPage } from './analytics/analytics.ts';
 
 const query = new URLSearchParams(location.search);
 // Links into a layout carry at least one of these. Any other address,
 // including one with a campaign tag, is the start page.
 const views =
-  'layout track parts build run play model place car view s cam frame front route pending reverse speed still paused clean dusk fullres adaptive motion';
+  'layout track parts build run play model place car view s cam frame front route pending reverse speed still paused clean dusk fullres adaptive motion signals';
 const inside = !query.has('layouts') && views.split(' ').some((name) => query.has(name));
-const boot = document.getElementById('boot')!;
 // A design tool gives the owner this link. The part after # never leaves the browser.
 const invitation = /^#draft=([a-z\d-]{3,64})\.([\w-]{16,64})$/;
+const railway = document.getElementById('railway')!,
+  desk = document.getElementById('desk')!;
 
+// The styles of a page. They go when it makes room for another one.
 async function theme(load: Promise<{ default: string }>) {
   const style = document.createElement('style');
   style.textContent = (await load).default;
   document.head.append(style);
+  return style;
 }
+const bare = () => document.getElementById('boot')?.remove();
+
 async function openStart() {
   document.documentElement.classList.add('at-start');
-  document.getElementById('railway')!.remove();
-  document.getElementById('desk')!.remove();
-  const [{ start }] = await Promise.all([
-    import('./start/start.ts'),
-    theme(import('./start/start.css?inline')),
-  ]);
-  await start(query);
-  boot.remove();
+  railway.remove();
+  desk.remove();
+  const [{ start }, style] = await Promise.all([import('./start/start.ts'), theme(import('./start/start.css?inline'))]);
+  await start(query, (id, address, curtain, leave) => {
+    // The layout takes over this page, so the picture goes on moving while it loads. A local file
+    // may refuse a new address. Then the layout gets a page of its own.
+    if (!goTo(address, true)) return location.assign(address);
+    document.body.prepend(railway, desk);
+    setTimeout(() => {
+      document.documentElement.classList.remove('at-start');
+      leave();
+      style.remove();
+    }, 450);
+    openLayout(id, new URLSearchParams(address), curtain).catch(failed);
+  });
+  bare();
+  // What every layout needs, so that the next page is there at once
+  const ahead = () => void import('./interface/page.ts').catch(() => {});
+  'requestIdleCallback' in window ? requestIdleCallback(ahead, { timeout: 3000 }) : setTimeout(ahead, 1500);
 }
 async function openPrivacy() {
   document.title = 'Privacy notice — Layout Yard';
-  document.getElementById('railway')!.remove();
-  document.getElementById('desk')!.remove();
+  railway.remove();
+  desk.remove();
   const [{ privacy }] = await Promise.all([
     import('./analytics/privacy.ts'),
     theme(import('./analytics/privacy.css?inline')),
   ]);
   privacy();
-  boot.remove();
+  bare();
 }
 async function openCatalog() {
   document.title = 'Catalog — Layout Yard';
-  document.getElementById('railway')!.remove();
-  document.getElementById('desk')!.remove();
+  railway.remove();
+  desk.remove();
   const [{ catalogPage }] = await Promise.all([
     import('./catalog/page.ts'),
     // The style of the models comes before the page that they are on.
     theme(import('./catalog/models.css?inline')).then(() => theme(import('./catalog/catalog.css?inline'))),
   ]);
   await catalogPage(query);
-  boot.remove();
-}
-async function openTrack(project: OpenProject, kept?: Kept) {
-  document.title = project.title + ' track plan — Layout Yard';
-  const [{ study }] = await Promise.all([
-    import('./track/study.ts'),
-    theme(import('./track/study.css?inline')),
-  ]);
-  const base = openingLayout(project);
-  let { trains } = base;
-  try {
-    trains = readTrains(localStorage.getItem(project.rules.key), base, project.rules);
-  } catch {
-    /* private mode */
-  }
-  // The trains may have vehicles from any layout.
-  const { ensure } = await import('./catalog/bodies.ts');
-  await ensure(allCars({ trains }).map((car) => car.model));
-  study({
-    id: project.id,
-    track: project.line,
-    speed: project.speed,
-    trains,
-    scenery: (d, speed, framing) =>
-      switchView(project.id, false, {
-        front: d.front,
-        route: d.route.name,
-        pending: d.pending,
-        direction: d.direction,
-        paused: !d.playing,
-        speed,
-        framing,
-      }),
-  });
-  if (!kept?.draft) return;
-  const [{ accompany }] = await Promise.all([
-    import('./project/accompany.ts'),
-    theme(import('./project/proposal.css?inline')),
-  ]);
-  accompany(project, kept);
-}
-async function openParts(project: OpenProject, kept?: Kept) {
-  const [{ parts }] = await Promise.all([
-    import('./parts/parts.ts'),
-    theme(import('./parts/parts.css?inline')),
-  ]);
-  const { follow } = await import('./project/live.ts');
-  if (kept?.key)
-    follow(kept, {
-      change: (now, before) => {
-        if (now.track?.revision !== before?.track?.revision) location.reload();
-      },
-      ask: async () => ({ error: 'The owner is reading the parts list. Ask them to open the scenery.' }),
-    });
-  parts(project, kept?.draft);
-  boot.remove();
-}
-async function openLayout(project: OpenProject, kept?: Kept) {
-  document.title = project.title + ' — Layout Yard';
-  const [app] = await Promise.all([
-    import('./main.ts'),
-    theme(import('./interface/app.css?inline')),
-    // Also for a starter that was designed with the tools: it has more cameras than the others.
-    (kept || project.scene.kind === 'made') && theme(import('./made/made.css?inline')),
-  ]);
-  app.launch(kept);
+  bare();
 }
 // Nothing to show before the first track arrives.
 async function openWaiting(kept: Kept, joining = false) {
@@ -171,7 +123,6 @@ async function adoptSaves() {
 }
 
 async function openPage() {
-  let kept: Kept | undefined;
   const invited = invitation.exec(location.hash);
   if (invited) {
     const [{ load, watchRemoval }, { reserved }] = await Promise.all([import('./project/store.ts'), import('./project/draft.ts')]);
@@ -188,60 +139,83 @@ async function openPage() {
     return openWaiting({ id, key, saved: 0 }, true);
   }
   await adoptSaves();
-  const wanted = query.get('layout');
-  if (inside && wanted && !Object.hasOwn(projects, wanted)) {
-    const { load, watchRemoval } = await import('./project/store.ts');
-    watchRemoval(wanted);
-    kept = await load(wanted).catch(() => undefined);
+  if (inside) return openLayout(query.get('layout') ?? activeProject(query), query);
+  installThemes(Object.values(projects), projects.falkenried.theme);
+  document.documentElement.dataset.livery = activeProject(query);
+  document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = '#262b28';
+  const page = (['privacy', 'catalog', 'layouts'] as const).find((name) => query.has(name)) ?? 'home';
+  trackPage(page);
+  if (page === 'privacy') return openPrivacy();
+  if (page !== 'catalog') return openStart();
+  const late = await enlistOwners(undefined).catch((e) => void console.warn(e));
+  await openCatalog();
+  later(late);
+}
+
+// A layout of the owner comes from this browser.
+async function fetchOwn(id: string): Promise<Kept | undefined> {
+  const { load, watchRemoval } = await import('./project/store.ts');
+  watchRemoval(id);
+  const kept = await load(id).catch(() => undefined);
+  if (kept?.copy) {
+    const { isCopy, projectOf } = await import('./project/copies.ts');
+    if (isCopy(kept)) projects[id] = open(projectOf(kept));
+  } else if (kept?.draft?.track) {
+    const { compose } = await import('./project/draft.ts');
+    projects[id] = open(compose(kept.draft));
+  }
+  return kept;
+}
+async function openLayout(wanted: string, query: URLSearchParams, curtain?: Opening) {
+  let kept: Kept | undefined;
+  if (!Object.hasOwn(starters, wanted))
     try {
-      if (kept?.copy) {
-        const { isCopy, projectOf } = await import('./project/copies.ts');
-        if (isCopy(kept)) projects[wanted] = open(projectOf(kept));
-      } else if (kept?.draft?.track) {
-        const { compose } = await import('./project/draft.ts');
-        projects[wanted] = open(compose(kept.draft));
-      }
+      kept = await fetchOwn(wanted);
     } catch {
       return location.replace('?layouts#' + encodeURIComponent(wanted));
     }
-  }
-  const id = activeProject(query),
-    project = projects[id];
+  const id = Object.hasOwn(projects, wanted) ? wanted : activeProject(query),
+    project: OpenProject = projects[id];
   installThemes(Object.values(projects), projects.falkenried.theme);
   document.documentElement.dataset.livery = id;
-  if (inside) boot.innerHTML = project.title + '<small>Setting up the layout…</small>';
-  document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = inside
-    ? getComputedStyle(document.documentElement).getPropertyValue('--body')
-    : '#262b28';
-  if (!inside) {
-    const page = (['privacy', 'catalog', 'layouts'] as const).find((name) => query.has(name)) ?? 'home';
-    trackPage(page);
-    if (page === 'privacy') return openPrivacy();
-    if (page !== 'catalog') return openStart();
-    await follow(undefined, openCatalog);
-    return;
+  document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = getComputedStyle(document.documentElement).getPropertyValue('--body');
+  if (kept && !kept.copy && !kept.draft?.track) {
+    trackPage('waiting', id);
+    return openWaiting(kept);
   }
-  const waiting = kept && !kept.copy && !kept.draft?.track;
-  const building = ['build', 'model', 'place'].some((name) => query.has(name));
-  trackPage(
-    waiting ? 'waiting' : query.has('parts') ? 'parts' : query.has('track') ? 'track' : building ? 'build' : query.has('play') ? 'play' : 'run',
-    id,
-  );
-  if (waiting) return openWaiting(kept!);
-  if (query.has('parts')) return openParts(project, kept);
-  return follow(id, () => (query.has('track') ? openTrack(project, kept) : openLayout(project, kept)));
+  const { layoutPage } = await import('./interface/page.ts');
+  // The catalog has the models of the owner's other layouts, too. The page must know them before it
+  // reads a save. Layouts that changed since then are measured once the page is up.
+  const owners = enlistOwners(id).catch((e) => void console.warn(e));
+  await layoutPage(project, kept, query, {
+    owners,
+    scene: () =>
+      Promise.all([
+        theme(import('./interface/app.css?inline')),
+        // Also for a starter that was designed with the tools: it has more cameras than the others.
+        (kept || project.scene.kind === 'made') && theme(import('./made/made.css?inline')),
+      ]),
+    plan: () =>
+      Promise.all([
+        theme(import('./track/study.css?inline')),
+        theme(import('./parts/parts.css?inline')),
+        kept?.draft && theme(import('./project/proposal.css?inline')),
+      ]),
+  }, curtain);
+  later(await owners);
 }
-// The catalog has the models of the owner's other layouts, too. The page must know them before it
-// reads a save. Layouts that changed since then are measured once the page is up.
-async function follow(id: string | undefined, page: () => Promise<void>) {
-  const late = await enlistOwners(id).catch((e) => void console.warn(e));
-  await page();
+function later(late: Awaited<ReturnType<typeof enlistOwners>> | void) {
   if (late) setTimeout(() => void late(() => window.dispatchEvent(new Event('catalogchange'))).catch(console.warn), 4000);
+}
+function failed(e: unknown) {
+  console.error(e);
+  const boot = document.getElementById('boot') ?? document.body.appendChild(document.createElement('div'));
+  boot.id = 'boot';
+  boot.className = 'failed';
+  boot.innerHTML = `<div class="wait">${logo}<div><b>This page didn’t open</b><span>Check your connection and try again.</span></div><button type="button">Reload</button></div>`;
+  boot.querySelector('button')!.onclick = () => location.reload();
 }
 window.addEventListener('hashchange', () => {
   if (invitation.test(location.hash)) location.reload();
 });
-openPage().catch((e) => {
-  console.error(e);
-  boot.textContent = 'Unable to open the railway. Please reload this page.';
-});
+openPage().catch(failed);

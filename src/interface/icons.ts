@@ -46,6 +46,9 @@ const drawing = {
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1"/>',
   close: '<path d="m6 6 12 12M6 18 18 6"/>',
   spark: '<path d="M11 3.5q1.2 7.3 8.5 8.5-7.3 1.2-8.5 8.5-1.2-7.3-8.5-8.5Q9.8 10.8 11 3.5Z"/><path d="M19.5 2.5v4m-2-2h4"/>',
+  // The choices of the View menu
+  sliders: '<path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/>',
+  print: '<path d="M7 9V4h10v5M7 17H4v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6h-3M7 14h10v6H7z"/>',
   pencil: '<path d="m4 20 1-5L16.5 3.5l4 4L9 19zM14 6l4 4"/>',
   reset: '<path d="M4 10a8 8 0 1 1 .8 6M4 4v6h6"/>',
   steam:

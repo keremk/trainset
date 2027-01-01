@@ -233,7 +233,7 @@ test('the bridge doesn’t turn under a train that is only partly on it', () => 
   assert.ok(box.wish(bridge, 'half') && bridge.moving);
 });
 
-test('in Run the engines of a roundhouse come out, wait and go home, and never touch another train', () => {
+test('on Automatic the engines of a roundhouse come out, wait and go home, and never touch another train', () => {
   projects['depot-test'] = open(compose(draftOf({ others: [{ track: 'stall 3', train: ['shunter'], backwards: true }, { track: 'stall 5', train: ['engine'] }] })));
   for (const id of ['depot-test', 'falkenried-1945']) {
     const table = railway(id),

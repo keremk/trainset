@@ -2,7 +2,7 @@
 import { readDraft, type Draft } from './draft.ts';
 import { recognize } from './connected.ts';
 import type { Answer, Ask, FromApp, ToApp } from './messages.ts';
-import { forgetKey, keep, type Kept } from './store.ts';
+import { forgetKey, keep, titled, type Kept } from './store.ts';
 import { slotOf, slots, soundPath, type Recordings } from './sounds.ts';
 
 const place = () =>
@@ -55,7 +55,7 @@ export function follow(kept: Kept, { change, ask, state, loose = false }: Listen
       if (file?.revision === revision) sounds[slot] = file;
     }
     const before = draft;
-    const next = readDraft({ ...message.draft, files, ...(message.sounds?.length ? { sounds } : {}) });
+    const next = titled(readDraft({ ...message.draft, files, ...(message.sounds?.length ? { sounds } : {}) }), kept.named);
     draft = next;
     saving = saving.then(async () => {
       if (over || loose) return;

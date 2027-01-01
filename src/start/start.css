@@ -7,7 +7,7 @@
   background: #0c100e;
 }
 #start {
-  --top: 60px;
+  --top: var(--bar);
   --shelf: 104px;
   --names: 0px;
   /* One metre of table on the All layouts page. */
@@ -28,38 +28,33 @@
 #start img {
   display: block;
 }
-#start > header {
+#start > .bar {
   position: fixed;
   z-index: 6;
   inset: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--top);
-  padding: 0 max(var(--cut-r), clamp(14px, 2.4vw, 36px)) 0 max(var(--cut-l), clamp(14px, 2.4vw, 36px));
-  background: linear-gradient(#353a37, #262b28 70%, #1b1f1d);
 }
-.mark {
-  margin-right: auto;
-  font-size: 19px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
+/* A layout opens. Nothing that it puts into the page moves the coaches. */
+#start.leaves {
+  position: absolute;
+  inset: 0;
 }
-#start > header :is(a, button) {
-  display: grid;
-  place-items: center;
-  height: 44px;
-  padding: 0 14px;
-  border-radius: 11px;
-  color: #d9dcd4;
-  font-weight: 560;
-  text-decoration: none;
-  white-space: nowrap;
+/* Its own header takes the place of this one. */
+#start.leaves > .bar {
+  --body: inherit;
+  --letter: inherit;
+  --lining: inherit;
+  transition: background 0.3s;
 }
-#start > header :is(a, button):hover {
-  color: #fff;
-  background: #ffffff17;
+#start.leaves > .bar > * {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+body:has(> #top, #desk #top) #start.leaves > .bar {
+  display: none;
+}
+#start.leaves #shelf {
+  translate: 0 100%;
+  transition: translate 0.3s cubic-bezier(0.5, 0, 0.9, 0.6);
 }
 
 /* Coaches */
@@ -269,18 +264,6 @@
 }
 
 /* A layout without scenery yet, and the way to a new one */
-#start > header .design-new {
-  display: flex;
-  gap: 0.28em;
-  margin-left: 6px;
-  color: #1a1c17;
-  background: #f1cf6b;
-  font-weight: 640;
-}
-#start > header .design-new:hover {
-  color: #1a1c17;
-  background: #f7dc8a;
-}
 :is(.coach, #shelf) .fresh,
 .fresh:is(.coach, .plot) {
   --body: #e9e1cf;
@@ -441,17 +424,6 @@ mask path {
   box-shadow: none;
 }
 
-/* What marks a layout of the owner: the yellow of Design with AI, on every livery */
-.tag {
-  padding: 4px 9px;
-  border-radius: 7px;
-  color: #1a1c17;
-  background: #f1cf6b;
-  font-size: 14px;
-  font-weight: 660;
-  line-height: 1.2;
-  white-space: nowrap;
-}
 .owner {
   display: flex;
   flex-wrap: wrap;
@@ -514,38 +486,7 @@ mask path {
   --table: 1.2;
 }
 
-/* The dialogs */
-#manage .actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 9px;
-  margin-top: 18px;
-}
-#manage .actions button {
-  height: 46px;
-  padding: 0 18px;
-  border-radius: 12px;
-}
-#manage .actions button {
-  background: #ffffff14;
-}
-#manage .actions button:hover {
-  background: #ffffff24;
-}
-#manage #export-first {
-  margin-right: auto;
-}
-#manage #delete-it {
-  color: #2b0d06;
-  background: var(--warn);
-}
-#manage #delete-it:hover {
-  background: color-mix(in srgb, var(--warn) 86%, #fff);
-}
-#manage-reply:empty {
-  display: none;
-}
+/* Design with AI */
 #design ui-dialog-content {
   width: min(600px, calc(100vw - 28px));
 }
@@ -786,6 +727,12 @@ mask path {
     max(var(--cut-l), clamp(18px, 2.4vw, 36px));
   background: #151a18;
 }
+#leave-yard {
+  width: 44px;
+  height: 44px;
+  margin-right: -16px;
+  border-radius: 11px;
+}
 .lead h2 {
   margin-right: auto;
   font-size: clamp(26px, 2.6vw, 36px);
@@ -907,7 +854,6 @@ mask path {
   animation-timing-function: cubic-bezier(0.3, 0.7, 0.2, 1);
 }
 @media (max-width: 820px) {
-  .design-new span,
   .owner button span span {
     display: none;
   }
@@ -941,7 +887,6 @@ mask path {
   }
   #start,
   #start:has(.few) {
-    --top: 54px;
     --shelf: 86px;
     --metre: min(29vw, var(--fit));
   }
@@ -1035,19 +980,6 @@ mask path {
     gap: 14px;
   }
 }
-/* The four buttons of All layouts need the room of the name. It stays for screen readers. */
-@media (max-width: 560px) {
-  .yard .mark {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-  .yard #leave-yard {
-    margin: 0 auto 0 -10px;
-  }
-  #leave-yard span span {
-    display: none;
-  }
-}
 @media (min-width: 600px) and (max-width: 820px) {
   .table {
     width: 74%;
@@ -1081,23 +1013,6 @@ mask path {
   .fresh .below > p {
     font-size: 14.5px;
   }
-  #start > header {
-    gap: 0;
-    padding-inline: 10px;
-  }
-  #start > header :is(a, button) {
-    padding: 0 8px;
-    font-size: 15px;
-  }
-  #start > header .design-new {
-    margin-left: 3px;
-  }
-  .yard #leave-yard {
-    margin-left: 0;
-  }
-  .mark {
-    font-size: 16.5px;
-  }
   .below {
     padding-inline: 12px;
   }
@@ -1119,7 +1034,6 @@ mask path {
 @media (max-height: 560px) and (min-width: 560px) {
   #start,
   #start:has(.few) {
-    --top: 46px;
     --shelf: 74px;
     --metre: min(17vw, var(--fit));
   }
@@ -1169,9 +1083,6 @@ mask path {
     height: 44px;
     padding: 0 13px;
     font-size: 15.5px;
-  }
-  #start > header .design-new {
-    height: 36px;
   }
   .table {
     display: none;

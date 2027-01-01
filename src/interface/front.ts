@@ -87,6 +87,9 @@ export class Front {
   private cars: { id: string; button: HTMLButtonElement; middle: number }[] = [];
   private find = document.createElement('input');
 
+  renamed(title: string) {
+    this.title = title;
+  }
   constructor(title: string, pictures: Draw, hooks: Hooks) {
     this.title = title;
     this.pictures = pictures;

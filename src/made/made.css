@@ -2,7 +2,8 @@
 #notice {
   position: fixed;
   z-index: 5;
-  top: calc(var(--bar) + 14px);
+  /* Below the name of the car in Play and the tools in Build */
+  top: calc(var(--bar) + 78px);
   left: 50%;
   translate: -50%;
   display: flex;
@@ -20,7 +21,8 @@
   text-wrap: pretty;
   pointer-events: auto;
 }
-#notice:empty {
+#notice:empty,
+body[data-mode='plan'] #notice {
   display: none;
 }
 #notice:has(button) {
@@ -39,14 +41,26 @@
 #notice button:hover {
   background: color-mix(in srgb, var(--act) 87%, #fff);
 }
-@media (max-width: 900px) {
-  /* The words stay in the menu of the narrow bar. */
+@media (max-width: 760px) {
   #notice {
-    align-items: flex-start;
-    flex-direction: column;
-    width: calc(100% - 24px);
+    top: calc(var(--bar) + 66px);
+    gap: 10px;
+    padding: 9px 15px;
+    font-size: 15px;
+    line-height: 1.3;
   }
-  #notice:has(button) {
-    padding: 14px 16px;
+}
+@media (max-height: 540px) {
+  #notice {
+    top: calc(var(--bar) + 56px);
+    padding: 8px 14px;
+    font-size: 15px;
+  }
+}
+/* Beside the open track board */
+@media (max-height: 540px), (min-width: 901px) and (max-width: 1180px) {
+  body[data-mode='play']:has(.board-open) #notice {
+    left: calc((100vw - var(--board)) / 2);
+    max-width: calc(100vw - var(--board) - 24px);
   }
 }

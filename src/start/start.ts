@@ -1,8 +1,11 @@
 // The start page: a train of coaches, one for each layout. It shows finished
 // pictures and clips, so it never loads the 3D scenes.
-import { catalogPage, layoutUrl, startPage } from '../interface/layouts.ts';
+import { layoutUrl, startPage, type View } from '../interface/layouts.ts';
 import { icon } from '../interface/icons.ts';
+import { opening, type Opening } from '../interface/opening.ts';
+import { yardHeader } from '../interface/site-header.ts';
 import { recognize } from '../project/connected.ts';
+import type { Kept } from '../project/store.ts';
 import { open, projects, starters, tableSize } from '../railway/projects.ts';
 import type { UiDialogElement } from '../interface/controls.ts';
 import { artwork, type Artwork } from './media.ts';
@@ -37,6 +40,7 @@ interface Coach {
   stage: Stage;
   // Made with an AI app or imported, and kept in this browser. Without a draft there is nothing to export.
   own?: 'layout' | 'empty';
+  kept?: Kept;
   damaged?: boolean;
   // The owner's own copies of this starter
   copies?: { id: string; title: string }[];
@@ -51,15 +55,14 @@ const front = 7,
 const helpText = `
   <p>Each coach is a complete H0 model railway. Pick one along the bottom, or choose <b>All layouts</b> to see them side by side at the same scale.</p>
   <dl>
-    <div><dt>Run the train</dt><dd>Ride along, change cameras and set the speed</dd></div>
-    <div><dt>Sound</dt><dd>In Run, use the speaker or M to listen and T to blow the whistle or horn</dd></div>
+    <div><dt>Play</dt><dd>Ride along, drive the trains and set the points and signals</dd></div>
     <div><dt>Build</dt><dd>Change the train, paint models and place scenery</dd></div>
+    <div><dt>Plan</dt><dd>See the bare track, its parts and what they cost</dd></div>
     <div><dt>Catalog</dt><dd>See every model. All of them work on every layout</dd></div>
-    <div><dt>Track plan</dt><dd>See the bare track and its heights</dd></div>
     <div><dt>Turn a layout</dt><dd>Drag the table, or use ← and → on it</dd></div>
     <div><dt>Next coach</dt><dd>Scroll sideways, or use ← and →</dd></div>
     <div><dt>Design with AI</dt><dd>Turn your own drawing into a layout with Claude, ChatGPT or Codex</dd></div>
-    <div><dt>My layouts</dt><dd>The ones you made or imported, and your copies of the starters. Export one as a zip file, then import it in any browser</dd></div>
+    <div><dt>Yours</dt><dd>The ones you made or imported, and your copies of the starters. Export one as a zip file, then import it in any browser</dd></div>
     <div><dt>Your own copy</dt><dd>Change a starter in Build, and it becomes your own layout. The starter stays as it is</dd></div>
   </dl>
   <p>This browser keeps your layouts.</p>
@@ -86,7 +89,7 @@ async function ownCoaches(): Promise<Coach[]> {
     const { id, draft, pictures } = own;
     const nothing = { still: '', turns: [], top: '', thumb: '' };
     const waiting: Coach = {
-      ...{ id, own: draft || own.copy ? 'layout' : 'empty', title: own.copy?.title ?? draft?.title ?? 'New layout', place: draft?.setting?.place ?? '', era: '' },
+      ...{ id, kept: own, own: draft || own.copy ? 'layout' : 'empty', title: own.copy?.title ?? draft?.title ?? 'New layout', place: draft?.setting?.place ?? '', era: '' },
       description: 'Your AI app is working on the first track. It appears here as soon as it’s ready.',
       ...{ art: nothing, focus: 50, zoom: 1, stage: 'waiting' },
     };
@@ -100,7 +103,7 @@ async function ownCoaches(): Promise<Coach[]> {
         projects[id] = project;
         return [
           {
-            ...{ id, title, description, place, era, art, own: 'layout', stage: 'finished', track: track.title, size: tableSize(project) },
+            ...{ id, title, description, place, era, art, kept: own, own: 'layout', stage: 'finished', track: track.title, size: tableSize(project) },
             ...framing[from as keyof typeof starters],
             ...(pictures ? { focus: 50, zoom: 1.05 } : {}),
           },
@@ -116,7 +119,7 @@ async function ownCoaches(): Promise<Coach[]> {
       projects[id] = project;
       return [
         {
-          ...{ id, own: 'layout', title, place, era, stage, track: track.title, size: tableSize(project) },
+          ...{ id, kept: own, own: 'layout', title, place, era, stage, track: track.title, size: tableSize(project) },
           description:
             built
               ? description
@@ -138,7 +141,12 @@ async function ownCoaches(): Promise<Coach[]> {
   });
 }
 
-export async function start(query: URLSearchParams) {
+// A layout opens in the page of the coach that it was picked from, behind this picture.
+export type Enter = (id: string, address: string, curtain: Opening, leave: () => void) => void;
+
+export async function start(query: URLSearchParams, enter: Enter) {
+  const gone = new AbortController(),
+    { signal } = gone;
   const root = document.createElement('div');
   root.id = 'start';
   const own = await ownCoaches();
@@ -161,7 +169,7 @@ export async function start(query: URLSearchParams) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const owner = ({ id, title, own }: Coach) =>
     own
-      ? `<div class="owner"><span class="tag">My layout</span>${
+      ? `<div class="owner"><span class="tag">Yours</span>${
           own === 'layout'
             ? `<button type="button" data-export="${id}" aria-label="Export layout: ${title}">${icon('export')}<span>Export<span> layout</span></span></button>`
             : ''
@@ -174,13 +182,7 @@ export async function start(query: URLSearchParams) {
     `<div class="group" role="group" aria-label="${name}"><b aria-hidden="true">${name}</b><div>${coaches.map(above).join('')}</div></div>`;
 
   root.innerHTML = `
-  <header>
-    <h1 class="mark">Layout Yard</h1>
-    <button type="button" id="leave-yard" aria-label="Back to the train"><span>Back<span> to the train</span></span></button>
-    <a id="open-catalog" href="${catalogPage()}">Catalog</a>
-    <button type="button" id="open-help">Help</button>
-    <button type="button" class="design-new" data-design>Design<span>with AI</span></button>
-  </header>
+  ${yardHeader('layouts')}
   <main id="coaches">${all
     .map((coach) => {
       const { id, title, description, place, era, track, art, focus, zoom, belt, stage } = coach;
@@ -188,17 +190,17 @@ export async function start(query: URLSearchParams) {
         lazy = id === ids[0] ? '' : ' loading="lazy"';
       const [main, to] = (
         {
-          finished: ['Run the train', 'run'],
-          built: ['Run the train', 'run'],
-          approved: ['Track plan', 'track'],
+          finished: ['Play', 'play'],
+          built: ['Play', 'play'],
+          approved: ['Plan', 'track'],
           proposed: ['Look at the track', 'track'],
           waiting: ['Open', 'track'],
-        } as const
+        } satisfies Record<Stage, [string, View]> as Record<Stage, [string, View]>
       )[stage];
       const href = coach.damaged ? '' : `href="${layoutUrl(id, to)}"`;
       const links =
         stage === 'finished' || stage === 'built'
-          ? `<a href="${layoutUrl(id, 'build')}">Build</a><a href="${layoutUrl(id, 'track')}">Track plan</a>`
+          ? `<a href="${layoutUrl(id, 'build')}">Build</a><a href="${layoutUrl(id, 'track')}">Plan</a>`
           : stage === 'waiting'
             ? ''
             : `<a href="${layoutUrl(id, 'parts')}">Parts and budget</a>`;
@@ -213,7 +215,7 @@ export async function start(query: URLSearchParams) {
         ${clip ? `<video data-src="${clip}" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>` : ''}
       </a></div>
       <div class="below">
-        ${owner(coach)}
+        ${coach.own ? owner(coach) : '<div class="owner"><span class="tag starter">Starter</span></div>'}
         <h2${title.length > 13 ? ' class="long"' : ''}>${title}</h2>
         <p>${description}</p>
         <dl>${facts.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>
@@ -244,12 +246,12 @@ export async function start(query: URLSearchParams) {
     </section></main>
   <nav id="shelf" aria-label="Layouts from above">
     <div>${
-      own.length ? group('My layouts', own) + group('Starters', all.slice(own.length)) : all.map(above).join('')
+      own.length ? group('Yours', own) + group('Starters', all.slice(own.length)) : all.map(above).join('')
     }<button type="button" class="fresh" data-to="${fresh}">${icon('add')}<span>New</span></button></div>
     <button type="button" id="open-yard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 4h11v7H3zM17 4h4v7h-4zM3 14h6v6H3zM12 14h9v6h-9z"/></svg>All layouts</button>
   </nav>
   <section id="yard" aria-label="All layouts" class="${ids.length < 3 ? 'few' : ''}">
-    <div class="lead"><h2>${ids.length} layouts from above</h2><button type="button" data-import>Import a layout</button><div class="metre">1 metre</div><div id="eras" class="segments" role="group" aria-label="Era"></div></div>
+    <div class="lead"><button type="button" id="leave-yard" aria-label="Back to the train" title="Back to the train">${icon('back')}</button><h2>${ids.length} layouts from above</h2><button type="button" data-import>Import a layout</button><div class="metre">1 metre</div><div id="eras" class="segments" role="group" aria-label="Era"></div></div>
     <div id="wall">${all
       .map(
         (c) =>
@@ -295,11 +297,21 @@ export async function start(query: URLSearchParams) {
         });
     }
   }
-  function go(id: string, behavior: ScrollBehavior = calm ? 'instant' : 'smooth') {
-    const coach = coaches[stops.indexOf(id)];
+  // A pick is there at once, so the next click belongs to the coach that was picked.
+  function go(id: string, arrives = !calm) {
+    const coach = coaches[stops.indexOf(id)],
+      back = stops.indexOf(id) < stops.indexOf(current);
     train.scrollTo({
       left: coach === coaches.at(-1) ? train.scrollWidth : coach.offsetLeft - coaches[0].offsetLeft,
-      behavior,
+      behavior: 'instant',
+    });
+    if (id === current) return;
+    mark(id);
+    remember(false);
+    if (!arrives) return;
+    coach.animate([{ opacity: 0.25, transform: `translateX(${back ? -56 : 56}px)` }, { opacity: 1, transform: 'none' }], {
+      duration: 260,
+      easing: 'cubic-bezier(.2,.8,.2,1)',
     });
   }
   const change = (update: () => void) => {
@@ -312,7 +324,7 @@ export async function start(query: URLSearchParams) {
     if (yard) $('#yard').scrollTop = 0;
     else {
       mark(current);
-      go(current, 'instant');
+      go(current, false);
     }
   }
   function openYard(yard: boolean) {
@@ -322,6 +334,52 @@ export async function start(query: URLSearchParams) {
   }
   $('#open-yard').onclick = () => openYard(true);
   $('#leave-yard').onclick = () => openYard(false);
+  // The logo and "Layouts" lead to the train of coaches, which is this page.
+  for (const a of every('.home, .pages [aria-current]'))
+    a.onclick = (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      openYard(false);
+    };
+  train.addEventListener('click', (e) => {
+    const coach = (e.target as Element).closest<HTMLElement>('.coach'),
+      id = coach?.dataset.coach;
+    if (!id) return;
+    // The edge of the next coach only brings it to the front.
+    if (id !== current) {
+      e.preventDefault();
+      e.stopPropagation();
+      return go(id);
+    }
+    const link = (e.target as Element).closest<HTMLAnchorElement>('.glass, .go a'),
+      address = link?.getAttribute('href');
+    if (!address || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || coachOf[id].stage === 'waiting') return;
+    e.preventDefault();
+    depart(coach, address);
+  }, { capture: true });
+  // The window grows, or the table is lifted out, and the layout loads behind it.
+  function depart(coach: HTMLElement, address: string) {
+    const id = coach.dataset.coach!,
+      { focus, kept } = coachOf[id],
+      asked = new URLSearchParams(address),
+      video = coach.querySelector<HTMLVideoElement>('video.playing');
+    document.documentElement.dataset.livery = id;
+    watch.disconnect();
+    gone.abort();
+    root.inert = true;
+    root.classList.add('leaves');
+    const curtain = opening(projects[id], asked.has('play') ? 'play' : asked.has('build') ? 'build' : 'plan', kept, {
+      glass: coach.querySelector('.glass')!.getBoundingClientRect(),
+      table: coach.querySelector('.table img')?.getBoundingClientRect(),
+      clip: video ?? undefined,
+      focus: focus / 100,
+    });
+    enter(id, address, curtain, () => {
+      // The clip in the window goes on in the opening. The others are done.
+      for (const { src } of every<HTMLVideoElement>('video')) if (src.startsWith('blob:')) URL.revokeObjectURL(src);
+      root.remove();
+    });
+  }
   shelf.onclick = (e) => {
     const to = (e.target as Element).closest<HTMLElement>('[data-to]')?.dataset.to;
     if (to) go(to);
@@ -335,7 +393,7 @@ export async function start(query: URLSearchParams) {
   window.addEventListener('popstate', () => {
     current = inHash() ?? current;
     show(new URLSearchParams(location.search).has('layouts'));
-  });
+  }, { signal });
 
   const eras = [...new Set(all.map((c) => c.era).filter(Boolean))];
   $('#eras').hidden = ids.length < filterFrom;
@@ -364,7 +422,7 @@ export async function start(query: URLSearchParams) {
     const { src } = video.dataset;
     if (src) {
       delete video.dataset.src;
-      const response = await fetch(src);
+      const response = await fetch(src, { signal });
       if (!response.ok) return;
       video.src = URL.createObjectURL(await response.blob());
     }
@@ -485,10 +543,10 @@ export async function start(query: URLSearchParams) {
     if (!next) return;
     e.preventDefault();
     go(next);
-  });
+  }, { signal });
   window.addEventListener('resize', () => {
-    if (!inYard()) go(current, 'instant');
-  });
+    if (!inYard()) go(current, false);
+  }, { signal });
   show(query.has('layouts'));
   for (const coach of coaches) watch.observe(coach);
   if (query.has('design')) void design();

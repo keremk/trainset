@@ -4,7 +4,7 @@
 
 After [starting the project](../README.md#start-here), open [Build at Falkenried](http://127.0.0.1:5187/?build), [a cottage in the hand](http://127.0.0.1:5187/?place=cottage) or [the tank engine on the paint bench](http://127.0.0.1:5187/?model=engine). The colors come from the layout. See [the interface guide](interface.md).
 
-**Run** has the driving controls, cameras and track board. [Play](../README.md#play) hands over every train. **Build** pauses the clock in place. Switching back restores the previous camera, speed, direction and play or pause state. If you were following a car that moved in the train, the camera follows it to its new position.
+[Play](../README.md#play) has the driving controls, cameras and track board. **Build** pauses the clock in place. Switching back restores the previous camera, speed, direction and play or pause state. If you were following a car that moved in the train, the camera follows it to its new position.
 
 ## Look around and choose
 
@@ -76,7 +76,7 @@ Click a model on the table to choose it.
 | Paint it | **Paint** opens the [paint bench](#paint-a-model) for this copy. **Save as variant** there keeps the paint for more of them, on every layout. |
 | Take it off | **Take off** or Delete. The message offers **Undo**. |
 | Put a different one there | Take it off, then take the other one from the front. It starts in the same direction, so it fits into a row of houses. |
-| Go back | The header arrows or Ctrl/⌘ + Z, with Shift to redo. **?** has **Restore starting layout** for the original trains and scenery. |
+| Go back | The arrows above the table or Ctrl/⌘ + Z, with Shift to redo. The menu at the name has **Restore starting layout** for the original trains and scenery. |
 
 The search for free ground checks the table edge, track, siding, water, slope, platform edges, fixtures and neighboring models. It allows people under an overhang and leaves extra room between roofs. These checks use approximate footprints. Inspect tight fits from several angles. A large building may have no free spot on a small table. A message says so and the layout stays as it is.
 
@@ -84,7 +84,7 @@ Track, benches, lamps, platforms, the loading dock and the parked wagon at Falke
 
 ### Those who are on their way
 
-Everyone stands still while you build. In Run they go on. Someone who walks a route takes it along to a new place, if there is room for it. Otherwise they stand still there. Someone also stands still when a building blocks the way, and walks on once it's gone. A copy from the front of the table always stands still.
+Everyone stands still while you build. In Play they go on. Someone who walks a route takes it along to a new place, if there is room for it. Otherwise they stand still there. Someone also stands still when a building blocks the way, and walks on once it's gone. A copy from the front of the table always stands still.
 
 ## Your own copy
 
@@ -119,7 +119,7 @@ Starters that were changed before there were copies became copies, with everythi
 
 Cars without an engine stay parked, and say so. A new train needs room of its own: the track lights up only where it fits between the others.
 
-In Run every train with an engine drives, and [automatic signals](architecture.md#play) keep them apart. On a full loop they close up and follow each other slowly. Trains that share a loop go the same way around. A train on a siding that Run doesn't use stays parked. In Play you drive all of them. Engines also stand in the stalls of a [roundhouse](architecture.md#turntables-and-roundhouses). One with its tender fits if it is up to 25 m long, a little longer than the bridge. In Run it comes out and goes home by itself.
+In Play every train with an engine drives, and [automatic signals](architecture.md#play) keep them apart. On a full loop they close up and follow each other slowly. Trains that share a loop go the same way around. A train on a siding that no route uses stays parked. On **Manual** you drive all of them. Engines also stand in the stalls of a [roundhouse](architecture.md#turntables-and-roundhouses). One with its tender fits if it is up to 25 m long, a little longer than the bridge. On Automatic it comes out and goes home by itself.
 
 Two identical tankers are two cars, each with its own paint and number. Build refuses a train that would overlap its own tail or touch the next one. This is a geometric check on the virtual loop. Physical fit remains unverified.
 
@@ -154,7 +154,7 @@ A model's real identity is separate from its paint. The article number and dimen
 
 The catalog has every model of every maker, for all layouts. It always wears the colors of the app. There are two ways in:
 
-- **From the catalog** or **Catalog** in Build, Run and Play. The layout waits underneath. **Back to Kyoto in Spring**, Escape or the back button of the browser returns to it. What you added stands in front, marked **New**.
+- **From the catalog** in Build. The layout waits underneath. **Back to Kyoto in Spring**, Escape or the back button of the browser returns to it. What you added stands in front, marked **New**.
 - As a page of its own, from the start page or `?catalog`. The button at the top right says which layout gets the models. `?catalog=kyoto/pagoda` leads straight to one model.
 
 It opens with the four kinds and a row for every maker and layout. The index on the left goes by kind and type, maker and layout. Each line shows how many models it leads to, and combinations add up: **Wagons**, then **Märklin**. A search starts from the whole catalog and looks at names, article numbers, railways, types, countries and eras. The index then shows where the finds are.

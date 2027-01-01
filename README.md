@@ -1,8 +1,8 @@
 # Layout Yard · Trainset
 
-A navigable H0 model railway workshop. Ride the Santa Express around a Christmas market in Lapland, run a steam train around Falkenried, ride a red Swiss electric train through the snow on Bernina Pass, watch the Shinkansen pass Kyoto in cherry blossom, haul freight below the Rockies in Montana in 1905, or take a wartime train through Falkenried in April 1945. Preview the track and its elevations, assemble a train, place houses and figures, then follow it through the finished scene. In Play, drive every train yourself, set the points and signals, and see what happens when two trains meet.
+A navigable H0 model railway workshop. Ride the Santa Express around a Christmas market in Lapland, run a steam train around Falkenried, ride a red Swiss electric train through the snow on Bernina Pass, watch the Shinkansen pass Kyoto in cherry blossom, haul freight below the Rockies in Montana in 1905, or take a wartime train through Falkenried in April 1945. Preview the track and its elevations, assemble a train, place houses and figures, then follow it through the finished scene. Switch the signals to Manual, set the points yourself, and see what happens when two trains meet.
 
-[Open Layout Yard](https://layoutyard.com/) · [Ride the Santa Express](https://layoutyard.com/?layout=lapland&view=follow) · [Ride the Bernina Express](https://layoutyard.com/?layout=bernina&view=follow) · [Visit Kyoto](https://layoutyard.com/?layout=kyoto&view=layout) · [Ride through Montana](https://layoutyard.com/?layout=montana&view=follow) · [See Falkenried in 1945](https://layoutyard.com/?layout=falkenried-1945&view=layout) · [Preview High Crossing](https://layoutyard.com/?layout=bernina&track) · [Place a cottage](https://layoutyard.com/?place=cottage) · [Watch the steam train](https://layoutyard.com/?run) · [Drive the trains in Lapland](https://layoutyard.com/?layout=lapland&play)
+[Open Layout Yard](https://layoutyard.com/) · [Ride the Santa Express](https://layoutyard.com/?layout=lapland&view=follow) · [Ride the Bernina Express](https://layoutyard.com/?layout=bernina&view=follow) · [Visit Kyoto](https://layoutyard.com/?layout=kyoto&view=layout) · [Ride through Montana](https://layoutyard.com/?layout=montana&view=follow) · [See Falkenried in 1945](https://layoutyard.com/?layout=falkenried-1945&view=layout) · [Preview High Crossing](https://layoutyard.com/?layout=bernina&track) · [Place a cottage](https://layoutyard.com/?place=cottage) · [Watch the steam train](https://layoutyard.com/?play) · [Drive the trains in Lapland](https://layoutyard.com/?layout=lapland&play&signals=manual)
 
 ![Falkenried with the tank engine and its train at the station](docs/images/falkenried.jpg)
 
@@ -17,32 +17,32 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [the start page](http://127.0.0.1:5187/), [build](http://127.0.0.1:5187/?build), [place a cottage](http://127.0.0.1:5187/?place=cottage), [inspect the tank engine](http://127.0.0.1:5187/?model=engine) or [start the train](http://127.0.0.1:5187/?run). Vite prints a different port if that one is busy. The same query strings work on the portable file.
+Open [the start page](http://127.0.0.1:5187/), [build](http://127.0.0.1:5187/?build), [place a cottage](http://127.0.0.1:5187/?place=cottage), [inspect the tank engine](http://127.0.0.1:5187/?model=engine) or [start the train](http://127.0.0.1:5187/?play). Vite prints a different port if that one is busy. The same query strings work on the portable file.
 
 ## Choose a railway
 
-The [start page](http://127.0.0.1:5187/) shows each layout as a railway coach in its own colors. The train runs behind the window and the whole table stands below it. Drag the table to turn it, then choose **Run the train**, **Build** or **Track plan**. The bottom row and [All layouts](http://127.0.0.1:5187/?layouts) show every table from above at the same scale.
+The [start page](http://127.0.0.1:5187/) shows each layout as a railway coach in its own colors. The train runs behind the window and the whole table stands below it. Drag the table to turn it, then choose **Play**, **Build** or **Plan**. With **Play** you go through the coach window into the running railway. A line under the header fills up while the layout is built. The bottom row and [All layouts](http://127.0.0.1:5187/?layouts) show every table from above at the same scale.
 
-Inside a layout, open the menu on its name to change to another one. The arrow beside it returns to the start page.
+Inside a layout, the header has the same place for everything: the engine and **Layouts** lead back to the start page and its other layouts, the menu at the name belongs to this layout, and **Play**, **Build** and **Plan** in the middle are the three things to do with it. Sound, **View** and help are on the right. On a phone held upright the three modes stand at the bottom.
 
 | Layout | Track | Try it locally |
 | --- | --- | --- |
-| Christmas in Lapland · Arctic Circle, Christmas Eve | Polar Circle · a big oval with a night train, a raised oval around the Christmas market, two joining lines and three gift sidings | [Track](http://127.0.0.1:5187/?layout=lapland&track) · [Run](http://127.0.0.1:5187/?layout=lapland&view=follow) · [Build](http://127.0.0.1:5187/?layout=lapland&build) |
-| Falkenried · Bavaria, steam era | Single Loop · one continuous circuit with a decorative siding in the finished scene | [Track](http://127.0.0.1:5187/?layout=falkenried&track) · [Run](http://127.0.0.1:5187/?layout=falkenried&view=follow) |
-| Bernina Pass · Swiss Alps, modern era | High Crossing · three circuits, two shuttles, a crossover and a viaduct | [Track](http://127.0.0.1:5187/?layout=bernina&track) · [Run](http://127.0.0.1:5187/?layout=bernina&view=follow) · [Build](http://127.0.0.1:5187/?layout=bernina&build) |
-| Kyoto in Spring · Japan, modern era | Double Loop · two level circuits with a train each, an island platform and four river bridges | [Track](http://127.0.0.1:5187/?layout=kyoto&track) · [Run](http://127.0.0.1:5187/?layout=kyoto&view=follow) · [Build](http://127.0.0.1:5187/?layout=kyoto&build) |
-| Montana Steam, 1905 · Rural Montana, summer 1905 | Valley and Bluff · a valley main line, a raised town loop with its own train on canyon trestles and a yard with four tracks | [Track](http://127.0.0.1:5187/?layout=montana&track) · [Run](http://127.0.0.1:5187/?layout=montana&view=follow) · [Build](http://127.0.0.1:5187/?layout=montana&build) |
-| Falkenried 1945 · Bavaria, April 1945 | Falkenried 1945 · a valley loop, a mountain line through a tunnel, a freight siding and an engine depot with a working turntable and roundhouse | [Track](http://127.0.0.1:5187/?layout=falkenried-1945&track) · [Run](http://127.0.0.1:5187/?layout=falkenried-1945&view=follow) · [Build](http://127.0.0.1:5187/?layout=falkenried-1945&build) |
+| Christmas in Lapland · Arctic Circle, Christmas Eve | Polar Circle · a big oval with a night train, a raised oval around the Christmas market, two joining lines and three gift sidings | [Track](http://127.0.0.1:5187/?layout=lapland&track) · [Play](http://127.0.0.1:5187/?layout=lapland&view=follow) · [Build](http://127.0.0.1:5187/?layout=lapland&build) |
+| Falkenried · Bavaria, steam era | Single Loop · one continuous circuit with a decorative siding in the finished scene | [Track](http://127.0.0.1:5187/?layout=falkenried&track) · [Play](http://127.0.0.1:5187/?layout=falkenried&view=follow) |
+| Bernina Pass · Swiss Alps, modern era | High Crossing · three circuits, two shuttles, a crossover and a viaduct | [Track](http://127.0.0.1:5187/?layout=bernina&track) · [Play](http://127.0.0.1:5187/?layout=bernina&view=follow) · [Build](http://127.0.0.1:5187/?layout=bernina&build) |
+| Kyoto in Spring · Japan, modern era | Double Loop · two level circuits with a train each, an island platform and four river bridges | [Track](http://127.0.0.1:5187/?layout=kyoto&track) · [Play](http://127.0.0.1:5187/?layout=kyoto&view=follow) · [Build](http://127.0.0.1:5187/?layout=kyoto&build) |
+| Montana Steam, 1905 · Rural Montana, summer 1905 | Valley and Bluff · a valley main line, a raised town loop with its own train on canyon trestles and a yard with four tracks | [Track](http://127.0.0.1:5187/?layout=montana&track) · [Play](http://127.0.0.1:5187/?layout=montana&view=follow) · [Build](http://127.0.0.1:5187/?layout=montana&build) |
+| Falkenried 1945 · Bavaria, April 1945 | Falkenried 1945 · a valley loop, a mountain line through a tunnel, a freight siding and an engine depot with a working turntable and roundhouse | [Track](http://127.0.0.1:5187/?layout=falkenried-1945&track) · [Play](http://127.0.0.1:5187/?layout=falkenried-1945&view=follow) · [Build](http://127.0.0.1:5187/?layout=falkenried-1945&build) |
 
 ### Design your own
 
-**Design with AI** on the start page connects Claude, ChatGPT or Codex to Layout Yard. Give it a drawing of a track and describe the place and time. It proposes Märklin H0 track on the table. Once you say yes in the chat, it builds the landscape, trains and colors around it. The layout then works like the ones above, and **Parts list** shows the track to order with prices. [How it works](docs/ai-layouts.md).
+**Design with AI** on the start page connects Claude, ChatGPT or Codex to Layout Yard. Give it a drawing of a track and describe the place and time. It proposes Märklin H0 track on the table. Once you say yes in the chat, it builds the landscape, trains and colors around it. The layout then works like the ones above, and **Parts and budget** in **Plan** shows the track to order with prices. [How it works](docs/ai-layouts.md).
 
-Your own layouts have a yellow **My layout** label on the start page and in **All layouts**, and come first in the bottom row under **My layouts**. **Export layout** next to it saves everything as one zip file, in a folder of your choice. **Import a layout** opens that zip in any browser, and **Delete** removes the layout from this one.
+Your own layouts have a yellow **Yours** label, and come first in the bottom row under **Yours**. **Export layout**, on the coach and in the menu at the name, saves everything as one zip file, in a folder of your choice. **Import a layout** opens that zip in any browser, and **Delete** removes the layout from this one.
 
 Every layout comes with sound effects. Claude and Claude Code can choose built-in sounds and may lack the tools to generate new recordings. For a custom effect, try asking Codex with the Sound plugin to add gulls to a harbor railway. Your browser saves the recording with the layout and includes it in **Export layout**. [How custom sounds work](docs/ai-layouts.md#sound-effects).
 
-Select **Plan** in the track preview and scrub along the elevation profile. Press **Show scenery** to see how the railway fits into its landscape. **Track plan** returns to the exposed rails. See the [Bernina Pass guide](docs/bernina.md) for routes, cameras, inspiration and physical limits.
+Open **Plan**, choose **From above** and scrub along the elevation profile. **Play** shows how the railway fits into its landscape, with the train where you left it. See the [Bernina Pass guide](docs/bernina.md) for routes, cameras, inspiration and physical limits.
 
 ## Build
 
@@ -60,31 +60,27 @@ Select **Plan** in the track preview and scrub along the elevation profile. Pres
 | Choose a train | Under **Trains**, click its name above the coupled cars, or any of its cars on the table. |
 | Assemble a train | Click a vehicle to couple it, or drag it to its place. Engines work like cars: put them in front, at the back or in between, and take them off. **R** turns a car around. |
 | Change the engine | Take it off, then click another one. It goes in the same place. |
-| Add a train | **New train** lights the free track. Click where it should stand. All trains drive in Run and in Play. |
+| Add a train | **New train** lights the free track. Click where it should stand. All trains drive in Play. |
 | Bring more models | **From the catalog**. Browse by kind, maker or layout, or search. **+** adds a model to this layout. |
 | Look at a model up close | The **i** beside it. Drag to turn it. A traveler shows the size. |
 | Paint a model | Choose **Paint**, then a part, a color and sheen. **Presets** has three schemes per model. A story such as **Forgotten** and its age [weather it in layers](docs/finishes.md#stories-age-and-layers). **Apply** changes only that copy. Try a slate roof with cream woodwork on [the house](http://127.0.0.1:5187/?model=house). |
 | Keep a favorite finish | **Save as variant** puts it in **My creations** in the catalog, for all your layouts. |
-| Change the season | The button beside the lamp in the bar: dry, autumn, snow or just rained, [for the whole table](docs/finishes.md#the-season-of-the-table). |
-| Ask AI | On a model, a train or in the bar. [Claude, ChatGPT or Codex](docs/builder.md#ask-ai) changes it next to this window, and you decide what stays. |
-| Undo and redo | Use the header arrows, Ctrl or ⌘ + Z, and Shift for redo. The paint bench has its own history. |
-| Leave or start over | B switches between **Build** and **Run**. **?** has help and **Restore starting layout**. |
+| Change the season | **Season** above the table: dry, autumn, snow or just rained, [for the whole table](docs/finishes.md#the-season-of-the-table). |
+| Ask AI | Above the table, or on a model or a train. [Claude, ChatGPT or Codex](docs/builder.md#ask-ai) changes it next to this window, and you decide what stays. |
+| Undo and redo | Use the arrows above the table, Ctrl or ⌘ + Z, and Shift for redo. The paint bench has its own history. |
+| Leave or start over | P goes to **Play**, B comes back. The menu at the name has **Restore starting layout**. **?** has help. |
 
 The first change to a starter makes [your own copy](docs/builder.md#your-own-copy), such as “My Falkenried”. The starter stays as it is, and later versions of the app leave the copy alone.
 
-Applied edits and saved variants are stored locally for this browser and address. The development server, preview server and standalone file have separate storage. A warning appears if storage fails. Undo history lasts for this session. Each layout has its own save. The editor can move buildings, people, animals and carts. The railway and landscape remain fixed, including platforms, the ski lift and the parked timber wagon at Falkenried. Switching layouts or opening the separate track preview reloads the page and clears in-memory undo history.
+Applied edits and saved variants are stored locally for this browser and address. The development server, preview server and standalone file have separate storage. A warning appears if storage fails. Undo history lasts for this session. Each layout has its own save. The editor can move buildings, people, animals and carts. The railway and landscape remain fixed, including platforms, the ski lift and the parked timber wagon at Falkenried. Going back to the start page clears the undo history. Play and Plan keep it.
 
-## Run
+## Play
 
-Run restores the previous speed, direction and play or pause state. For a still look at the train, start at [the station](http://127.0.0.1:5187/?still). Everything on the table waits there. Press Space to start it all.
+Play opens with every train running and the signals on **Automatic**, so nothing can crash. It restores the previous speed, direction and play or pause state. For a still look at the train, start at [the station](http://127.0.0.1:5187/?still). Everything on the table waits there. Press Space to start it all.
 
 **Press M or tap the speaker to listen.** Try the Station camera as a train passes, then Cab to hear the difference. Engines and wheels follow the train's speed and position. Christmas in Lapland has a steam train in the winter wind, Falkenried has a short steam whistle and meadow birds, Bernina Pass has an electric train in the mountain wind, Kyoto has high-speed trains by the river, and Montana has a long steam whistle over the prairie. Falkenried 1945 has only its trains, without a background.
 
-Each visit starts muted. The **?** panel remembers separate volumes for trains and scenery in this browser. A paused train is quiet while the scenery and the other trains go on. Entering Build or hiding the tab silences the railway. On the site, only the sounds needed for the current layout load when you turn them on.
-
-In **? → Controls → Graphics**, **Auto** adjusts resolution and distant detail as the train runs. **Smoother** favors motion and **More detail** favors sharpness. The choice applies immediately and stays in this browser across layouts. Try [tracking the tanker](http://127.0.0.1:5187/?car=1&s=36) to compare the lettering in motion.
-
-**Animation**, below Graphics, decides how much of the scenery moves. **Full** shows everything, **Less** thins out snow, petals and smoke, and **Off** leaves a still landscape around the running trains. **Auto** starts with everything, thins it out when the picture can't keep up, and stands still for people who asked their system for reduced motion. Some scenes notice the train: barriers close, cattle and sheep look up, a rider races along, petals and leaves whirl up behind it, and Falkenried's stationmaster gives the signal to leave.
+Each visit starts muted. A paused train is quiet while the scenery and the other trains go on. Entering Build or Plan or hiding the tab silences the railway. On the site, only the sounds needed for the current layout load when you turn them on.
 
 | Action | Control |
 | --- | --- |
@@ -94,34 +90,46 @@ In **? → Controls → Graphics**, **Auto** adjusts resolution and distant deta
 | Choose a train | Click its button above the speed, click the train in the scene or on the track board, or press N. Speed, direction and the cameras then belong to that train. |
 | Choose a camera | 1 Orbit · 2 Follow · 3 Cab · 4 Station · 5 Bridge · 6 Layout · 7 Ski run on Bernina Pass |
 | Follow the next or previous car | Left or right arrow, or the arrows beside the car name |
-| Pause, reverse, adjust speed | Space, R, up or down arrow, or the speed slider. Pausing stops only the chosen train. The other trains and the scenery go on. |
-| Change the route | Click points on the track board. **Next route** shows while the train still has to clear them. |
+| Start, stop, reverse, adjust speed | Space, R, up or down arrow, or the speed slider. Only the chosen train stops. The other trains and the scenery go on. |
+| Stop all trains | X or **Stop all** |
+| Whistle or horn | T or the button beside the speed while the train runs with sound on |
 | Sound on or off | M or the speaker button |
-| Whistle or horn | T or the horn button while the train runs with sound on |
-| Reposition the train | Click the line on the track board. Station and Bridge have a placement button. Home returns to the starting composition. |
-| Lighting, miniature focus, interface | L, F, H. Escape restores the interface. |
-| Help and volume controls | ? |
+| Turn a turntable | Click a number on the dial, or press , and . for the next track and U for half a turn. An engine stops in the middle of the bridge by itself, and turns with it. Try it at the [roundhouse of Falkenried 1945](http://127.0.0.1:5187/?layout=falkenried-1945&play&view=roundhouse). |
+| Back to the start | Home |
+
+### Signals: Automatic or Manual
+
+The switch is on the track board, and G turns it. The trains keep running where they are.
+
+| | Automatic | Manual |
+| --- | --- | --- |
+| Who sets the points and signals | The app | You. Click them in the scene or on the track board. |
+| Can trains crash | No. Each one waits until the track ahead is free. | Yes |
+| Change the route | Click points on the track board. **Next route** shows while the train still has to clear them. | Set the points ahead of the train. The glowing rails show the way that is set. Points under a train, or just ahead of one, stay as they are until it has passed. |
+| Hold a train | Pause it | Click a signal, and click again to release it |
+| Move a train by hand | Click the line on the track board. Station and Bridge have a placement button. | Drive it |
+
+At Falkenried, Bernina Pass and Kyoto an extra train arrives with the first switch to Manual. Trains that touch slowly stop with a clank. Faster ones crash: cars leave the rails, and the layout adds something of its own, such as presents in Lapland. **Watch again** replays the crash from another side, and **Put the trains back** returns everything to the start. With reduced motion set in the system, the camera doesn't shake.
+
+### The View menu
+
+**View** in the header holds everything about the picture and the volume. Its choices stay in this browser for all layouts.
+
+| Choice | What it does |
+| --- | --- |
+| **Light** (L) | Day or dusk |
+| **Graphics** | **Auto** adjusts resolution and distant detail as the train runs. **Smoother** favors motion and **More detail** favors sharpness. Try [tracking the tanker](http://127.0.0.1:5187/?car=1&s=36) to compare the lettering in motion. |
+| **Animation** | How much of the scenery moves. **Full** shows everything, **Less** thins out snow, petals and smoke, and **Off** leaves a still landscape around the running trains. **Auto** starts with everything, thins it out when the picture can't keep up, and stands still for people who asked their system for reduced motion. |
+| **Trains** and **Scenery** | Their volumes |
+| **Miniature focus** (F) | A narrow range of focus, as in a photo of a small model |
+| **Hide controls** (H) | Only the picture. Escape brings them back. |
+| **Full screen** | Where the browser allows it |
+
+Some scenes notice the train: barriers close, cattle and sheep look up, a rider races along, petals and leaves whirl up behind it, and Falkenried's stationmaster gives the signal to leave.
 
 To inspect the planting, try [the station verge](http://127.0.0.1:5187/?still&cam=-5,2.4,42.5,6,1.85,34&s=32), [the riverside spruce](http://127.0.0.1:5187/?still&cam=-48,6.7,37,-40.5,5.85,26&s=32) or [the woodland path](http://127.0.0.1:5187/?still&cam=6,5,13,22,3.8,11&s=32). These are starting points for the Orbit camera. Press 2 to follow the locomotive and Space to set it moving.
 
 For the sharpest picture, open a view with `still` in its address, or pause every train with **Animation** off, and let the camera settle for a moment. On supported devices the view averages eight samples for smoother edges, then stops drawing. Cab looks forward along the engine, including when reversing. Drag to turn around.
-
-## Play
-
-[Play](http://127.0.0.1:5187/?layout=lapland&play) hands you every train, all points and all signals. Open it with the tab beside **Run** or press P. Leaving it brings back the trains of Run where they were.
-
-| Action | Control |
-| --- | --- |
-| Choose a train | Its button, its name in the scene, its dot on the track board, or N |
-| Drive it | Space starts and stops it, R reverses, up and down change the speed. A moving train brakes before it reverses. |
-| Turn a turntable | Click a number beside the pit or on the dial, or press , and . for the next track and U for half a turn. An engine stops in the middle of the bridge by itself, and turns with it. Try it at the [roundhouse of Falkenried 1945](http://127.0.0.1:5187/?layout=falkenried-1945&play&view=roundhouse). |
-| Stop all trains | X or **Stop all** |
-| Set points | Click them in the scene or on the track board. The glowing rails show the way that is set. Points under a train, or just ahead of one, stay as they are until it has passed. |
-| Hold trains at a signal | Click the signal, and click again to release it |
-| Let signals keep trains apart | **Auto signals**. Without it a signal only stops trains when you hold it. |
-| Back to the start | Home |
-
-An extra train joins in Play at Falkenried, Bernina Pass and Kyoto. Trains that touch slowly stop with a clank. Faster ones crash: cars leave the rails, and the layout adds something of its own, such as presents in Lapland. **Watch again** replays the crash from another side, and **Put the trains back** returns everything to the start. With reduced motion set in the system, the camera doesn't shake.
 
 See [how Play works](docs/architecture.md#play).
 
@@ -170,9 +178,9 @@ pnpm check:connector
 pnpm check:analytics
 ```
 
-The Bernina check switches layouts, inspects track, tries all seven cameras, edits a train and places winter scenery. It checks mobile widths and an offline round trip. Add `--shots` for screenshots under `.local/bernina/` and `--lap` for a timed station circuit.
+The Bernina check changes layouts over the start page, inspects the track in Plan, tries all seven cameras, edits a train and places winter scenery. It checks mobile widths and an offline round trip. Add `--shots` for screenshots under `.local/bernina/` and `--lap` for a timed station circuit.
 
-The Play check drives two trains, holds one at a signal, tries **Auto signals**, crashes them, watches the replay and puts them back. It also tries ten window sizes on three layouts. Add `--shots` for screenshots under `.local/review/`.
+The Play check drives two trains, holds one at a signal, goes back to **Automatic**, crashes them, watches the replay and puts them back. It also tries ten window sizes on three layouts. Add `--shots` for screenshots under `.local/review/`.
 
 The season check changes all six tables with the menu, and checks the picture, undo and reloading. The Ask AI check plays the AI app and paints, weathers, rebuilds and adds models through the real connector on this computer. Add `--shots` to the season check for screenshots under `.local/season/`.
 
@@ -184,7 +192,7 @@ These checks start and stop a private preview server. They use the installed Chr
 
 The placement check takes models in the hand, puts them down with mouse, touch and keyboard, tries free and blocked ground, undo, removal, figure and building finishes, old saves, reload and offline use. Its `--lap` option adds nine buildings and nine figures and follows the original train through a complete circuit.
 
-The Run check first verifies that [contact shadows](docs/architecture.md#contact-shadows) leave smooth surfaces clear and darken the base of a raised edge. Use `--profile` to measure three moving views, `--shots` to save local PNGs under `.local/review/` including matched moving frames of all four original vehicles, and `--lap` to check a full circuit in the standalone file.
+The browser check first verifies that [contact shadows](docs/architecture.md#contact-shadows) leave smooth surfaces clear and darken the base of a raised edge. Use `--profile` to measure three moving views, `--shots` to save local PNGs under `.local/review/` including matched moving frames of all four original vehicles, and `--lap` to check a full circuit in the standalone file.
 
 For a performance comparison, save a copy of the portable file in `.local/` before an edit. Rebuild, then use the following command to alternate the two builds over complete laps. Omit `--before` to measure the current build alone. See the [editor measurements](docs/builder.md#scenery-editor-performance) and the [original landscape comparison](docs/vertical-slice.md#performance-record) for conditions and results.
 

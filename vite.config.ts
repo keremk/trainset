@@ -15,6 +15,7 @@ export default defineConfig({
     include: [
       '@ui-sdk/web/dialog',
       '@ui-sdk/web/menu',
+      '@ui-sdk/web/popover',
       '@ui-sdk/web/select',
       '@ui-sdk/web/slider',
       'posthog-js/dist/module.slim.no-external',

@@ -1,4 +1,4 @@
-// A roundhouse in Run. Its engines go out over the turntable by themselves, one after another: out
+// A roundhouse with the signals on Automatic. Its engines go out over the turntable by themselves, one after another: out
 // of the stall, onto the bridge, to the track that leads to the main line and back in again.
 import type { Bridge } from '../play/bridge.ts';
 import type { Dispatcher, Runner } from '../play/dispatcher.ts';

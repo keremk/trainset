@@ -2,10 +2,8 @@
 // its pictures and reports.
 import * as T from 'three';
 import type { Outcome } from '../box/wire.ts';
-import { layoutUrl } from '../interface/layouts.ts';
 import type { Draft } from '../project/draft.ts';
-import { follow } from '../project/live.ts';
-import type { Answer } from '../project/messages.ts';
+import type { Answer, Ask } from '../project/messages.ts';
 import type { Kept } from '../project/store.ts';
 import type { OpenProject } from '../railway/projects.ts';
 import { surfaces } from './cost.ts';
@@ -17,9 +15,20 @@ export interface Page extends Stage {
   fallback: boolean;
   sounds: (recordings: Draft['sounds']) => void;
   building: () => boolean;
+  // The plan lies over the railway.
+  resting: () => boolean;
+  plan: () => void;
   // Draw the owner's view again
   settle: () => void;
   state: () => { view: string; eye: number[]; center: number[]; still: boolean; paused: boolean; dusk: boolean; s: number; route?: string };
+}
+// What the page passes on to the railway
+export interface Connected {
+  change: (now: Draft) => void;
+  ask: (wish: Ask) => Promise<Answer>;
+  state: (state: 'on' | 'off' | 'gone') => void;
+  // The owner comes back to the railway.
+  wake: () => void;
 }
 // Draw a new version once the tool has stopped writing for this long.
 const quiet = 20_000;
@@ -42,7 +51,7 @@ export function watchShaders(renderer: T.WebGLRenderer) {
   return errors;
 }
 
-export function connect(kept: Kept, project: OpenProject, errors: Set<string>, page: Page) {
+export function connect(kept: Kept, project: OpenProject, errors: Set<string>, page: Page): Connected {
   const drawn = kept.draft!,
     who = drawn.by ?? 'Your AI app',
     them = drawn.by ?? 'your AI app';
@@ -74,51 +83,49 @@ export function connect(kept: Kept, project: OpenProject, errors: Set<string>, p
     if (dusk) query.set('dusk', '');
     location.replace('?' + query);
   }
-  const track = () => location.assign(layoutUrl(project.id, 'track'));
-  const sceneryOf = (d: Draft) => JSON.stringify([d.files, d.setting, d.title, d.approved]);
+  const sceneryOf = (d: Draft) => JSON.stringify([d.files, d.setting, d.approved]);
   const shown = sceneryOf(drawn);
   const old = () => sceneryOf(draft) !== shown;
-  if (kept.key)
-    follow(kept, {
-      change(now) {
-        const news = now.latest !== draft.latest && now.latest;
-        draft = now;
-        if (now.track?.revision !== drawn.track!.revision) return track();
-        page.sounds(now.sounds);
-        clearTimeout(timer);
-        if (!old()) return;
-        if (page.building()) return tell('New scenery is ready.', { name: 'Show it', run: again });
-        tell(news ? who + ': ' + news : 'New scenery from ' + them + '…');
-        timer = window.setTimeout(() => {
-          if (!page.building()) again();
-        }, quiet);
-      },
-      async ask(wish): Promise<Answer> {
-        if (old() || draft.track?.revision !== drawn.track!.revision) {
-          if (page.building()) return { error: 'The owner is changing the layout in Build. Ask them to go back to Run.' };
-          // The question comes again after the page has the new version.
-          if (draft.track?.revision === drawn.track!.revision) {
-            again();
-            // A background browser can defer the first navigation.
-            setTimeout(again, 9000);
-          }
-          return new Promise(() => {});
-        }
-        if (wish.kind === 'check') return check();
-        if (!Object.keys(draft.files).length) return { error: 'There is no scenery yet.' };
-        if (page.outcome && 'error' in page.outcome)
-          return { error: 'The scenery could not be built. ' + fault(page.outcome) };
-        try {
-          const { canvas, text } = look(page, project, wish);
-          return { picture: encode(canvas), text: text + ' Revision ' + draft.revision + '.' };
-        } finally {
-          page.settle();
-        }
-      },
-      state(state) {
-        if (state === 'gone') tell('');
-      },
-    });
+  const connected: Connected = {
+    change(now) {
+      const news = now.latest !== draft.latest && now.latest;
+      draft = now;
+      page.sounds(now.sounds);
+      clearTimeout(timer);
+      if (!old() || page.resting()) return;
+      if (page.building()) return tell('New scenery is ready.', { name: 'Show it', run: again });
+      tell(news ? who + ': ' + news : 'New scenery from ' + them + '…');
+      timer = window.setTimeout(() => {
+        if (!page.building() && !page.resting()) again();
+      }, quiet);
+    },
+    async ask(wish) {
+      if (old()) {
+        if (page.building()) return { error: 'The owner is changing the layout in Build. Ask them to go back to Play.' };
+        // The question comes again after the page has the new version.
+        again();
+        // A background browser can defer the first navigation.
+        setTimeout(again, 9000);
+        return new Promise(() => {});
+      }
+      if (wish.kind === 'check') return check();
+      if (!Object.keys(draft.files).length) return { error: 'There is no scenery yet.' };
+      if (page.outcome && 'error' in page.outcome)
+        return { error: 'The scenery could not be built. ' + fault(page.outcome) };
+      try {
+        const { canvas, text } = look(page, project, wish);
+        return { picture: encode(canvas), text: text + ' Revision ' + draft.revision + '.' };
+      } finally {
+        page.settle();
+      }
+    },
+    state(state) {
+      if (state === 'gone') tell('');
+    },
+    wake() {
+      if (old()) again();
+    },
+  };
 
   const fault = ({ error, file, line }: Extract<Outcome, { error: string }>) =>
     (file ? file + (line ? ':' + line : '') + ': ' : '') + error;
@@ -170,7 +177,7 @@ export function connect(kept: Kept, project: OpenProject, errors: Set<string>, p
       drawn.approved === drawn.track!.revision
         ? `${who} is making the scenery. It appears here.`
         : 'The scenery appears here once you have agreed to the track in your chat.',
-      { name: 'Track plan', run: track },
+      { name: 'See the plan', run: page.plan },
     );
   else if (!drawn.files['landscape.js'])
     tell(`${who} is making the scenery. It appears here.`);
@@ -179,4 +186,5 @@ export function connect(kept: Kept, project: OpenProject, errors: Set<string>, p
     setTimeout(() => {
       if (!page.building() && !document.hidden && !old()) void portray(kept.id, page, project, drawn.revision).catch(console.warn);
     }, 6000);
+  return connected;
 }

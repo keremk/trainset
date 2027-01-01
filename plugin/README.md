@@ -9,7 +9,7 @@ it adds the landscape, buildings, people and trains in 3D. You can go on changin
 It holds one skill and the address of the Layout Yard connector, `https://layoutyard.com/mcp`. No account or sign-in is needed.
 A project is a private link. The connector keeps it for 30 days after the last change, and your browser keeps its own copy.
 
-Every layout includes train and scenery sounds. In Run, press **M** for sound and **T** for the whistle or horn.
+Every layout includes train and scenery sounds. In Play, press **M** for sound and **T** for the whistle or horn.
 Codex with the Sound plugin can also [attach new recordings](skills/layout-yard/references/sounds.md).
 Claude and Claude Code may only have the built-in effects. No additional service is required.
 New recordings travel with the draft into the browser and the zip from **Export layout**.

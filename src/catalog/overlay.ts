@@ -31,7 +31,7 @@ export class CatalogOverlay {
     root.id = 'catalog';
     root.dataset.livery = 'yard';
     root.setAttribute('aria-label', 'Catalog');
-    root.innerHTML = `<header>
+    root.innerHTML = `<header class="finder">
       <h1>Catalog</h1>
       <span class="goal" role="status"></span>
       <button type="button" class="pill full leave" title="Back to ${escaped(host.target.title)}">${icon('back')}<span>Back to ${escaped(host.target.title)}</span></button>

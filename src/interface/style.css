@@ -17,52 +17,6 @@ body {
   inset: 0;
   pointer-events: none;
 }
-#desk > header {
-  position: absolute;
-  inset: 0 0 auto;
-  transition: opacity 0.25s;
-}
-/* The title can elide before the tools reach the Build / Run switch. */
-@media (min-width: 561px) {
-  #desk .bar {
-    grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
-  }
-}
-#sound[aria-pressed='true'] {
-  color: var(--sel-on);
-  background: var(--sel);
-}
-.sound-mix {
-  display: grid;
-  grid-template-columns: auto 1fr 1fr;
-  align-items: center;
-  gap: 18px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--edge);
-}
-.sound-mix > div {
-  min-width: 0;
-  font-size: 15px;
-}
-.sound-mix .plain {
-  min-width: 110px;
-  padding-inline: 8px;
-}
-.graphics {
-  display: grid;
-  gap: 8px;
-  padding-block: 14px;
-  border-bottom: 1px solid var(--edge);
-}
-.graphics .segments button {
-  flex: 1;
-  padding: 0;
-  font-size: clamp(13px, 3.7vw, 15px);
-}
-.graphics .hint {
-  font-size: 14px;
-  color: var(--soft);
-}
 #desk > footer {
   position: absolute;
   bottom: max(env(safe-area-inset-bottom), var(--gap));
@@ -72,13 +26,10 @@ body {
   align-items: flex-end;
   justify-content: space-between;
   gap: 10px;
-  transition: opacity 0.25s;
 }
 .panel,
 #subject,
-#bring,
-#restore,
-#tip {
+#bring {
   color: var(--ink);
   background: var(--raise);
   border: 1px solid var(--edge);
@@ -109,7 +60,7 @@ body {
   gap: 12px;
   padding: 7px 9px;
 }
-.transport #board-toggle {
+#desk #board-toggle {
   display: none;
 }
 #board-toggle[aria-pressed='true'] {
@@ -211,8 +162,11 @@ body {
   height: 24px;
 }
 .cameras {
+  --edge-in: 8px;
+  --edge-up: 6px;
   position: relative;
   flex: 0 1 auto;
+  gap: var(--between);
   min-width: 0;
   overflow-x: auto;
   overscroll-behavior: contain;
@@ -242,6 +196,29 @@ body {
   gap: 8px;
   width: 306px;
   padding: 9px;
+}
+/* Who sets the points and the signals */
+.signals {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-left: 6px;
+}
+.signals b {
+  font-size: 16px;
+  font-weight: 640;
+}
+.signals .segments {
+  padding: 3px;
+}
+.signals .segments button {
+  height: 34px;
+  padding: 0 13px;
+}
+.manual .signals [aria-pressed='true'] {
+  color: #fff;
+  background: #c8342a;
 }
 .board-head {
   display: flex;
@@ -284,22 +261,6 @@ body {
   flex: none;
   width: 38px;
 }
-.toggle {
-  gap: 8px;
-  padding: 0 9px 0 7px;
-}
-.toggle i {
-  width: 32px;
-  height: 20px;
-  border-radius: 10px;
-  background: radial-gradient(circle at 10px 10px, var(--mute) 6.5px, transparent 7px) var(--well);
-  box-shadow: inset 0 0 0 1.5px var(--edge);
-  transition: background-position 0.16s;
-}
-.toggle[aria-pressed='true'] i {
-  background: radial-gradient(circle at 22px 10px, var(--on) 6.5px, transparent 7px) var(--act);
-}
-
 /* The track board */
 #map {
   width: 100%;
@@ -311,7 +272,7 @@ body {
   cursor: crosshair;
   touch-action: none;
 }
-.playing #map {
+.manual #map {
   cursor: default;
 }
 #map .line {
@@ -525,7 +486,7 @@ body {
   }
 }
 
-/* Signs over the scene in Play */
+/* Signs over the scene while the signals are on Manual */
 #signs {
   position: absolute;
   inset: 0;
@@ -677,7 +638,7 @@ body {
 #bring {
   position: absolute;
   left: 50%;
-  top: calc(100% + var(--gap));
+  top: calc(var(--bar) + var(--gap));
   translate: -50%;
   border-radius: 15px;
   pointer-events: auto;
@@ -703,63 +664,16 @@ body {
   font-weight: 620;
   white-space: nowrap;
 }
-#bring:hover,
-#restore:hover {
+#bring:hover {
   background: color-mix(in srgb, var(--raise) 86%, var(--ink));
-}
-#tip {
-  position: absolute;
-  left: 50%;
-  bottom: 148px;
-  translate: -50% 6px;
-  width: max-content;
-  max-width: 100%;
-  padding: 10px 17px;
-  border-radius: 13px;
-  font-size: 15px;
-  text-align: center;
-  text-wrap: balance;
-  opacity: 0;
-  transition:
-    opacity 0.26s,
-    translate 0.26s;
-}
-#tip.visible {
-  opacity: 1;
-  translate: -50%;
-}
-#restore {
-  position: absolute;
-  top: var(--gap);
-  right: max(var(--cut-r), var(--gap));
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: auto;
-}
-.hidden #restore {
-  opacity: 0.4;
-  visibility: visible;
-}
-#desk.clean #restore {
-  opacity: 0;
-}
-#desk.hidden #restore:is(:hover, :focus-visible) {
-  opacity: 1;
-}
-.hidden > :is(header, footer, #signs) {
-  opacity: 0;
-  visibility: hidden;
 }
 /* No room for the board beside everything else. A button opens it instead. */
 @media (max-width: 1180px), (max-height: 540px) {
-  .transport #board-toggle {
+  #desk #board-toggle {
     display: flex;
   }
   .map {
     display: none;
-  }
-  .board-open #tip {
-    opacity: 0;
   }
   .board-open:not(.crashed) .map {
     position: absolute;
@@ -772,8 +686,7 @@ body {
   #map {
     max-height: 38vh;
   }
-  #crash,
-  #tip {
+  #crash {
     bottom: calc(100% + 10px);
   }
 }
@@ -811,7 +724,7 @@ body {
     border-radius: 17px;
   }
   .cameras {
-    gap: 2px;
+    --between: 2px;
     min-height: 0;
     padding: 5px;
   }
@@ -836,33 +749,24 @@ body {
     width: 42px;
     height: 44px;
   }
+  /* The board stands on three rows here, and stays below the header. */
+  #map {
+    max-height: min(38vh, calc(100dvh - 440px));
+  }
 }
 @media (max-width: 560px) {
   #trains button {
-    flex: 1 1 auto;
+    flex: 1 0 auto;
     gap: 7px;
     min-width: 72px;
-    padding: 0 8px;
+    padding: 0 9px;
   }
   #trains b {
     font-size: 14px;
   }
-  #sound[aria-pressed='true'] {
-    color: var(--on);
-    background: var(--act);
-  }
-  #desk #full {
-    display: none;
-  }
-  #desk .bar-tools {
-    flex-direction: column;
-  }
-  .switch button {
-    padding: 0 11px;
-  }
   #subject,
   #bring {
-    max-width: calc(100% - 124px);
+    max-width: calc(100% - 24px);
   }
   #subject span {
     min-width: 0;
@@ -885,19 +789,356 @@ body {
     padding: 0 10px;
   }
 }
-/* The board needs the height that the tools take. */
-@media (max-width: 560px) and (max-height: 800px) {
-  .board-open:not(.crashed) .bar-tools {
-    visibility: hidden;
+/* A phone held upright. The trains, the speed and the whistle share one panel, above the cameras and
+   the modes. */
+@media (max-width: 560px) and (min-height: 541px) {
+  #desk {
+    --gap: 10px;
+  }
+  #desk > footer {
+    bottom: calc(var(--modes) + 8px);
+    left: 8px;
+    right: 8px;
+    gap: 6px;
+  }
+  .cab {
+    gap: 0;
+    border: 1px solid var(--edge);
+    border-radius: 17px;
+    background: var(--raise);
+    box-shadow: var(--lift);
+  }
+  .cab .panel {
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  #trains {
+    padding-bottom: 0;
+  }
+  .cameras button {
+    height: 46px;
   }
 }
-/* With a dial below the map it is taller. */
-@media (max-width: 560px) and (max-height: 930px) {
-  .board-open:not(.crashed):has(#turntable:not([hidden])) .bar-tools {
-    visibility: hidden;
+/* The open board takes its own part of a phone or a tablet, and the railway keeps the rest. Nothing
+   covers it. */
+@media (max-width: 560px) and (min-height: 541px) {
+  :root {
+    --map: clamp(106px, calc(100dvh - 564px), 176px);
+    --dial: var(--map);
+    --board: calc(164px + var(--map));
   }
+  :root:has(.board-open #trains[hidden]) {
+    --board: calc(113px + var(--map));
+  }
+}
+@media (min-width: 561px) and (max-width: 900px) and (min-height: 541px) {
+  :root {
+    --map: clamp(112px, calc(50dvh - 250px), 260px);
+    --dial: min(150px, var(--map));
+    --board: calc(170px + var(--map));
+  }
+  :root:has(.board-open #trains[hidden]) {
+    --board: calc(117px + var(--map));
+  }
+  body[data-mode='play'] #desk.board-open:not(.crashed) {
+    .cab .panel {
+      border: 0;
+      background: none;
+      box-shadow: none;
+    }
+    .map:has(#turntable:not([hidden])) {
+      grid-template-columns: minmax(0, 1fr) 320px;
+      > #map {
+        grid-column: 1;
+      }
+      > #turntable {
+        grid-column: 2;
+      }
+    }
+  }
+}
+@media (max-width: 900px) and (min-height: 541px) {
+  body[data-mode='play']:not(.bare):has(.board-open:not(.crashed)) #railway {
+    height: calc(100dvh - var(--modes) - var(--board));
+  }
+  body[data-mode='play'] #desk.board-open:not(.crashed) {
+    > footer {
+      inset: auto 0 var(--modes);
+      max-width: none;
+      height: var(--board);
+      padding: 6px 10px 2px;
+      gap: 2px;
+      justify-content: flex-end;
+      border-top: 1px solid var(--edge);
+      background: var(--raise);
+      animation: board 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .cab {
+      border: 0;
+      background: none;
+      box-shadow: none;
+    }
+    #trains {
+      padding-inline: 0;
+    }
+    .transport {
+      min-height: 54px;
+      padding-inline: 0;
+    }
+    .map {
+      position: static;
+      order: -1;
+      grid-template: 40px var(--map) / minmax(0, 1fr) auto;
+      gap: 6px;
+      width: 100%;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      background: none;
+      box-shadow: none;
+    }
+  }
+}
+@keyframes board {
+  from {
+    translate: 0 60px;
+    opacity: 0;
+  }
+}
+/* There one row holds the signals and the way to stop all. */
+@media (max-width: 900px), (max-height: 540px) {
+  body[data-mode='play'] #desk.board-open:not(.crashed) {
+    .map {
+      display: grid;
+    }
+    .signals {
+      justify-content: flex-start;
+      gap: 9px;
+      padding-left: 2px;
+    }
+    .signals .segments button {
+      height: 32px;
+      padding: 0 11px;
+    }
+    .board-head {
+      min-height: 0;
+      height: auto;
+    }
+    .run-route,
+    .cameras,
+    #subject,
+    #bring {
+      display: none;
+    }
+    #halt {
+      padding: 0 9px;
+    }
+    #map,
+    #turntable {
+      grid-column: 1 / -1;
+      height: 100%;
+      max-height: none;
+      min-height: 0;
+    }
+    #turntable svg[role] {
+      width: min(46%, var(--dial));
+      height: auto;
+      aspect-ratio: 1;
+    }
+    #turntable > div {
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 3px 6px;
+    }
+    .table-state,
+    .table-turns {
+      grid-column: 1 / -1;
+    }
+    .table-state {
+      min-height: 2.4em;
+      font-size: 13px;
+    }
+    .table-turns button {
+      min-width: 34px;
+      height: 34px;
+    }
+  }
+}
+/* On a phone a turntable takes the place of the map. */
+@media (max-width: 560px), (max-height: 540px) {
+  #desk .map:not(.dial) #turntable,
+  #desk .map.dial #map {
+    display: none;
+  }
+  #turntable .to-track {
+    display: flex;
+  }
+}
+/* A tablet on its side has it on the right, over the whole height, with the trains and the speed. */
+@media (min-width: 901px) and (max-width: 1180px) and (min-height: 541px) {
+  :root {
+    --board: 340px;
+  }
+  body[data-mode='play']:not(.bare):has(.board-open:not(.crashed)) #railway {
+    width: calc(100vw - var(--board));
+  }
+  body[data-mode='play'] #desk.board-open:not(.crashed) {
+    > footer {
+      right: calc(var(--board) + var(--gap));
+    }
+    .map {
+      position: fixed;
+      inset: var(--bar) 0 0 auto;
+      gap: 12px;
+      width: var(--board);
+      padding: 14px 14px 190px;
+      border-width: 0 0 0 1px;
+      border-radius: 0;
+      box-shadow: none;
+      animation: board 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    #map {
+      flex: none;
+      max-height: clamp(110px, calc(100dvh - 380px), 300px);
+    }
+    .map:has(#turntable:not([hidden])) #map {
+      max-height: clamp(110px, calc(100dvh - 530px), 300px);
+    }
+    .cab {
+      position: fixed;
+      z-index: 2;
+      right: 0;
+      bottom: max(8px, env(safe-area-inset-bottom));
+      gap: 4px;
+      width: var(--board);
+      max-width: none;
+      grid-template-columns: minmax(0, 1fr);
+      padding-inline: 8px;
+    }
+    .transport {
+      gap: 5px;
+    }
+    .speed {
+      flex: 1 1 60px;
+      min-width: 0;
+      margin-inline: 5px;
+    }
+    #turntable svg[role] {
+      width: clamp(96px, calc(100dvh - 500px), 136px);
+      height: auto;
+      aspect-ratio: 1;
+    }
+    .cab .panel {
+      border: 0;
+      background: none;
+      box-shadow: none;
+    }
+    #trains:not([hidden]) {
+      display: grid;
+      grid-template-columns: auto auto;
+      overflow: visible;
+    }
+    .cameras {
+      margin-inline: auto;
+    }
+    #subject {
+      left: calc((100vw - var(--board)) / 2);
+    }
+  }
+}
+/* The same for a phone on its side, where the board stands beside the railway. */
+@media (max-height: 540px) {
+  :root {
+    --board: calc(clamp(300px, 42vw, 352px) + var(--cut-r));
+    --dial: calc(100dvh - 184px);
+  }
+  body[data-mode='play']:not(.bare):has(.board-open:not(.crashed)) #railway {
+    width: calc(100vw - var(--board));
+  }
+  body[data-mode='play'] #desk.board-open:not(.crashed) {
+    > footer {
+      inset: var(--bar) 0 0 auto;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: space-between;
+      gap: 2px;
+      width: var(--board);
+      padding: 5px calc(8px + var(--cut-r)) max(5px, env(safe-area-inset-bottom)) 8px;
+      border-left: 1px solid var(--edge);
+      background: var(--raise);
+      animation: board 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .cab {
+      gap: 0;
+      width: 100%;
+      min-width: 0;
+      max-width: none;
+    }
+    .signals {
+      gap: 7px;
+    }
+    .signals b {
+      font-size: 15px;
+    }
+    .signals .segments button {
+      padding: 0 8px;
+    }
+    #restart {
+      width: 34px;
+      min-width: 0;
+      padding: 0;
+    }
+    .cab .panel {
+      max-width: none;
+      justify-self: stretch;
+      padding-inline: 0;
+      border: 0;
+      background: none;
+      box-shadow: none;
+    }
+    .cab #trains {
+      padding-inline: 2px;
+    }
+    .map {
+      position: static;
+      order: -1;
+      flex: 1;
+      grid-template: 36px minmax(0, 1fr) / minmax(0, 1fr) auto;
+      gap: 4px;
+      width: 100%;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      background: none;
+      box-shadow: none;
+    }
+  }
+}
+.to-track {
+  display: none;
+  gap: 4px;
+  justify-self: start;
+  height: 32px;
+  padding: 0 8px 0 2px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ink) 11%, transparent);
+  font-size: 14px;
+  font-weight: 620;
+}
+.to-track svg {
+  width: 17px;
+  height: 17px;
 }
 @media (max-width: 370px) {
+  .transport {
+    gap: 4px;
+  }
+  .transport .round {
+    width: 36px;
+  }
+  .speed {
+    min-width: 0;
+  }
   #trains button {
     gap: 5px;
     padding: 0 5px;
@@ -910,12 +1151,8 @@ body {
     width: 8px;
     height: 8px;
   }
-  .sound-mix {
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-  .sound-mix .plain {
-    grid-column: span 2;
+  .signals b {
+    display: none;
   }
   .cameras button {
     min-width: 34px;
@@ -946,11 +1183,18 @@ body {
     height: 38px;
     border-radius: 10px;
   }
+  .reading {
+    margin-bottom: 4px;
+  }
   .reading b {
     font-size: 17px;
   }
   .speed ui-slider-control {
     height: 18px;
+  }
+  .speed ui-slider-thumb {
+    width: 16px;
+    height: 16px;
   }
   .cab {
     gap: 5px;
@@ -969,13 +1213,6 @@ body {
   #trains small {
     display: none;
   }
-  /* Beside the train buttons */
-  .board-open:not(.crashed) .map {
-    bottom: 54px;
-    gap: 4px;
-    width: min(340px, 46vw);
-    padding: 6px;
-  }
   .board-head,
   .board-head button {
     min-height: 0;
@@ -986,24 +1223,6 @@ body {
   }
   #route-name {
     font-size: 15px;
-  }
-  #map {
-    max-height: calc(100vh - 176px);
-  }
-  /* The dial and the map share the height. */
-  #map:has(~ #turntable:not([hidden])) {
-    max-height: calc(100vh - 262px);
-  }
-  #turntable svg[role] {
-    width: 100px;
-    height: 100px;
-  }
-  #turntable > div {
-    gap: 3px;
-  }
-  .table-state {
-    min-height: 2.4em;
-    font-size: 13px;
   }
   .table-turns button {
     height: 34px;
@@ -1016,17 +1235,27 @@ body {
   }
   #subject,
   #bring {
+    top: calc(var(--bar) + 8px);
     left: max(var(--cut-l), 8px);
     translate: none;
   }
 }
-@media (max-height: 540px) and (max-width: 670px) {
-  .transport,
-  .cameras {
+/* The board is narrower than its switch and "Start all" need with the word in front. */
+@media (max-height: 540px) and (max-width: 810px) {
+  .board-open .signals b {
+    display: none;
+  }
+}
+@media (max-height: 540px) and (max-width: 740px) {
+  .transport {
     gap: 2px;
   }
+  .cameras {
+    --between: 2px;
+  }
   .speed {
-    flex-basis: 84px;
+    flex-basis: 80px;
+    margin-left: 5px;
   }
   #trains button {
     gap: 6px;
@@ -1034,9 +1263,6 @@ body {
   }
   #trains b {
     font-size: 14px;
-  }
-  .board-open:not(.crashed) .map {
-    width: 43vw;
   }
 }
 @media (prefers-reduced-motion: reduce) {

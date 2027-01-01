@@ -1,5 +1,5 @@
-import { brand, connectBrand, layoutUrl } from '../interface/layouts.ts';
-import { keyboardTaken, type UiDialogElement, type UiSliderElement } from '../interface/controls.ts';
+// The track of a layout without its scenery: its train runs along the chosen route.
+import { keyboardTaken, slides, type UiDialogElement, type UiSliderElement } from '../interface/controls.ts';
 import { icon, type Icon } from '../interface/icons.ts';
 import { Drive, freight, mm } from './drive.ts';
 import { fitNotes } from './notes.ts';
@@ -10,19 +10,21 @@ import { projects } from '../railway/projects.ts';
 import type { Track } from './network.ts';
 import { configure, setStart, serviceSpeed } from './running.ts';
 import { scale } from '../railway/line.ts';
-import { privacyLinks } from '../analytics/analytics.ts';
+import type { Handoff } from '../interface/plan.ts';
 
-export function study(options?: {
+// The choice of the camera stands in the strip over the track.
+export const cameras = `<button data-view="table" aria-pressed="true">Table</button><button data-view="plan" aria-pressed="false">From above</button><button data-view="side" aria-pressed="false">Side</button><button data-view="follow" aria-pressed="false">Follow</button>`;
+
+export function study(root: HTMLElement, options?: {
   // The first one that uses the timetable's rails runs here. Trains on other loops keep it company.
   trains: readonly Formation[];
   track: Track;
   // Kilometres per hour of this layout's train
   speed: number;
   id: string;
-  scenery: (drive: Drive, speed: number, framing?: number[]) => void;
 }) {
-  document.body.innerHTML = panel;
-  const get = (id: string) => document.getElementById(id)!;
+  root.insertAdjacentHTML('beforeend', panel);
+  const get = (id: string) => root.querySelector<HTMLElement>('#track-' + id)!;
   const drive = new Drive(options?.track);
   const { track } = drive;
   get('routes').insertAdjacentHTML(
@@ -31,41 +33,25 @@ export function study(options?: {
       .map(({ id, name }, i) => `<button data-route="${id}" aria-pressed="${!i}">${name}</button>`)
       .join(''),
   );
-  const canvas = get('railway') as HTMLCanvasElement;
+  const canvas = root.querySelector<HTMLCanvasElement>('#track-canvas')!;
   const dialog = get('fit') as UiDialogElement;
   const position = get('position') as UiSliderElement;
-  const views = document.querySelectorAll<HTMLButtonElement>('[data-view]');
-  const routes = document.querySelectorAll<HTMLButtonElement>('[data-route]');
+  const views = root.querySelectorAll<HTMLButtonElement>('[data-view]');
+  const routes = root.querySelectorAll<HTMLButtonElement>('[data-route]');
+  slides(get('routes'));
   const tracks: Record<string, Rails> = options ? projects[options.id].rules.tracks : {},
     main = Object.values(tracks)[0]?.share,
     train = options ? (options.trains.find(({ stand }) => !stand || tracks[stand.on]?.share === main) ?? options.trains[0]).cars : vehicles(freight);
   configure(drive, train);
   const query = new URLSearchParams(location.search);
   const speed = serviceSpeed(query, options?.speed ?? 49);
-  if (options) {
-    document.body.classList.add('in-app');
-    document.querySelector('.plate')!.innerHTML = brand(options.id, 'track');
-    connectBrand(document, options.id, 'track', (url) => location.assign(url));
-    const open = document.createElement('button');
-    open.id = 'show-scenery';
-    open.textContent = 'Show scenery';
-    open.onclick = () => options.scenery(drive, speed, study.framing);
-    get('notes').after(open);
-    if (!track.single) {
-      const parts = document.createElement('button');
-      parts.id = 'open-parts';
-      parts.textContent = 'Parts list';
-      parts.onclick = () => location.assign(layoutUrl(options.id, 'parts'));
-      get('notes').before(parts);
-    }
-    drive.front = track.start;
-  }
+  if (options) drive.front = track.start;
   let dirty = true,
     show = false,
     previous = '',
     previousStatus = '';
   const pressed = (el: HTMLElement, value: boolean) => el.setAttribute('aria-pressed', String(value));
-  document.querySelectorAll<HTMLElement>('[data-icon]').forEach((el) => {
+  root.querySelectorAll<HTMLElement>('[data-icon]').forEach((el) => {
     el.innerHTML = icon(el.dataset.icon as Icon);
   });
   let study: ReturnType<typeof preview>;
@@ -79,9 +65,9 @@ export function study(options?: {
   const metres = [track.extent.x, track.extent.z].map((side) => ((2 * side) / scale).toFixed(2)).join(' × ') + ' m',
     space = track.single ? ' ' : ' \u00a0 ';
   get('plan-name').textContent = track.title;
-  document.querySelector('.title p')!.textContent = metres + space + '·' + space + track.summary;
+  root.querySelector('.title p')!.textContent = metres + space + '·' + space + track.summary;
   get('fit').querySelector('ui-dialog-title')!.textContent = track.title;
-  get('fit').querySelector('.modal-head')!.insertAdjacentHTML('afterend', fitNotes(track) + (options ? privacyLinks() : ''));
+  get('fit').querySelector('.modal-head')!.insertAdjacentHTML('afterend', fitNotes(track));
   canvas.setAttribute(
     'aria-label',
     track.title + ' model railway. Drag to orbit. Use scroll or pinch to zoom.',
@@ -94,10 +80,14 @@ export function study(options?: {
     return Math[top ? 'max' : 'min'](...heights);
   });
   const level = levels[1] - levels[0] < 0.1;
-  if (level) document.querySelector('.profile-heading .label')!.textContent = 'Distance';
-  document.querySelector<HTMLElement>('.routes')!.hidden = track.routes.length < 2;
-  get('notes').onclick = () => (dialog.open = true);
+  if (level) root.querySelector('.profile-heading .label')!.textContent = 'Distance';
+  root.querySelector<HTMLElement>('.routes')!.hidden = track.routes.length < 2;
+  root.querySelector<HTMLElement>('#notes')!.onclick = () => (dialog.open = true);
 
+  // What the scenery handed over, and whether somebody has moved or stopped the train since then
+  let given: Handoff | undefined,
+    moved = false,
+    stopped = false;
   function trace(on: boolean) {
     show = on;
     pressed(get('path'), on);
@@ -116,6 +106,9 @@ export function study(options?: {
   routes.forEach((btn) => {
     btn.onclick = () => {
       drive.select(btn.dataset.route!);
+      moved = true;
+      // On a phone the row of routes scrolls.
+      btn.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
       dirty = true;
     };
   });
@@ -123,10 +116,12 @@ export function study(options?: {
   get('path').onclick = () => trace(!show);
   get('start').onclick = () => {
     drive.restart();
+    moved = true;
     dirty = true;
   };
   get('reverse').onclick = () => {
     drive.reverse();
+    moved = true;
     dirty = true;
   };
   get('speed').onclick = () => {
@@ -135,6 +130,7 @@ export function study(options?: {
   };
   function toggle() {
     drive.playing = !drive.playing;
+    moved = stopped = true;
     dirty = true;
   }
   get('play').onclick = toggle;
@@ -143,16 +139,18 @@ export function study(options?: {
   position.addEventListener('valuechange', (e) => {
     drive.playing = false;
     drive.seek(Number(e.detail.value) / 10000);
+    moved = stopped = true;
     dirty = true;
   });
   window.addEventListener('keydown', (event) => {
-    if (keyboardTaken(event) || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+    if (!running || keyboardTaken(event) || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
     if (event.code === 'Space' && !(event.target instanceof HTMLButtonElement)) {
       event.preventDefault();
       toggle();
     }
     if (event.code === 'KeyR') get('reverse').click();
     if (event.code === 'Digit0') get('home').click();
+    if (event.key === 'Escape') study.unpick();
   });
 
   const axis = (h: number) =>
@@ -231,8 +229,10 @@ export function study(options?: {
       });
     }
   }
-  let last = performance.now();
+  let last = performance.now(),
+    running = false;
   function frame(now: number) {
+    if (!running) return;
     const dt = (now - last) / 1000;
     last = now;
     const playing = drive.playing && !dialog.open && !document.hidden;
@@ -241,6 +241,19 @@ export function study(options?: {
     study.draw(show, dirty || playing);
     dirty = false;
     requestAnimationFrame(frame);
+  }
+  function run(on: boolean) {
+    if (running === on) return;
+    running = on;
+    if (!on) return;
+    dirty = true;
+    // At once, so that a page that fades in never shows where the train was before
+    frame((last = performance.now()));
+    // The route of the train is in view, also where the row scrolls.
+    const row = get('routes'),
+      now = row.querySelector('[aria-pressed=true]')?.getBoundingClientRect(),
+      { left, width } = row.getBoundingClientRect();
+    if (now && row.scrollWidth > row.clientWidth) row.scrollLeft += now.left + now.width / 2 - left - width / 2;
   }
   // Share a test run without touching a saved project. Accept only the named
   // routes and cameras present in this study.
@@ -251,6 +264,36 @@ export function study(options?: {
   });
   if (query.has('still') || matchMedia('(prefers-reduced-motion: reduce)').matches)
     drive.playing = false;
-  requestAnimationFrame(frame);
-  return drive;
+  run(true);
+  return {
+    drive,
+    run,
+    // The train stands where it is in the scenery now.
+    take(at: Handoff) {
+      const { front, route, pending, direction, paused, speed } = (given = at);
+      moved = stopped = false;
+      drive.select(route);
+      drive.restart();
+      drive.seek(front / drive.route.length);
+      drive.pending = undefined;
+      if (pending) drive.select(pending);
+      drive.direction = direction;
+      drive.playing = !paused && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      drive.limit = drive.speed = (speed * mm) / 3.6;
+      dirty = true;
+    },
+    // Where the scenery's train goes on. Somebody who only looked at the plan has not moved it.
+    give(): Handoff | undefined {
+      if (!moved) return;
+      moved = false;
+      return {
+        front: drive.front,
+        route: drive.route.name,
+        pending: drive.pending,
+        direction: drive.direction,
+        paused: stopped ? !drive.playing : !!given?.paused,
+        speed: given?.speed ?? speed,
+      };
+    },
+  };
 }

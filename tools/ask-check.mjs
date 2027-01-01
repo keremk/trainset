@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { chromium } from 'playwright-core';
-import { act, controls, inFront, onTable, say, savedLayout } from './controls.mjs';
+import { act, controls, inFront, onTable, opened, say, savedLayout } from './controls.mjs';
 import { serveLocal } from './local-connector.mjs';
 
 const dir = '.local/ask',
@@ -90,6 +90,7 @@ async function visit(name, layout, options = {}) {
   await ready();
 }
 const ready = async () => {
+  await opened(p);
   await p.waitForSelector('#row .model', { timeout: 60_000 });
   await p.waitForFunction(() => !document.querySelector('#start:not([hidden])'));
 };
@@ -309,7 +310,7 @@ try {
     // It's decided, so nothing waits on the table, where all is as it was.
     assert.equal(await words(), '');
     assert.equal(await savedLayout(p), null);
-    await press(p.locator('#open-catalog'));
+    await press(p.locator('#line [data-does=catalog]'));
     await p.waitForSelector('#catalog', { state: 'visible' });
     await p.getByText('Crew car 7').first().waitFor();
     await shot('catalog');
@@ -392,7 +393,7 @@ try {
     // In the catalog, and on every other table
     await p.goto(origin + '/?layout=bernina&build');
     await ready();
-    await press(p.locator('#open-catalog'));
+    await press(p.locator('#line [data-does=catalog]'));
     await p.waitForSelector('#catalog', { state: 'visible' });
     await p.getByText('Pretzel kiosk').first().waitFor();
     await shot('elsewhere');

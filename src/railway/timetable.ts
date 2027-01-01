@@ -1,4 +1,4 @@
-// The trains as Run knows them. One train alone takes the routes of the timetable, or goes round
+// The trains while the signals are on Automatic. One train alone takes the routes of the timetable, or goes round
 // its own loop. Trains that share rails obey the signals. Each has its own speed, and stops and
 // sets off without the others.
 import { mm } from '../track/drive.ts';
@@ -177,6 +177,17 @@ export class LoopTrain extends Timed {
   }
 }
 
+// Where a train is on the rails that lie ahead of it and behind it now
+export function placeOf(box: Dispatcher, runner: Runner): Place {
+  const { route, distance } = box.courseOf(runner),
+    middle = distance / unit,
+    half = runner.half * mm;
+  // The course runs the way that the train looks. A place is on the plan.
+  return runner.facing > 0
+    ? { route, front: middle + half, facing: 1 }
+    : { route: box.yard.route(box.leading(runner)), front: route.length - middle - half, facing: -1 };
+}
+
 // A train that shares rails with others. The signal box moves it.
 export class SharedTrain extends Timed {
   readonly runner: Runner;
@@ -217,14 +228,7 @@ export class SharedTrain extends Timed {
     return this.box.courseOf(this.runner);
   }
   get place() {
-    const { runner } = this,
-      { route, distance } = this.course,
-      middle = distance / unit,
-      half = runner.half * mm;
-    // The course runs the way that the train looks. A place is on the plan.
-    return runner.facing > 0
-      ? { route, front: middle + half, facing: 1 as const }
-      : { route: this.box.yard.route(this.box.leading(runner)), front: route.length - middle - half, facing: -1 as const };
+    return placeOf(this.box, this.runner);
   }
   seek(distance: number) {
     const { runner, box } = this,

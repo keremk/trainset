@@ -1,6 +1,6 @@
 // Check the start page of the built site. Files are served as on Cloudflare:
 // with the same headers, and always whole, even when a browser asks for a part.
-import { coachAtRest, cutout } from './controls.mjs';
+import { coachAtRest, cutout, opened } from './controls.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -53,8 +53,8 @@ async function page(options = {}, query = '') {
   p.on('pageerror', (error) => failures.push(error.stack));
   p.on('console', (message) => message.type() === 'error' && failures.push(message.text()));
   p.on('requestfailed', (request) => {
-    // Leaving the page while a clip or a picture is still loading is fine.
-    const left = request.failure()?.errorText === 'net::ERR_ABORTED' && request.resourceType() === 'image';
+    // Leaving the page is fine while a clip, a picture or what the next page needs is still loading.
+    const left = request.failure()?.errorText === 'net::ERR_ABORTED' && ['image', 'script'].includes(request.resourceType());
     if (!left && !request.url().endsWith('.mp4') && request.resourceType() !== 'media')
       failures.push([request.failure()?.errorText, request.resourceType(), request.url(), p.url()]);
   });
@@ -140,8 +140,8 @@ try {
   // The last coach is the way to a layout of your own.
   assert.equal(await p.locator('.coach').count(), ids.length + 1);
   assert.ok(
-    !(await loaded()).some((name) => /three|main-|scene-|controls-/.test(name)),
-    'The start page should not load the 3D engine or its controls',
+    !(await loaded()).some((name) => /three|main-|scene-/.test(name)),
+    'The start page should not load the 3D engine',
   );
   assert.equal(await p.evaluate(() => localStorage.length), 0);
 
@@ -295,19 +295,21 @@ try {
 
   // Each button leads to its own mode, and Back returns to the same coach.
   for (const [label, landmark, param] of [
-    ['Run the train', '#enter-build', 'view=follow'],
-    ['Build', '#run-tab', 'build'],
-    ['Track plan', '#show-scenery', 'track'],
+    ['Play', '#desk', 'play'],
+    ['Build', '#workshop', 'build'],
+    ['Plan', '#plan', 'track'],
   ]) {
     await p.locator(coach(second) + '.go a', { hasText: label }).click();
-    await p.waitForSelector(landmark, { state: 'visible', timeout: 20000 });
+    await p.waitForSelector(landmark, { state: param === 'play' ? 'attached' : 'visible', timeout: 20000 });
+    await opened(p);
+    assert.equal(await p.getAttribute('#mode-' + label.toLowerCase(), 'aria-pressed'), 'true');
     assert.ok(p.url().endsWith('?layout=' + second + '&' + param), p.url());
     await p.goBack();
     await p.waitForSelector('#start');
     await current(second);
     await visible(second);
   }
-  // The arrow in a layout's header comes back too.
+  // The engine in a layout's header comes back too.
   await p.goto(url + '?layout=' + second + '&track');
   await p.click('.home');
   await p.waitForSelector('#start');
@@ -320,12 +322,13 @@ try {
   await page();
   await seed({ ...own, pictures, sketch: pictures.top });
   for (const place of ['[data-coach=', '.plot[data-livery='])
-    assert.equal(await p.locator(place + own.id + '] .tag').count(), 1, place);
-  assert.equal(await p.locator('.tag').count(), 2, 'The starters have no mark');
+    assert.equal(await p.textContent(place + own.id + '] .tag'), 'Yours', place);
+  const marks = () => p.$$eval('.coach .tag', (all) => all.map((t) => t.textContent));
+  assert.deepEqual(await marks(), ['Yours', ...ids.map(() => 'Starter')]);
   const groups = () =>
     p.$$eval('#shelf .group', (all) => all.map((g) => [g.innerText.split('\n')[0], [...g.querySelectorAll('[data-to]')].map((b) => b.dataset.to)]));
   assert.deepEqual(await groups(), [
-    ['My layouts', [own.id]],
+    ['Yours', [own.id]],
     ['Starters', ids],
   ]);
   const reply = (text) => p.waitForFunction((text) => document.querySelector('#file-reply').textContent.includes(text), text);
@@ -362,7 +365,7 @@ try {
   await reply('Exported as');
 
   await page();
-  assert.equal(await p.locator('.tag').count(), 0);
+  assert.deepEqual(await marks(), ids.map(() => 'Starter'));
   assert.deepEqual(await groups(), [], 'Starters alone need no name');
   await p.setInputFiles('#layout-file', { name: 'Harbour branch.zip', mimeType: 'application/zip', buffer: zipped });
   await p.waitForSelector('#proposal');
@@ -381,7 +384,7 @@ try {
   assert.ok((await stored(copy)).kept);
   await p.click('.plot [data-delete]');
   await p.click('#delete-it');
-  await p.waitForFunction(() => document.querySelector('#start') && !document.querySelector('.tag'));
+  await p.waitForFunction(() => document.querySelector('#start') && ![...document.querySelectorAll('.tag')].some((t) => t.textContent === 'Yours'));
   assert.equal(new URL(p.url()).search, '?layouts');
   assert.deepEqual(await stored(copy), { kept: undefined, changes: [null, null, null] });
   console.log('A layout of the owner was marked, exported, imported in an empty browser and deleted.');
@@ -392,8 +395,8 @@ try {
   await p.setInputFiles('#layout-file', 'tests/fixtures/harbour-branch.zip');
   await p.waitForURL(/layout=copy-/);
   const oldId = new URL(p.url()).searchParams.get('layout');
-  await p.waitForSelector('#boot.ready', { state: 'attached', timeout: 30_000 });
-  await p.click('#enter-build');
+  await opened(p);
+  await p.click('#mode-build');
   await p.click('#line [data-kind=Trains]');
   const dairy = p.locator('#row .model[data-entry=variant-local-1]');
   await dairy.locator('button').first().hover();
@@ -416,7 +419,7 @@ try {
     localStorage.setItem(key, JSON.stringify(table));
   }, [saveName(oldId), finish]);
   await p.goto(url + '?layout=' + oldId + '&build');
-  await p.waitForSelector('#workshop .project-switch', { timeout: 30_000 });
+  await p.waitForSelector('#workshop #line', { timeout: 30_000 });
   await p.click('#line [data-kind=Trains]');
   const van = p.locator('#coupled .car[data-car="car-2"]');
   const shown = JSON.parse(await van.getAttribute('data-finish'));
@@ -439,7 +442,7 @@ try {
   const brokenFile = Buffer.from(JSON.stringify({ format: 'layoutyard/copy@1', ...broken }));
   await p.setInputFiles('#layout-file', { name: 'Old.layout.json', mimeType: 'application/json', buffer: brokenFile });
   await reply('track in this layout file is damaged');
-  assert.equal(await p.locator('.tag').count(), 0);
+  assert.deepEqual(await marks(), ids.map(() => 'Starter'));
   await seed({ id: 'copy-broken', saved: 1, copy: broken }, {});
   const oldProject = { ...bernina, theme: { ...bernina.theme, 'unknown-token': '#123456' } };
   await seed({ id: 'copy-no-cars', saved: 2, copy: { ...broken, project: oldProject, start: { trains: [{}], scenery: [] } } }, {});
@@ -539,6 +542,7 @@ export default (kit) => kit.wall(kit.batch('Hut'), 0xe8dcc0, [0, 1.5, 0], [5, 3,
     const outside = await p.evaluate((cut) => {
       const [left, right] = [cut - 0.5, innerWidth - cut + 0.5];
       const buttons = [...document.querySelectorAll('#start > header :is(a, button)')].filter((el) => {
+        if (!el.getClientRects().length) return false;
         const r = el.getBoundingClientRect();
         const { paddingLeft, paddingRight } = getComputedStyle(el);
         const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);

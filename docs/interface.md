@@ -8,11 +8,31 @@
 
 Every layout is a coach. A clip of the running train plays in its window, and the whole table stands below it at an angle. Drag the table, or use the arrow keys on it, to turn it 48° each way. Scroll sideways or use the arrow keys to reach the next coach.
 
-The bottom row and **All layouts** show every table from above at one scale. The rule on All layouts marks 1 metre. On phones and upright tablets the scale of All layouts shrinks until its widest table fits, and on upright phones **Back** takes the place of the name in the header. Era filters appear there once there are six layouts.
+The bottom row and **All layouts** show every table from above at one scale. The rule on All layouts marks 1 metre. On phones and upright tablets the scale of All layouts shrinks until its widest table fits, and on upright phones the header has only the engine and the name. Era filters appear there once there are six layouts.
 
-The owner's layouts come first: [copies of starters](builder.md#your-own-copy) and layouts that AI made. A starter that has a copy links to it below its buttons. A copy has the pictures of its starter until Run or Build has made its own. The bottom row names both groups, **My layouts** and **Starters**, as soon as there is one. The names stand above the tables, where they take no width on a phone, and stay in view while their group scrolls. On a phone on its side they stand beside the tables. On the coach and in All layouts a yellow **My layout** label has **Export layout** and **Delete** beside it. The label is the same on every livery. Delete always asks first, with the focus on **Keep it**.
+The owner's layouts come first: [copies of starters](builder.md#your-own-copy) and layouts that AI made. A starter that has a copy links to it below its buttons. A copy has the pictures of its starter until Play or Build has made its own. The bottom row names both groups, **Yours** and **Starters**, as soon as there is one. The names stand above the tables, where they take no width on a phone, and stay in view while their group scrolls. On a phone on its side they stand beside the tables. Every coach has a label, **Yours** in yellow or **Starter**. On an own layout **Export layout** and **Delete** stand beside it. The yellow is the same on every livery. Delete always asks first, with the focus on **Keep it**.
 
-The bare address opens the start page. A link with a layout, view or model opens that view directly, so older links still work. The page loads pictures and clips only. The 3D code arrives with the first layout.
+The bare address opens the start page. A link with a layout, view or model opens that view directly, so older links still work. The page loads pictures and clips only. Once it rests, it fetches the header and controls of a layout, about 100 kB, so that the first click is answered at once. The 3D code arrives with the first layout.
+
+## Header
+
+One bar on every page, in [header.ts](../src/interface/header.ts) for a layout and [site-header.ts](../src/interface/site-header.ts) for the start page and the catalog. In a layout it wears the colors of the coach. Everything in it has one kind of job:
+
+| Place | What belongs there |
+| --- | --- |
+| Left | Where am I: the engine, **Layouts**, the name with its menu, **Yours** or **Starter**. The menu is about this layout only. Other layouts are on the start page. |
+| Middle | What am I doing: **Play**, **Build**, **Plan**. They never disappear. |
+| Right | How do I see and hear it: sound, **View**, help |
+
+Tools that belong to one mode stand on the scene: undo, season and Ask AI in Build, the tabs and views in Plan, signals on the track board and the whistle beside the speed in Play. Help only explains.
+
+[page.ts](../src/interface/page.ts) changes between the modes without loading a page. The last choice wins, however fast they follow each other. Plan doesn't need the scenery, so a link to it builds the scenery only when somebody asks for Play or Build.
+
+On a phone held upright the name takes the header and the modes stand at the bottom, near the thumb. The menus open as sheets from below. The open track board shares the screen with the railway: below it upright, beside it on its side. Tablets do the same. Only a wide window has room for the board in a corner of the scene. A row that scrolls sideways, such as the cameras or the routes in Plan, fades out where it goes on (`slides` in [controls.ts](../src/interface/controls.ts)).
+
+## Opening a layout
+
+[opening.ts](../src/interface/opening.ts) covers the wait. Play goes through the coach window: its clip grows to the whole screen and keeps running until the scene stands behind it, seen from the same place. [films.ts](../src/start/films.ts) says where each clip was filmed. Build and Plan lift the picture of the table instead. The line under the header follows the real steps, and the panel names them. Should a step fail, the panel says what to do.
 
 ## Colors
 
@@ -31,17 +51,17 @@ The typeface is [Archivo](https://github.com/Omnibus-Type/Archivo), in its wider
 
 [UI SDK](https://ui-sdk.dev/) runs the controls that are hard to get right: drop-downs, menus, dialogs and sliders. [controls.ts](../src/interface/controls.ts) has a small helper for each, and `livery.css` styles their parts. Buttons, tabs, text fields and swatches are plain HTML.
 
-The track board in the corner is one SVG in [board.ts](../src/interface/board.ts), used by Run and Play. Points, signals and trains on it are buttons that also work with the keyboard. Below 1180 px of width or 540 px of height it opens from a button instead. The signs over the scene in Play are HTML that follows the camera. They hide where a hill or the edge of the window is in the way, and signals give way to train names where there is no room.
+The track board in the corner is one SVG in [board.ts](../src/interface/board.ts), used in Play. Points, signals and trains on it are buttons that also work with the keyboard. Up to 1180 px of width or 540 px of height it opens from a button instead, and takes its own part of the screen (`--board`). The signs over the scene are HTML that follows the camera. Points and signals have them only on **Manual**. They hide where a hill or the edge of the window is in the way, and signals give way to train names where there is no room.
 
-The season is a menu in the bar of Build, with an icon that shows the current one. Its names and icons are in [season.ts](../src/railway/season.ts).
+The season is a menu above the table in Build, with an icon that shows the current one. Its names and icons are in [season.ts](../src/railway/season.ts).
 
 The railway has single-key shortcuts. An open menu, list or dialog keeps the keyboard to itself, and so does a focused slider for its arrow keys. Use `keyboardTaken` and `movesSlider` when adding a shortcut.
 
-Run starts muted. The speaker button and **M** enable sound. The next button and **T** play the lead engine's whistle or horn while the train runs. The **?** dialog holds the Trains and Scenery volume sliders. Their levels persist across layouts. Verify the buttons against each layout color and at phone widths with `pnpm check:sound --shots`.
+Play starts muted. The speaker button and **M** enable sound. The button beside the speed and **T** play the lead engine's whistle or horn while the train runs. **View** holds the Trains and Scenery volume sliders. Their levels persist across layouts. Verify the buttons against each layout color and at phone widths with `pnpm check:sound --shots`.
 
 The package is a beta, so its version is pinned. Run the browser checks before updating it.
 
-The [analytics banner](analytics.md#consent) sits at the top right under the header and takes the colors of the layout. On phones it fills the width. It stays until the visitor answers. Every help dialog ends with the links to the privacy notice and to the banner.
+The [analytics banner](analytics.md#consent) sits at the top right under the header and takes the colors of the layout. On phones it fills the width. In Plan it leaves the tabs free. It stays until the visitor answers. Every help dialog ends with the links to the privacy notice and to the banner.
 
 ## Phones
 
@@ -78,7 +98,7 @@ On phones the kinds, search and catalog share one line, and the row scrolls side
 
 ## Pictures and clips
 
-[tools/start-media.mjs](../tools/start-media.mjs) renders the artwork in `src/start/media/` from the real scenes: 25 views of each table, two pictures from above, a still and a seven-second loop for the window. It needs Google Chrome, and [ffmpeg](https://ffmpeg.org/) for the clips.
+[tools/start-media.mjs](../tools/start-media.mjs) renders the artwork in `src/start/media/` from the real scenes: 25 views of each table, two pictures from above, a still and a seven-second loop for the window, and the same loop upright for phones. It needs Google Chrome, and [ffmpeg](https://ffmpeg.org/) for the clips.
 
 ```sh
 pnpm build
@@ -86,15 +106,15 @@ pnpm start-media
 pnpm build
 ```
 
-Add a layout name, `tables` or `clips` to limit the work, for example `pnpm start-media bernina tables`.
+Add a layout name, `tables`, `clips` or `upright` to limit the work, for example `pnpm start-media bernina tables`.
 
 Visitors who ask for less motion or less data keep the still. So does the offline file, which holds one view of each table to stay small.
 
 ## Adding a layout
 
 1. Describe it in [projects.ts](../src/railway/projects.ts) with a title, place, era, track, ambience and save key. Choose an [engine sound](../plugin/skills/layout-yard/references/sounds.md) for each locomotive.
-2. Choose `signals` for its era: `lights`, or `arms` for older railways. Give its trains `names`. If it has one train, add a `visitor` that comes for Play. Points and signal posts find their places from the track.
+2. Choose `signals` for its era: `lights`, or `arms` for older railways. Give its trains `names`. If it has one train, add a `visitor` that comes with the first switch to **Manual**. Points and signal posts find their places from the track.
 3. Give it a `theme` and the colors of its paint bench in `bench`, both in its file in [src/project](../src/project).
 4. Set the window crop and table size in `framing` in [start.ts](../src/start/start.ts).
 5. Render its pictures and clip as above. Run `pnpm catalog <layout>` for its models, so that every other layout offers them.
-6. Run `pnpm check:start --shots` and look at the eight window sizes in `.local/start/`. Run `pnpm test`, which checks that every signal stands clear of the track and that **Auto signals** keeps the trains apart.
+6. Run `pnpm check:start --shots` and look at the eight window sizes in `.local/start/`. Run `pnpm test`, which checks that every signal stands clear of the track and that **Automatic** keeps the trains apart.

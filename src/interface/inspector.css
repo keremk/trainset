@@ -19,6 +19,19 @@
   min-height: 0;
   container-type: inline-size;
 }
+/* The tools and what was said last stand over the model, not over the panel beside it. */
+#workshop.viewing {
+  --taken: calc(var(--side) + var(--cut-r));
+}
+#workshop.viewing.beside {
+  --taken: max(var(--side) + var(--cut-r), var(--covered));
+}
+#workshop.viewing :is(#build-strip, #say) {
+  left: calc((100vw - var(--taken)) / 2);
+}
+#workshop.viewing #say {
+  max-width: calc(100vw - var(--taken) - 28px);
+}
 #orbit-surface {
   position: absolute;
   inset: 0;
@@ -564,6 +577,19 @@
     --side: clamp(250px, 36vw, 300px);
     --strip: clamp(70px, 22dvh, 100px);
   }
+  #workshop.viewing #build-strip {
+    right: calc(var(--taken) + 10px);
+    left: auto;
+  }
+  .inspect-tabs {
+    gap: 12px;
+  }
+  .inspect-tabs button {
+    font-size: 16px;
+  }
+  .inspect-tabs #ask-model {
+    padding: 0 9px;
+  }
   :is(.breadcrumbs, .compare-view, .viewer-controls) button {
     height: 34px;
     padding: 0 9px;
@@ -594,6 +620,7 @@
   #workshop.viewing {
     --strip: clamp(78px, 11dvh, 110px);
     --pad: 16px;
+    --taken: 0px;
   }
   #model-view {
     grid-template:
@@ -701,5 +728,12 @@
   .breadcrumbs {
     top: 10px;
     left: 10px;
+  }
+}
+@media (max-width: 560px) and (min-height: 541px) {
+  #workshop.viewing #build-strip {
+    right: 10px;
+    left: auto;
+    translate: none;
   }
 }

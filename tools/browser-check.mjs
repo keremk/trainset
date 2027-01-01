@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { checkContact } from './contact-check.mjs';
+import { closeView, opened, openView, setView } from './controls.mjs';
 
 const profile = process.argv.includes('--profile'),
   shots = process.argv.includes('--shots');
@@ -31,10 +32,9 @@ try {
   const capture = async (name) => {
     if (shots) await p.screenshot({ path: dir + '/' + name + '.png' });
   };
-  async function load(params = 'run') {
+  async function load(params = 'play') {
     await p.goto(url + '?' + params);
-    await p.waitForSelector('#boot.ready', { state: 'attached', timeout: 15000 });
-    await p.waitForFunction(() => getComputedStyle(document.getElementById('boot')).opacity === '0');
+    await opened(p);
     if (new URLSearchParams(params).has('still')) await settled();
   }
   async function measure(n) {
@@ -103,11 +103,7 @@ try {
   assert.notDeepEqual(await closeUp.screenshot(), waiting, 'The scenery goes on while the train is paused');
   assert.equal(await p.getAttribute('#railway', 'data-settled'), null);
   // Without the scenery's own motion nothing is left that moves.
-  const animate = async (mode) => {
-    await p.click('#help');
-    await p.click('#animation-' + mode);
-    await p.keyboard.press('Escape');
-  };
+  const animate = (mode) => setView(p, '#animation-' + mode);
   await animate('off');
   await settled();
   const before = await closeUp.screenshot();
@@ -148,11 +144,15 @@ try {
   await p.waitForTimeout(120);
   await p.keyboard.up('w');
   assert.equal(await active(), 'free');
-  await p.click('#daylight');
+  await p.click('#open-help');
+  await p.waitForSelector('#guide ui-dialog-content', { state: 'visible' });
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('#guide ui-dialog-content', { state: 'hidden' });
+  await openView(p);
+  await p.click('#light-dusk');
+  assert.equal(await p.getAttribute('#light-dusk', 'aria-pressed'), 'true');
   await p.click('#aperture');
   assert.equal(await p.getAttribute('#aperture', 'aria-pressed'), 'false');
-  await p.click('#help');
-  assert.ok(await p.isVisible('#guide'));
   assert.equal(await p.getAttribute('#graphics-auto', 'aria-pressed'), 'true');
   await p.waitForTimeout(210);
   await capture('graphics');
@@ -171,34 +171,36 @@ try {
   // Off stops the scenery at once, and the choice stays in this browser.
   const animated = (mode) => p.getAttribute('#animation-' + mode, 'aria-pressed');
   assert.equal(await animated('auto'), 'true');
-  const hint = await p.textContent('#animation-hint');
+  const hint = await p.textContent('#view-hint');
   await p.click('#animation-off');
   assert.equal(await animated('off'), 'true');
   assert.equal(await animated('auto'), 'false');
-  assert.notEqual(await p.textContent('#animation-hint'), hint);
+  assert.notEqual(await p.textContent('#view-hint'), hint);
   await settled();
   assert.equal(await p.getAttribute('#graphics-detail', 'aria-pressed'), 'true', 'Graphics stay as they are');
-  await p.keyboard.press('Escape');
   await p.click('#hide');
   assert.ok(await p.isVisible('#restore'));
   await p.click('#restore');
+  // The trains go back. The camera stays where the player put it.
   await p.click('#restart');
-  assert.equal(await active(), 'follow');
+  assert.equal(await active(), 'free');
+  await p.click('[data-cam="follow"]');
   await p.keyboard.press('Space');
   await p.waitForTimeout(210);
   assert.match(await p.getAttribute('#play', 'aria-label'), /^Pause /);
   await load('still');
-  await p.click('#help');
+  await openView(p);
   assert.equal(await p.getAttribute('#graphics-detail', 'aria-pressed'), 'true', 'Remember the graphics setting');
   assert.equal(await animated('off'), 'true', 'Remember the animation setting');
   await p.click('#animation-auto');
   await choose('auto');
-  await p.keyboard.press('Escape');
+  await closeView(p);
   assert.equal(await pixels(), normal);
   // From the fixed default camera, this position hits the broad side of the tank wagon.
   await p.mouse.dblclick(974, 347);
   assert.equal(await p.textContent('#carname'), 'Tank wagon');
   await p.keyboard.press('Home');
+  await p.keyboard.press('ArrowLeft');
   await settled();
   assert.equal(await p.textContent('#carname'), 'Locomotive');
   await p.mouse.dblclick(583, 415);
@@ -274,7 +276,7 @@ try {
     await p.waitForTimeout(240);
     const bad = await p.evaluate(() => {
       const all = [
-        ...document.querySelectorAll('#desk .plate,#desk .switch,#desk .bar-tools,#subject,.panel'),
+        ...document.querySelectorAll('#top .layout-name,#top .switch,#top .bar-tools,#subject,.panel'),
       ]
         .map((e) => e.getBoundingClientRect())
         .filter((b) => b.width > 0);
@@ -292,13 +294,13 @@ try {
     assert.equal(bad, false, 'Controls overlap at ' + w + '×' + h);
     if (w === 390 || w === 844) await capture('mobile' + w);
     if (w === 390 || w === 320) {
-      await p.click('#help');
+      await openView(p);
       await p.waitForSelector('#graphics-detail');
-      assert.ok(await p.locator('.graphics button').evaluateAll((buttons) =>
+      assert.ok(await p.locator('#view-menu .segments button').evaluateAll((buttons) =>
         buttons.every((button) => button.scrollWidth <= button.clientWidth)));
       await p.waitForTimeout(210);
       await capture('graphics-' + w);
-      await p.keyboard.press('Escape');
+      await closeView(p);
     }
   }
   await p.setViewportSize({ width: 1280, height: 800 });
@@ -404,7 +406,7 @@ try {
       await page.clock.pauseAt(new Date(time.getTime() + 1000));
       await page.goto(pathToFileURL('dist/falkenried.html').href + '?clean&car=' + i + '&s=' + s);
       await page.clock.runFor(960);
-      assert.match(await page.getAttribute('#boot', 'class'), /ready/);
+      assert.equal(await page.evaluate(() => performance.getEntriesByName('railway-ready').length), 1);
       assert.equal(await page.getAttribute('#railway', 'data-settled'), null);
       assert.equal(await page.getAttribute('#railway', 'width'), '1600');
       const x = parseFloat((await page.getAttribute('#dot0', 'transform')).slice(10));

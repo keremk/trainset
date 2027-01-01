@@ -5,9 +5,8 @@ body {
   color: var(--ink);
   background: var(--panel);
 }
-.bar {
+body > .bar {
   flex: none;
-  grid-template-columns: minmax(0, 1fr);
 }
 #waiting {
   display: grid;
@@ -37,6 +36,16 @@ body {
   max-width: 46ch;
   color: var(--mute);
   text-wrap: balance;
+}
+@media (max-height: 540px) {
+  #waiting {
+    gap: 7px;
+    padding: 12px 24px;
+  }
+  #waiting svg {
+    width: 150px;
+    margin-bottom: 4px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   #waiting circle {

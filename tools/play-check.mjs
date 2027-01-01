@@ -1,9 +1,11 @@
-// Build first. Drives trains the way a person does: chooses one, starts, reverses, holds it at a
-// signal, turns points, lets two trains collide, and puts everything back. Add --shots for pictures.
+// Build first. Drives trains the way a person does: chooses one, reverses it, takes over the signals,
+// holds it at one, lets two trains collide, puts everything back and hands the signals over again.
+// Add --shots for pictures.
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
+import { opened } from './controls.mjs';
 
 const shots = process.argv.includes('--shots'),
   dir = process.env.REVIEW_DIR ?? '.local/review';
@@ -21,7 +23,7 @@ try {
       if (msg.type() === 'error') failures.push(msg.text());
     });
     await page.goto(url + '?' + params);
-    await page.waitForSelector('#boot.ready', { state: 'attached', timeout: 30000 });
+    await opened(page);
     return page;
   }
   const capture = async (p, name) => {
@@ -41,7 +43,7 @@ try {
   const press = (p, selector) => p.dispatchEvent(selector, 'keydown', { key: 'Enter', bubbles: true });
   const signal = (id) => `#map [data-signal="${id}"]`;
 
-  // Run: every train has a button, and the points on the board choose the route.
+  // Automatic: every train has a button, and the points on the board choose the route.
   {
     const p = await open('layout=lapland&run');
     assert.deepEqual(await p.$$eval('[data-train] b', (all) => all.map((b) => b.textContent)), ['Santa Express', 'Night train']);
@@ -81,17 +83,37 @@ try {
       turned = (await p.textContent('#route-name')) !== route;
     }
     assert.ok(turned, 'Points on the board must change the route');
-    await capture(p, 'run');
+    await capture(p, 'automatic');
     await p.close();
   }
 
-  // Play: one train at a time, with signals
-  const p = await open('layout=falkenried&run');
+  // Manual: the train goes on from where it is, and a visitor arrives.
+  const p = await open('layout=falkenried&play');
+  const pressed = (id) => p.getAttribute('#' + id, 'aria-pressed');
+  const manual = (on) => p.click(on ? '#signals-manual' : '#signals-auto');
+  assert.equal(await pressed('mode-play'), 'true');
+  assert.equal(await pressed('signals-auto'), 'true');
+  assert.ok((await p.locator('[data-train]').count()) <= 1);
   await p.waitForTimeout(600);
-  await p.click('#enter-play');
+  await manual(true);
+  assert.equal(await pressed('signals-manual'), 'true');
+  assert.match(await p.textContent('#tip'), /Trains can crash/);
   await p.waitForSelector('[data-train="1"]');
-  assert.deepEqual([await status(p, 0), await status(p, 1)], ['Stopped', 'Stopped']);
+  await p.waitForSelector('#signs', { state: 'visible' });
+  assert.match(await status(p, 0), /km\/h/, 'The train should go on');
+  // All trains stop, and go back to where they began.
+  await p.click('#halt');
+  await waitFor(p, 0, 'Stopped');
+  await waitFor(p, 1, 'Stopped');
+  // The signs are away while the trains go back.
+  const backHome = async () => {
+    await p.click('#restart');
+    await p.waitForSelector('#signs', { state: 'hidden' });
+    await p.waitForSelector('#signs:visible', { timeout: 10000 });
+  };
+  await backHome();
   const start = await engines(p);
+  await p.click('[data-train="0"]');
   await p.click('#play');
   await waitFor(p, 0, 'km/h');
   await p.waitForTimeout(1500);
@@ -103,10 +125,12 @@ try {
   await p.keyboard.press('r');
   await p.keyboard.press('Space');
   await p.waitForTimeout(1500);
-  const x = (all) => Number(all[0].slice(10).split(' ')[0]);
+  const at = (all) => all[0].slice(10, -1).trim().split(/[ ,]+/).map(Number),
+    way = (from, to) => at(to).map((v, i) => v - at(from)[i]);
   const back = await engines(p);
   await p.waitForTimeout(700);
-  assert.ok((x(await engines(p)) - x(back)) * (x(going) - x(start)) < 0, 'It should come back');
+  const [out, home] = [way(start, going), way(back, await engines(p))];
+  assert.ok(out[0] * home[0] + out[1] * home[1] < 0, 'It should come back');
   // All signals at red: it has to stop before the first one.
   const ids = await p.$$eval('#map .signal', (all) => all.map((s) => s.dataset.signal));
   assert.ok(ids.length >= 2);
@@ -120,7 +144,7 @@ try {
   await waitFor(p, 0, 'Stopped');
   await p.keyboard.press('r');
 
-  // With Auto signals the trains keep apart, even head-on.
+  // On Automatic the trains keep apart, even head-on.
   const headOn = async () => {
     await p.click('[data-train="1"]');
     if ((await p.getAttribute('#reverse', 'aria-pressed')) === 'false') await p.keyboard.press('r');
@@ -128,21 +152,21 @@ try {
     await p.click('[data-train="0"]');
     await p.keyboard.press('Space');
   };
-  await p.click('#auto');
-  assert.equal(await p.getAttribute('#auto', 'aria-pressed'), 'true');
   await headOn();
+  await manual(false);
+  assert.match(await p.textContent('#tip'), /keep the trains apart again/);
+  await p.waitForSelector('#signs', { state: 'hidden' });
+  assert.equal(await p.locator('[data-train]').count(), 2, 'The visitor stays');
   await p.waitForTimeout(9000);
   assert.ok(!(await p.isVisible('#crash')));
-  assert.ok(!(await status(p, 0)).includes('Off'));
+  for (const i of [0, 1]) assert.ok(!(await status(p, i)).includes('Off'));
+  await manual(true);
   await p.click('#halt');
   await waitFor(p, 0, 'Stopped');
   await waitFor(p, 1, 'Stopped');
-  await p.click('#restart');
-  await p.waitForSelector('#signs', { state: 'hidden' });
-  await p.waitForSelector('#signs:visible', { timeout: 10000 });
+  await backHome();
 
   // Without them they meet.
-  if ((await p.getAttribute('#auto', 'aria-pressed')) === 'true') await p.click('#auto');
   const before = await engines(p);
   await headOn();
   await waitFor(p, 0, 'Off the rails');
@@ -160,10 +184,23 @@ try {
   assert.deepEqual(await engines(p), before, 'The trains should be back where they were');
   await p.click('#play');
   await waitFor(p, 0, 'km/h');
-  await p.click('#enter-run');
+  // Somebody in a hurry gets the last mode they chose.
+  for (const way of [['build', 'play'], ['plan', 'build'], ['play', 'plan', 'play']]) {
+    await p.evaluate((way) => way.forEach((mode) => document.getElementById('mode-' + mode).click()), way);
+    await p.waitForTimeout(1800);
+    const shown = await p.evaluate(() => ['plan', 'build'].filter((mode) => document.querySelector({ plan: '#plan', build: '#workshop' }[mode])?.checkVisibility()));
+    assert.deepEqual(shown, way.at(-1) === 'play' ? [] : [way.at(-1)], way.join(', '));
+  }
+  // A while in Build and in Plan leaves the signals to the player.
+  await p.click('#mode-build');
+  await p.waitForSelector('#workshop', { state: 'visible' });
+  await p.click('#mode-plan');
+  await p.waitForSelector('#plan', { state: 'visible' });
+  await p.click('#mode-play');
+  await p.waitForSelector('#signs', { state: 'visible' });
+  assert.equal(await pressed('signals-manual'), 'true');
+  await manual(false);
   await p.waitForSelector('#signs', { state: 'hidden' });
-  const count = await p.locator('[data-train]').count();
-  assert.ok(count <= 1, 'The guest train only comes to Play');
   await p.close();
 
   // Controls never cover each other or leave the window, also with the board open.
@@ -183,10 +220,17 @@ try {
       const page = await open('layout=' + layout + '&play&still', { width, height });
       const check = async (what) => {
         await page.waitForTimeout(250);
+        // The board slides in.
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.animationName === 'board').map((a) => a.finished)));
         const bad = await page.evaluate(() => {
-          const boxes = [...document.querySelectorAll('#desk .plate,#desk .switch,#desk .bar-tools,.panel:not(#crash)')]
+          // The open board of a tablet on its side has the trains and the speed inside it, so its parts count there.
+          const map = document.querySelector('.map.panel'),
+            board = map && getComputedStyle(map).position === 'fixed' ? [...map.children] : [map];
+          const boxes = [...document.querySelectorAll('#top .layout-name,#top .switch,#top .bar-tools,.panel:not(#crash,.map)'), ...board.filter(Boolean)]
             .map((e) => ({ name: e.id || e.className, shown: e.checkVisibility({ visibilityProperty: true }), ...e.getBoundingClientRect().toJSON() }))
             .filter((b) => b.width > 0 && b.shown);
+          const whole = map?.checkVisibility() && map.getBoundingClientRect();
+          if (whole && (whole.right > innerWidth + 0.01 || whole.bottom > innerHeight + 0.01 || whole.top < 0)) return ['the board leaves the window'];
           const out = boxes.filter(
             (a) => a.left < -0.01 || a.top < -0.01 || a.right > innerWidth + 0.01 || a.bottom > innerHeight + 0.01,
           );

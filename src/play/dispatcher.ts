@@ -32,7 +32,7 @@ interface Claim {
 const kmh = mm / 3.6;
 // A train stops this far from a red signal, in table millimetres.
 const sight = 70;
-// In Run a train stays this far behind another one, and goes no faster than this when it closes up.
+// On Automatic a train stays this far behind another one, and goes no faster than this when it closes up.
 const distanceKept = 120;
 const onSight = 25;
 // Below this closing speed in km/h buffers meet buffers and nothing breaks.
@@ -69,7 +69,7 @@ export class Runner {
   cleared = new Set<string>();
   overrun = '';
   granted = false;
-  // In Run. A timetable moves this train and the signals only see it.
+  // On Automatic. A timetable moves this train and the signals only see it.
   passes = false;
   // Trains with the same name share rails.
   party = '';
@@ -77,7 +77,7 @@ export class Runner {
   sight = false;
   // The only train that can move here. It turns back at whatever is in its way.
   shuttle = false;
-  // It works at a roundhouse in Run and knows its way without signals.
+  // It works at a roundhouse and knows its way without signals.
   works = false;
   // How far it may go, counted from the start of a line
   until?: { run: Run; s: number };
@@ -139,6 +139,17 @@ export class Runner {
   settle(route: Route, low: number, facing: Way) {
     this.place(route, low, facing);
     this.home = { route, low, facing };
+  }
+  // Stand and move exactly as another signal box had this train.
+  take({ chain, low, facing, gear, moving, speed, berth }: Runner) {
+    Object.assign(this, { chain: [...chain], low, facing, gear, moving, speed, berth });
+    this.state = speed ? 'running' : 'stopped';
+    this.granted = this.sight = false;
+    this.overrun = '';
+    this.until = undefined;
+    this.cleared.clear();
+    this.goes();
+    this.look();
   }
   // The end that leads when the train goes this way
   lead(way: Way) {
@@ -265,9 +276,9 @@ export class Dispatcher {
   events: PlayEvent[] = [];
   // Bridges that stand still again, for the sound
   arrived: Bridge[] = [];
-  // In Run trains keep their distance, whatever the signals say. Nothing can crash.
+  // On Automatic trains keep their distance, whatever the signals say. Nothing can crash.
   safe = false;
-  // In Run, the lines that trains go around on. One that waits beside them stays clear of the points.
+  // On Automatic, the lines that trains go around on. One that waits beside them stays clear of the points.
   loops?: (run: Run) => boolean;
   private claims = new Map<Runner, Claim>();
 
@@ -477,6 +488,15 @@ export class Dispatcher {
       if (best < Infinity) break;
     }
     return best;
+  }
+
+  // Whether a moving train can still stop before whatever is ahead of it, even if that comes towards it
+  roomy(runner: Runner) {
+    const { speed, moving } = runner;
+    if (!speed) return true;
+    const { run, s } = runner.lead(moving),
+      needed = (1.5 * speed ** 2) / Math.max(5 * mm, speed / 3) + 2 * distanceKept;
+    return this.clearance(runner, run, s, moving, needed + 1) > needed;
   }
 
   private drive(runner: Runner, dt: number) {

@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { projects } from '../src/railway/projects.ts';
-import { controls, swapEngine } from './controls.mjs';
+import { closeView, controls, opened, openView, swapEngine } from './controls.mjs';
 import { serveSite } from './site.mjs';
 
 const { origin, close } = await serveSite();
@@ -86,7 +86,7 @@ try {
   async function load(url) {
     requests.length = 0;
     await page.goto(url);
-    await page.waitForSelector('#boot.ready', { state: 'attached' });
+    await opened(page);
     assert.equal(await page.getAttribute('#sound', 'aria-pressed'), 'false');
     assert.equal(await page.evaluate(() => !!window.soundProbe), false);
     assert.deepEqual(requests, [], 'No audio requests before consent');
@@ -139,12 +139,12 @@ try {
       await keys('b');
       await silent();
       await swapEngine(page, 'shunter');
-      await page.click('#run-tab');
+      await page.click('#mode-play');
       await audible(3);
       assert.ok(requests.includes('diesel') && requests.includes('horn'));
       await page.click('#signal');
       await heard(2.48);
-      await page.click('#help');
+      await openView(page);
       await controls(page).slide('#train-volume', 0);
       await controls(page).slide('#scenery-volume', 0);
       await page.waitForFunction(() => window.soundProbe().peak < 0.00001);
@@ -152,7 +152,7 @@ try {
       await controls(page).slide('#scenery-volume', 20);
       await audible(3);
       await shot('volume');
-      await keys('Escape');
+      await closeView(page);
       assert.deepEqual(
         await page.evaluate(() =>
           ['trains', 'scenery'].map((k) => localStorage.getItem('layoutyard.volume.' + k)),
@@ -161,9 +161,9 @@ try {
       );
     }
     if (id === 'bernina') {
-      await page.click('#help');
+      await openView(page);
       assert.equal(await controls(page).value('#train-volume'), '64');
-      await keys('Escape');
+      await closeView(page);
       for (const [width, height] of [
         [1024, 768],
         [768, 824],
@@ -174,7 +174,7 @@ try {
         await page.setViewportSize({ width, height });
         await page.waitForTimeout(300);
         const covered = await page.evaluate(() =>
-          [...document.querySelectorAll('#desk header button')]
+          [...document.querySelectorAll('#top button')]
             .filter(
               (e) => e.checkVisibility({ visibilityProperty: true }) && e.getBoundingClientRect().width,
             )

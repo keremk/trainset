@@ -1,6 +1,6 @@
 // Public smoke test. All edits happen in a fresh, disposable browser context.
 import assert from 'node:assert/strict';
-import { coachAtRest, overOpenGround, savedLayout, say } from './controls.mjs';
+import { coachAtRest, goTo, overOpenGround, savedLayout, say, opened } from './controls.mjs';
 import { chromium } from 'playwright-core';
 
 const origin = 'https://layoutyard.com';
@@ -106,21 +106,21 @@ try {
   await page.click('#shelf [data-to=' + own + ']');
   await coachAtRest(page, own);
   await page.click('[data-coach=' + own + '] .go .main');
-  await page.waitForSelector('#boot.ready', { state: 'attached' });
+  await opened(page);
   assert.deepEqual((await saved()).scenery.at(-1), copy);
   await moving();
   console.log('The public site opened, saved a cottage, played its clip and ran the train in Chrome.');
 
   // Exercise the on-demand bundles through the same links visitors use.
-  await page.click('#desk .home');
+  await page.click('#top .home');
   await page.click('#open-yard');
   await page.click('#wall [data-to=bernina]');
-  await page.click('[data-coach=bernina] .go a:has-text("Track plan")');
-  await page.waitForSelector('#show-scenery');
-  assert.equal(await page.textContent('#plan-name'), 'High Crossing');
-  await page.click('[data-view=follow]');
-  await page.click('#show-scenery');
-  await page.waitForSelector('#boot.ready', { state: 'attached' });
+  await page.click('[data-coach=bernina] .go a:has-text("Plan")');
+  await opened(page);
+  assert.equal(await page.textContent('#track-plan-name'), 'High Crossing');
+  await goTo(page, 'play');
+  await opened(page);
+  await page.click('[data-cam=follow]');
   assert.equal(await page.getAttribute('[data-cam=follow]', 'aria-pressed'), 'true');
   assert.equal(await page.textContent('#carname'), 'Allegra ABe 8/12');
   assert.equal(await page.locator('#dots circle').count(), 5);
@@ -142,11 +142,11 @@ try {
     ['montana', 'Ten-wheeler No. 328'],
     ['falkenried-1945', 'Class 52 war locomotive'],
   ]) {
-    await page.click('#desk .home');
+    await page.click('#top .home');
     await page.click(`#shelf [data-to=${id}]`);
     await coachAtRest(page, id);
     await page.click(`[data-coach=${id}] .go .main`);
-    await page.waitForSelector('#boot.ready', { state: 'attached' });
+    await opened(page);
     assert.equal(await page.textContent('#carname'), engine);
     await moving();
     assert.deepEqual(errors, []);

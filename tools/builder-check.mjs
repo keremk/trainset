@@ -11,7 +11,7 @@ import { projects } from '../src/railway/projects.ts';
 import { partsFor } from '../src/railway/finish.ts';
 import { storiesFor } from '../src/railway/stories.ts';
 import { modelsName } from '../src/catalog/layout-models.ts';
-import { act, controls, cutout, inFront, onTable, pictured, savedLayout, savedPaint, say, swapEngine } from './controls.mjs';
+import { act, controls, cutout, goTo, inFront, onTable, pictured, restoreLayout, savedLayout, savedPaint, say, swapEngine, opened } from './controls.mjs';
 
 const dir = '.local/builder';
 const shots = process.argv.includes('--shots');
@@ -61,8 +61,7 @@ function assertSameStop(before, after) {
 const ui = () => controls(p);
 const click = (selector) => p.locator(selector).click();
 async function ready() {
-  await p.waitForSelector('#boot.ready', { state: 'attached', timeout: 20000 });
-  await p.waitForFunction(() => getComputedStyle(document.getElementById('boot')).opacity === '0');
+  await opened(p);
 }
 async function settle() {
   // Give the scene a frame to invalidate the previous camera's still.
@@ -308,15 +307,15 @@ async function checkModels() {
 // on its side, where the camera cutout also covers 62 px at each end.
 async function phones() {
   const views = {
-    '?build': '.build-header button, #line .kinds button, #line .pill, #line .find',
-    '?model=tank': '.build-header button, #back-to-layout, .inspect-tabs button, .commit-actions button',
-    '?place=cottage': '.build-header button, #say button',
-    '?build#everything': '.build-header .switch button, #everything .lead button, #everything .lead .find',
-    '?build#about': '.build-header .switch button, .card .x, .card .acts button',
+    '?build': '#top button, #workshop .over button, #line .kinds button, #line .pill, #line .find',
+    '?model=tank': '#top button, #back-to-layout, .inspect-tabs button, .commit-actions button',
+    '?place=cottage': '#top button, #say button',
+    '?build#everything': '#top .switch button, #everything .lead button, #everything .lead .find',
+    '?build#about': '#top .switch button, .card .x, .card .acts button',
     '?build#catalog': '#catalog header button, #catalog header .find, #index button:nth-child(-n + 2)',
-    '?layout=bernina&view=follow&still': '#desk button',
+    '?layout=bernina&view=follow&still': '#top button, #desk button',
     '?layout=bernina&track':
-      '.bar button, #views button, #routes button, #motion button, .caption button, #start',
+      '#top button, #plan-strip button, #track-routes [aria-pressed=true], #track-motion button, .caption button, #track-start',
   };
   for (const [width, height, cut] of [
     [402, 714, 0],
@@ -332,7 +331,7 @@ async function phones() {
       await p.setViewportSize(narrow);
       await p.goto('about:blank');
       await p.goto(url + query);
-      if (query.endsWith('track')) await p.waitForSelector('#routes button');
+      if (query.endsWith('track')) await p.waitForSelector('#track-routes button');
       else await ready();
       if (/build|model|place/.test(query)) await settle();
       const [, over] = query.split('#');
@@ -346,7 +345,7 @@ async function phones() {
       await p.waitForFunction(() => {
         const canvas = [...document.querySelectorAll('canvas')].find((el) => el.checkVisibility());
         const { width, height, right } = canvas.getBoundingClientRect();
-        const view = ['#board-window', '#model-window', '#stage']
+        const view = ['#board-window', '#model-window', '#track-stage']
           .map((id) => document.querySelector(id))
           .find((el) => el?.checkVisibility());
         return (
@@ -419,10 +418,10 @@ async function overlays() {
   const wear = Number(await ui().value('#age'));
   assert.ok(wear > 1, 'The keyboard should move the slider');
   assert.equal(await p.textContent('#age-amount'), String(wear));
-  // An unsaved finish asks before leaving, for the start page and other layouts.
+  // An unsaved finish asks before leaving, for the start page and the other modes.
   for (const leave of [
-    () => ui().fromMenu('#workshop .project-switch', 'Bernina Pass'),
-    () => click('#workshop .home'),
+    () => click('#top .home'),
+    () => click('#mode-plan'),
   ]) {
     await leave();
     await p.waitForSelector('#discard-dialog ui-dialog-content[data-open]');
@@ -433,20 +432,20 @@ async function overlays() {
   assert.equal(await ui().value('#age'), String(wear));
   while (await p.isEnabled('#undo')) await click('#undo');
   await click('#back-to-layout');
-  await click('#build-help');
-  await p.waitForSelector('#build-guide ui-dialog-content[data-open]');
+  await click('#open-help');
+  await p.waitForSelector('#guide ui-dialog-content[data-open]');
   await p.keyboard.press('b');
   await p.keyboard.press('Escape');
-  await p.waitForSelector('#build-guide ui-dialog-content', { state: 'hidden' });
+  await p.waitForSelector('#guide ui-dialog-content', { state: 'hidden' });
   assert.ok(await p.isVisible('#board-view'));
-  await click('#run-tab');
+  await goTo(p, 'play');
   await p.focus('#slider input');
   const speed = Number(await p.textContent('#speed'));
   await p.keyboard.press('ArrowRight');
   assert.equal(Number(await p.textContent('#speed')), speed + 1);
   await p.keyboard.press('ArrowLeft');
   assert.equal(await p.textContent('#speed'), String(speed));
-  await click('#enter-build');
+  await goTo(p, 'build');
 }
 
 // Choose, start, couple, turn and take off trains, and let all of them drive.
@@ -508,8 +507,8 @@ async function severalTrains() {
   await ready();
   await settle();
   assert.deepEqual((await state()).trains, saved.trains);
-  // All of them drive in Run, and in Play they are at hand.
-  await click('#run-tab');
+  // All of them drive in Play.
+  await goTo(p, 'play');
   const board = p.locator('#desk [data-train]');
   await p.waitForFunction(() => document.querySelectorAll('#desk [data-train]').length === 3);
   const dots = () => p.locator('#traffic .train > :last-child, #dot0').evaluateAll((all) => all.map((n) => n.getAttribute('transform') ?? n.getAttribute('cx') + ' ' + n.getAttribute('cy')));
@@ -523,9 +522,9 @@ async function severalTrains() {
   }
   assert.equal(moved.size, 3, 'Every train drives');
   assert.equal(await board.count(), 3);
-  await shot('three-in-run');
+  await shot('three-in-play');
   // The last train can't go.
-  await click('#enter-build');
+  await goTo(p, 'build');
   await trains();
   await settle();
   await click('.trains [data-does=scrap]');
@@ -541,7 +540,7 @@ async function severalTrains() {
   assert.deepEqual(await names(), ['*Santa Express', 'Night train']);
   await settle();
   await p.close();
-  console.log('Several trains: choose, turn, add, couple, remove, run and the starter behind the copy passed');
+  console.log('Several trains: choose, turn, add, couple, remove, play and the starter behind the copy passed');
 }
 
 // Engines in the stalls of a roundhouse
@@ -572,11 +571,12 @@ async function roundhouse() {
     added = all.at(-1);
   assert.match(added.stand?.on ?? '', /^line:stall/);
   const stall = projects['falkenried-1945'].line.runs.find((r) => 'line:' + r.id === added.stand.on).line.name;
-  // In Run it is one of the engines of the roundhouse, and in Play it goes out over the bridge.
-  await click('#run-tab');
+  // In Play it is one of the engines of the roundhouse. On Manual it goes out over the bridge.
+  await goTo(p, 'play');
   await p.waitForFunction((n) => document.querySelectorAll('#desk [data-train]').length === n, before + 1);
   await p.goto(url + '?layout=' + new URL(p.url()).searchParams.get('layout') + '&play&view=roundhouse');
   await ready();
+  await click('#signals-manual');
   const table = p.locator('.table-state');
   await p.locator('#trains button').last().click();
   // After a click on the dial, Space still starts the engine.
@@ -672,7 +672,7 @@ try {
   await click('#back-to-layout');
   await paint('coach');
   await click('#colors button:nth-child(2)');
-  await click('#run-tab');
+  await click('#mode-play');
   await click('#discard');
   assert.equal(await state(), null);
   await p.keyboard.press('b');
@@ -701,7 +701,7 @@ try {
   assert.equal(await said(), 'Shunter took its place');
   // The first change went into a copy. The starter is as it was.
   assert.match(p.url(), /layout=copy-/);
-  assert.equal(await p.locator('#workshop .project-switch').innerText(), 'My Falkenried');
+  assert.equal(await p.textContent('#top .layout-name b'), 'My Falkenried');
   assert.equal(await p.title(), 'My Falkenried — Layout Yard');
   assert.equal(await p.evaluate((key) => localStorage.getItem(key), projects.falkenried.rules.key), null);
   assert.equal((await state()).trains[0].cars[0].model, 'shunter');
@@ -817,7 +817,8 @@ try {
   await settle();
   await shot('restored');
   console.log('Reordering, inserting, removing and reload passed');
-  await p.keyboard.press('b');
+  await p.keyboard.press('p');
+  await p.waitForSelector('#desk .transport', { state: 'visible' });
   assert.equal(await p.getAttribute('[data-cam][aria-pressed=true]', 'data-cam'), 'follow');
   assert.equal(await p.locator('#dots circle').count(), saved.trains[0].cars.length);
   const position = await motion();
@@ -835,7 +836,7 @@ try {
   const stopped = await standing();
   await swapEngine(p, 'electric');
   assert.equal((await models())[0], 'electric');
-  await click('#run-tab');
+  await goTo(p, 'play');
   await settle();
   (await standing()).forEach((at, i) => assertSameStop(stopped[i], at));
   assert.equal(await p.textContent('#direction'), 'Paused');
@@ -892,15 +893,14 @@ try {
     console.log('Edited train lap', data);
     assert(data.total >= 364 && data.minGap > 8 && data.maxGap < 13 && data.cars === 6);
   }
-  await click('#enter-build');
-  await click('#build-help');
-  await click('#reset-layout');
+  await goTo(p, 'build');
+  await restoreLayout(p);
   await trains();
   assert.deepEqual(await models(), originalTrain);
   assert.equal((await savedPaint(p))[0].name, 'Dairy wagon');
   await click('#undo');
   assert.equal((await models())[0], 'electric');
-  console.log('Run controls, pause and restore passed');
+  console.log('Play controls, pause and restore passed');
   await p.close();
 
   p = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -936,8 +936,8 @@ try {
   assert.equal((await models())[3], 'timber');
   await act(p, 'Take off').tap();
   assert.equal((await models()).length, 4);
-  await tap('#run-tab');
-  await tap('#enter-build');
+  await goTo(p, 'play', true);
+  await goTo(p, 'build', true);
   await settle();
   await p.close();
 

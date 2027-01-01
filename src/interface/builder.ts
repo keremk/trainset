@@ -18,7 +18,7 @@ import { trainColor, trainNames } from '../railway/driver.ts';
 import { allCars, hasEngine, leadOf, original, trainOf, type Copy, type Edit, type Formation, type Item, type Layout, type Stand, type Workshop } from '../railway/layout.ts';
 import type { Point } from '../railway/line.ts';
 import { isSeason, seasons, type Season } from '../railway/season.ts';
-import { activeProject, firstBuilding, projects } from '../railway/projects.ts';
+import { firstBuilding, type OpenProject } from '../railway/projects.ts';
 import type { Traffic } from '../railway/traffic.ts';
 import type { Navigation } from '../render/navigation.ts';
 import { isPerson, type Spot } from '../render/open-ground.ts';
@@ -27,20 +27,20 @@ import { Stage, type Free } from '../render/stage.ts';
 import { Studio } from '../render/studio.ts';
 import type { ModelLibrary } from '../vehicles/library.ts';
 import { dimensions, type Plots, type Survey } from '../world/plots.ts';
-import { keyboardTaken, type UiDialogElement, type UiMenuElement } from './controls.ts';
+import type { Choices } from './choices.ts';
+import { keyboardTaken, type UiMenuElement } from './controls.ts';
 import { Everything } from './everything.ts';
 import { Front, kindOf, phone } from './front.ts';
 import { picture, scaleOf } from '../catalog/tile.ts';
 import { icon, type Icon } from './icons.ts';
-import { connectBrand } from './layouts.ts';
 import { ModelEditor } from './model-editor.ts';
 import { NewTrain } from './new-train.ts';
 import { $, workspace } from './workspace.ts';
 
 interface Actions {
   resize: () => void;
-  run: (selected: string, playing: boolean) => void;
-  track: () => void;
+  // Build is over, and this was chosen last.
+  run: (selected: string) => void;
   // Where the browser keeps something of this layout. It changes when a starter becomes the owner's copy.
   saveAs: (name: string) => string;
   // The season that the landscape was built in
@@ -110,7 +110,7 @@ export class Builder {
   private tag = $('tag');
   private handle = $('rotation-handle');
   private label = $('label');
-  private guide = $<UiDialogElement>('build-guide');
+  private switchLight: () => void;
   private ghost = document.createElement('div');
   // The chosen piece or vehicle, and whether its tag belongs above the train in front
   private selected?: string;
@@ -135,6 +135,7 @@ export class Builder {
   }
 
   constructor(
+    project: OpenProject,
     db: Workshop,
     scene: Scene,
     renderer: WebGLRenderer,
@@ -142,6 +143,7 @@ export class Builder {
     traffic: Traffic,
     library: ModelLibrary,
     plots: Plots,
+    choices: Choices,
     hooks: Actions,
   ) {
     this.db = db;
@@ -150,9 +152,8 @@ export class Builder {
     this.plots = plots;
     this.traffic = traffic;
     this.canvas = renderer.domElement;
-    const id = activeProject(new URLSearchParams(location.search));
-    this.title = projects[id].title;
-    this.names = projects[id].names;
+    this.title = project.title;
+    this.names = project.names;
     const { draw } = (this.portraits = new Portraits(renderer, library));
     let storage: Pick<Storage, 'getItem' | 'setItem'> | undefined;
     try {
@@ -176,7 +177,7 @@ export class Builder {
         this.showTag();
       },
     });
-    this.studio = new Studio($('orbit-surface'), library, scene.environment, projects[id].bench);
+    this.studio = new Studio($('orbit-surface'), library, scene.environment, project.bench);
     const shop = (kind?: Category, text?: string) => void this.openCatalog(kind, text);
     this.front = new Front(this.title, draw, {
       choices: () => layoutChoices(db, models),
@@ -225,7 +226,7 @@ export class Builder {
       changed: (item) => this.assistant.edited(item),
       ask: (item, target) => this.assistant.askBench(item, target),
     });
-    const { title: layout, place, era, scene: { ...made } } = projects[id];
+    const { title: layout, place, era, scene: { ...made } } = project;
     this.assistant = new Assistant({
       root: this.root,
       key: () => hooks.saveAs(db.rules.key),
@@ -279,14 +280,7 @@ export class Builder {
       if (this.active) this.redrawModels();
       void this.overlay?.then((o) => o.update());
     });
-    $('run-tab').onclick = () => this.leave();
-    $('play-tab').onclick = () => this.leave(true);
-    $('build-tab').onclick = () => (this.inspecting ? this.editor.leave(() => this.exitViewer()) : this.back());
-    $('open-catalog').onclick = () => this.beforeSwitch(() => shop());
-    $('build-light').onclick = () => {
-      $('daylight').click();
-      this.light();
-    };
+    this.switchLight = () => choices.set('dusk', !choices.now.dusk);
     $('whole-table').onclick = () => this.seeTable();
     const menu = $('season-menu') as UiMenuElement;
     $('season').addEventListener('click', () => void hooks.prepareSeason());
@@ -308,27 +302,10 @@ export class Builder {
     });
     $('undo').onclick = () => this.history(false);
     $('redo').onclick = () => this.history(true);
-    $('build-help').onclick = () => {
-      $<HTMLButtonElement>('reset-layout').hidden = this.inspecting;
-      this.guide.open = true;
-    };
-    $('reset-layout').onclick = () => {
-      this.guide.open = false;
-      this.commit({ type: 'reset' });
-    };
     // Fonts and names can change the size of the tag while the scene stands still.
     new ResizeObserver(() => this.update()).observe(this.tag);
     document.addEventListener('keydown', (e) => this.hotkeys(e));
     this.gestures();
-    connectBrand(
-      this.root,
-      id,
-      'build',
-      (url) => this.beforeSwitch(() => location.assign(url)),
-      hooks.track,
-      () => 'build',
-      () => this.beforeSwitch(() => shop()),
-    );
   }
 
   // ---- Coming and going
@@ -339,6 +316,14 @@ export class Builder {
     if (last) this.say(`You have your own copy of this layout: ${last.title}`, [{ label: 'Open it', run: last.open }], 9000);
     else this.say('Your first change makes your own copy. The starter stays as it is.', [], 6000);
   }
+  renamed(title: string) {
+    this.title = title;
+    this.front.renamed(title);
+  }
+  // Everything goes back to how the layout began. This can be undone like any other change.
+  restore() {
+    this.beforeSwitch(() => this.commit({ type: 'reset' }));
+  }
   becameCopy(title: string) {
     this.title = title;
     this.assistant.renamed();
@@ -348,7 +333,6 @@ export class Builder {
   open(modelId?: string | null, placeId?: string | null) {
     this.root.hidden = false;
     this.stock();
-    this.light();
     this.selected = undefined;
     this.whole = true;
     this.home = false;
@@ -383,24 +367,28 @@ export class Builder {
     if (this.inspecting) this.editor.leave(proceed);
     else proceed();
   }
-  private leave(playing = false) {
-    this.beforeSwitch(() => {
-      const { chosen: item } = this,
-        chosen = item && !item.pose ? item.id : this.train.cars[0].id;
-      this.showEverything(false);
-      this.select();
-      this.hover();
-      this.root.hidden = true;
-      this.canvas.classList.remove('building');
-      this.stage.mark();
-      this.stage.follow();
-      // The trains run as the owner has them, without what waits for an answer.
-      this.hooks.show(this.db.current);
-      this.assistant.draw();
-      this.hooks.run(chosen, playing);
-    });
+  // The page shows something else now.
+  close() {
+    if (!this.active) return;
+    const { chosen: item } = this,
+      chosen = item && !item.pose ? item.id : this.train.cars[0].id;
+    this.showEverything(false);
+    this.select();
+    this.hover();
+    this.root.hidden = true;
+    this.canvas.classList.remove('building');
+    this.stage.mark();
+    this.stage.follow();
+    // The trains run as the owner has them, without what waits for an answer.
+    this.hooks.show(this.db.current);
+    this.assistant.draw();
+    this.hooks.run(chosen);
   }
   // One step back, whatever is open
+  stepBack() {
+    if (this.inspecting) this.editor.leave(() => this.exitViewer());
+    else this.back();
+  }
   private back() {
     if (this.card.active) this.card.close();
     else if (this.starting.active) this.starting.cancel();
@@ -411,13 +399,6 @@ export class Builder {
   }
   private get season(): Season {
     return this.db.current.season ?? this.hooks.built;
-  }
-  private light() {
-    const button = $('build-light'),
-      { title, innerHTML } = $('daylight');
-    button.title = title;
-    button.setAttribute('aria-label', title);
-    button.innerHTML = innerHTML;
   }
   private showEverything(on: boolean) {
     if (on === this.everything.active) return;
@@ -436,8 +417,9 @@ export class Builder {
   // The part of the canvas that nothing covers. The front steps aside for a model in the hand.
   private free(front = this.front.high): Free {
     const { clientWidth: right, clientHeight: h } = this.window,
-      tools = this.root.querySelector<HTMLElement>('.bar-tools')!.getBoundingClientRect(),
-      below = Math.max(0, tools.bottom - this.window.getBoundingClientRect().top, this.inspecting ? 0 : this.assistant.high - this.window.getBoundingClientRect().top);
+      tools = $('build-strip').getBoundingClientRect(),
+      // On a phone on its side they stand in a corner.
+      below = Math.max(0, h < 400 ? 0 : tools.bottom - this.window.getBoundingClientRect().top, this.inspecting ? 0 : this.assistant.high - this.window.getBoundingClientRect().top);
     return { left: 0, right: Math.max(right - this.assistant.covered, right * 0.4), top: below + 8, bottom: Math.max(h - front, h * 0.5) };
   }
   private get overview() {
@@ -729,7 +711,7 @@ export class Builder {
       if (!held) return void (e.buttons || this.lookUnder());
       if (held.drag === 'turn') return;
       // Not while the table turns, on the way to a button, or with another finger or button in use
-      if (!held.drag && (mine || e.buttons || (e.target as Element).closest?.('#say, .bar, #whole-table'))) return;
+      if (!held.drag && (mine || e.buttons || (e.target as Element).closest?.('#say, .bar, .strip, #whole-table'))) return;
       if (typeof held.keys === 'object' && Math.hypot(e.clientX - held.keys.x, e.clientY - held.keys.y) < 28) return;
       if (held.keys) {
         held.keys = undefined;
@@ -1351,9 +1333,9 @@ export class Builder {
       this.say(
         this.traffic.atTurntable(cmd.stand.on)
           ? isVehicle(cmd.item.model) && isEngine(cmd.item.model)
-            ? `${this.nameOf(cmd.item)} is at the turntable. Start it in Run and it goes out by itself.`
+            ? `${this.nameOf(cmd.item)} is at the turntable. In Play it goes out by itself.`
             : `${this.nameOf(cmd.item)} stands at the turntable. It needs an engine.`
-          : cmd.stand.on.startsWith('line:') ? `${this.nameOf(cmd.item)} waits on this siding in Run. In Play you can drive it.` : `${this.nameOf(cmd.item)} is on the track. Click a car to couple it.`,
+          : cmd.stand.on.startsWith('line:') ? `${this.nameOf(cmd.item)} waits on this siding. In Play, set the signals to Manual to drive it.` : `${this.nameOf(cmd.item)} is on the track. Click a car to couple it.`,
         [],
         4600,
       );
@@ -1411,7 +1393,7 @@ export class Builder {
     if (choice.title !== title) {
       choice.title = title;
       choice.setAttribute('aria-label', title);
-      choice.innerHTML = icon(seasons[season].icon);
+      choice.innerHTML = icon(seasons[season].icon) + `<span>${seasons[season].name}</span>`;
       $('season-menu').querySelector('ui-menu-radio-group')!.setAttribute('value', season);
     }
     $<HTMLButtonElement>('undo').disabled = !this.db.canUndo;
@@ -1464,13 +1446,11 @@ export class Builder {
     };
     if (key === 'Escape') {
       if (typing) (e.target as HTMLElement).blur();
-      return done(() => (this.inspecting ? this.editor.leave(() => this.exitViewer()) : this.back()));
+      return done(() => this.stepBack());
     }
     if (typing) return;
     if ((e.metaKey || e.ctrlKey) && code === 'KeyZ') return done(() => this.history(e.shiftKey));
     if (e.altKey || e.metaKey || e.ctrlKey) return;
-    if (code === 'KeyB' && !e.repeat) return done(() => this.leave());
-    if (key === '?') return done(() => $('build-help').click());
     if (this.inspecting || this.card.active) return;
     if (key === '/' && !e.repeat) return done(() => (this.everything.active ? this.everything.focus() : (this.putBack(), this.front.focus())));
     if (this.everything.active) return;
@@ -1479,7 +1459,7 @@ export class Builder {
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'].includes(code)) return done(() => this.nav.key(code, true));
     if (code === 'KeyM' && piece && !held && !e.repeat) return done(() => this.move(piece));
     if (code === 'KeyR' && !e.repeat) return done(() => this.turn(e.shiftKey));
-    if (code === 'KeyL' && !e.repeat) return done(() => $('build-light').click());
+    if (code === 'KeyL' && !e.repeat) return done(() => this.switchLight());
     if (key === '0') return done(() => this.seeTable());
     if (key === 'Home' && !button) return done(() => this.seeSelection());
     if (starting.active) {

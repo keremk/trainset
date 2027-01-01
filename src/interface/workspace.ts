@@ -1,10 +1,7 @@
-import { brand } from './layouts.ts';
-import { activeProject } from '../railway/projects.ts';
 import { modal, modalHead, picker, slider } from './controls.ts';
 import { reachable } from '../ai/apps.ts';
 import { seasonNames, seasons } from '../railway/season.ts';
 import { icon, type Icon } from './icons.ts';
-import { privacyLinks } from '../analytics/analytics.ts';
 
 export const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
 export const button = (id: string, image: Icon, label: string, word = '') =>
@@ -25,7 +22,7 @@ const ask = (id: string, what: string) =>
 
 const seasonMenu = () =>
   `<ui-menu-trigger for="season-menu">${button('season', 'tree', 'Season of the table')}</ui-menu-trigger>
-        <ui-menu id="season-menu"><ui-menu-content class="pop season-menu" align="end" side-offset="8">
+        <ui-menu id="season-menu"><ui-menu-content class="pop season-menu" align="center" side-offset="8">
           <ui-menu-radio-group>${seasonNames
             .map((name) => `<ui-menu-radio-item value="${name}">${icon(seasons[name].icon)}<span>${seasons[name].name}<small>${seasons[name].about}</small></span></ui-menu-radio-item>`)
             .join('')}</ui-menu-radio-group>
@@ -36,20 +33,9 @@ export function workspace() {
   root.id = 'workshop';
   root.hidden = true;
   root.innerHTML = `
-    <div class="bar build-header">
-      <div class="plate">${brand(activeProject(new URLSearchParams(location.search)), 'build')}</div>
-      <div class="switch" aria-label="Mode" role="group">
-        <button id="build-tab" aria-pressed="true" title="Return to the layout">Build</button>
-        <button id="run-tab" aria-pressed="false" title="Run the train (B)">Run</button>
-        <button id="play-tab" aria-pressed="false" title="Drive the trains yourself">Play</button>
-      </div>
-      <div class="bar-tools">
-        <button class="track-view" data-track title="Preview the track without scenery">Track plan</button>
-        <button id="open-catalog" class="word" title="Every model there is">Catalog</button>
-        ${ask('ask-table', 'the models on the table')}
-        ${seasonMenu()}
-        ${button('build-light', 'sun', 'Switch to dusk')}${button('undo', 'undo', 'Undo')}${button('redo', 'redo', 'Redo')}${button('build-help', 'help', 'Builder controls')}
-      </div>
+    <div class="over" id="build-strip" role="toolbar" aria-label="Tools for the table">
+      ${button('undo', 'undo', 'Undo')}${button('redo', 'redo', 'Redo')}<hr>
+      ${seasonMenu()}${ask('ask-table', 'the models on the table')}
     </div>
     <div id="board-view">
       <div id="board-window"></div>
@@ -151,54 +137,6 @@ export function workspace() {
       <ui-dialog-description><p>Your changes to this model haven't been applied.</p></ui-dialog-description>
       <div class="actions"><button id="stay" class="primary">Keep editing</button><button id="discard" class="plain">Discard changes</button></div>`,
       '#stay',
-    )}
-    ${modal(
-      'build-guide',
-      `${modalHead('Build your layout', 'close-guide', 'Close help')}
-      <p>The models for this layout stand in front of the table. Take one and the ground where it fits lights up. <b>From the catalog</b> brings more models.</p>
-      <h3>Look around</h3>
-      <dl>
-        <div><dt>Turn the table</dt><dd>Drag, or Q and E</dd></div>
-        <div><dt>Move over the table</dt><dd>W A S D, or right-drag</dd></div>
-        <div><dt>Zoom</dt><dd>Scroll or pinch</dd></div>
-        <div><dt>Whole table / chosen model</dt><dd>0 / Home</dd></div>
-      </dl>
-      <h3>On the table</h3>
-      <dl>
-        <div><dt>Choose a model</dt><dd>Click it</dd></div>
-        <div><dt>Move it</dt><dd><b>Move</b> or M, then click its new place</dd></div>
-        <div><dt>Move it a little</dt><dd>Arrow keys, then Enter</dd></div>
-        <div><dt>Turn it</dt><dd>R or Shift + R, or its round handle</dd></div>
-        <div><dt>Take it off</dt><dd>Delete</dd></div>
-        <div><dt>Choose nothing</dt><dd>Click open ground, or Escape</dd></div>
-      </dl>
-      <h3>From the front</h3>
-      <dl>
-        <div><dt>Take a model</dt><dd>Click it, or pull it up</dd></div>
-        <div><dt>Put it down / back</dt><dd>Click or Enter / Escape</dd></div>
-        <div><dt>Look around with it</dt><dd>Drag, scroll or W A S D</dd></div>
-      </dl>
-      <h3>Trains</h3>
-      <dl>
-        <div><dt>Choose a train</dt><dd>Click its name under Trains, or the train on the table</dd></div>
-        <div><dt>Couple an engine or a car</dt><dd>Click it, or drag it to its place</dd></div>
-        <div><dt>Swap one</dt><dd><b>Take off</b>, then click another</dd></div>
-        <div><dt>Turn one round</dt><dd>R</dd></div>
-        <div><dt>Change the order</dt><dd>Drag it within the train</dd></div>
-        <div><dt>Another train</dt><dd><b>New train</b>, then click the lit track</dd></div>
-      </dl>
-      ${reachable ? `<h3>Ask AI</h3><p><b>Ask AI</b> on a model, a train or in the bar opens Claude, ChatGPT or Codex next to this window. Say there what should change. It appears here, and you decide what stays.</p>` : ''}
-      <h3>Everything else</h3>
-      <dl>
-        <div><dt>Find a model</dt><dd>/</dd></div>
-        <div><dt>Season</dt><dd><b>Season</b> in the bar, for the whole table: dry, autumn, snow or just rained</dd></div>
-        <div><dt>Undo / redo</dt><dd>⌘ or Ctrl + Z<br>Add Shift to redo</dd></div>
-        <div><dt>Build / Run</dt><dd>B</dd></div>
-      </dl>
-      <p>Changes save in this browser.</p>
-      <p>H0 models are visual approximations. Dimensions and fit are unverified.</p>
-      <div class="actions"><button id="reset-layout" class="plain">Restore starting layout</button></div>
-      ${privacyLinks()}`,
     )}`;
   document.body.append(root);
   return root;

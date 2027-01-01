@@ -1,0 +1,162 @@
+/* While a layout loads */
+/* Safari shows the root beside the loading screen until the page has its full width. */
+:root:has(#boot:not(.ready)) {
+  background: var(--body);
+}
+#boot {
+  position: fixed;
+  z-index: 3;
+  inset: 0;
+  overflow: hidden;
+  color: var(--ink);
+  transition: opacity 0.6s;
+}
+#boot.ready {
+  opacity: 0;
+  pointer-events: none;
+}
+#boot :is(.ground, .lens, .tall) {
+  position: absolute;
+  inset: 0;
+}
+#boot .ground {
+  background: var(--body);
+}
+#boot.bench .ground {
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    color-mix(in srgb, var(--raise) 82%, #fff),
+    var(--raise) 45%,
+    var(--band)
+  );
+}
+#boot.grows .ground {
+  animation: opens 0.4s both;
+}
+@keyframes opens {
+  from {
+    opacity: 0;
+  }
+}
+#boot .lens {
+  overflow: hidden;
+  transform-origin: 0 0;
+}
+#boot.bench .lens {
+  inset: 0 auto auto 0;
+}
+#boot .lens > div {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: 0 0;
+}
+#boot .lens :is(img, video) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#boot.bench .lens img {
+  object-fit: contain;
+  filter: drop-shadow(0 26px 22px #0007);
+}
+#boot.grows .lens img.tall {
+  animation: opens 0.5s 0.45s both;
+}
+#boot video {
+  transition: opacity 0.25s;
+}
+#boot video:not(.playing) {
+  opacity: 0;
+}
+#boot .wait {
+  position: absolute;
+  left: 50%;
+  bottom: 44px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: min(330px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  padding: 13px 24px 13px 17px;
+  translate: -50%;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  background: var(--raise);
+  box-shadow: var(--lift);
+  /* A layout that is there at once needs no words. */
+  animation: opens 0.35s 0.55s both;
+}
+#boot .wait svg {
+  width: 46px;
+  height: 46px;
+  --dotc: var(--tint);
+}
+#boot .lamp {
+  animation: lamp 1.3s infinite alternate ease-in-out;
+}
+@keyframes lamp {
+  to {
+    opacity: 0.25;
+  }
+}
+#boot .wait b {
+  display: block;
+  font-size: 18px;
+  font-weight: 660;
+  font-stretch: 112%;
+  line-height: 1.25;
+}
+#boot .wait span {
+  color: var(--mute);
+  font-size: 15px;
+}
+#boot .wait button {
+  flex: none;
+  height: 44px;
+  margin-left: 8px;
+  padding: 0 18px;
+  border-radius: 12px;
+  color: var(--on);
+  background: var(--act);
+  font-weight: 640;
+}
+#boot.failed .wait {
+  top: 50%;
+  bottom: auto;
+  width: max-content;
+  max-width: min(540px, calc(100vw - 24px));
+  translate: -50% -50%;
+}
+#boot.failed .lamp {
+  animation: none;
+}
+@media (max-width: 560px) {
+  #boot .wait {
+    bottom: calc(var(--modes) + 20px);
+    gap: 13px;
+    min-width: 0;
+    width: max-content;
+    padding: 11px 20px 11px 14px;
+  }
+  #boot .wait svg {
+    width: 38px;
+    height: 38px;
+  }
+  #boot .wait b {
+    font-size: 17px;
+  }
+  #boot .wait button {
+    margin-left: 0;
+    padding: 0 14px;
+  }
+}
+@media (max-height: 540px) {
+  #boot .wait {
+    bottom: 14px;
+  }
+}

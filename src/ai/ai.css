@@ -118,11 +118,6 @@
   width: 18px;
   height: 18px;
 }
-.bar-tools #ask-table {
-  gap: 7px;
-  padding: 0 14px;
-  font-weight: 620;
-}
 .inspect-tabs #ask-model {
   gap: 6px;
   margin-left: auto;
@@ -148,7 +143,7 @@
   --side-by: var(--covered, 0px);
   position: fixed;
   z-index: 49;
-  top: calc(var(--bar) + 16px);
+  top: calc(var(--bar) + 76px);
   left: calc((100vw - var(--side-by)) / 2);
   display: flex;
   align-items: center;
@@ -258,7 +253,7 @@
 }
 /* What was said last stands below it. */
 .stripped:not(.viewing) #say {
-  top: calc(var(--bar) + 92px);
+  top: calc(var(--bar) + 152px);
 }
 
 .asking :is(.commit-actions, #reach-control, #reach-note, #ask-model) {
@@ -327,14 +322,7 @@
     flex-wrap: wrap;
   }
   .stripped:not(.viewing) #say {
-    top: calc(var(--bar) + 142px);
-  }
-  .bar-tools #ask-table {
-    min-width: 44px;
-    padding: 0 11px;
-  }
-  .bar-tools #ask-table span {
-    display: none;
+    top: calc(var(--bar) + 202px);
   }
 }
 @media (max-width: 760px), (max-height: 540px) {
@@ -349,10 +337,6 @@
     padding: 0 9px 2px 14px;
     overflow-x: auto;
     scrollbar-width: none;
-  }
-  .bar-tools #ask-table {
-    min-width: 38px;
-    padding: 0 9px;
   }
   #workshop.asking {
     --strip: 128px;

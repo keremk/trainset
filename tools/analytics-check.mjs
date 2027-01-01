@@ -5,6 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
 import { serveSite } from './site.mjs';
+import { opened } from './controls.mjs';
 
 const shots = process.argv.includes('--shots');
 if (shots) await mkdir('.local/analytics', { recursive: true });
@@ -64,7 +65,7 @@ async function visitor(options = {}) {
       return this.named(name).at(-1).properties;
     },
     open: (query) => page.goto(origin + query),
-    ready: () => page.waitForSelector('#boot.ready', { state: 'attached', timeout: 60_000 }),
+    ready: () => opened(page),
     keys: () => page.evaluate(() => Object.keys(localStorage).filter((k) => /^(ph_|__ph)|analytics/.test(k)).sort()),
   };
 }
@@ -117,8 +118,8 @@ try {
   await v.ready();
   assert.equal(await v.page.locator(banner).count(), 0, 'One answer is enough');
   props = await v.sent('$pageview', 2);
-  assert.deepEqual([props.section, props.layout], ['run', 'falkenried']);
-  await v.page.click('#enter-build');
+  assert.deepEqual([props.section, props.layout], ['play', 'falkenried']);
+  await v.page.click('#mode-build');
   props = await v.sent('$pageview', 3);
   assert.equal(props.section, 'build');
   await v.page.click('#line [data-kind=Trains]');
@@ -129,9 +130,9 @@ try {
   assert.ok(v.events.every((e) => !('title' in e.properties)));
 
   // Change it to No from the help dialog: the identifier goes, and nothing more is sent.
-  await v.page.click('#build-help');
-  await v.page.click('#build-guide [data-analytics-choice]');
-  assert.equal(await v.page.locator('#build-guide ui-dialog-content[data-open]').count(), 0);
+  await v.page.click('#open-help');
+  await v.page.click('#guide [data-analytics-choice]');
+  assert.equal(await v.page.locator('#guide ui-dialog-content[data-open]').count(), 0);
   await v.page.waitForTimeout(3500);
   const until = v.events.length;
   await v.page.click(banner + ' [data-choice=no]');
@@ -197,15 +198,15 @@ try {
   }))
     for (const [name, query, main] of [
       ['start', '/', '[data-coach=lapland] .go .main'],
-      ['run', '/?layout=lapland&view=follow&still', '#play'],
+      ['play', '/?layout=lapland&view=follow&still', '#play'],
       ['build', '/?layout=falkenried&build', '#row .model > button:first-child'],
-      ['track', '/?layout=bernina&track', '#play'],
-      ['parts', '/?layout=montana&parts', '#to-track'],
+      ['track', '/?layout=bernina&track', '#track-play'],
+      ['parts', '/?layout=montana&parts', '[data-tab=track]'],
       ['privacy', '/?privacy'],
     ]) {
       const w = await visitor({ viewport });
       await w.open(query);
-      if (/run|build/.test(name)) await w.ready();
+      if (/play|build|track|parts/.test(name)) await w.ready();
       await w.page.waitForSelector(banner);
       await w.page.waitForTimeout(900);
       const [box, scrolls] = await w.page.evaluate((q) => {

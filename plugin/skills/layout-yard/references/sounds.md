@@ -1,6 +1,6 @@
 # Sounds for a railway
 
-Every layout can play engine, wheel, brake and background recordings. The owner turns them on with the speaker or **M** in Run. **T** plays the whistle or horn. Volume controls are under **?**.
+Every layout can play engine, wheel, brake and background recordings. The owner turns them on with the speaker or **M** in Play. **T** plays the whistle or horn. Volume controls are in the **View** menu.
 
 ## Start with the built-in sounds
 

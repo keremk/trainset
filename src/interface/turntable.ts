@@ -32,7 +32,8 @@ export const leadsTo = (bridge: Bridge) => {
   return names.join(' – ') || 'No track';
 };
 
-export function dials(root: HTMLElement, signals: Signalling, swing: (bridge: Bridge, wish: Wish) => void) {
+// On a phone a dial takes the place of the map, and a button leads back to it.
+export function dials(root: HTMLElement, signals: Signalling, swing: (bridge: Bridge, wish: Wish) => void, back: () => void) {
   const { bridges } = signals.yard;
   root.hidden = !bridges.length;
   let shown = 0;
@@ -43,6 +44,7 @@ export function dials(root: HTMLElement, signals: Signalling, swing: (bridge: Br
   if (bridges.length) {
     root.innerHTML = `<svg viewBox="-50 -50 100 100" role="group"></svg>
     <div>
+      <button class="to-track">${icon('prev')}Track</button>
       <div class="table-name"><b></b>${bridges.length > 1 ? `<button class="another" title="Another turntable" aria-label="Another turntable">${icon('next')}</button>` : ''}</div>
       <div class="table-state" aria-live="polite"></div>
       <div class="table-turns">
@@ -52,11 +54,13 @@ export function dials(root: HTMLElement, signals: Signalling, swing: (bridge: Br
       </div>
     </div>`;
     for (const button of root.querySelectorAll<HTMLButtonElement>('[data-turn]')) button.onclick = () => swing(now(), button.dataset.turn as Wish);
+    root.querySelector<HTMLButtonElement>('.to-track')!.onclick = back;
     const another = root.querySelector<HTMLButtonElement>('.another');
     if (another)
       another.onclick = () => {
         shown = (shown + 1) % bridges.length;
         draw();
+        update();
       };
     draw();
   }
@@ -99,52 +103,59 @@ export function dials(root: HTMLElement, signals: Signalling, swing: (bridge: Br
       act();
     });
   }
+  function update() {
+    const bridge = now();
+    if (!bridge) return;
+    const { table } = bridge,
+      pivot = signals.frame({ ...table, grade: 0 }),
+      lines: string[] = [];
+    drivers.forEach(({ train }, i) =>
+      train.frames.forEach(({ x, z, dx, dz }, car) => {
+        const u = x - pivot.x,
+          v = z - pivot.z,
+          half = train.stock[car].length / 2 - 0.5;
+        const r = Math.hypot(u, v);
+        if (r > farthest) return;
+        // Trains on other lines may pass close by.
+        const a = Math.atan2(v, u);
+        if (r > deck && !table.tracks.some((t) => Math.cos(a - towards(table, t.position)) > 0.995)) return;
+        const ends = [-half, half].map((d) => {
+          const p = u + dx * d,
+            q = v + dz * d;
+          return point(out(Math.hypot(p, q)), Math.atan2(q, p));
+        });
+        lines.push(`<path stroke="${trainColor(i)}" d="M${ends.join('L')}"${car === Math.max(0, train.lead) ? ' class="engine"' : ''}/>`);
+      }),
+    );
+    const text = lines.join('');
+    if (text !== drawn) root.querySelector('.stock')!.innerHTML = drawn = text;
+    const state = (bridge.moving ? 'Turning to ' : 'At ') + leadsTo(bridge),
+      turn = ((bridge.yaw * 180) / Math.PI).toFixed(1);
+    if (told === state + turn) return;
+    told = state + turn;
+    root.querySelector('.table-state')!.textContent = state;
+    root.querySelector('.deck')!.setAttribute('transform', `rotate(${turn})`);
+    for (const spoke of root.querySelectorAll<SVGGElement>('.spoke')) {
+      const there = [bridge.track(1), bridge.track(-1)].some((t) => t?.position === Number(spoke.dataset.position));
+      spoke.classList.toggle('there', there && !bridge.moving);
+      spoke.classList.toggle('next', there && bridge.moving);
+    }
+  }
   return {
     trains(next: readonly Driver[]) {
       drivers = next;
       drawn = '';
     },
+    show(bridge: Bridge) {
+      shown = bridges.indexOf(bridge);
+      draw();
+      // Also while nothing moves and no more frames come
+      update();
+    },
     // The turntable that the keys turn
     get bridge(): Bridge | undefined {
       return now();
     },
-    update() {
-      const bridge = now();
-      if (!bridge) return;
-      const { table } = bridge,
-        pivot = signals.frame({ ...table, grade: 0 }),
-        lines: string[] = [];
-      drivers.forEach(({ train }, i) =>
-        train.frames.forEach(({ x, z, dx, dz }, car) => {
-          const u = x - pivot.x,
-            v = z - pivot.z,
-            half = train.stock[car].length / 2 - 0.5;
-          const r = Math.hypot(u, v);
-          if (r > farthest) return;
-          // Trains on other lines may pass close by.
-          const a = Math.atan2(v, u);
-          if (r > deck && !table.tracks.some((t) => Math.cos(a - towards(table, t.position)) > 0.995)) return;
-          const ends = [-half, half].map((d) => {
-            const p = u + dx * d,
-              q = v + dz * d;
-            return point(out(Math.hypot(p, q)), Math.atan2(q, p));
-          });
-          lines.push(`<path stroke="${trainColor(i)}" d="M${ends.join('L')}"${car === Math.max(0, train.lead) ? ' class="engine"' : ''}/>`);
-        }),
-      );
-      const text = lines.join('');
-      if (text !== drawn) root.querySelector('.stock')!.innerHTML = drawn = text;
-      const state = (bridge.moving ? 'Turning to ' : 'At ') + leadsTo(bridge),
-        turn = ((bridge.yaw * 180) / Math.PI).toFixed(1);
-      if (told === state + turn) return;
-      told = state + turn;
-      root.querySelector('.table-state')!.textContent = state;
-      root.querySelector('.deck')!.setAttribute('transform', `rotate(${turn})`);
-      for (const spoke of root.querySelectorAll<SVGGElement>('.spoke')) {
-        const there = [bridge.track(1), bridge.track(-1)].some((t) => t?.position === Number(spoke.dataset.position));
-        spoke.classList.toggle('there', there && !bridge.moving);
-        spoke.classList.toggle('next', there && bridge.moving);
-      }
-    },
+    update,
   };
 }

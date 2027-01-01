@@ -3,6 +3,8 @@
 import { modal, modalHead, type UiDialogElement } from '../interface/controls.ts';
 import { icon } from '../interface/icons.ts';
 import { catalogPage as address, layoutUrl } from '../interface/layouts.ts';
+import { yardHeader } from '../interface/site-header.ts';
+import { privacyLinks } from '../analytics/analytics.ts';
 import { installThemes } from '../project/theme.ts';
 import { isVehicle } from '../railway/catalog.ts';
 import { projects } from '../railway/projects.ts';
@@ -12,6 +14,15 @@ import { lastPlace, places as readPlaces, rememberPlace, type Place } from './ta
 import type { Draw } from './tile.ts';
 
 const escaped = (text: string) => new Option(text).innerHTML;
+const helpText = `
+  <p>Every engine, wagon, building and person. All of them work on every layout.</p>
+  <dl>
+    <div><dt>Find a model</dt><dd>Type a name or a maker, or pick a kind in the list</dd></div>
+    <div><dt>See it close up</dt><dd>Click it, then drag to turn it</dd></div>
+    <div><dt>Choose a layout</dt><dd>Says where the models go that you add</dd></div>
+    <div><dt>Build it</dt><dd>Opens that layout with your models in front of the table</dd></div>
+  </dl>
+  ${privacyLinks()}`;
 
 export async function catalogPage(query: URLSearchParams) {
   document.documentElement.classList.add('at-catalog');
@@ -24,15 +35,16 @@ export async function catalogPage(query: URLSearchParams) {
   root.id = 'catalog';
   root.dataset.livery = 'yard';
   root.innerHTML = `
-  <header>
-    <a class="home" href="./" aria-label="Layouts">${icon('back')}</a>
-    <a class="sign" href="./">Layout Yard</a>
-    <a href="./">Layouts</a>
-    <a href="${address()}" aria-current="page">Catalog</a>
+  ${yardHeader('catalog')}
+  <div class="finder">
     <button type="button" class="pill rim choose"></button>
     <a class="pill full build"></a>
-  </header>
+  </div>
   ${modal('where', modalHead('Which layout?', 'close-where', 'Close') + '<p>The models you add will be at hand when you build this layout. You can change it at any time.</p><div id="tables"></div>')}`;
+  root.querySelector<HTMLElement>('#open-help')!.onclick = () => {
+    if (!root.querySelector('#catalog-help')) root.insertAdjacentHTML('beforeend', modal('catalog-help', modalHead('The catalog', 'close-help', 'Close') + helpText));
+    root.querySelector<UiDialogElement>('#catalog-help')!.open = true;
+  };
   const chip = root.querySelector<HTMLButtonElement>('.choose')!,
     build = root.querySelector<HTMLAnchorElement>('.build')!,
     where = root.querySelector<UiDialogElement>('#where')!;

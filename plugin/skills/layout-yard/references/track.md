@@ -66,7 +66,7 @@ takes about 2 m of track each way.
 ## Turntables and roundhouses
 
 An engine shed, roundhouse, depot or turntable in the drawing or the wish is part of the railway, not a building. Put it in
-`turntables`. Then the owner can turn the bridge, drive engines over it, and select every engine in its stall. In Run the engines come out
+`turntables`. Then the owner can turn the bridge, drive engines over it, and select every engine in its stall. In Play the engines come out
 over the bridge by themselves. Never draw a turntable or its engines as a model: nobody could use them.
 
 ```json

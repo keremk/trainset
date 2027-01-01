@@ -1,4 +1,5 @@
 // The privacy notice, at /?privacy. When the site or its analytics change, update the notice and its date.
+import { yardHeader } from '../interface/site-header.ts';
 import { privacyLinks } from './analytics.ts';
 
 const contact = 'support@codingventures.com';
@@ -10,7 +11,7 @@ export function privacy() {
   const root = document.createElement('div');
   root.id = 'privacy';
   root.innerHTML = `
-  <header class="bar"><div class="plate"><h1><a href="./">Layout Yard</a></h1></div></header>
+  ${yardHeader()}
   <main>
     <h2>Privacy notice</h2>
     <p>Last updated: ${updated}</p>

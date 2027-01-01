@@ -7,6 +7,8 @@ export interface Artwork {
   // Straight down. All layouts share one scale.
   top: string;
   thumb: string;
+  // The same view for a phone that is held upright. It fills the page while the layout opens.
+  up?: { still: string; clip: string };
 }
 
 // Made from the real scenes by tools/start-media.mjs. The offline edition
@@ -21,5 +23,6 @@ export function artwork(id: string): Artwork {
     turns: Array.from({ length: 25 }, (_, i) => file('turn-' + String(i).padStart(2, '0') + '.webp')),
     top: file('top.webp'),
     thumb: file('thumb.webp'),
+    up: file('up.jpg') ? { still: file('up.jpg'), clip: file('up.mp4') } : undefined,
   };
 }

@@ -1,27 +1,10 @@
-body {
-  overflow: auto;
-  color: var(--ink);
-  background: var(--well);
-}
+/* What to buy: the track and its price on the left, the lists on the right */
 #parts {
-  display: flex;
-  flex-direction: column;
-  min-height: 100dvh;
-}
-#parts .bar {
-  position: sticky;
-  top: 0;
-  flex: none;
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-#parts .bar-tools button {
-  padding: 0 14px;
-  font-weight: 620;
-}
-#parts main {
   display: grid;
-  flex: 1;
   grid-template-columns: clamp(330px, 34vw, 500px) minmax(0, 1fr);
+  height: 100%;
+  overflow: auto;
+  background: var(--well);
 }
 .sum {
   display: flex;
@@ -125,7 +108,7 @@ body {
 }
 .lists {
   min-width: 0;
-  padding: 24px max(var(--cut-r), 28px) 40px 28px;
+  padding: 84px max(var(--cut-r), 28px) 40px 28px;
 }
 #parts .segments {
   width: fit-content;
@@ -230,7 +213,7 @@ body {
   font-size: 15px;
 }
 @media (max-width: 900px) {
-  #parts main {
+  #parts {
     grid-template-columns: minmax(0, 1fr);
   }
   .missing {
@@ -240,17 +223,24 @@ body {
     max-height: 32vh;
   }
 }
+@media (max-width: 900px) {
+  .sum {
+    padding-top: 84px;
+  }
+  .lists {
+    padding-top: 24px;
+  }
+}
+@media (max-width: 560px), (max-height: 540px) {
+  .sum,
+  .lists {
+    padding-top: 22px;
+  }
+}
 @media (max-width: 640px) {
   .sum,
   .lists {
     padding-inline: max(var(--cut-l), 16px);
-  }
-  #parts .bar-tools button {
-    padding: 0 9px;
-    font-size: 15px;
-  }
-  #parts #to-track {
-    display: none;
   }
   #parts .segments {
     overflow-x: auto;
@@ -275,16 +265,30 @@ body {
     --tint: #000;
   }
   body,
+  #plan,
   .sum {
     background: #fff;
   }
-  #parts .bar,
+  body {
+    overflow: visible;
+  }
+  #plan {
+    position: static;
+  }
+  #top,
+  #railway,
+  #desk,
+  #tip,
+  #workshop,
+  #plan-strip,
   #parts .segments,
   .hint {
     display: none;
   }
-  #parts main {
+  #parts {
     display: block;
+    height: auto;
+    overflow: visible;
   }
   .plan {
     max-height: 260px;

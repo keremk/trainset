@@ -1,14 +1,14 @@
-// Export, import or delete a layout of the owner.
+// Rename, export, import or delete a layout of the owner.
 import { modal, modalHead, type UiDialogElement } from '../interface/controls.ts';
 import { layoutUrl } from '../interface/layouts.ts';
-import { load, remove } from '../project/store.ts';
+import { keep, load, remove, type Kept } from '../project/store.ts';
 import { exportLayout, importLayout } from '../project/transfer.ts';
 import { track } from '../analytics/analytics.ts';
 
 type Say = (text: string) => void;
 
 export async function exportOwn(id: string, say: Say) {
-  // A Run tab can receive new recordings while the start page is open. Read the
+  // A tab with the layout can receive new recordings while the start page is open. Read the
   // current copy here instead of retaining every layout's audio on the start page.
   const kept = await load(id).catch(() => undefined);
   if (!kept?.draft && !kept?.copy) return location.reload();
@@ -23,12 +23,23 @@ export async function exportOwn(id: string, say: Say) {
   }
 }
 
+export async function renameOwn(id: string, title: string): Promise<Kept> {
+  const kept = await load(id);
+  if (!kept) throw Error('This layout is no longer in this browser.');
+  const { copy, draft, named } = kept;
+  const change = copy
+    ? { copy: { ...copy, title } }
+    : { draft: { ...draft!, title }, named: { title, instead: named?.title === draft!.title ? named.instead : draft!.title } };
+  await keep({ id, ...change }, { create: false });
+  return { ...kept, ...change };
+}
+
 export async function importOwn(file: File, say: Say) {
   try {
     const { id, draft } = await importLayout(file);
     track('layout_file', { action: 'opened' });
     const finished = !draft || (draft.track && draft.approved === draft.track.revision && Object.keys(draft.files).length);
-    location.assign(layoutUrl(id, finished ? 'run' : 'track'));
+    location.assign(layoutUrl(id, finished ? 'play' : 'track'));
   } catch (e) {
     // Keep browser and parser diagnostics out of the message shown to the player.
     if (e instanceof Error && e.name === 'Error') say(e.message);

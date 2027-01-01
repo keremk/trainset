@@ -199,7 +199,7 @@ test('A route for the cameras is the same line of rails as the train', () => {
   assert.ok(unit > 0);
 });
 
-test('Tapping points in Run reaches every route of the timetable', () => {
+test('Tapping points on Automatic reaches every route of the timetable', () => {
   for (const id of Object.keys(projects)) {
     const { line } = projects[id];
     if (line.single || line.routes.length < 2) continue;

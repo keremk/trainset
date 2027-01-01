@@ -9,7 +9,7 @@ Someone draws a track on paper, tells Claude, ChatGPT or Codex where and when it
 3. The model reads the drawing and sends lines, stations and bridges in millimetres. The [solver](../src/track/design.ts) turns them into Märklin C Track pieces that close, adds ramps for overpasses and explains what doesn't fit. The model gets a picture of the result to compare with the drawing.
 4. The owner sees the track in the conversation, and in Layout Yard on a wooden table with suggested trains, buildings and people. They answer in the conversation. A yes there starts the scenery, and the app has no button for it.
 5. The model writes scenery code: the land, its own buildings, people and vehicles, lamps and planting. The owner's page builds it and sends back a check and pictures, so the model can correct what it sees.
-6. The finished layout opens in Run and Build like the starters. The owner can move and repaint everything, and the [parts list](../src/parts) shows what to order and what it costs.
+6. The finished layout opens in Play, Build and Plan like the starters. The owner can move and repaint everything, and the [parts list](../src/parts) in Plan shows what to order and what it costs.
 
 ```text
 AI app ── MCP ──→ connector ←── WebSocket ──→ the owner's page

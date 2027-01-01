@@ -12,6 +12,7 @@ import { chat } from './chat.mjs';
 import { serveLocal } from './local-connector.mjs';
 import { unwrap } from '../src/project/transfer.ts';
 import { attachSound } from '../plugin/skills/layout-yard/scripts/attach-sound.mjs';
+import { opened as layoutOpened } from './controls.mjs';
 
 const live = process.argv.includes('--live');
 // The local HTTP handler is stateless, so send the test client name with each request.
@@ -175,7 +176,7 @@ try {
   await good('write_scenery', { project, ...files.find((f) => f.file === 'landscape.js') });
   await good('get_status', { project, wait: 0 });
   // The page goes from the plan to the landscape by itself.
-  await page.waitForURL((url) => url.searchParams.get('view') === 'follow');
+  await page.waitForURL((url) => url.searchParams.has('play'));
   await page.waitForSelector('#notice', { state: 'attached' });
   const checked = JSON.parse((await good('check_scenery', { project })).text);
   assert.ok(checked.ok, JSON.stringify(checked));
@@ -215,12 +216,12 @@ try {
   ${shed}
 }`;
     await good('write_scenery', { ...yard, about: 'Adds the engine shed', file: 'landscape.js', code });
-    await owner.waitForURL((url) => url.searchParams.get('view') === 'follow');
+    await owner.waitForURL((url) => url.searchParams.has('play'));
     const depotCheck = JSON.parse((await good('check_scenery', yard)).text);
     assert.ok(depotCheck.ok && !depotCheck.problems?.length, JSON.stringify(depotCheck));
     await writeFile(dir + '/depot.jpg', Buffer.from((await good('look', { ...yard, view: 'shed' })).image.data, 'base64'));
-    await owner.goto(origin + '/?layout=' + new URL(owner.url()).searchParams.get('layout') + '&play&view=shed');
-    await owner.waitForSelector('#boot.ready', { state: 'attached' });
+    await owner.goto(origin + '/?layout=' + new URL(owner.url()).searchParams.get('layout') + '&play&signals=manual&view=shed');
+    await layoutOpened(owner);
     assert.deepEqual(await owner.locator('#trains button b').allTextContents().then((all) => all.length), 3);
     assert.deepEqual(await owner.locator('#turntable .spoke text').allTextContents(), ['1', '2', '3', '4', '5', '6', '7', '8']);
     await owner.locator('#turntable .spoke').nth(2).click();
@@ -338,7 +339,7 @@ try {
   }
 
   // A track tab can be saving the owner's drawing while a sound changes and the
-  // Run tab finishes its start-page pictures. All three belong to the same record.
+  // Play tab finishes its start-page pictures. All three belong to the same record.
   const plan = await context.newPage();
   await plan.goto(origin + '/?layout=' + id + '&track');
   await plan.waitForSelector('#sketch input', { state: 'attached' });
@@ -393,7 +394,7 @@ try {
   alone.on('pageerror', (e) => errors.push(e.message));
   await alone.routeWebSocket(/\/connect\//, (socket) => socket.close());
   await alone.goto(origin + '/?layout=' + id + '&view=layout');
-  await alone.waitForSelector('#boot.ready', { state: 'attached' });
+  await layoutOpened(alone);
   assert.match(await alone.title(), /Check|Station loop/);
   // A finished landscape fills the picture with detail. An empty table doesn't.
   assert.ok((await alone.screenshot({ path: dir + '/alone.png' })).length > 700_000, 'The saved layout has no scenery');
@@ -436,7 +437,7 @@ try {
     await portable.setInputFiles('#layout-file', { name: 'x.zip', mimeType: 'application/zip', buffer: zipped });
     const offline = await imported(portable);
     // Its own track, not that of a starter
-    await portable.waitForSelector('#boot.ready', { state: 'attached', timeout: 60_000 });
+    await layoutOpened(portable);
     const falkenried = '-90 -51 180 102';
     assert.notEqual(await portable.getAttribute('#map', 'viewBox'), falkenried, 'The offline file showed Falkenried');
     await portable.screenshot({ path: dir + '/offline.png' });

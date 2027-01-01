@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright-core';
 import { catalogChoices } from '../src/railway/choices.ts';
+import { opened } from './controls.mjs';
 import { stats } from './lap.mjs';
 
 const { values } = parseArgs({
@@ -27,7 +28,7 @@ async function open(page, file, view, layout) {
   await page.goto(
     pathToFileURL(file).href + (layout ? '?clean&view=layout&s=25' : '?model=' + view + '&still'),
   );
-  await page.waitForFunction(() => getComputedStyle(document.getElementById('boot')).opacity === '0');
+  await opened(page);
   if (!layout) {
     // An inspector redesign should have no effect on the sample dimensions.
     await page.addStyleTag({ content: '#workshop.viewing { --side: 320px !important; }' });

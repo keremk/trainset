@@ -1,0 +1,648 @@
+/* Room at the bottom for the modes, on a phone that is held upright */
+:root {
+  --modes: 0px;
+}
+/* One header for every page, in the colors of the coach. The line under it shows how far loading is. */
+.bar {
+  position: relative;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  height: var(--bar);
+  padding: 0 max(var(--cut-r), clamp(10px, 1.25vw, 20px)) 3px max(var(--cut-l), clamp(10px, 1.25vw, 20px));
+  color: var(--letter);
+  background: var(--body);
+  pointer-events: auto;
+  user-select: none;
+}
+#top {
+  position: fixed;
+  inset: 0 0 auto;
+  view-transition-name: header;
+}
+.bar.neutral {
+  --letter: #efece2;
+  --soft: #b3b9b1;
+  --body: #262b28;
+  --lining: #4a544f;
+  --sel: #0f1412;
+  --sel-on: #fff;
+  --dotc: #f2ca5c;
+}
+.plate,
+.bar-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.bar-tools {
+  justify-content: flex-end;
+}
+.plate h1 {
+  min-width: 0;
+  font-size: clamp(18px, 1.32vw, 21px);
+  font-stretch: 114%;
+  letter-spacing: -0.02em;
+}
+.bar :is(a, button) {
+  height: 44px;
+  min-width: 44px;
+  border-radius: 11px;
+  color: inherit;
+  font-weight: 620;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.bar a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s;
+}
+.bar a:hover {
+  background: color-mix(in srgb, currentColor 13%, transparent);
+}
+.bar .home {
+  flex: none;
+  gap: 11px;
+  padding: 0 6px;
+}
+.home b {
+  font-size: 20px;
+  font-weight: 700;
+  font-stretch: 112%;
+  letter-spacing: -0.015em;
+}
+svg.logo {
+  width: 38px;
+  height: 38px;
+}
+.bar .crumb {
+  flex: none;
+  padding: 0 8px;
+  color: var(--soft);
+  font-weight: 560;
+}
+.slash {
+  color: var(--soft);
+  opacity: 0.6;
+}
+.bar .layout-name {
+  gap: 8px;
+  max-width: 100%;
+  padding: 0 9px;
+  font: inherit;
+}
+.layout-name span {
+  min-width: 0;
+}
+.layout-name b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: inherit;
+  line-height: 1.3;
+}
+.layout-name small {
+  display: none;
+}
+.layout-name svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.4;
+  transition: rotate 0.2s;
+}
+.layout-name[data-open] svg {
+  rotate: 180deg;
+}
+/* Whose layout it is */
+.tag {
+  display: inline-block;
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 7px;
+  color: #17301f;
+  background: #f2ca5c;
+  font-size: 13px;
+  font-weight: 660;
+  line-height: 1.3;
+}
+.tag.starter {
+  color: var(--soft);
+  background: none;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--soft) 50%, transparent);
+}
+.bar .tag {
+  margin-left: 5px;
+}
+.switch {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #0000003d;
+}
+.switch :is(a, button) {
+  height: 38px;
+  padding: 0 clamp(14px, 1.5vw, 22px);
+  border-radius: 9px;
+}
+.switch :is([aria-pressed='true'], [aria-current]) {
+  color: var(--sel-on);
+  background: var(--sel);
+}
+.bar-tools button {
+  flex: none;
+}
+.bar-tools :is(.word, #open-view) {
+  gap: 8px;
+  padding: 0 13px;
+}
+#sound[aria-pressed='true'] {
+  color: var(--sel-on);
+  background: var(--sel);
+}
+.bar .design-new {
+  gap: 0.28em;
+  margin-left: 6px;
+  padding: 0 17px;
+  color: #17301f;
+  background: #f2ca5c;
+}
+.bar .design-new:hover {
+  background: #ffdc7d;
+}
+.bar .rail {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  overflow: hidden;
+  background: var(--lining);
+}
+.loading.bar .rail {
+  background: color-mix(in srgb, var(--lining) 30%, var(--body));
+}
+.bar .rail i {
+  position: absolute;
+  inset: 0;
+  background: var(--lining);
+  transform: scaleX(0);
+  transform-origin: 0 0;
+  transition: transform 0.3s cubic-bezier(0.3, 0.35, 0.6, 1);
+}
+/* Each mode has the tools and the choices that work there. */
+body[data-mode='build'] .in-play:not(.in-build),
+body[data-mode='plan'] .in-play:not(.in-plan),
+body[data-mode='plan'] .in-build:not(.in-plan),
+.on-phone {
+  display: none !important;
+}
+
+/* The menus of the header. On a phone they are sheets that come up from the bottom. */
+#layout-menu .pop {
+  min-width: 300px;
+}
+.pop .about {
+  max-width: 300px;
+  padding: 7px 12px 9px;
+  color: var(--mute);
+  font-size: 15px;
+  text-wrap: pretty;
+}
+.view-menu {
+  width: 404px;
+  padding: 8px;
+}
+.view-menu ui-popover-title {
+  display: none;
+}
+.set {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 0 12px;
+  font-weight: 560;
+}
+.set .segments {
+  padding: 3px;
+}
+.set .segments button {
+  flex: 1 1 0;
+  height: 34px;
+  padding: 0 4px;
+  font-size: 14px;
+}
+#view-hint {
+  padding: 2px 12px 8px;
+  color: var(--mute);
+  font-size: 14px;
+}
+#view-hint:empty {
+  display: none;
+}
+.view-menu hr {
+  height: 1px;
+  margin: 6px 10px;
+  border: 0;
+  background: var(--edge);
+}
+.pop .entry {
+  justify-content: flex-start;
+  gap: 11px;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-weight: 560;
+}
+.pop kbd {
+  margin-left: auto;
+  color: var(--mute);
+  font: inherit;
+  font-size: 14px;
+}
+.knob {
+  width: 34px;
+  height: 21px;
+  border-radius: 11px;
+  background: radial-gradient(circle at 10.5px 10.5px, var(--mute) 7px, transparent 7.5px) var(--well);
+  box-shadow: inset 0 0 0 1.5px var(--edge);
+}
+[aria-pressed='true'] > .knob {
+  background: radial-gradient(circle at 23.5px 10.5px, var(--on) 7px, transparent 7.5px) var(--act);
+}
+.pop[data-presentation='sheet'] {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  padding: 10px 12px max(16px, env(safe-area-inset-bottom));
+  border-width: 1px 0 0;
+  border-radius: 22px 22px 0 0;
+  font-size: 17px;
+  scale: none;
+  opacity: 1;
+  transition: translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --sheet-backdrop: #0000008a;
+}
+.pop[data-presentation='sheet']::before {
+  content: '';
+  display: block;
+  width: 38px;
+  height: 4px;
+  margin: 0 auto 10px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 30%, transparent);
+}
+[data-presentation='sheet'] ui-popover-title {
+  display: block;
+  margin: 0 10px 8px;
+  font-size: 20px;
+  font-weight: 660;
+  font-stretch: 114%;
+}
+[data-presentation='sheet'] .about {
+  max-width: none;
+}
+[data-presentation='sheet'] :is(ui-menu-item, .entry) {
+  min-height: 48px;
+}
+[data-presentation='sheet'] .set {
+  min-height: 52px;
+}
+[data-presentation='sheet'] kbd {
+  display: none;
+}
+[data-presentation='sheet'] .knob {
+  margin-left: auto;
+}
+[data-presentation='sheet'] .set .segments button {
+  height: 38px;
+  font-size: 15px;
+}
+
+/* A strip of tools over the table */
+.over {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--bar) + 16px);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px;
+  translate: -50%;
+  border: 1px solid var(--edge);
+  border-radius: 15px;
+  color: var(--ink);
+  background: var(--raise);
+  box-shadow: var(--lift);
+  pointer-events: auto;
+}
+.over button {
+  gap: 7px;
+  height: 38px;
+  min-width: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 620;
+  white-space: nowrap;
+}
+.over button:has(> svg:only-child) {
+  padding: 0;
+}
+.over [aria-pressed='true'] {
+  color: var(--on);
+  background: var(--act);
+}
+.over hr {
+  flex: none;
+  width: 1px;
+  height: 22px;
+  margin: 0 5px;
+  border: 0;
+  background: var(--edge);
+}
+
+/* What just happened */
+#tip {
+  position: fixed;
+  z-index: 3;
+  left: 50%;
+  bottom: 162px;
+  translate: -50% 6px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 11px 19px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  color: var(--ink);
+  background: var(--raise);
+  box-shadow: var(--lift);
+  font-weight: 600;
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    opacity 0.26s,
+    translate 0.26s;
+}
+#tip.visible {
+  opacity: 1;
+  translate: -50%;
+}
+body:not([data-mode='play']) #tip {
+  bottom: auto;
+  top: calc(var(--bar) + 84px);
+}
+
+@media (max-width: 1180px), (max-height: 540px) {
+  /* Below the name of the car, which a phone on its side has on the left */
+  #tip {
+    top: calc(var(--bar) + 66px);
+    bottom: auto;
+    padding: 9px 15px;
+    font-size: 15px;
+    translate: -50% -6px;
+  }
+}
+@media (min-width: 901px) and (max-width: 1180px) and (min-height: 541px) {
+  body[data-mode='play']:has(.board-open) #tip {
+    left: calc((100vw - var(--board)) / 2);
+    max-width: calc(100vw - var(--board) - 24px);
+  }
+}
+@media (max-width: 900px), (max-height: 540px) {
+  :root:has(.board-open) #tip {
+    top: calc(var(--bar) + 8px);
+  }
+}
+@media (max-height: 540px) {
+  #tip {
+    top: calc(var(--bar) + 8px);
+  }
+  body[data-mode='play']:has(.board-open) #tip {
+    left: calc((100vw - var(--board)) / 2);
+    max-width: calc(100vw - var(--board) - 24px);
+  }
+}
+
+/* Nothing over the railway but the way back */
+#restore {
+  position: fixed;
+  z-index: 3;
+  top: 16px;
+  right: max(var(--cut-r), 16px);
+  display: none;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--raise);
+  box-shadow: var(--lift);
+  opacity: 0.4;
+}
+.bare #restore {
+  display: flex;
+}
+.bare.clean #restore {
+  opacity: 0;
+}
+.bare #restore:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+#top,
+#desk > * {
+  transition: opacity 0.25s;
+}
+.bare :is(#top, #tip, #desk > *) {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* One mode goes over into the next. */
+::view-transition-group(*) {
+  animation-duration: 0.26s;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.26s;
+}
+
+/* On a tablet it stands below the name, as on a phone. */
+@media (max-width: 1100px) and (min-height: 541px) {
+  .bar .tag {
+    display: none;
+  }
+  .layout-name {
+    text-align: left;
+  }
+  .layout-name b {
+    font-size: 18px;
+    line-height: 1.2;
+  }
+  .layout-name small {
+    display: block;
+    color: var(--soft);
+    font-size: 13px;
+    font-weight: 500;
+    font-stretch: 100%;
+    letter-spacing: 0;
+    line-height: 1.1;
+  }
+}
+@media (max-width: 1000px) {
+  .bar :is(.crumb, .slash, .tag) {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  #open-view span {
+    display: none;
+  }
+  .bar-tools #open-view {
+    padding: 0;
+  }
+}
+@media (max-width: 760px), (max-height: 540px) {
+  .bar {
+    gap: 8px;
+    padding: 0 max(var(--cut-r), 8px) 3px max(var(--cut-l), 8px);
+  }
+  .plate {
+    gap: 1px;
+  }
+  .bar-tools {
+    gap: 0;
+  }
+  .bar :is(a, button) {
+    height: 40px;
+    min-width: 40px;
+  }
+  .plate h1 {
+    font-size: 17px;
+    font-stretch: 108%;
+  }
+  .home b {
+    font-size: 17px;
+  }
+  svg.logo {
+    width: 33px;
+    height: 33px;
+  }
+  .switch {
+    padding: 3px;
+  }
+  .switch :is(a, button) {
+    height: 36px;
+    padding: 0 15px;
+    font-size: 15px;
+  }
+  .bar .design-new {
+    margin-left: 3px;
+    padding: 0 13px;
+  }
+  .design-new span {
+    display: none;
+  }
+  .bar-tools .word {
+    padding: 0 10px;
+    font-size: 15px;
+  }
+  .over {
+    top: calc(var(--bar) + 9px);
+  }
+}
+/* A phone held upright: the name takes the header, and the modes go to the bottom, near the thumb. */
+@media (max-width: 560px) {
+  :root {
+    --modes: calc(53px + env(safe-area-inset-bottom, 0px));
+  }
+  .bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px;
+    padding-inline: 6px;
+  }
+  #top .switch {
+    position: fixed;
+    inset: auto 0 0;
+    view-transition-name: modes;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    height: var(--modes);
+    padding: 5px 8px max(5px, env(safe-area-inset-bottom));
+    border-radius: 0;
+    background: var(--body);
+  }
+  #top .switch button {
+    height: 43px;
+    font-size: 16px;
+  }
+  /* The page itself is one of them, so only the other one is a button. */
+  .pages {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 0;
+    background: none;
+  }
+  .pages a {
+    padding: 0 10px;
+  }
+  .pages [aria-current],
+  .pages:not(:has([aria-current])) a:first-child {
+    display: none;
+  }
+  .bar:has(.pages) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  body:not([data-mode='plan']) #top #open-help,
+  .view-menu #full {
+    display: none;
+  }
+  .view-menu .on-phone {
+    display: flex !important;
+  }
+}
+/* On the narrowest phones the engine stands for the name. */
+@media (max-width: 374px) {
+  .neutral .home b {
+    display: none;
+  }
+}
+@media (max-height: 540px) {
+  /* On the left is the button for the whole table. */
+  #build-strip {
+    top: calc(var(--bar) + 8px);
+    right: max(var(--cut-r), 12px);
+    left: auto;
+    translate: none;
+  }
+  .bar :is(a, button) {
+    height: 36px;
+  }
+  .switch :is(a, button) {
+    height: 32px;
+  }
+  svg.logo {
+    width: 29px;
+    height: 29px;
+  }
+  .view-menu .set {
+    min-height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

@@ -25,7 +25,7 @@ const saveAs = 'layoutyard.analytics';
 
 export type Section =
   | 'home' | 'layouts' | 'catalog' | 'privacy' // The start page, the shared catalog and the notice
-  | 'run' | 'play' | 'build' | 'track' | 'parts' | 'waiting'; // Pages of a layout
+  | 'play' | 'build' | 'track' | 'parts' | 'waiting'; // Pages of a layout
 
 // Sent only after a Yes. Each one also carries the section and layout of its page. Never add
 // anything a visitor typed, or the title or ID of a layout they made.
@@ -218,7 +218,7 @@ function choose(choice: Consent) {
     });
 }
 
-// Call this for every page, and when one page turns into another, such as Build into Run.
+// Call this for every page, and when one page turns into another, such as Build into Play.
 export function trackPage(section: Section, id?: string) {
   if (off) return;
   const layout = id && layoutName(id, starter);

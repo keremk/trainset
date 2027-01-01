@@ -1,7 +1,5 @@
 // What to buy for a track: every piece with its article number, the cheapest packs, and what
 // the budget leaves out.
-import '@ui-sdk/web/menu';
-import { brand, connectBrand, layoutUrl } from '../interface/layouts.ts';
 import { euro } from '../project/facts.ts';
 import { plain, type Draft } from '../project/draft.ts';
 import { catalog, type VehicleId } from '../railway/catalog.ts';
@@ -10,7 +8,7 @@ import { plan } from '../track/drawing.ts';
 import type { Network } from '../track/network.ts';
 import { curves, straights, turntable } from '../track/parts.ts';
 import { control, pieceName, priced, productPage, shopping, type Item } from '../track/shopping.ts';
-import { privacyLinks, track as count } from '../analytics/analytics.ts';
+import { track as count } from '../analytics/analytics.ts';
 
 const link = (article: number, text: string | number = article) =>
   `<a href="${productPage(article)}" target="_blank" rel="noopener">${text}</a>`;
@@ -45,14 +43,9 @@ function shape(sku: number) {
   return `<svg viewBox="0 0 46 20"><path d="M12 ${10 - 3 * left}h22M12 ${10 - 3 * left}q12 0 21 ${8 * left}"/></svg>`;
 }
 
-export function parts(project: OpenProject, draft?: Draft) {
-  document.title = project.title + ' parts and budget — Layout Yard';
+export function parts(root: HTMLElement, project: OpenProject, draft?: Draft) {
   const track = project.line.single ? undefined : (project.line as Network);
   const list = track && shopping(track);
-  const root = document.createElement('div');
-  root.id = 'parts';
-  document.body.innerHTML = '';
-  document.body.append(root);
   const suggestions = draft?.setting.suggestions ?? project.suggestions ?? [];
   const who = draft?.by ?? 'your AI app';
 
@@ -127,11 +120,7 @@ export function parts(project: OpenProject, draft?: Draft) {
     },
   ].filter((t) => !!t);
 
-  root.innerHTML = `<header class="bar">
-      <div class="plate">${brand(project.id, 'parts')}</div>
-      <div class="bar-tools"><button type="button" id="to-track">Track plan</button><button type="button" id="copy-list">Copy list</button><button type="button" id="print-list">Print</button></div>
-    </header>
-    <main>
+  root.innerHTML = `
       <section class="sum">
         <div><h2>Parts and budget</h2><p>Märklin C Track, H0. List prices in Germany on ${when}. Shops may charge less.</p></div>
         ${track ? plan(track) : ''}
@@ -149,17 +138,14 @@ export function parts(project: OpenProject, draft?: Draft) {
         }
         <p class="missing">Not counted: supports for raised track, wires, the table${things.length ? ', and items without a price' : ''}.</p>
         ${track?.turntables.length ? '<p class="missing">The turntable needs a digital controller. Its tracks get their power from wires of their own.</p>' : ''}
-        ${privacyLinks()}
       </section>
       <section class="lists">
         <div class="segments" role="group" aria-label="Lists">${tabs
           .map((t, i) => `<button type="button" data-tab="${t.id}" aria-pressed="${!i}">${t.name}${t.count ? ` <span>${t.count}</span>` : ''}</button>`)
           .join('')}</div>
         ${tabs.map((t, i) => `<div data-list="${t.id}"${i ? ' hidden' : ''}>${t.body}</div>`).join('')}
-      </section>
-    </main>`;
+      </section>`;
 
-  connectBrand(root, project.id, 'parts', (url) => location.assign(url));
   const $ = <E extends HTMLElement>(q: string) => root.querySelector<E>(q)!;
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('[data-tab]')];
   for (const button of buttons)
@@ -177,30 +163,6 @@ export function parts(project: OpenProject, draft?: Draft) {
     tr.onpointerenter = tr.onfocus = () => mark(tr.dataset.sku);
     tr.onpointerleave = tr.onblur = () => mark();
   }
-  $('#to-track').onclick = () => location.assign(layoutUrl(project.id, 'track'));
-  $('#print-list').onclick = () => {
-    count('parts_list_used', { how: 'printed' });
-    window.print();
-  };
-  const copy = $<HTMLButtonElement>('#copy-list');
-  copy.onclick = async () => {
-    const lines = list
-      ? list.items.flatMap((i) => i.buy.map((o) => [o.article, pieceName(i.sku), o.packs + (o.pieces > 1 ? ' packs of ' + o.pieces : ''), euro(o.packs * o.price)]))
-      : [];
-    const text = [
-      `${project.title}: Märklin C Track`,
-      ...lines.map((l) => l.join('\t')),
-      ...(list ? [`Total\t\t\t${euro(list.cost)}`] : []),
-      `List prices from ${priced.source}, ${when}`,
-    ].join('\n');
-    const done = await navigator.clipboard.writeText(text).then(
-      () => 'Copied',
-      () => 'Could not copy',
-    );
-    copy.textContent = done;
-    if (done === 'Copied') count('parts_list_used', { how: 'copied' });
-    setTimeout(() => (copy.textContent = 'Copy list'), 1800);
-  };
   const avoid = root.querySelector<HTMLButtonElement>('#avoid');
   if (avoid)
     avoid.onclick = async () => {
@@ -210,4 +172,27 @@ export function parts(project: OpenProject, draft?: Draft) {
         () => `Could not copy. Ask ${who} in your chat for fewer of these pieces.`,
       );
     };
+  return {
+    print() {
+      count('parts_list_used', { how: 'printed' });
+      window.print();
+    },
+    async copy() {
+      const lines = list
+        ? list.items.flatMap((i) => i.buy.map((o) => [o.article, pieceName(i.sku), o.packs + (o.pieces > 1 ? ' packs of ' + o.pieces : ''), euro(o.packs * o.price)]))
+        : [];
+      const text = [
+        `${project.title}: Märklin C Track`,
+        ...lines.map((l) => l.join('\t')),
+        ...(list ? [`Total\t\t\t${euro(list.cost)}`] : []),
+        `List prices from ${priced.source}, ${when}`,
+      ].join('\n');
+      const done = await navigator.clipboard.writeText(text).then(
+        () => true,
+        () => false,
+      );
+      if (done) count('parts_list_used', { how: 'copied' });
+      return done;
+    },
+  };
 }

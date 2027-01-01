@@ -218,6 +218,20 @@ export class Navigation {
     this.follow = follow;
     this.subject = Math.min(this.subject, train.stock.length - 1);
   }
+  // The same train goes on in other hands, and counts its way from another place. The camera stays
+  // where it is and then turns gently to where the new camera work wants it.
+  keep(train: Train, s: number, follow?: Navigation['follow']) {
+    this.board(train, follow);
+    this.frames = train.frames;
+    this.routeDistance = s;
+    if (this.view !== 'follow') return;
+    const shot = this.follow?.(this.distance, this.subject === 0, this.camera.aspect < 1);
+    this.previous = shot?.heading ?? heading(this.distance);
+    this.reach = shot?.range;
+    if (!shot || !this.followAxis) return;
+    this.drift = { gone: 0, turn: this.followAxis.clone().sub(aim(shot).normalize()) };
+  }
+  private drift?: { gone: number; turn: T.Vector3 };
   // Look at an event. The next touch gives the camera back.
   film(target: T.Vector3, eye: T.Vector3, fov: number) {
     if (this.view !== 'free') this.mode('free');
@@ -375,7 +389,7 @@ export class Navigation {
     const c = this.controls,
       cam = this.camera,
       was = this.view;
-    this.flight = undefined;
+    this.flight = this.drift = undefined;
     // Flush damping when a user picks a fixed camera.
     c.enableDamping = false;
     c.update();
@@ -558,7 +572,11 @@ export class Navigation {
       if (this.touched && this.followAxis && this.followAxis.dot(v) < v.length() * (1 - 1e-8))
         this.followAxis = undefined;
       if (shot && this.followAxis && !this.building && !this.pinned) {
-        aim(shot, v.length());
+        const range = v.length();
+        aim(shot, range);
+        if (this.drift && (this.drift.gone += dt / 1.6) < 1)
+          v.addScaledVector(this.drift.turn, range * (1 - smooth(0, 1, this.drift.gone))).setLength(range);
+        else this.drift = undefined;
         this.trail = shot.trail;
       } else {
         v.applyAxisAngle(up, current - this.previous);

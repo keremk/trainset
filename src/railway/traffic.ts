@@ -1,5 +1,6 @@
-// All trains of a layout in Run: who has rails of its own, who shares them, and who stays parked.
-// Build adds trains, takes them away and couples cars. Every train keeps its place meanwhile.
+// All trains of a layout while the signals are on Automatic: who has rails of its own, who shares
+// them, and who stays parked. Build adds trains, takes them away and couples cars. Every train
+// keeps its place meanwhile, and also when the player takes the signals and gives them back.
 import { Dispatcher, type Runner } from '../play/dispatcher.ts';
 import { alreadyThere, type Bridge, type Wish } from '../play/bridge.ts';
 import { legOf, otherRoute, type Points, type Way, type Yard } from '../play/yard.ts';
@@ -20,6 +21,7 @@ import {
   ParkedTrain,
   SharedTrain,
   lap,
+  placeOf,
   runOthers,
   type Other,
   type Place,
@@ -37,7 +39,21 @@ interface Post {
   driver?: Scheduled;
   // A new train has not moved yet, so it can still go where there is room.
   fresh: boolean;
+  // Where it began
+  start: Place;
 }
+// A train as Automatic and Manual give it to each other, just as it stands and moves
+export interface Hand {
+  train: Train;
+  name: string;
+  runner: Runner;
+  // What its driver wants, in km/h
+  speed: number;
+  running: boolean;
+  start: Place;
+}
+// The name of the train that isn't part of the layout
+const visitor = 'visitor';
 export interface Told {
   route?: string;
   waits?: boolean;
@@ -153,6 +169,7 @@ export class Traffic {
         usual: old?.usual ?? (this.base.trains.some((t) => t.id === id) ? wish?.speed : undefined) ?? project.speed,
         driver: old?.driver,
         fresh: !old,
+        start: old?.start ?? place,
       };
     });
     for (const { id, train, driver, place } of before.values()) {
@@ -160,6 +177,139 @@ export class Traffic {
       train.remove();
     }
     this.settle();
+    for (const post of this.posts) if (post.fresh) post.start = { ...post.place };
+    this.assign();
+    this.show();
+  }
+
+  // The trains for Manual
+  give(): Hand[] {
+    this.follow();
+    return this.posts.map(({ train, name, runner, driver, start }) => {
+      const d = driver!;
+      if (runner.passes) {
+        runner.gear = d.direction < 0 ? -1 : 1;
+        runner.moving = (runner.facing * runner.gear) as Way;
+        runner.speed = (Math.abs(d.now) * mm) / 3.6;
+      }
+      // An engine at the turntable has a job here. In Manual it finishes only the move it is in.
+      return { train, name, runner, speed: d.speed, running: d instanceof YardTrain ? runner.speed > 0 : d.running, start };
+    });
+  }
+  // The trains come back and go on from where they are. One that stands where trains only wait goes
+  // back to where it began, or to the free place nearest to that.
+  take(hands: readonly Hand[]) {
+    const { box, motion, service } = this,
+      lost: Post[] = [];
+    for (const { train, name, runner: from, speed, running, start } of hands) {
+      let post = this.posts.find((p) => p.train === train);
+      if (!post) {
+        post = { id: visitor, train, runner: box.add(train.stock), place: start, start, name, usual: speed, fresh: false };
+        this.posts.push(post);
+      }
+      const { runner, driver } = post;
+      runner.take(from);
+      post.place = placeOf(box, runner);
+      if (running) this.table.still = false;
+      if (driver) {
+        driver.speed = speed;
+        if (running) driver.paused = false;
+        if (runner.passes) driver.direction = runner.gear;
+      }
+      if (!(driver instanceof ParkedTrain) && hasEngine(train.items) && !this.settled(post)) lost.push(post);
+    }
+    for (const post of lost) {
+      const { runner, train, start } = post;
+      if (box.findRoom(runner, start.route, lowOf(start, runner), start.facing) === undefined) continue;
+      runner.speed = 0;
+      runner.gear = 1;
+      runner.moving = runner.facing;
+      post.place = placeOf(box, runner);
+      train.rest();
+    }
+    this.settle();
+    this.assign();
+    if (this.main) {
+      const { runner } = this.posts.find((p) => p.driver === this.main)!;
+      if (service) Object.assign(service.drive, { direction: motion.direction, speed: runner.speed, wait: 0 });
+    }
+    // Two trains that are about to meet stop first, and set off again one after the other.
+    for (const { runner, driver } of this.posts) if (!runner.passes && !(driver instanceof YardTrain) && !box.roomy(runner)) runner.speed = 0;
+    this.show();
+  }
+  // The plan moved the train of the timetable. It goes on from there, if its route is free.
+  meet({ route: id, front, pending, direction }: { route: string; front: number; pending?: string; direction: number }) {
+    const { main, service, motion, box } = this,
+      post = this.posts.find((p) => p.driver === (main ?? this.drivers[0])),
+      route = this.project.line.route(id);
+    if (!post) return false;
+    const { runner, train } = post;
+    if (main) {
+      if (!this.clear(route, this.posts.filter((p) => p.driver instanceof ParkedTrain))) return false;
+      if (service) {
+        service.stand(route, front);
+        if (pending) service.choose(pending);
+        service.drive.direction = direction < 0 ? -1 : 1;
+      } else motion.distance = front * unit - halfEngine(train.items);
+      motion.direction = direction < 0 ? -1 : 1;
+    } else {
+      // Trains that share a loop make room for it only where there is some.
+      if (!(post.driver instanceof SharedTrain) || post.driver instanceof ParkedTrain || !this.rings.some((r) => r.name === route.name)) return false;
+      if (box.findRoom(runner, route, front - runner.size, 1) === undefined) return false;
+      runner.speed = 0;
+      runner.moving = runner.facing;
+      runner.berth = undefined;
+      runner.granted = runner.sight = false;
+      runner.cleared.clear();
+      post.place = placeOf(box, runner);
+      this.assign();
+    }
+    train.rest();
+    this.show();
+    return true;
+  }
+  // Whether a train can go on by itself from where it is: on rails that it can go around on, or at a turntable
+  private settled(post: Post) {
+    const { runner } = post,
+      party = this.party(post);
+    return runner.chain.every(({ run }) => this.lines.get(run) === party) && (party.startsWith('table:') || this.circles(runner.lead(runner.moving).run));
+  }
+  // Every train goes back to where it began. The route that somebody chose still counts.
+  home() {
+    const { box, service, motion } = this,
+      next = this.main && service?.drive.pending;
+    for (const { runner } of this.posts) runner.chain = [];
+    for (const post of this.posts) {
+      const { runner, train, start, driver } = post;
+      this.put(runner, start);
+      // The visitor makes room for everybody else.
+      if (post.id === visitor) box.findRoom(runner, start.route, runner.low, start.facing);
+      runner.speed = 0;
+      runner.gear = 1;
+      runner.moving = runner.facing;
+      runner.berth = undefined;
+      runner.granted = runner.sight = false;
+      runner.cleared.clear();
+      post.place = placeOf(box, runner);
+      if (driver && runner.passes) driver.direction = 1;
+      train.rest();
+    }
+    this.settle();
+    this.assign();
+    if (this.main && service) {
+      Object.assign(service.drive, { direction: 1, speed: 0, wait: 0 });
+      if (next) service.choose(next);
+    }
+    motion.direction = 1;
+    this.show();
+  }
+  // The visitor leaves before somebody builds.
+  dismiss() {
+    const i = this.posts.findIndex((p) => p.id === visitor);
+    if (i < 0) return;
+    const [{ train, runner }] = this.posts.splice(i, 1);
+    this.box.runners.splice(this.box.runners.indexOf(runner), 1);
+    train.show(false);
     this.assign();
     this.show();
   }
@@ -179,6 +329,11 @@ export class Traffic {
       const wish = runner.low,
         low = [170, 80, 30].reduce<number | undefined>((found, margin) => found ?? box.findRoom(runner, place.route, wish, place.facing, margin), undefined);
       if (low === undefined && !box.fits(runner, 0)) this.closeUp(post);
+      else if (low !== undefined) post.place = { ...place, front: place.facing > 0 ? low + runner.size : low };
+      if (runner.low !== wish) {
+        runner.speed = 0;
+        post.train.rest();
+      }
       runner.look();
     }
   }
@@ -194,15 +349,17 @@ export class Traffic {
       start = lowOn(ring, post.runner, box),
       // Where each of them stands, counted from the train that needs the room
       row = members
-        .map((p) => ({ ...p, low: p === post ? 0 : (lowOn(ring, p.runner, box) - start + 2 * length) % length }))
+        .map((p) => ({ runner: p.runner, post: p, low: p === post ? 0 : (lowOn(ring, p.runner, box) - start + 2 * length) % length }))
         .sort((a, b) => a.low - b.low),
       gap = Math.min(60, (length - row.reduce((sum, { runner }) => sum + runner.size, 0)) / row.length);
     if (gap < 0) return;
     for (let i = 1, end = row[0].runner.size + gap; i < row.length; end = row[i].low + row[i++].runner.size + gap) row[i].low = Math.max(row[i].low, end);
     for (let i = row.length - 1, end = length - gap; i; end = row[i--].low - gap) row[i].low = Math.min(row[i].low, end - row[i].runner.size);
-    for (const { runner, low } of row) {
+    for (const { runner, post, low } of row) {
       runner.place(ring, start + low, runner.facing);
+      runner.speed = 0;
       runner.look();
+      post.place = placeOf(box, runner);
     }
   }
 
@@ -297,7 +454,7 @@ export class Traffic {
     return yard.track.runs.some((r) => r !== run && (r.line.from === joint || r.line.to === joint));
   }
   atTurntable = (on: string) => !!this.project.line.turntables.some((t) => on === 'line:' + t.id || (on.startsWith('line:') && t.tracks.some((c) => 'line:' + c.run.id === on && waits(this.lines.get(c.run)!))));
-  // What the player wants a bridge to do. In Run it may have to wait for an engine at work.
+  // What the player wants a bridge to do. It may have to wait for an engine at work.
   swing(bridge: Bridge, wish: Wish): Told {
     const { box } = this,
       turn = () => box.wish(bridge, wish),
@@ -375,7 +532,7 @@ export class Traffic {
       train,
       name,
       usual,
-      train.lead < 0 ? 'These cars need an engine. Add one in Build.' : (why ?? 'This train waits on a siding.') + ' You can drive it in Play.',
+      train.lead < 0 ? 'These cars need an engine. Add one in Build.' : (why ?? 'This train waits on a siding.') + ' Set the signals to Manual to drive it.',
     );
   }
 
@@ -452,18 +609,6 @@ export class Traffic {
     }
     if (!waits) this.earlier = undefined;
   }
-  // After Play the points may lie anywhere.
-  resume() {
-    this.set.clear();
-    for (const { train, driver, runner } of this.posts) {
-      if (driver instanceof SharedTrain) train.path = runner.path;
-      runner.speed = 0;
-      runner.granted = runner.sight = false;
-      runner.cleared.clear();
-    }
-    this.show();
-  }
-
   // The route that the timetable's rails are set for
   get route(): { name: string; next?: string; over?: readonly string[] } | undefined {
     const { line } = this.project;
@@ -479,14 +624,14 @@ export class Traffic {
   }
   // Whether this train takes part in that
   routed = (i: number) => this.drivers[i] === this.main || (!!this.ring && this.posts[i]?.runner.party === 'main');
-  // A tap on points in Run. The timetable takes its route over the other leg.
+  // A tap on points. The timetable takes its route over the other leg.
   choose(points: Points): Told {
     const { line } = this.project,
       { service, ring } = this;
     if (this.main && service) {
       const { drive } = service,
         next = otherRoute(line, drive.pending ?? drive.route.name, points);
-      if (!next) return { refused: 'The timetable never uses the other track here. In Play you can set these points.' };
+      if (!next) return { refused: 'The timetable never uses the other track here. Set the signals to Manual to use it.' };
       const route = line.route(next),
         there = this.posts.find((p) => p.driver instanceof ParkedTrain && !this.clear(route, [p]));
       if (there) return { refused: there.name + ' stands on the other track.' };
@@ -494,10 +639,10 @@ export class Traffic {
       this.show();
       return { route: next, waits: !!drive.pending && legOf(points, line.routes.find((r) => r.id === next)!.over) !== points.set };
     }
-    if (!ring) return { refused: 'The timetable never uses the other track here. In Play you can set these points.' };
+    if (!ring) return { refused: 'The timetable never uses the other track here. Set the signals to Manual to use it.' };
     const rings = { ...line, routes: line.routes.filter((r) => this.rings.some(({ name }) => name === r.id)) },
       next = rings.routes.some((r) => r.id === ring.name) ? otherRoute(rings, ring.name, points) : undefined;
-    if (!next) return { refused: 'Trains that share a loop stay on it. In Play you can set these points.' };
+    if (!next) return { refused: 'Trains that share a loop stay on it. Set the signals to Manual to use it.' };
     this.earlier = ring;
     this.ring = this.rings.find((r) => r.name === next)!;
     this.lead();
@@ -557,7 +702,7 @@ export class Traffic {
     return berths;
   }
 }
-// Rails that no train passes in Run
+// Rails that no train passes by itself
 const waits = (key: string) => /^(line|table):/.test(key);
 export interface Berth {
   run: Run;
@@ -566,6 +711,7 @@ export interface Berth {
   stand: Stand;
 }
 
+const lowOf = ({ front, facing }: Place, { size }: Runner) => (facing > 0 ? front - size : front);
 // How far the front of a train moves so that the cars that stay don't
 function shift(before: readonly Vehicle[], after: readonly Vehicle[]) {
   const middle = (cars: readonly Vehicle[], i: number) => {

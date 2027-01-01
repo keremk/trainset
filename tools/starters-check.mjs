@@ -6,7 +6,7 @@ import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { starters } from '../src/railway/projects.ts';
-import { act, chosenPiece, onTable, overOpenGround, ownKey, savedLayout } from './controls.mjs';
+import { act, chosenPiece, onTable, overOpenGround, ownKey, savedLayout, opened } from './controls.mjs';
 import { serveSite } from './site.mjs';
 
 // What the pages must say
@@ -36,7 +36,7 @@ async function open(address, options = {}) {
   await p.goto(address);
   return p;
 }
-const ready = (p) => p.waitForSelector('#boot.ready', { state: 'attached' });
+const ready = (p) => opened(p);
 const shot = (p, name) => p.screenshot({ path: dir + '/' + name + '.png' });
 async function moving(p) {
   const at = () => p.getAttribute('#dot0', 'transform'),
@@ -45,7 +45,7 @@ async function moving(p) {
 }
 
 const parts = (id, layout = starters[id]) => ({
-  // Start page, ride, every camera
+  // Start page, Play, every camera
   async ride(open) {
     const p = await open(origin + '/#' + id);
     await p.waitForSelector(`[data-coach=${id}] video.playing`);
@@ -67,7 +67,7 @@ const parts = (id, layout = starters[id]) => ({
   async build(open) {
     const p = await open(origin + `/?layout=${id}&build`);
     await ready(p);
-    await p.waitForSelector('#workshop .project-switch');
+    await p.waitForSelector('#workshop #line');
     const saved = () => p.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
     await p.click('#line [data-kind=Trains]');
     await p.waitForTimeout(800);
@@ -78,7 +78,7 @@ const parts = (id, layout = starters[id]) => ({
     // The starter has no entry, and the copy may have a second one with the models at hand.
     const name = await ownKey(p);
     assert.ok(Object.keys(after).every((key) => [name, name + '.models'].includes(key)), Object.keys(after).join());
-    assert.equal(await p.locator('#workshop .project-switch').innerText(), 'My ' + layout.title);
+    assert.equal(await p.textContent('#top .layout-name b'), 'My ' + layout.title);
     const cars = JSON.parse(after[name]).trains[0].cars.map((c) => c.model);
     assert.equal(cars.length, layout.service.length - 1);
     await p.reload();
@@ -93,7 +93,7 @@ const parts = (id, layout = starters[id]) => ({
   async table(open) {
     const p = await open(origin + `/?layout=${id}&build`);
     await ready(p);
-    await p.waitForSelector('#workshop .project-switch');
+    await p.waitForSelector('#workshop #line');
     await p.waitForTimeout(1200);
     // A copy to look at: only a change makes one.
     await p.click('#line [data-kind=Trains]');
@@ -146,10 +146,11 @@ const parts = (id, layout = starters[id]) => ({
   },
   async track(open) {
     const p = await open(origin + `/?layout=${id}&track`);
-    await p.waitForSelector('#show-scenery');
-    assert.equal(await p.textContent('#plan-name'), layout.track.title);
+    await ready(p);
+    assert.equal(await p.textContent('#track-plan-name'), layout.track.title);
     await p.goto(origin + `/?layout=${id}&parts`);
-    await p.waitForSelector('#parts');
+    await ready(p);
+    await p.waitForSelector('#parts table, #parts li');
     const text = await p.textContent('#parts');
     for (const words of expected[id].parts) assert.match(text, words);
     await shot(p, id + '-parts');

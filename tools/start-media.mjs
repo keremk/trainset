@@ -1,5 +1,5 @@
 // Regenerate the start page artwork from the real scenes after a build:
-//   node tools/start-media.mjs [lapland|falkenried|bernina|kyoto|montana|falkenried-1945] [tables|clips]
+//   node tools/start-media.mjs [lapland|falkenried|bernina|kyoto|montana|falkenried-1945] [tables|clips|upright]
 // Uses a fresh browser profile, so saved edits never enter the pictures.
 // The window clips also need ffmpeg on the PATH.
 import { execFileSync } from 'node:child_process';
@@ -10,12 +10,13 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 import { projects } from '../src/railway/projects.ts';
+import { films } from '../src/start/films.ts';
 
 const args = process.argv.slice(2);
 const only = (list) => list.filter((item) => args.includes(item));
 const pick = (list) => (only(list).length ? only(list) : list);
 const ids = pick(Object.keys(projects)),
-  jobs = pick(['tables', 'clips']);
+  jobs = pick(['tables', 'clips', 'upright']);
 const dir = 'src/start/media/';
 await mkdir(dir, { recursive: true });
 const bytes = (url) => Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
@@ -43,33 +44,26 @@ async function tables(browser, id, url) {
 }
 
 // Ten seconds of the Follow camera, cross-faded into a seven second loop.
-// The loop opens on the best view, which is also the still picture.
-const views = {
-  lapland: { query: '&s=66&speed=20', opens: 2 },
-  falkenried: { query: '&s=36.5', opens: 1.1 },
-  bernina: { query: '&s=70&speed=12', opens: 2 },
-  kyoto: { query: '&s=55&speed=20', opens: 2 },
-  montana: { query: '&s=466&speed=20', opens: 2 },
-  'falkenried-1945': { query: '&s=60&speed=20', opens: 2 },
+// The loop opens on the best view, which is also the still picture. A phone that is held upright
+// has a film of its own.
+const shapes = {
+  clips: { viewport: { width: 1440, height: 760 }, film: 'run', still: 'window', wide: 1440, at: 'at' },
+  upright: { viewport: { width: 390, height: 714 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, film: 'up', still: 'up', wide: 780, at: 'up' },
 };
-async function clips(browser, id) {
+async function clips(browser, id, shape) {
+  const { s, speed = projects[id].speed, opens, [shape.at]: known } = films[id];
   const temp = await mkdtemp(join(tmpdir(), 'layout-yard-'));
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 760 } });
-    await page.goto(
-      pathToFileURL('dist/falkenried.html').href +
-        '?layout=' +
-        id +
-        '&view=follow&clean&fullres' +
-        views[id].query,
-    );
+    const { film: name, still, wide, at, ...device } = shape,
+      page = await browser.newPage(device);
+    await page.goto(pathToFileURL('dist/falkenried.html').href + `?layout=${id}&play&view=follow&clean&fullres&s=${s}&speed=${speed}`);
     await page.waitForFunction(
-      () => getComputedStyle(document.getElementById('boot')).opacity === '0',
+      () => performance.getEntriesByName('railway-ready').length && !document.getElementById('boot'),
       null,
-      { timeout: 60000 },
+      { timeout: 120000 },
     );
     await page.waitForTimeout(600);
-    const film = await page.evaluate(async () => {
+    const { place, data } = await page.evaluate(async () => {
       const canvas = document.querySelector('#railway'),
         parts = [];
       const recorder = new MediaRecorder(canvas.captureStream(30), {
@@ -78,6 +72,7 @@ async function clips(browser, id) {
       });
       recorder.ondataavailable = (e) => parts.push(e.data);
       const stopped = new Promise((resolve) => (recorder.onstop = resolve));
+      const place = Number(canvas.dataset.place);
       recorder.start();
       await new Promise((resolve) => setTimeout(resolve, 10000));
       recorder.stop();
@@ -85,15 +80,14 @@ async function clips(browser, id) {
       const reader = new FileReader();
       reader.readAsDataURL(new Blob(parts));
       await new Promise((resolve) => (reader.onload = resolve));
-      return reader.result;
+      return { place, data: reader.result };
     });
     await page.close();
     const raw = join(temp, 'raw.webm'),
-      clip = dir + id + '-run.mp4';
-    await writeFile(raw, bytes(film));
+      clip = dir + id + `-${name}.mp4`;
+    await writeFile(raw, bytes(data));
     const ffmpeg = (...options) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...options]);
-    const start = 'setpts=PTS-STARTPTS',
-      { opens } = views[id];
+    const start = 'setpts=PTS-STARTPTS';
     ffmpeg(
       '-i',
       raw,
@@ -101,7 +95,7 @@ async function clips(browser, id) {
       `[0:v]fps=30,trim=0.4:8.4,${start},split[a][b];[a]trim=0:7,${start}[a1];[b]trim=7:8,${start}[b1];` +
         `[a1]split[m][h];[h]trim=0:1,${start}[h1];[m]trim=1:7,${start}[m1];` +
         `[b1][h1]xfade=transition=fade:duration=0.96:offset=0,fps=30[x];[x][m1]concat=n=2:v=1,split[p][q];` +
-        `[p]trim=${opens}:7,${start}[p1];[q]trim=0:${opens},${start}[q1];[p1][q1]concat=n=2:v=1,scale=1440:-2[v]`,
+        `[p]trim=${opens}:7,${start}[p1];[q]trim=0:${opens},${start}[q1];[p1][q1]concat=n=2:v=1,scale=${wide}:-2[v]`,
       '-map',
       '[v]',
       '-an',
@@ -109,8 +103,8 @@ async function clips(browser, id) {
       ...['-movflags', '+faststart', clip],
     );
     // The still under the clip is its first frame, so playback starts without a jump.
-    ffmpeg('-i', clip, '-frames:v', '1', '-q:v', '4', dir + id + '-window.jpg');
-    console.log(id, 'clip saved');
+    ffmpeg('-i', clip, '-frames:v', '1', '-q:v', '4', dir + id + `-${still}.jpg`);
+    console.log(id, `clip saved. Its train starts at ${(place + (speed / 3.6) * (0.4 + opens)).toFixed(1)}. src/start/films.ts has ${at}: ${known}.`);
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
@@ -121,7 +115,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true });
 try {
   await server.listen();
   // Record one clip at a time. A busy GPU drops frames.
-  if (jobs.includes('clips')) for (const id of ids) await clips(browser, id);
+  for (const [job, shape] of Object.entries(shapes)) if (jobs.includes(job)) for (const id of ids) await clips(browser, id, shape);
   if (jobs.includes('tables'))
     await Promise.all(ids.map((id) => tables(browser, id, server.resolvedUrls.local[0])));
 } finally {

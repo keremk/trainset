@@ -172,12 +172,15 @@
   border-radius: 10px;
 }
 @media (min-width: 1000px) and (min-height: 541px) {
-  body.proposed {
-    overflow: hidden;
+  #plan.proposed {
+    --aside: clamp(320px, 27vw, 390px);
   }
-  .proposed main {
+  #plan.proposed[data-tab='parts'] {
+    --aside: 0px;
+  }
+  .proposed #track-plan {
     display: grid;
-    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) clamp(320px, 27vw, 390px);
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) var(--aside);
     min-height: 0;
   }
   .proposed #proposal {
@@ -185,10 +188,10 @@
     overflow: auto;
     scrollbar-width: thin;
   }
-  .proposed .desk {
+  .proposed .track-desk {
     grid-area: 2 / 1;
   }
-  .proposed #stage {
+  .proposed #track-stage {
     grid-area: 1 / 1;
   }
 }

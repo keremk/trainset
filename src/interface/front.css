@@ -17,13 +17,20 @@
 }
 #workshop {
   position: fixed;
-  inset: 0;
+  inset: 0 0 var(--modes);
   display: grid;
   grid-template-rows: var(--bar) minmax(0, 1fr);
   /* Not "hidden": focus on a model that has stepped aside would scroll the whole page. */
   overflow: clip;
   pointer-events: none;
   isolation: isolate;
+}
+#board-view,
+#model-view {
+  grid-row: 2;
+}
+#workshop.viewing :is(#season, #ask-table, .over hr) {
+  display: none;
 }
 #board-view {
   position: relative;
@@ -33,10 +40,6 @@
 #board-window {
   position: absolute;
   inset: 0;
-}
-.bar-tools .word {
-  padding: 0 14px;
-  font-weight: 620;
 }
 
 #front {
@@ -388,7 +391,8 @@
 #say {
   position: fixed;
   z-index: 50;
-  top: calc(var(--bar) + 20px);
+  /* Below the strip of tools */
+  top: calc(var(--bar) + 78px);
   left: 50%;
   display: flex;
   align-items: center;
@@ -416,7 +420,7 @@
 #storage-warning {
   position: fixed;
   z-index: 40;
-  top: calc(var(--bar) + 8px);
+  top: calc(var(--bar) + 78px);
   left: 50%;
   width: max-content;
   max-width: calc(100vw - 24px);
@@ -471,11 +475,6 @@
 
 @media (max-width: 1390px) {
   .types {
-    display: none;
-  }
-}
-@media (max-width: 1100px) {
-  .bar-tools .word {
     display: none;
   }
 }
@@ -633,7 +632,20 @@
     display: none;
   }
   #say {
-    top: calc(var(--bar) + 8px);
+    top: calc(var(--bar) + 62px);
     padding-block: 9px;
+  }
+}
+/* A phone on its side has the tools on the right, and the message beside them. */
+@media (max-height: 540px) {
+  #workshop:not(.viewing) #say {
+    top: calc(var(--bar) + 8px);
+    left: max(var(--cut-l), 10px);
+    gap: 10px;
+    max-width: calc(100vw - max(var(--cut-l), 10px) - max(var(--cut-r), 10px) - 306px);
+    padding: 9px 15px;
+    translate: none;
+    font-size: 15px;
+    line-height: 1.25;
   }
 }

@@ -147,7 +147,23 @@ export function lens(
     depthTest: false,
     depthWrite: false,
   });
-  return (
+  // The browser makes the finishes ready beside the page. Without this the first picture of a large
+  // layout would hold everything up, also the picture that the page shows until then.
+  async function ready(scene: T.Scene) {
+    const passes: [T.WebGLRenderTarget | null, () => Promise<unknown>][] = [
+      [rt, () => renderer.compileAsync(scene, camera)],
+      [shade, () => ((quad.material = contact), renderer.compileAsync(screen, eye))],
+      [null, () => ((quad.material = filter), renderer.compileAsync(screen, eye))],
+    ];
+    const made = passes.map(([target, compile]) => {
+      renderer.setRenderTarget(target);
+      return compile();
+    });
+    renderer.setRenderTarget(null);
+    // A browser that lost its graphics never says that they are ready.
+    await Promise.race([Promise.all(made), new Promise((done) => renderer.domElement.addEventListener('webglcontextlost', done, { once: true }))]);
+  }
+  const draw = (
     scene: T.Scene,
     focus: number,
     strength: number,
@@ -283,4 +299,5 @@ export function lens(
     renderer.render(screen, eye);
     return refine;
   };
+  return Object.assign(draw, { ready });
 }

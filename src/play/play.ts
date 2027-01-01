@@ -1,5 +1,5 @@
-// Play: every train has a driver, the player works points and signals, and trains can collide.
-// Run keeps its own positions, so leaving Play brings back the timetable untouched.
+// Signals on Manual: every train has a driver, the player works points and signals, and trains can
+// collide. The trains come from Automatic as they stand and move there, and go back the same way.
 import * as T from 'three';
 import { mm } from '../track/drive.ts';
 import { unit } from '../track/network.ts';
@@ -9,7 +9,7 @@ import type { VehicleId } from '../railway/catalog.ts';
 import { trainLength } from '../railway/layout.ts';
 import { facingBack, railTop, type Frame } from '../railway/line.ts';
 import { trainName, type Driver } from '../railway/driver.ts';
-import type { Scheduled } from '../railway/timetable.ts';
+import type { Hand } from '../railway/traffic.ts';
 import { guestTrain } from '../vehicles/others.ts';
 import type { ModelLibrary } from '../vehicles/library.ts';
 import type { Train } from '../vehicles/train.ts';
@@ -19,7 +19,7 @@ import { Dispatcher, type Contact, type Obstacle, type PlayEvent, type Runner } 
 import { Effects, type Burst, type Litter } from './effects.ts';
 import { Pileup, type Lying } from './pileup.ts';
 import type { Signalling } from './signalling.ts';
-import { type Points, type Signal, type Way } from './yard.ts';
+import { type Points, type Signal } from './yard.ts';
 
 export interface CrashReport {
   title: string;
@@ -65,11 +65,12 @@ export class PlayDriver implements Driver {
   set direction(value) {
     this.runner.gear = value < 0 ? -1 : 1;
   }
+  // A visitor that still comes down onto the track does as it's told once it is there.
   get running() {
-    return this.runner.running;
+    return (this.play.coming(this.runner) ?? this.runner).running;
   }
   set running(on) {
-    if (this.runner.state !== 'wreck') this.runner.running = on && !this.parked;
+    if (this.runner.state !== 'wreck') (this.play.coming(this.runner) ?? this.runner).running = on && !this.parked;
   }
   get parked() {
     return this.train.lead < 0 ? 'These cars need an engine. Add one in Build.' : undefined;
@@ -155,56 +156,50 @@ export class Play {
     return Math.max(land, deck ? deck.y - 0.1 : -1e3);
   }
 
-  // Trains begin where Run left them. A layout where no two trains can meet gets a visitor.
-  enter(trains: readonly Scheduled[]) {
+  // Every train goes on just as it was. A layout where no two trains can meet gets a visitor.
+  enter(trains: readonly Hand[]) {
     const { box } = this;
     box.runners = [];
-    for (const { train, place } of trains) {
-      const { route, front, facing } = place,
-        runner = box.add(train.stock);
-      runner.settle(route, facing > 0 ? front - runner.size : front, facing);
-    }
-    this.tables = box.yard.bridges.map(({ state }) => state);
     this.wishes.clear();
+    this.landing = undefined;
+    box.arrived = [];
     this.active = true;
     this.phase = 'driving';
     this.idle = 0;
     this.tape = [];
     this.wrecked.clear();
     this.pile = undefined;
-    box.auto = false;
     box.events = [];
-    this.paths = trains.map(({ train }) => train.path);
-    this.drivers = trains.map(({ train, name, speed, direction }, i) => {
-      const runner = box.runners[i];
-      runner.gear = direction < 0 ? -1 : 1;
-      runner.moving = (runner.facing * (direction < 0 ? -1 : 1)) as Way;
-      runner.speed = 0;
-      runner.running = false;
+    this.drivers = trains.map(({ train, name, runner: from, speed, running, start }) => {
+      const runner = box.add(train.stock);
+      runner.take(from);
+      runner.home = { route: start.route, low: start.facing > 0 ? start.front - runner.size : start.front, facing: start.facing };
+      runner.running = running && train.lead >= 0;
       runner.target = speed;
+      // The points lie as the train stands on them.
+      box.fit(runner);
       return new PlayDriver(this, train, runner, name, speed);
     });
     const regions = box.yard.regions();
     const meet = regions.some(
       (runs) => box.runners.filter((runner) => runs.includes(runner.chain[0].run)).length > 1,
     );
-    if (!meet) this.invite(trains[0]);
+    const guest = meet ? undefined : this.invite(trains[0]);
     for (const { train, runner } of this.drivers) {
       train.path = runner.path;
-      train.show(true);
+      if (train !== guest) train.show(true);
       runner.look();
     }
     this.surface = this.hooks.surface();
     this.signals.glowing = true;
     box.show();
   }
-  private paths: Train['path'][] = [];
-  // Where Run left the turntables, and what the player wants of them as soon as they stop
-  private tables: Bridge['state'][] = [];
+  // What the player wants of the turntables as soon as they stop
   private wishes = new Map<Bridge, Wish>();
   private surface = (_x: number, _z: number) => -1e3;
-  private invite({ place: { route }, speed }: Scheduled) {
+  private invite({ runner: first, speed, running }: Hand) {
     const { project, box } = this,
+      route = box.yard.route(box.leading(first)),
       { low } = box.runners[0],
       wish = project.visitor,
       fallback = [...project.service].slice(0, 3) as VehicleId[];
@@ -218,7 +213,7 @@ export class Play {
     if (place === undefined) {
       box.runners.pop();
       this.guest.show(false);
-      return;
+      return undefined;
     }
     runner.settle(route, place, 1);
     const driver = new PlayDriver(
@@ -232,27 +227,71 @@ export class Play {
     if (this.drivers.some((d) => d.name === driver.name)) Object.assign(driver, { name: driver.name + ' 2' });
     driver.speed = driver.usual;
     this.drivers.push(driver);
+    // Car by car it comes down onto the track. Then it goes with the others.
+    this.guest.show(false);
+    this.landing = { train: this.guest, runner, since: 0, landed: 0, running };
+    return this.guest;
   }
-  leave() {
+  private landing?: { train: Train; runner: Runner; since: number; landed: number; running: boolean };
+  coming(runner: Runner) {
+    return this.landing?.runner === runner ? this.landing : undefined;
+  }
+  private land(dt: number) {
+    const landing = this.landing!,
+      { train, runner, running } = landing,
+      fall = 0.55;
+    landing.since += dt;
+    train.cars.forEach((car, i) => {
+      const t = clamp((landing.since - i * 0.14) / fall);
+      car.visible = t > 0;
+      car.position.y += 15 * (1 - t * t);
+      if (t < 1 || i < landing.landed) return;
+      landing.landed = i + 1;
+      this.effects.burst({ at: 0, kind: 'plop', x: car.position.x, y: car.position.y, z: car.position.z, strength: 0.2 });
+      this.hooks.sound('plop', 0.3 + 0.3 * (i % 3), car.position);
+    });
+    train.lie(framesOf(train));
+    if (landing.landed < train.cars.length) return;
+    this.landing = undefined;
+    runner.running = running;
+  }
+  // Ends Manual. Returns the trains for the signals to take over.
+  leave(): Hand[] {
+    // After a crash the trains are first put back onto the track.
+    if (this.phase !== 'driving') {
+      const lost = this.drivers.filter((d) => this.wrecked.has(d.runner) || d.runner.state === 'wreck');
+      for (const { runner } of lost) this.box.goHome(runner);
+      for (const { train, runner } of lost) {
+        train.path = runner.path;
+        train.show(true);
+        train.rest();
+        runner.running = true;
+      }
+    }
+    if (this.landing) {
+      const { train, runner, running } = this.landing;
+      train.show(true);
+      runner.running = running;
+      this.landing = undefined;
+    }
+    const trains = this.drivers.map(({ train, name, runner, speed }) => {
+      const { route, low, facing } = runner.home!;
+      return { train, name, runner, speed, running: runner.running, start: { route, front: facing > 0 ? low + runner.size : low, facing } };
+    });
     this.active = false;
     this.signals.glowing = false;
-    this.guest?.show(false);
     this.effects.clear();
     this.effects.log = [];
     this.pile = undefined;
+    this.home = undefined;
+    this.wrecked.clear();
     this.phase = 'driving';
     this.hooks.card();
     for (const signal of this.box.yard.signals) signal.held = false;
-    this.box.yard.bridges.forEach((bridge, i) => (bridge.state = this.tables[i]));
     this.box.yard.version++;
-    this.drivers.forEach(({ train }, i) => {
-      if (train === this.guest) return;
-      train.show(true);
-      train.path = this.paths[i];
-    });
     this.box.runners = [];
-    this.box.auto = false;
     this.drivers = [];
+    return trains;
   }
 
   turn(points: Points) {
@@ -305,21 +344,6 @@ export class Play {
     this.idle = 0;
     this.box.show();
   }
-  get auto() {
-    return this.box.auto;
-  }
-  set auto(on) {
-    this.box.auto = on;
-    for (const runner of this.box.runners) {
-      runner.cleared.clear();
-      runner.granted = false;
-    }
-    this.idle = 0;
-    this.box.show();
-  }
-  halt() {
-    for (const { runner } of this.drivers) runner.running = false;
-  }
   // Nothing moves any more, so the picture can be refined and then stand still.
   get still() {
     return this.idle > 12;
@@ -346,6 +370,7 @@ export class Play {
       if (this.pile) this.crumple(world);
       for (const { train, runner } of this.drivers)
         if (!this.wrecked.has(runner)) train.update(runner.distance, time, world);
+      if (this.landing) this.land(world);
       this.effects.update(world);
       this.record();
       if (this.phase === 'crash' || this.phase === 'wreck') this.watch();
@@ -354,6 +379,7 @@ export class Play {
       this.phase === 'crash' ||
       this.phase === 'replay' ||
       this.phase === 'return' ||
+      !!this.landing ||
       this.effects.busy ||
       this.box.yard.bridges.some((bridge) => bridge.moving) ||
       this.box.runners.some((runner) => runner.speed > 0 || (runner.running && runner.state !== 'wreck'));
@@ -605,6 +631,10 @@ export class Play {
     if (this.phase === 'return' || (this.phase === 'driving' && !all)) return;
     if (this.phase === 'replay') this.blend(this.tape.at(-1)!, this.tape.at(-1)!, 0);
     const { box } = this;
+    if (this.landing) {
+      this.landing.train.show(true);
+      this.landing = undefined;
+    }
     if (all) for (const { runner } of this.drivers) this.wrecked.add(runner);
     const cars = this.drivers.filter((d) => this.wrecked.has(d.runner));
     for (const { runner } of cars) runner.state = 'wreck';

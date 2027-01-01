@@ -7,6 +7,7 @@ import { Batch, blackIron, clamp, enamel, matte, metal, satin, texture } from '.
 import { placed } from '../track/running.ts';
 import type { RailPoint, Run } from '../track/network.ts';
 import type { Frame } from '../railway/line.ts';
+import { meets } from '../render/pointer.ts';
 import { Rails, postOffset, postRoom } from './rails.ts';
 import { Yard, placeSignals, type Aspect, type Points, type Signal, type Way } from './yard.ts';
 
@@ -179,7 +180,7 @@ export function signalling(scene: T.Scene, project: OpenProject, height: (x: num
   function clear(x: number, z: number, rail: number, top: number) {
     ray.ray.origin.set(x, rail + top, z);
     ray.far = top - 0.55;
-    return !ray.intersectObjects(solid, true).length;
+    return !meets(ray, solid).length;
   }
   function room(run: Run, s: number, side: Way) {
     const f = frame(line.sample(run, s)),

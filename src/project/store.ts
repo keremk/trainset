@@ -9,6 +9,8 @@ export interface Kept {
   id: string;
   // Made with an AI model or imported
   draft?: Draft;
+  // The owner's name for a draft, and the one it had. It goes when the AI app finds a new name.
+  named?: { title: string; instead: string };
   // Or the owner's own copy of a layout that comes with the app
   copy?: Copied;
   // Scenery that reached a frame on this track, even while the next draft is unfinished.
@@ -32,6 +34,7 @@ export interface Shop {
   // Only for a painted model that stands in the catalog under its own name
   hidden?: boolean;
 }
+export const titled = (draft: Draft, named: Kept['named']) => (named && draft.title === named.instead ? { ...draft, title: named.title } : draft);
 // Only scenery that worked on this same approved track can stand in for the latest draft.
 export function previousScenery({ draft, working }: Pick<Kept, 'draft' | 'working'>) {
   if (draft?.track && draft.track.revision === draft.approved && working?.track === draft.track.revision &&
@@ -90,6 +93,7 @@ export async function keep({ id, ...change }: Omit<Kept, 'saved'>, { create = tr
         current = undefined;
       }
       if (change.draft && current?.draft && change.draft.revision < current.draft.revision) return;
+      if (change.draft) change.draft = titled(change.draft, change.named ?? current?.named);
       if (change.pictures && current?.pictures && change.pictures.revision < current.pictures.revision) return;
       if (change.working) {
         if (current?.draft?.revision !== change.working.revision) return;

@@ -11,7 +11,7 @@ import { builtIn, catalog, buildingModels, peopleModels } from '../src/railway/c
 import { storageKey, original } from '../src/railway/layout.ts';
 import { setOf } from '../src/catalog/sets.ts';
 import { modelsName } from '../src/catalog/layout-models.ts';
-import { act, chosenPiece, controls, inFront, onTable, overOpenGround, ownKey, pictured, savedLayout, savedPaint, say, swapEngine } from './controls.mjs';
+import { act, chosenPiece, controls, goTo, inFront, onTable, overOpenGround, ownKey, pictured, restoreLayout, savedLayout, savedPaint, say, setView, swapEngine, opened } from './controls.mjs';
 
 const dir = '.local/builder';
 const shots = process.argv.includes('--shots');
@@ -35,9 +35,7 @@ async function page(options = {}) {
 async function settle() {
   await p.evaluate(() => new Promise(requestAnimationFrame));
   await p.waitForFunction(
-    () =>
-      getComputedStyle(document.getElementById('boot')).opacity === '0' &&
-      document.querySelector('#railway').dataset.settled === 'true',
+    () => document.getElementById('top') && !document.getElementById('boot') && document.querySelector('#railway').dataset.settled === 'true',
   );
   await p.waitForFunction(pictured, '#row');
   assert.deepEqual(failures, []);
@@ -46,7 +44,7 @@ async function settle() {
 async function go(path) {
   const id = new URL(p.url()).searchParams.get('layout');
   await p.goto(url + (path ?? (id ? '?layout=' + id + '&build' : '?build')));
-  await p.waitForSelector('#boot.ready', { state: 'attached', timeout: 20000 });
+  await opened(p);
   await settle();
 }
 async function shot(name) {
@@ -337,7 +335,7 @@ async function alive() {
   // It becomes a copy, like a change made today.
   await go('?build');
   assert.equal(await p.evaluate((key) => localStorage.getItem(key), storageKey), null);
-  assert.equal(await p.locator('#workshop .project-switch').innerText(), 'My Falkenried 2');
+  assert.equal(await p.textContent('#top .layout-name b'), 'My Falkenried 2');
   assert.equal(await p.isVisible('#storage-warning'), false);
   const now = await state();
   assert.equal(now.scenery.filter((s) => s.id.startsWith('sheep-')).length, 18);
@@ -383,9 +381,9 @@ async function people() {
   await key('Home');
   await settle();
   await shot('place-person');
-  await click('#build-light');
+  await setView(p, '#light-dusk');
   await shot('place-dusk');
-  await click('#build-light');
+  await setView(p, '#light-day');
   // Search, with the keys only
   await key('/');
   await p.keyboard.type('porter');
@@ -485,11 +483,11 @@ async function saves() {
   assert.deepEqual(upgraded.trains, layout.trains);
   assert.deepEqual((await savedPaint(p)).map((c) => c.name), ['Green cottage', 'Dairy wagon']);
   assert.ok((await piece('mill-1')).pose);
-  // Run and come back. What was placed is still there.
-  await click('#run-tab');
+  // Play and come back. What was placed is still there.
+  await goTo(p, 'play');
   const start = await p.getAttribute('#dot0', 'transform');
   await p.waitForFunction((value) => document.getElementById('dot0').getAttribute('transform') !== value, start);
-  await click('#enter-build');
+  await goTo(p, 'build');
   await settle();
   const running = await state();
   await go();
@@ -547,8 +545,8 @@ async function mobile() {
   await p.waitForSelector('.card:not([hidden])');
   await tap('.card .x');
   await tap('#everything [data-does=close]');
-  await tap('#run-tab');
-  await tap('#enter-build');
+  await goTo(p, 'play', true);
+  await goTo(p, 'build', true);
   await settle();
   console.log('Touch placement, turning, history and removal passed');
 }
@@ -603,8 +601,7 @@ async function offline() {
   await click('#colors button:nth-child(3)');
   await click('#apply-model');
   assert.notEqual((await piece(copy.id)).color, copy.color);
-  await click('#build-help');
-  await click('#reset-layout');
+  await restoreLayout(p);
   assert.ok((await piece('mill-1')).pose);
   assert.equal(await piece(copy.id), undefined);
   await shot('place-restored');
@@ -630,7 +627,7 @@ async function populatedLap() {
   await go();
   assert.ok(!(await p.isVisible('#storage-warning')));
   assert.equal(await added(), n);
-  await click('#run-tab');
+  await goTo(p, 'play');
   const run = await measureLap(p);
   assert.ok(run.distance >= length);
   assert.deepEqual(run.sizes, ['1600x1000']);

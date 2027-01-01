@@ -1,3 +1,14 @@
+// The picture that a layout shows while it loads is gone, and its header is there. Builds from before
+// 2027, which some checks compare with, only faded that picture out.
+export const opened = (page, timeout = 60_000) =>
+  page.waitForFunction(
+    () => {
+      const boot = document.getElementById('boot');
+      return boot ? getComputedStyle(boot).opacity === '0' : !!document.getElementById('top');
+    },
+    null,
+    { timeout },
+  );
 // UI SDK controls, operated the way a person does it.
 export const controls = (page) => ({
   // Each slider keeps a native range input inside its thumb.
@@ -15,6 +26,35 @@ export const controls = (page) => ({
     await press(items.filter({ hasText: item }));
   },
 });
+
+// Go to Play, Build or Plan, and wait for the short fade
+export async function goTo(page, mode, tap = false) {
+  const button = page.locator('#mode-' + mode);
+  await (tap ? button.tap() : button.click());
+  await page.waitForSelector({ play: '#desk .transport', build: '#workshop #line', plan: '#plan' }[mode], { state: 'visible' });
+}
+
+// From the menu beside the layout's name. It asks first.
+export async function restoreLayout(page) {
+  await controls(page).fromMenu('#top .layout-name', 'Restore starting layout');
+  await page.locator('#restore-now').click();
+  await page.waitForSelector('#start-over ui-dialog-content', { state: 'hidden' });
+}
+
+// What is in the View menu of the header
+export async function openView(page) {
+  await page.locator('#open-view').click();
+  await page.waitForSelector('#view-menu ui-popover-content', { state: 'visible' });
+}
+export async function closeView(page) {
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#view-menu ui-popover-content', { state: 'hidden' });
+}
+export async function setView(page, ...buttons) {
+  await openView(page);
+  for (const button of buttons) await page.locator(button).click();
+  await closeView(page);
+}
 
 // The models of the layout stand in front of its table, each kind on its own. This shows the right kind.
 export async function inFront(page, id) {
@@ -45,7 +85,7 @@ export async function overOpenGround(page, { x = 0.5, y = 0.45 } = {}) {
 export async function onTable(page, name) {
   const box = await page.locator('#board-window').boundingBox();
   // A rough look first, then between the places that were tried
-  for (const [u, v] of [[0.5, 0.5], [0, 0], [0.5, 0], [0, 0.5]])
+  for (const [u, v] of [[0.5, 0.5], [0, 0], [0.5, 0], [0, 0.5], [0.25, 0.25], [0.75, 0.75], [0.25, 0.75], [0.75, 0.25]])
     for (let k = 0; k < 14; k++)
       for (let i = 0; i < 30; i++) {
         const [x, y] = [box.x + ((i + u) / 30) * box.width, box.y + (0.14 + (k + v) * 0.04) * box.height];
@@ -67,7 +107,10 @@ export async function onTable(page, name) {
 export async function chosenPiece(page) {
   const handle = await page.locator('#rotation-handle').boundingBox(),
     tag = await page.locator('#tag').boundingBox();
-  return { x: tag.x + tag.width / 2, y: Math.min(tag.y + tag.height + 58, handle.y + handle.height / 2) };
+  const x = tag.x + tag.width / 2;
+  // A small one is beside its round handle, which turns it.
+  const free = x < handle.x - 4 || x > handle.x + handle.width + 4;
+  return { x: free ? x : handle.x - 5, y: Math.min(tag.y + tag.height + 58, handle.y + handle.height / 2) };
 }
 export const act = (page, name) => page.locator('#tag').getByRole('button', { name, exact: true });
 

@@ -1,6 +1,8 @@
 /* Livery: every layout brings its own colors. All other rules are shared.
    White is for lettering and thin lines. No surface is white. */
 @import '@ui-sdk/core/layer.css';
+@import './header.css';
+@import './opening.css';
 
 @font-face {
   font-family: Archivo;
@@ -96,87 +98,6 @@ button:disabled {
 :focus-visible {
   outline: 3px solid var(--lining);
   outline-offset: 2px;
-}
-
-/* One header for building, running and looking at the track. */
-.bar {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  height: var(--bar);
-  padding: 0 max(var(--cut-r), clamp(10px, 1.3vw, 20px)) 0 max(var(--cut-l), clamp(10px, 1.3vw, 20px));
-  color: var(--letter);
-  background: var(--body);
-  box-shadow: inset 0 -3px var(--lining);
-  pointer-events: auto;
-}
-.plate,
-.bar-tools {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-.plate h1 {
-  min-width: 0;
-  font-size: clamp(21px, 1.95vw, 28px);
-}
-.home,
-.bar-tools button {
-  flex: none;
-  height: 44px;
-  min-width: 44px;
-  border-radius: 11px;
-}
-.project-switch {
-  gap: 8px;
-  height: 46px;
-  max-width: 100%;
-  padding: 0 10px;
-  border-radius: 11px;
-  font: inherit;
-  white-space: nowrap;
-}
-.project-switch span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.3;
-}
-.project-switch svg {
-  width: 0.76em;
-  height: 0.76em;
-  stroke-width: 2.4;
-  transition: rotate 0.2s;
-}
-.project-switch[data-open] svg {
-  rotate: 180deg;
-}
-.switch {
-  display: flex;
-  gap: 2px;
-  padding: 4px;
-  border-radius: 12px;
-  background: #0000003d;
-}
-.switch button {
-  height: 38px;
-  padding: 0 clamp(14px, 1.7vw, 24px);
-  border-radius: 9px;
-  font-weight: 620;
-}
-.switch button[aria-pressed='true'] {
-  color: var(--sel-on);
-  background: var(--sel);
-}
-.bar-tools {
-  justify-content: flex-end;
-}
-.bar-tools .track-view {
-  padding: 0 14px;
-  font-weight: 620;
 }
 
 /* A row of choices, one of them pressed. */
@@ -287,10 +208,6 @@ ui-menu-separator {
 ui-menu-trigger {
   display: contents;
 }
-/* The paint bench is indoors. */
-#workshop.viewing #season {
-  display: none;
-}
 .season-menu small {
   display: block;
   margin-top: 2px;
@@ -301,15 +218,6 @@ ui-menu-trigger {
 .season-menu ui-menu-radio-item {
   min-height: 52px;
   padding-right: 18px;
-}
-.layout-menu {
-  min-width: 268px;
-}
-.layout-menu small {
-  margin-left: auto;
-  padding-left: 22px;
-  font-size: 15px;
-  opacity: 0.8;
 }
 .picker {
   gap: 10px;
@@ -448,9 +356,58 @@ ui-dialog-title {
 .warning {
   color: var(--warn);
 }
+.modal h3 {
+  margin: 24px 0 6px;
+  font-size: 18px;
+}
+.modal .field-text {
+  width: 100%;
+  height: 50px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 13px;
+  color: inherit;
+  background: var(--well);
+  font: inherit;
+  font-size: 18px;
+}
+/* Delete and rename */
+:is(#manage, #start-over) .actions {
+  justify-content: flex-end;
+}
+#manage .actions button {
+  height: 46px;
+  padding: 0 18px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ink) 11%, transparent);
+}
+#manage .actions button:hover {
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+#manage #export-first {
+  margin-right: auto;
+}
+@media (max-width: 560px) {
+  :is(#manage, #start-over) .actions button {
+    flex: 1 0 auto;
+  }
+  #manage #export-first {
+    flex-basis: 100%;
+  }
+}
+#manage #delete-it {
+  color: #2b0d06;
+  background: var(--warn);
+}
+#manage #delete-it:hover {
+  background: color-mix(in srgb, var(--warn) 86%, #fff);
+}
+#manage-reply:empty {
+  display: none;
+}
 #save-warning {
   position: fixed;
-  inset: calc(var(--bar) + 60px) 12px auto;
+  inset: calc(var(--bar) + 72px) 12px auto;
   z-index: 10;
   pointer-events: none;
   max-width: 500px;
@@ -464,6 +421,41 @@ ui-dialog-title {
 .modal a {
   color: var(--tint);
   text-underline-offset: 3px;
+}
+/* A row that goes on beyond its edge fades out there. The fades take no room, or a row that was too
+   short once would stay so. --edge-in and --edge-up are the padding that they cover. */
+.slides {
+  --between: 4px;
+  --edge-in: 0px;
+  --edge-up: 0px;
+  --under: var(--raise);
+}
+.slides:is(.before, .after)::before,
+.slides:is(.before, .after)::after {
+  content: '';
+  position: sticky;
+  z-index: 1;
+  flex: none;
+  align-self: stretch;
+  width: 40px;
+  margin-block: calc(-1 * var(--edge-up));
+  opacity: 0;
+  background: linear-gradient(var(--to), transparent, var(--under) 82%);
+  pointer-events: none;
+}
+.slides:is(.before, .after)::before {
+  --to: 270deg;
+  left: calc(-1 * var(--edge-in));
+  margin-inline: calc(-1 * var(--edge-in)) calc(var(--edge-in) - 40px - var(--between));
+}
+.slides:is(.before, .after)::after {
+  --to: 90deg;
+  right: calc(-1 * var(--edge-in));
+  margin-inline: calc(var(--edge-in) - 40px - var(--between)) calc(-1 * var(--edge-in));
+}
+.slides.before::before,
+.slides.after::after {
+  opacity: 1;
 }
 ui-slider {
   display: block;
@@ -505,112 +497,14 @@ ui-slider-thumb:has(:focus-visible) {
   outline-offset: 3px;
 }
 
-/* Safari shows the root beside the loading screen until the page has its full width. */
-:root:has(#boot:not(.ready)) {
-  background: var(--body);
-}
-#boot {
-  position: fixed;
-  z-index: 9;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding: 0 24px;
-  color: var(--letter);
-  background: var(--body);
-  font-weight: 660;
-  font-stretch: 122%;
-  font-size: clamp(34px, 5vw, 62px);
-  letter-spacing: -0.035em;
-  line-height: 1;
-  text-align: center;
-  transition: opacity 0.34s;
-}
-#boot small {
-  max-width: 420px;
-  color: var(--soft);
-  font-size: 16px;
-  font-weight: 500;
-  font-stretch: 100%;
-  letter-spacing: 0;
-  line-height: 1.45;
-}
-#boot.ready {
-  opacity: 0;
-  pointer-events: none;
-}
-/* The menu beside the layout's name leads there too. */
-@media (max-width: 900px) {
-  .bar-tools .track-view {
-    display: none;
-  }
-}
 @media (max-width: 760px), (max-height: 540px) {
   :root {
     --bar: 54px;
-  }
-  .bar {
-    gap: 6px;
-    padding: 0 max(var(--cut-r), 6px) 0 max(var(--cut-l), 6px);
-  }
-  .plate {
-    gap: 0;
-  }
-  .plate h1 {
-    font-size: 19px;
-  }
-  .home,
-  .bar-tools button {
-    height: 40px;
-    min-width: 38px;
-  }
-  .bar-tools {
-    gap: 0;
-  }
-  .switch {
-    padding: 3px;
-  }
-  .switch button {
-    height: 36px;
-    font-size: 15px;
-  }
-}
-/* A phone has room for the name and the mode. The tools move below them. */
-@media (max-width: 560px) {
-  .bar {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .bar .home {
-    min-width: 34px;
-  }
-  .project-switch {
-    gap: 6px;
-    padding: 0 5px;
-  }
-  .switch button {
-    padding: 0 clamp(9px, 3.2vw, 14px);
-  }
-  .bar:has(.switch) .bar-tools {
-    position: absolute;
-    top: calc(100% + 10px);
-    right: 10px;
-    padding: 3px;
-    color: var(--ink);
-    background: var(--raise);
-    border: 1px solid var(--edge);
-    border-radius: 14px;
-    box-shadow: var(--lift);
   }
 }
 @media (max-height: 540px) {
   :root {
     --bar: 46px;
-  }
-  .switch button {
-    height: 32px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

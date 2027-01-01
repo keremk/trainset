@@ -36,10 +36,21 @@ export const slider = (id: string, label: string, min: number, max: number, valu
   `<ui-slider-indicator></ui-slider-indicator><ui-slider-thumb aria-label="${label}"></ui-slider-thumb>` +
   `</ui-slider-track></ui-slider-control></ui-slider>`;
 
+// A row that scrolls sideways fades out where it goes on.
+export function slides(row: HTMLElement) {
+  row.classList.add('slides');
+  const look = () => {
+    row.classList.toggle('before', row.scrollLeft > 6);
+    row.classList.toggle('after', row.scrollLeft < row.scrollWidth - row.clientWidth - 6);
+  };
+  row.addEventListener('scroll', look, { passive: true });
+  new ResizeObserver(look).observe(row);
+}
+
 // The railway has single-key shortcuts. Leave the keyboard to an open dialog,
 // menu or list, and to a drop-down with focus, where typing picks an option.
 export const keyboardTaken = (e?: KeyboardEvent) =>
-  !!document.querySelector('dialog[open], :is(ui-dialog-content, ui-menu-content, ui-select-content)[data-open]') ||
+  !!document.querySelector('dialog[open], :is(ui-dialog-content, ui-menu-content, ui-popover-content, ui-select-content)[data-open]') ||
   (e?.target instanceof Element && !!e.target.closest('ui-select, ui-menu-trigger, ui-menu'));
 
 const stepping = /^(Arrow|Page|Home|End)/;

@@ -114,7 +114,8 @@ export function preview(canvas: HTMLCanvasElement, drive: Drive, items: Vehicle[
     const compact = w <= 770;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
-    const top = compact ? 121 : view === 'plan' ? 100 : Math.max(70, 0.106 * h);
+    // On a phone on its side nothing stands above the table.
+    const top = innerHeight <= 540 ? 12 : compact ? (innerHeight <= 620 ? 66 : 121) : view === 'plan' ? 100 : Math.max(70, 0.106 * h);
     const bottom = compact ? 57 : 23;
     // Leave a margin around the table. The angled view shows its depth foreshortened.
     const width = box.right - box.left,
@@ -151,8 +152,8 @@ export function preview(canvas: HTMLCanvasElement, drive: Drive, items: Vehicle[
   let start: T.Vector2 | undefined;
   let hits: ReturnType<typeof pick> = [];
   let layer = 0;
-  const selection = document.getElementById('selection')!;
-  const other = document.getElementById('other')!;
+  const selection = document.getElementById('track-selection')!;
+  const other = document.getElementById('track-other')!;
   function select(index: number) {
     dirty = true;
     layer = index;
@@ -163,13 +164,13 @@ export function preview(canvas: HTMLCanvasElement, drive: Drive, items: Vehicle[
     if (!hit) return;
     const { run, part, s, y } = hit;
     const name = labelAt(run, run.line.name, s) ?? track.title;
-    document.getElementById('picked')!.textContent = drive.single
+    document.getElementById('track-picked')!.textContent = drive.single
       ? 'Single Loop · ' + (Math.round(s) / 1000).toFixed(2) + ' m'
       : name + ' · ' + part.sku + ' · ' + Math.round(y) + ' mm';
     other.hidden = hits.length < 2;
   }
   other.onclick = () => select((layer + 1) % hits.length);
-  document.getElementById('unpick')!.onclick = () => select(-1);
+  document.getElementById('track-unpick')!.onclick = () => select(-1);
   canvas.addEventListener('pointerdown', (ev) => {
     start = ev.isPrimary && ev.button === 0 ? new T.Vector2(ev.clientX, ev.clientY) : undefined;
   });
@@ -194,27 +195,11 @@ export function preview(canvas: HTMLCanvasElement, drive: Drive, items: Vehicle[
     );
     select(0);
   });
-  window.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !document.querySelector('dialog[open]')) select(-1);
-  });
   new ResizeObserver(fit).observe(canvas);
   change(view);
   return {
     change,
-    get framing() {
-      if (view === 'follow') return;
-      // Preserve the viewing side, table centre and zoom when dressing the board.
-      const dir = camera.position.clone().sub(controls.target).normalize();
-      const p = controls.target;
-      return [
-        dir.x,
-        dir.y,
-        dir.z,
-        (p.x - track.center.x) * unit,
-        (p.z - track.center.z) * unit,
-        camera.zoom,
-      ];
-    },
+    unpick: () => select(-1),
     draw(showRoute: boolean, update: boolean) {
       if (!dirty && !update) return;
       const engine = train();

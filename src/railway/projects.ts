@@ -28,7 +28,7 @@ function berth({ runs, turntables }: Track, { length, line: { from, to }, table 
   return [beside('from', from), length - beside('to', to)];
 }
 // Where trains can stand: the routes of the timetable, which share rails, loops of their own, and
-// lines that no train passes in Run.
+// lines that no train passes by itself.
 function railsOf(line: Track): Record<string, Rails> {
   const separate = separateLoops(line),
     shared = [...line.routes, ...line.circuits.filter((loop) => !separate.includes(loop))].map(({ id }) => line.route(id)),

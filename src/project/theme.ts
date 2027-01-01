@@ -55,10 +55,14 @@ export function themeWithDefaults(theme: Partial<Theme> | undefined, fallback: T
   return result;
 }
 
+// The name of the track stands on the ground of its plan, which is light for some layouts.
+const title = ({ ink, 'case-1': lit, 'case-2': ground, 'case-3': edge }: Theme) =>
+  contrast('#15181c', ground) > contrast(ink, ground) ? { title: '#15181c', glow: lit } : { title: ink, glow: edge };
+
 const rule = (selector: string, theme: Theme, ground: Ground) =>
   selector +
   '{' +
-  Object.entries({ ...theme, ...ground })
+  Object.entries({ ...theme, ...ground, ...title(theme) })
     .map(([token, value]) => `--${token}:${value}`)
     .join(';') +
   '}';

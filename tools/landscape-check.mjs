@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { chromium } from 'playwright-core';
 import { measureLap, stats } from './lap.mjs';
 import { length } from '../src/railway/line.ts';
+import { opened } from './controls.mjs';
 
 const { values } = parseArgs({
   options: {
@@ -43,11 +44,8 @@ try {
       for (const tag of i % 2 ? [...builds].reverse() : builds) {
         const params = '?clean&benchmark&view=' + view + '&s=18' + (values.fullres ? '&fullres' : '');
         await page.goto(pathToFileURL(values[tag]).href + params);
-        await page.waitForSelector('#boot.ready', { state: 'attached' });
+        await opened(page);
         assert.equal(await page.getAttribute('[data-cam][aria-pressed=true]', 'data-cam'), view);
-        await page.waitForFunction(
-          () => getComputedStyle(document.getElementById('boot')).opacity === '0',
-        );
         const run = await measureLap(page, speed);
         assert.deepEqual(errors, []);
         assert.equal(Number(run.speed), speed);

@@ -4,6 +4,8 @@ import { itemOf, railway } from './railway-table.mjs';
 import { catalog } from '../src/railway/catalog.ts';
 import { leadOf } from '../src/railway/layout.ts';
 import { separateLoops, unit } from '../src/track/network.ts';
+import { Dispatcher } from '../src/play/dispatcher.ts';
+import { mm } from '../src/track/drive.ts';
 
 const starters = ['falkenried', 'bernina', 'lapland', 'kyoto', 'montana'];
 // With a roundhouse, whose engines have a timetable of their own
@@ -215,7 +217,7 @@ test('coupling a car behind the engine leaves the engine where it is', () => {
   }
 });
 
-test('a train on a siding stays there in Run and leaves the points free', () => {
+test('a train on a siding stays there on Automatic and leaves the points free', () => {
   const table = railway('montana'),
     siding = table.room([engineOf(table.base)], 'main').filter(({ run }) => run.id === 'yard2');
   assert.ok(siding.length > 0);
@@ -264,4 +266,115 @@ test('the points follow a route once the trains are clear of them', () => {
   assert.equal(traffic.route.next, undefined);
   assert.ok(table.moved(60).every((far) => far > 100));
   assert.ok(unit > 0);
+});
+
+// What Manual does with the trains: every one goes on as it was, on a dispatcher of its own.
+function manual({ traffic, yard }) {
+  const box = new Dispatcher(yard, traffic.box.scene),
+    hands = traffic.give();
+  const trains = hands.map(({ train, runner: from, speed, running }) => {
+    const runner = box.add(train.stock);
+    runner.take(from);
+    Object.assign(runner, { running, target: speed });
+    box.fit(runner);
+    return runner;
+  });
+  return { box, trains, back: () => traffic.take(hands.map((hand, i) => ({ ...hand, runner: trains[i], running: trains[i].running }))) };
+}
+// Where the middle of every train is
+const middles = (box) => box.runners.map((runner) => box.scene(runner.at(runner.low + runner.size / 2)));
+const apart = (a, b) => a.map((p, i) => Math.hypot(p.x - b[i].x, p.z - b[i].z));
+
+test('no train jumps when the signals change to Manual and back', () => {
+  for (const id of all)
+    for (const seconds of [0.5, 17, 64]) {
+      const table = railway(id),
+        { box } = table.traffic;
+      table.run(seconds);
+      const before = middles(box),
+        speeds = table.traffic.drivers.map((d) => Math.abs(d.now)),
+        { box: own, trains, back } = manual(table);
+      assert.ok(apart(before, middles(own)).every((far) => far < 0.01), id + ' to Manual after ' + seconds);
+      trains.forEach((r, i) => assert.ok(Math.abs((r.speed / mm) * 3.6 - speeds[i]) < 0.5, id + ' ' + i + ' keeps its speed'));
+      back();
+      assert.ok(apart(before, middles(box)).every((far) => far < 0.01), id + ' to Automatic after ' + seconds);
+    }
+});
+
+test('the signals take the trains over wherever the player has left them', () => {
+  for (const id of all)
+    for (const seed of [3, 11, 29]) {
+      const table = railway(id),
+        { yard, traffic } = table,
+        random = dice(seed);
+      table.run(5 + 20 * random());
+      const { box, trains, back } = manual(table);
+      // This player turns points and trains all the time, and the signals help so that none of them crash.
+      box.auto = true;
+      for (let t = 0; t < 90; t += 1 / 30) {
+        box.step(1 / 30);
+        if (random() < 0.02 && yard.points.length) {
+          const points = yard.points[Math.floor(random() * yard.points.length)];
+          if (!box.busy(points)) yard.turn(points);
+        }
+        if (random() < 0.004) trains[Math.floor(random() * trains.length)].gear *= -1;
+      }
+      back();
+      assert.equal(table.contact(), undefined, id + ' ' + seed);
+      for (let t = 0; t < 120; t += 5) {
+        table.run(5);
+        assert.equal(table.contact(), undefined, id + ' ' + seed + ' after ' + t);
+      }
+      const far = table.moved(60);
+      assert.ok(traffic.drivers.every((d, i) => d.parked || d.together || table.project.line.turntables?.length || far[i] > 30), id + ' ' + seed + ': ' + far.map(Math.round));
+    }
+});
+
+const touching = (box) => box.runners.some((a, i) => box.runners.some((b, j) => j > i && box.contact(a, b)));
+test('the train goes on from where somebody left it on the plan', () => {
+  for (const id of all) {
+    const { traffic, run, project } = railway(id),
+      { box } = traffic,
+      random = dice(7);
+    for (const { id: route } of project.line.routes)
+      for (const direction of [1, -1]) {
+        run(3 + 9 * random());
+        const { length, closed } = project.line.route(route),
+          front = length * (closed ? random() : 0.9),
+          others = middles(box).slice(1);
+        if (!traffic.meet({ route, front, direction })) {
+          assert.ok(traffic.drivers.length > 1, id + ' ' + route + ' is refused only for another train');
+          continue;
+        }
+        const { place, direction: now } = traffic.main;
+        assert.equal(place.route.name, route);
+        assert.ok(Math.abs(place.front - front) < 1, id + ' ' + route + ' stands where the plan had it');
+        assert.equal(Math.sign(now), direction);
+        assert.ok(apart(others, middles(box).slice(1)).every((far) => far < 0.01), 'the others stay');
+        assert.ok(!touching(box), id + ' ' + route + ' touches nobody');
+      }
+    run(40);
+    assert.ok(!touching(box), id + ' runs on');
+  }
+});
+test('a restart keeps the route that somebody chose', () => {
+  let tried = 0;
+  for (const id of all) {
+    const { traffic, run, project } = railway(id),
+      { service } = traffic;
+    if (!traffic.main || !service) continue;
+    for (const { id: route } of project.line.routes) {
+      run(7);
+      service.drive.select(route);
+      const chosen = service.drive.pending ?? service.drive.route.name;
+      assert.equal(chosen, route);
+      traffic.home();
+      assert.equal(service.drive.pending ?? service.drive.route.name, route, id + ' ' + route);
+      assert.equal(traffic.main.place.front, service.drive.front);
+      assert.ok(Math.abs(traffic.main.distance + service.half - service.drive.front * unit) < 0.01, id + ' stands where its timetable has it');
+      assert.ok(!touching(traffic.box));
+      tried++;
+    }
+  }
+  assert.ok(tried > 4, 'Bernina has a choice of routes');
 });

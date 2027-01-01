@@ -1,5 +1,5 @@
 // The track board: the whole line on a small map, as in a signal box. Tap points to set them, a
-// signal to hold trains there, a train to choose it, or the line to move a train in Run.
+// signal to hold trains there, a train to choose it, or the line to move a train on Automatic.
 import { headOf, trainColor, type Driver } from '../railway/driver.ts';
 import type { Signalling } from '../play/signalling.ts';
 import type { Bridge, Wish } from '../play/bridge.ts';
@@ -10,6 +10,8 @@ export interface BoardHooks {
   points: (p: Points) => void;
   signal: (s: Signal) => void;
   swing: (bridge: Bridge, wish: Wish) => void;
+  // On a phone a tap on a turntable opens its dial, also where its engines stand.
+  small?: () => boolean;
   train: (i: number) => void;
   line: (x: number, z: number) => void;
 }
@@ -117,10 +119,12 @@ export function board(svg: SVGSVGElement, signals: Signalling, hooks: BoardHooks
       b = playing ? near(lamps, 13 * touch) : undefined;
     const engines = drivers.map(({ train }, i) => ({ at: headOf(train), i })),
       c = near(engines, 11 * touch);
-    if (a && a.far <= Math.min(b?.far ?? Infinity, (c?.far ?? Infinity) + 3)) hooks.points(a.item.points);
+    const table = tables.length ? tables.reduce((a, b) => (far(b.at) < far(a.at) ? b : a)) : undefined;
+    if (table && hooks.small?.() && far(table.at) < 24) hooks.swing(table.bridge, 'half');
+    else if (a && a.far <= Math.min(b?.far ?? Infinity, (c?.far ?? Infinity) + 3)) hooks.points(a.item.points);
     else if (b && b.far <= (c?.far ?? Infinity)) hooks.signal(b.item.signal);
     else if (c) hooks.train(c.item.i);
-    else if (tables.some((t) => far(t.at) * pixel < t.r + 2 * k)) hooks.swing(tables.reduce((a, b) => (far(b.at) < far(a.at) ? b : a)).bridge, 'half');
+    else if (table && far(table.at) * pixel < table.r + 2 * k) hooks.swing(table.bridge, 'half');
     else hooks.line(x, y);
   });
 

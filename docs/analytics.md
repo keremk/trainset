@@ -29,13 +29,13 @@ The choice is saved as `layoutyard.analytics`. **Analytics choice** in every hel
 
 The setting **Enable cookieless tracking** of the PostHog project must stay on. Without it PostHog discards page views from visitors who haven't answered.
 
-Changing layouts loads a new page. A visitor who opens several pages before choosing Yes is therefore counted anonymously for the earlier ones and once more with the identifier.
+A visitor who opens several pages before choosing Yes is counted anonymously for the earlier ones and once more with the identifier. A change of mode, such as Play to Build, counts as a page view, too.
 
 ## Page views
 
 | Property | Values |
 | --- | --- |
-| `section` | `home`, `layouts`, `catalog`, `run`, `play`, `build`, `track`, `parts`, `waiting` (before the first track of an AI app), `privacy` |
+| `section` | `home`, `layouts`, `catalog`, `play`, `build`, `track`, `parts`, `waiting` (before the first track of an AI app), `privacy` |
 | `layout` | The ID of a starter, or `own` for a layout someone made |
 
 The ID, title and private link of someone's own layout never leave the browser. `before_send` removes page titles and cleans every address of this site, including the ones PostHog adds itself.

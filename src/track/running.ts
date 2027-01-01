@@ -165,13 +165,13 @@ export class RouteService extends Movement {
     d.seek(front / route.length);
     this.distance = d.front * unit - this.half;
   }
-  seek(s: number) {
-    this.drive.seek(((s + this.half) * mm) / this.drive.route.length);
+  // At once where the routes still run together, otherwise when the train gets there
+  choose(id: string) {
+    this.drive.select(id);
     this.distance = this.drive.front * unit - this.half;
   }
-  approach() {
-    this.drive.restart();
-    this.direction = 1;
+  seek(s: number) {
+    this.drive.seek(((s + this.half) * mm) / this.drive.route.length);
     this.distance = this.drive.front * unit - this.half;
   }
   advance(seconds: number) {

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
-import { controls, pictured, savedLayout } from './controls.mjs';
+import { controls, goTo, pictured, savedLayout, opened } from './controls.mjs';
 
 const dir = '.local/season',
   shots = process.argv.includes('--shots');
@@ -27,7 +27,7 @@ async function open(address, viewport = { width: 1280, height: 800 }) {
   await settle();
 }
 async function settle() {
-  await p.waitForSelector('#boot.ready', { state: 'attached' });
+  await opened(p);
   await p.evaluate(() => new Promise(requestAnimationFrame));
   await p.waitForFunction(() => document.querySelector('#railway').dataset.settled === 'true');
   assert.deepEqual(failures, []);
@@ -90,7 +90,7 @@ try {
   const snow = await tone();
   assert.ok(light(snow) > light(dry) + 0.15, `Snow is not white: ${light(dry)} → ${light(snow)}`);
   assert.equal(await saved(), 'snow');
-  assert.match(await p.textContent('#workshop .project-switch'), /My Falkenried/);
+  assert.match(await p.textContent('#top .layout-name b'), /My Falkenried/);
   assert.deepEqual(await front(), station, 'The models in front stay dry');
   await shot('falkenried-snow');
   await choose('autumn');
@@ -109,10 +109,10 @@ try {
   await settle();
   await shown('snow');
   assert.ok(apart(snow, await tone()) < 0.02, 'The snow is different after a reload');
-  // Run and the light keep it.
-  await p.click('#run-tab');
+  // Play and the light keep it.
+  await goTo(p, 'play');
   assert.ok(await p.isHidden('#season'), 'The season is chosen in Build');
-  await p.click('#enter-build');
+  await goTo(p, 'build');
   console.log('Menu, undo, reload and the models in front passed');
 
   // From light to dark, or the other way round, in each world
