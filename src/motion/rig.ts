@@ -10,6 +10,7 @@ const wide = 128,
   capacity = 4096;
 // "first" is where the parts of this copy begin.
 const declared = (first: string) => `
+#define K_MOVING 1
 attribute vec4 mover;
 uniform sampler2D kRig;
 vec4 kRow(int i){
@@ -97,6 +98,10 @@ export class Rig {
     shader.vertexShader =
       declared(first) +
       shader.vertexShader
+        .replace('#include <uv_vertex>', `#include <uv_vertex>
+          #ifdef USE_MAP
+            if(kRow(3).w<0.) vMapUv.x+=kRow(3).x;
+          #endif`)
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal=kFacing(objectNormal);')
         // After the author's own lines, so that a pattern stays on the part that moves
         .replace('#include <project_vertex>', 'transformed=kMoved(transformed);\n#include <project_vertex>');
@@ -185,7 +190,7 @@ export function swept(geometry: T.BufferGeometry, motions: readonly Motion[]) {
       m.set(out[o], out[o + 1], out[o + 2], out[o + 3], out[o + 4], out[o + 5], out[o + 6], out[o + 7], out[o + 8], out[o + 9], out[o + 10], out[o + 11], 0, 0, 0, 1);
       all.union(part.copy(box).applyMatrix4(m));
     }
-  });
+  }, boxes.keys());
   // Cloth blows out a little.
   return all.expandByScalar(motions.some((o) => o.does === 'wave') ? 0.4 : 0.02);
 }

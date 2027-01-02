@@ -55,7 +55,17 @@ export function drawTrees(trees: Grown[], snow: boolean) {
       return { x: t.x, y: t.y, z: t.z, h: t.h, w: t.w, angle: t.turn, kind, tint, light: t.light } as Plant;
     });
   const woody = (p: Plant) => p.kind < 5;
-  plantGroves(out, { trees: planted.filter(woody), bushes: planted.filter((p) => !woody(p)) }, snow);
+  const treesOnly = planted.filter(woody), bushes = planted.filter((p) => !woody(p));
+  // Keep the small patches in dense forests, but don't submit a separate
+  // draw call for every isolated shrub along a railway cutting.
+  const span = (plants: Plant[], size: number, wider: number) => {
+    const patches = new Set(plants.map((p) => [p.kind, Math.floor(p.x / size), Math.floor(p.z / size)].join('/')));
+    return plants.length < patches.size * 10 ? wider : size;
+  };
+  plantGroves(out, { trees: treesOnly, bushes }, snow, {
+    trees: span(treesOnly, 47, 74),
+    bushes: span(bushes, 23, 68),
+  });
   const blooming = trees.filter((t) => t.kind === 'blossom');
   if (blooming.length) blossom(out, blooming, pick);
   for (const mesh of out.children) {

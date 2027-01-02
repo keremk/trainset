@@ -36,12 +36,25 @@ b.stamp(at, turn, scale, () => { … })           // draw a group elsewhere, tur
 b.move({ does: 'turn', at, axis, seconds }, () => { … }) // a part that moves. See the topic motion
 ```
 
+For a silhouette that reads close up, taper the shape itself. Reserve small cylinders and fasteners for details
+the lens can see. These helpers use the same batch and finishes as the shapes above.
+
+- `kit.sections(b, color, [[y, xRadius, zRadius, xOffset, zOffset], …], sides, finish)` joins elliptical slices from
+  bottom to top. The offsets default to zero. Use it for fitted jackets, boots and domes. Start and end with zero radii
+  for a closed tip. For folds, add a final function `(point, angle, row) => { … }` that tweaks each point in place.
+- `kit.turned(b, color, at, [[distance, radius], …], axis, finish, sides)` spins a profile around x, y or z.
+  Work along the axis. Return to zero radius to close the end. Include steps for a rim, boiler band or hub in one profile.
+  Use 8 to 12 sides on small fittings and more where a large curve meets the sky.
+- `kit.rivets(b, at, step, count, axis, sign, color, radius, finish)` places a row of domed heads.
+  `step` is a vector in metres. Use 1 or -1 for `sign` to face out of the panel.
+
 ## Finishes
 
 `kit.finish.` `matte`, `satin`, `enamel`, `metal`, `blackIron`, `steel`, `chrome`, `casting`, `paint` (vehicle bodies), `lining`,
 `brick`, `stone`, `plaster`, `facade`, `tiles`, `boards`, `glass` and `curtains` (light up in the evening), `tinted` (vehicle glass),
 `warm` (always lit). They take the color of each shape, except glass and `warm`. `tinted` stays dark in the evening, so use `glass` for
-windows that light up, in trains too.
+windows that light up, in trains too. For a small contact shadow under a stationary object, use a dark horizontal
+`b.plane` just above the ground with `kit.finish.shadow`. Check slopes so it stays close to the floor.
 
 `kit.material({ roughness, metalness, side, dress })` makes your own. `dress` adds detail with GLSL that keeps the
 app's light, shadow and evening. This is what makes a surface look real up close:
@@ -91,6 +104,14 @@ All take a batch first.
   `(ring, corner, [x, y, z]) => color`. Rings may run either way round. In a batch, its colors multiply the one you give there, so use 0xffffff to keep them.
 - `kit.hull(b, color, [[y, back, front, halfWidth, radius], …], finish)`: a vehicle body from slices, bottom to top.
 - `kit.figure({ pose: 'passenger' | 'master' | 'porter', coat, trousers, hat, skin, hair, height, skirt, prop })`: a person in the file `models/<name>.js`.
+- `kit.face(b, chin, { skin, hair, jaw, nose, moustache, woman, focused })` gives a custom figure a sculpted, painted head facing +z.
+  Colors are numbers. Try `jaw: 0.06`, `nose: 1` or leave the options out. Use `focused: true` for a serious expression. Add the neck to the torso. Draw the hair accessories or
+  hat inside the same head turn. The head is about 0.21 m tall. Use `b.stamp` to place it on a rider or inside a cab.
+- `kit.coachRoof(b, x, y, length, width, rise, color)` and `kit.roofEnd(b, x, y, width, rise, color)` make a curved
+  roof and the panel under the curve at each end.
+- `kit.windowPanel(b, at, turn, width, height, centres, w, h, color, open, trim)` makes real openings, glass and trim.
+  `centres` lists horizontal offsets in metres, `w` and `h` size each window, `open` is the index to leave unglazed
+  (default -1), and `trim` is the frame color. Save this for windows near the camera.
 - `kit.pantograph(b, x, y, 1 | -1, raised)`.
 - `kit.add(object, name)` and `kit.mesh(geometry, material, name)` for your own three.js objects. No lights, cameras or sprites.
 
@@ -123,6 +144,8 @@ The owner browses the catalog and the models of the layout by `type`:
 | person | `staff`, `traveler`, `local`, `sport`, `festive` or `animal` |
 
 The app measures the floor from what you draw up to 2 m above the ground. Eaves may reach over it.
+Use `info.footprint: [width, depth]` to reserve a minimum space for a moving part or to preserve the plot of a published
+building or person when refining it. Geometry that extends further still counts.
 
 Vehicles stand on the rail at y = 0 and drive towards +x. Add `length` over buffers, `pivots` (distance between bogies),
 `axles: 2` or `4`, `axleSpan`, `wheel` (radius), `cab: [x, y, z, 0]` (the driver's eyes), `headlight` (x) and, for steam, `chimney: [x, y]`.
@@ -195,16 +218,15 @@ under it. `snow` in `kit.ground` sets how much, from 0 to 1. Give your own roofs
 
 - `kit.put(plot)` or `kit.put('model', { x, z, turn, color, paints })`: your model's file name, or an id from the topic `models`. The owner can
   choose, move, repaint and remove it. **Everything the owner would want to pick up goes on the table this way**: houses, people, animals,
-  carts. What you draw in `landscape.js` is part of the land and can't be chosen. Copies of one model are drawn together, so a crowd costs no
-  more than one of each figure. `paints: { Roof: 0x7a3b2e }` colors its other parts by their names in `info.paints`. Feet follow the land,
+  carts. What you draw in `landscape.js` is part of the land and can't be chosen. Copies share the model and its draw calls. Each visible copy still costs its own triangles. `paints: { Roof: 0x7a3b2e }` colors its other parts by their names in `info.paints`. Feet follow the land,
   roads and decks. Give `y` for anything else, such as a bridge that you drew. Buildings need 2.55 m from the middle of a track, people 1.83 m. A person with `walk: path` and `speed` goes there and back.
 - `kit.platform(place, { side: 'left' | 'right', length, width, height, color, edge, line })` returns `{ at(along, inward), turn, toTrack }`.
   Between two tracks add `island: true`: it fills the space and has an edge on both sides. `side` is where the other track lies.
   `inward` is the distance from the edge at `place`, and `depth` its width.
   `line: false` leaves out the white line. Heights: 0.38 country, 0.55 modern, 1.1 high speed. Call it after the ground.
 - `kit.deck({ x, z, y, width, depth, turn })` tells the app about a platform, quay or square that you draw yourself. People and buildings then stand on it.
-- `kit.road(path, { color, edge, line })`: also draws planks where it crosses a track. Its surface lies 0.06 m above the land, so put cars and
-  carts at `kit.y(x, z) + 0.06`. `line` is the color of the line in the middle, none by default.
+- `kit.road(path, { color, edge, line })`: also draws planks where it crosses a track. Call `kit.foot(x, z)` after building the roads
+  to put tyres or feet at the actual surface height, including the crown of the road. `line` is the color of the line in the middle, none by default.
 - `kit.water(path or outline, { y, color, shallow, ripples, flow })`. `shallow` is the color near the bank, `ripples` is 1 by default
   and `flow` is `[x, z]` in metres per second. Dig the bed with `height`: the bank is where the land rises through `y`.
 - `kit.barriers(path, { reach, seconds, lights, colors })`, after `kit.road`: barriers and lamps that close each level crossing of that road for a train.

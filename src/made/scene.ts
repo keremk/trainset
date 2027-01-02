@@ -249,6 +249,7 @@ export async function made(scene: T.Scene, project: OpenProject, alone = false, 
   const library = new ModelLibrary(sites, scene, originals, new Copies(scene, life.rig));
   for (const { base, group } of library.sites) life.figure(group, walks.get(base.id));
   library.village.enliven = (group) => life.figure(group);
+  library.enlivenVehicle = (runner) => life.adopt(runner);
   const clear = planting(landscape?.plants ?? []),
     skyline = new Skyline(half, at, pack?.trunks ?? []);
   skyline.update(scenery);

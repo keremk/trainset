@@ -88,7 +88,8 @@ Each visit starts muted. A paused train is quiet while the scenery and the other
 | Explore the table | Select Orbit, then use W A S D. Select Orbit again for the wide view. |
 | Inspect | Double-click or double-tap. Pick another car to follow it, or a detail on the current car to keep it centred. |
 | Choose a train | Click its button above the speed, click the train in the scene or on the track board, or press N. Speed, direction and the cameras then belong to that train. |
-| Choose a camera | 1 Orbit · 2 Follow · 3 Cab · 4 Station · 5 Bridge · 6 Layout · 7 Ski run on Bernina Pass |
+| Choose a camera | 1 Orbit · 2 Follow · 3 Cab · 6 Layout. Other views depend on the layout, including 4 Station and 5 Bridge on Falkenried and 7 Ski run on Bernina Pass. |
+| Look around Falkenried 1945 | 4 [Fighter patrol](http://127.0.0.1:5187/?layout=falkenried-1945&play&view=flight) · 5 [Sherman advance](http://127.0.0.1:5187/?layout=falkenried-1945&play&view=armor) · 8 [Barricaded street](http://127.0.0.1:5187/?layout=falkenried-1945&play&view=street). Drag or zoom while following a plane or tank to inspect it in motion. |
 | Follow the next or previous car | Left or right arrow, or the arrows beside the car name |
 | Start, stop, reverse, adjust speed | Space, R, up or down arrow, or the speed slider. Only the chosen train stops. The other trains and the scenery go on. |
 | Stop all trains | X or **Stop all** |
@@ -198,8 +199,13 @@ For a performance comparison, save a copy of the portable file in `.local/` befo
 
 ```sh
 pnpm check:landscape --before .local/before.html --passes 2 --views follow,cab,layout
+pnpm check:landscape --layout falkenried-1945 --views follow,flight,armor
 pnpm check:orbit --before .local/before.html --views tank,engine,master,cottage,house,layout,far --timing --shots
 ```
+
+Use `--layout` to measure a starter over the length of its first circuit. The camera names come from that layout.
+The results include median time to the first submitted scene (`readyMs`) and frame times over the full distance.
+For a comparison, choose cameras that exist in both builds.
 
 The orbit check runs matched turns at two rates, then times real motion without reading pixels back. The image comparisons in `.local/orbit/` include moving edges as well as flicker. Review them alongside [the test conditions](docs/finishes.md#motion-and-performance).
 

@@ -113,6 +113,20 @@ test('light, views and speed stay within what the renderer can show', () => {
   assert.deepEqual(compose(example()).look.cameras.shots.map((s) => s.id), ['station']);
 });
 
+test('tracking shots keep local offsets when a draft is saved and promoted to a starter', () => {
+  const relative = { id: 'fly', name: 'Fly', look: [0, 0, 1], from: [2, 4, -15], follow: 'blue-1' };
+  const views = [relative, { id: 'field', name: 'Field', look: relative.look, from: relative.from }];
+  const draft = readDraft(JSON.parse(JSON.stringify(example({ approved: 3, setting: { views } }))));
+  for (const project of [compose(draft), starter(draft, 'test-field').project]) {
+    const [flight, field] = project.look.cameras.shots;
+    assert.equal(flight.follow, relative.follow);
+    assert.deepEqual(flight.from, relative.from);
+    assert.deepEqual(flight.target, relative.look);
+    assert.equal(field.follow, undefined);
+    assert.equal(field.target[1], -5.4);
+  }
+});
+
 test('text can be read in any colors a model picks', () => {
   let seed = 7;
   const next = () => '#' + (seed = (seed * 48271) % 2147483647).toString(16).padStart(8, '0').slice(-6);

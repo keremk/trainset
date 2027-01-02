@@ -48,6 +48,16 @@ Give a turntable a view of its own: from above the approach track, 25 m high and
 `look` is also where the picture is sharpest, so put it on the main thing and not on empty ground behind it. `blur`, from 0 to 1, sets how
 soft everything nearer and farther gets, 0.4 by default. Check every view with `look`.
 
+For a moving subject, use its unique `travel` or `walk` tag from `check_scenery` as `follow`.
+For example, include this entry in the `views` of `update_project` to follow the gull in the motion guide.
+
+```json
+{ "id": "patrol", "name": "Over the water", "follow": "gull", "from": [-3, 1.8, 3], "look": [0, 0, 0.2], "angle": 42, "blur": 0.25 }
+```
+
+In this view the offsets use +z forward and +y up, measured from the moving subject. A negative z in `from`
+puts the camera behind it. The view id is the one to send to `look`. Try several moments to see a turn.
+
 ## Suggestions
 
 What you plan to build, for the owner to see beside the track: the engine and cars, 3 to 6 buildings,

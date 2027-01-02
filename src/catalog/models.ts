@@ -3,7 +3,7 @@ import type { Facts } from './info.ts';
 
 // The model files that each set was measured from
 export const digests: Record<string, string> = {
-  'falkenried-1945': '2197dac7057528a2',
+  'falkenried-1945': '66bf9f1d9fe9e5fc',
   kyoto: '63bd77ff9aacd7b5',
   lapland: 'abc2d443c7b5bdc7',
   maerklin: '5de1fd382f35ca27',

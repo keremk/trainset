@@ -4,7 +4,7 @@ import { random } from '../math.ts';
 import { engineSound } from '../project/sounds.ts';
 import { readTrack, type TrackView } from './track.ts';
 import { Kit, LandscapeKit, type Sizes } from './kit.ts';
-import { finishes } from './finishes.ts';
+import { sharedFinishes } from './finishes.ts';
 import { night, time, trains, wind } from './dress.ts';
 import { poses, rows, type Motion } from '../motion/motions.ts';
 import { Modules, SceneryError } from './modules.ts';
@@ -76,6 +76,15 @@ function describe(raw: unknown, file: string, root: T.Object3D): ModelInfo {
     }
   });
   const vehicle = kind === 'locomotive' || kind === 'wagon';
+  // A minimum plot lets a builder leave room for moving arms or doors.
+  // It can never make a model smaller than what was actually drawn.
+  if (o.footprint !== undefined) {
+    const min = o.footprint;
+    if (!Array.isArray(min) || min.length !== 2 || !min.every((n) => Number.isFinite(n) && n > 0 && n <= 120))
+      throw new SceneryError('info.footprint needs [width, depth] in metres, both positive and at most 120.', file);
+    w = Math.max(w, min[0] / 2);
+    d = Math.max(d, min[1] / 2);
+  }
   const length = number(o.length, 4, 32, Math.max(4, Math.min(32, front * 2)));
   const axles = o.axles === 2 ? 2 : 4;
   const wheel = number(o.wheel, 0.2, 1.2, 0.46);
@@ -229,7 +238,7 @@ function clearance(root: T.Object3D, view: TrackView) {
                 test(name, p[0].x, p[0].y, p[0].z);
               }
             }
-        });
+        }, parts.keys());
       return;
     }
     for (let c = 0; c < many; c++) {
@@ -281,7 +290,7 @@ async function build({ plan, places, files, unchecked }: Order): Promise<{ pack:
   // The same scenery every time
   Math.random = random(20_061);
   const modules = new Modules(files);
-  const live: Live = { time, night, wind, trains, shared: new Map(Object.entries(finishes).map(([name, m]) => [m, name])) };
+  const live: Live = { time, night, wind, trains, shared: sharedFinishes };
   const transfers = new Set<ArrayBuffer>(),
     notes = new Set<string>();
   const run = async (file: string, kit: Kit) => {

@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { finishes } from '../box/finishes.ts';
 import { seasonKinds } from '../render/season-kinds.ts';
-import { conditions, endings, joints, kinds as motions, type Motion, type Travel } from '../motion/motions.ts';
+import { conditions, endings, joints, kinds as motions, roams, stepKeys, travelTag, type Motion, type Travel } from '../motion/motions.ts';
 import { drifts, pieces, type Drift } from '../motion/drift.ts';
 import { lives, maps, moves, settings, type Live, type Moving, type Numbers, type Wired, type WireAttribute, type WireMaterial, type WireValue } from '../box/wire.ts';
 
@@ -54,13 +54,14 @@ const channels: Record<number, number> = { [T.RGBAFormat]: 4, [T.RGFormat]: 2, [
 
 // Somewhere to go, with every number checked
 export function readTravel(o: Travel): Travel {
-  const { path, length, speed, ends, wait, ease, face, tilt, lean, start, pace } = o ?? {};
+  const { path, tag, length, speed, ends, wait, ease, face, tilt, lean, look = 0.7, reverse, start, pace } = o ?? {};
   if (!(path instanceof Float32Array) || path.length < 6 || path.length % 3 || path.length > 13_000 || !path.every(Number.isFinite))
     return refuse('path');
-  if (!endings.includes(ends)) refuse('path');
-  reals([length, speed, wait, lean, start], 5, 'path');
+  if (!endings.includes(ends) || (tag !== undefined && !travelTag(tag))) refuse('path');
+  reals([length, speed, wait, lean, start, look], 6, 'path');
+  if (look < 0.05 || look > 50) refuse('path');
   if (length < 0.01 || length > 1e5 || !speed || Math.abs(speed) > 60 || wait < 0) refuse('path');
-  return { path, length, speed, ends, wait, ease: !!ease, face: !!face, tilt: !!tilt, lean, start, pace: !!pace };
+  return { ...(tag ? { tag } : {}), path, length, speed, ends, wait, ease: !!ease, face: !!face, tilt: !!tilt, lean, look, reverse: ends === 'back' && !!reverse, start, pace: !!pace };
 }
 function readMotions(items: Motion[]): Motion[] {
   return list(items, 2000, 'motion').map((o, i): Motion => {
@@ -68,8 +69,15 @@ function readMotions(items: Motion[]): Motion[] {
     if (!Number.isInteger(o.inside) || o.inside < -1 || o.inside >= i) refuse('motion');
     if (o.when !== undefined && !conditions.includes(o.when)) refuse('motion');
     if (o.does === 'step' && !joints.includes(o.joint!)) refuse('motion');
+    if (o.does === 'step' && o.joint === 'steer' && (o.stride > 20 || !roams(items, i))) refuse('motion');
+    const keyed = o.does === 'step' && o.joint === 'cycle';
+    if (keyed && !stepKeys(o.keys)) refuse('motion');
     reals([o.angle, o.seconds, o.start, o.reach, o.side, o.stride, o.ripple], 7, 'motion');
     if (Math.abs(o.seconds) < 0.04 || (o.does === 'step' && o.stride < 0.1) || o.ripple < 0.01 || o.ripple > 200) refuse('motion');
+    if (o.does === 'pulse' || o.duration !== undefined) {
+      const duration = real(o.duration, 'motion');
+      if (duration <= 0 || duration > Math.abs(o.seconds)) refuse('motion');
+    }
     return {
       does: o.does,
       inside: o.inside,
@@ -77,7 +85,9 @@ function readMotions(items: Motion[]): Motion[] {
       axis: reals(o.axis, 3, 'motion') as Motion['axis'],
       by: reals(o.by, 3, 'motion') as Motion['by'],
       angle: o.angle,
+      ...(keyed ? { keys: o.keys } : {}),
       seconds: o.seconds,
+      ...(o.duration !== undefined ? { duration: o.duration } : {}),
       start: o.start,
       reach: o.reach,
       side: o.side < 0 ? -1 : 1,

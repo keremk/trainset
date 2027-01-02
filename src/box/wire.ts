@@ -254,7 +254,7 @@ const shaders: Record<string, { vertexShader: string; fragmentShader: string }> 
 };
 
 export interface Live extends Record<(typeof lives)[number], T.IUniform> {
-  shared: Map<T.Material, string>;
+  shared: Pick<Map<T.Material, string>, 'get'>;
 }
 
 export function finite(g: T.BufferGeometry) {
@@ -355,6 +355,31 @@ export function tidy(root: T.Object3D, region = 60) {
   }
   out.updateMatrixWorld(true);
   return out;
+}
+
+// Store bounded vertex data at half the size. WebGL expands the normal
+// and linear RGB channels on read, as do BufferAttribute's accessors.
+// 16 bits retain every sRGB paint swatch, including the darkest shades.
+// Leave extended ranges, cloth displacements and custom attributes alone.
+function compact(name: string, a: T.BufferAttribute): WireAttribute | undefined {
+  const { array, itemSize: size } = a;
+  if (!(array instanceof Float32Array) || a.normalized || a instanceof T.InstancedBufferAttribute) return;
+  if (name === 'mover' && size === 4) {
+    for (let i = 0; i < array.length; i += 4) {
+      if (!Number.isInteger(array[i]) || array[i] < -1 || array[i] > 32767 ||
+        array[i + 1] !== 0 || array[i + 2] !== 0 || array[i + 3] !== 0) return;
+    }
+    return { array: new Int16Array(array), size, normalized: false };
+  }
+  if (size !== 3 || (name !== 'normal' && name !== 'color')) return;
+  const signed = name === 'normal', low = signed ? -1 : 0, scale = signed ? 32767 : 65535;
+  const values = signed ? new Int16Array(array.length) : new Uint16Array(array.length);
+  for (let i = 0; i < array.length; i++) {
+    const value = array[i];
+    if (!(value >= low && value <= 1)) return;
+    values[i] = Math.round(value * scale);
+  }
+  return { array: values, size, normalized: true };
 }
 
 export function wire(root: T.Object3D, live: Live, transfers: Set<ArrayBuffer>, notes: Set<string>, drifts: Drift[] = []): Wired {
@@ -467,8 +492,10 @@ export function wire(root: T.Object3D, live: Live, transfers: Set<ArrayBuffer>, 
     if (known !== undefined) return known;
     const attributes: Record<string, WireAttribute> = {};
     for (const [name, a] of Object.entries(g.attributes)) {
-      if (a instanceof T.InterleavedBufferAttribute) attributes[name] = attribute(a.clone());
-      else attributes[name] = attribute(a);
+      const source = a instanceof T.InterleavedBufferAttribute ? a.clone() : a;
+      const packed = compact(name, source);
+      if (packed) transfers.add(packed.array.buffer as ArrayBuffer);
+      attributes[name] = packed ?? attribute(source);
     }
     const index =
       out.geometries.push({

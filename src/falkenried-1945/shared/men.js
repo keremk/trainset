@@ -1,30 +1,18 @@
-import { soldier, sandbags } from './shapes.js';
+import { runningStep } from './running.js';
+import { sandbags } from './shapes.js';
+import { soldier } from './people.js';
 
-// A soldier who runs along a path. Legs move with the distance
 export function runner(kit, side, weapon = 'rifle') {
-  const b = kit.batch('Runner'), f = kit.finish, us = side === 'us';
-  const pants = us ? 0x62583c : 0x4c514b, shin = us ? 0x77704e : 0x1f1d1b, boot = us ? 0x4b3625 : 0x1f1d1b;
-  b.move({ does: 'step', joint: 'body', by: [0, 0.03, 0], angle: 0.03 }, () => soldier(kit, b, { side, pose: 'run', weapon, legs: false }));
-  for (const s of [1, -1]) {
-    const x = 0.09 * s;
-    b.move({ does: 'step', joint: 'hip', at: [x, 0.88, 0], side: s, angle: 0.62 }, () => {
-      b.rod(pants, [x, 0.88, 0], [x, 0.47, 0.03], 0.088, f.matte, 7);
-      b.move({ does: 'step', joint: 'knee', at: [x, 0.47, 0.03], side: s }, () => {
-        b.rod(shin, [x, 0.47, 0.03], [x, 0.09, 0], 0.066, f.matte, 7);
-        b.box(boot, [x, 0.05, 0.05], [0.1, 0.09, 0.27], f.matte);
-      });
-    });
-  }
+  const b = kit.batch('Runner');
+  b.move(runningStep('pelvis'), () => soldier(kit, b, { side, pose: 'run', weapon }));
 }
 export function still(kit, o) {
-  const b = kit.batch('Soldier');
-  // Weight shifts a little, as when somebody aims
-  b.move({ does: 'sway', at: [0, 0.1, 0], axis: 'y', angle: 0.05, seconds: 5 }, () => soldier(kit, b, { fire: true, ...o }));
+  soldier(kit, kit.batch('Soldier'), { fire: true, ...o });
 }
 export function nest(kit) {
   const b = kit.batch('Machine-gun nest'), f = kit.finish;
-  sandbags(kit, b, [[-1.7, -0.7], [-1.6, 0.5], [-0.9, 1.3], [-0.3, 1.45]], 4, 2);
-  sandbags(kit, b, [[0.35, 1.45], [0.95, 1.3], [1.6, 0.5], [1.7, -0.7]], 4, 5);
+  sandbags(kit, b, [[-1.63, -0.7], [-1.57, 0.5], [-0.9, 1.3], [-0.3, 1.45]], 4, 2);
+  sandbags(kit, b, [[0.35, 1.45], [0.95, 1.3], [1.57, 0.5], [1.63, -0.7]], 4, 5);
   sandbags(kit, b, [[-0.3, 1.45], [0.35, 1.45]], 3, 8);
   b.stamp([0, 0.28, 0.35], 0, () => soldier(kit, b, { side: 'de', pose: 'kneel', weapon: 'mg', fire: true }));
   b.stamp([0.75, 0, 0.1], -0.1, () => soldier(kit, b, { side: 'de', pose: 'kneel', weapon: 'none' }));

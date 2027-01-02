@@ -75,6 +75,8 @@ export class Navigation {
   // Ground that can hide the train from a low camera
   readonly relief: boolean;
   private angle?: (x: number, y: number, z: number, u: number, v: number, range: number) => number;
+  // A named scenery subject returns its current heading and world position.
+  travel?: (tag: string, origin: T.Vector3) => number | undefined;
   private follow?: (s: number, lead: boolean, portrait: boolean) => FollowShot | undefined;
   private followAxis?: T.Vector3;
   private trail?: number;
@@ -147,7 +149,7 @@ export class Navigation {
       if (this.view === 'cab') {
         this.drag = { x: e.clientX, y: e.clientY };
         canvas.setPointerCapture(e.pointerId);
-      } else if (this.view === 'follow' && (e.button === 2 || e.shiftKey || e.ctrlKey || e.metaKey))
+      } else if ((this.view === 'follow' || this.shot?.follow) && (e.button === 2 || e.shiftKey || e.ctrlKey || e.metaKey))
         this.mode('free');
       if (e.pointerType === 'touch') {
         if (
@@ -203,6 +205,7 @@ export class Navigation {
       !this.touched &&
       (this.view === 'layout' ||
         this.view === 'follow' ||
+        this.shot?.follow ||
         this.shot?.portrait ||
         this.shot?.offset) &&
       this.positioned
@@ -433,7 +436,7 @@ export class Navigation {
       if (!shot) v.applyAxisAngle(up, this.previous);
       cam.position.copy(c.target).add(v);
     } else if (this.shot) {
-      const { target, from, offset, portrait: aside, fov } = this.shot;
+      const { target, from, offset, portrait: aside, fov, follow } = this.shot;
       c.target.set(...target);
       if (offset)
         cam.position.set(
@@ -443,6 +446,17 @@ export class Navigation {
         );
       else cam.position.set(...from!);
       if (aside && portrait) cam.position.add(v.set(...aside));
+      if (follow) {
+        const yaw = this.travel?.(follow, center);
+        // A copy may have lost its subject (a removed model or path).
+        if (yaw === undefined) {
+          this.mode('layout');
+          return;
+        }
+        this.previous = yaw;
+        cam.position.applyAxisAngle(up, yaw).add(center);
+        c.target.applyAxisAngle(up, yaw).add(center);
+      }
       // A view may look up at a tower. Turning the camera by hand can go as far as that.
       const polar = v.subVectors(cam.position, c.target).angleTo(up);
       if (polar > level) c.maxPolarAngle = Math.min(PI * 0.75, polar + 0.01);
@@ -586,6 +600,20 @@ export class Navigation {
       c.target.copy(center);
       this.previous = current;
     }
+    const shot = this.shot;
+    let tracking = false;
+    if (shot?.follow && !this.building) {
+      const current = this.travel?.(shot.follow, center);
+      if (current !== undefined) {
+        tracking = true;
+        // Carry the current orbit and zoom with the subject. Only turn the
+        // horizontal bearing, even when an aircraft pitches or banks.
+        v.subVectors(cam.position, c.target).applyAxisAngle(up, current - this.previous);
+        c.target.set(...shot.target).applyAxisAngle(up, current).add(center);
+        cam.position.copy(c.target).add(v);
+        this.previous = current;
+      }
+    }
     this.fly(dt);
     c.update();
     if (horiz || ahead) {
@@ -605,12 +633,15 @@ export class Navigation {
       cam.position.copy(c.target).add(v);
     }
     const board = this.bounds;
-    const tx = clamp(c.target.x, -board.x, board.x),
-      tz = clamp(c.target.z, -board.z, board.z);
-    const ty = clamp(c.target.y, -5, this.cameras.ceiling);
-    v.set(tx - c.target.x, ty - c.target.y, tz - c.target.z);
-    c.target.add(v);
-    cam.position.add(v);
+    // A plane can fly higher than the orbit camera's target or off the table.
+    if (!tracking) {
+      const tx = clamp(c.target.x, -board.x, board.x),
+        tz = clamp(c.target.z, -board.z, board.z),
+        ty = clamp(c.target.y, -5, this.cameras.ceiling);
+      v.set(tx - c.target.x, ty - c.target.y, tz - c.target.z);
+      c.target.add(v);
+      cam.position.add(v);
+    }
     let floor = this.cameras.floor;
     if (Math.abs(cam.position.x) < board.x && Math.abs(cam.position.z) < board.z) {
       floor = Math.max(-4.83, this.terrain(cam.position.x, cam.position.z) + 0.49);

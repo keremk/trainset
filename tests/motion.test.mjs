@@ -31,6 +31,17 @@ test('mistakes in a motion are explained', () => {
     [{ does: 'swing', when: 'always' }, /Use one of: train, no train/],
     [{ does: 'step' }, /needs a joint: hip, knee, arm, body, wheel/],
     [{ does: 'travel' }, /needs a path/],
+    [{ does: 'travel', tag: 'Bad tag', path: [[0, 0], [1, 0]] }, /travel tag/],
+    [{ does: 'step', joint: 'cycle', keys: [1, 0, -1], angle: 1 }, /keys/],
+    [{ does: 'step', joint: 'cycle', keys: [1, 0, -1, NaN], angle: 1 }, /keys/],
+    [{ does: 'step', joint: 'cycle', keys: [1, 0, -1, 1.5], angle: 1 }, /keys/],
+    [{ does: 'step', joint: 'cycle', keys: [1, 0, -1, 0] }, /angle/],
+    [{ does: 'step', joint: 'wheel', stride: 0 }, /stride/],
+    [{ does: 'step', joint: 'belt', stride: -2 }, /stride/],
+    [{ does: 'pulse' }, /needs an angle/],
+    [{ does: 'pulse', duration: 0, angle: -0.5 }, /duration/],
+    [{ does: 'blink', seconds: 1, duration: 1.1 }, /duration/],
+    [{ does: 'blink', duration: NaN }, /duration/],
     [{ does: 'travel', path: [[0, 0]] }, /two points or more/],
     [{ does: 'travel', path: [[0, 0], [1, undefined]] }, /point that is not a number/],
     [{ does: 'travel', path: [[0, 0], [4, 0]], speed: 0 }, /speed is 0/],
@@ -155,4 +166,135 @@ test('the Animation setting: Auto gives way to reduced motion and to a slow pict
   assert.equal(share('off', false, 0), 0);
   assert.equal(animation(new URLSearchParams('motion=less')), 'less');
   assert.equal(animation(new URLSearchParams('motion=wild')), 'auto');
+});
+
+test('a vehicle backs down the same bend with the same attitude, wheel angle and tread position', () => {
+  const way = motion({ does: 'travel', path: [[0, 0, 0], [1, 0.6, 6], [3, 1, 10]],
+    tilt: true, speed: 2, ease: true, reverse: true, wait: 2, ends: 'back' });
+  const wheel = motion({ does: 'step', joint: 'wheel', axis: 'x', at: [1, 0.4, 0] }, 0);
+  const belt = motion({ does: 'step', joint: 'belt', stride: 0.27 }, 0);
+  const b = body([way, wheel, belt, motion({ does: 'step', joint: 'belt', stride: 0.27, side: -1 }, 0)]);
+  const { length, wait, speed } = way.travel;
+  const snapshot = (metres) => {
+    b.phase[0] = metres;
+    advance(b, { dt: 0, trains: [] });
+    return [...b.out];
+  };
+  const still = snapshot(length);
+  assert.deepEqual(still, snapshot(length + wait * speed * 0.5));
+  assert.deepEqual(still, snapshot(length + wait * speed));
+  const out = snapshot(length * 0.45), back = snapshot(length * 1.55 + wait * speed);
+  out.forEach((v, i) => near(v, back[i]));
+  assert.ok(out[6] > 0, 'The nose stays uphill on the way back');
+  near(out[2 * rows + 15], -1);
+  near(out[2 * rows + 12] + out[3 * rows + 12], 1);
+  const travel = b.rolled[0];
+  const later = snapshot(length * 1.56 + wait * speed);
+  assert.ok(b.rolled[0] < travel);
+  near(later[2 * rows + 12], (b.rolled[0] / belt.stride) % 1);
+  advance(b, { dt: 0, rest: true, trains: [] });
+  near(b.out[2 * rows + 12], 0);
+});
+
+test('a timed blink and a pulse share an onset on every copy and settle between strokes', () => {
+  const list = [
+    motion({ does: 'pulse', seconds: 4, duration: 0.5, by: [0, 0, -0.3] }),
+    motion({ does: 'blink', seconds: 4, duration: 0.1 }),
+  ];
+  const b = body(list, 0.75);
+  const tick = (dt, rest = false) => advance(b, { dt, rest, trains: [] });
+  tick(0.9);
+  near(b.out[11], 0);
+  near(b.out[rows], 0);
+  tick(0.18);
+  near(b.out[11], -0.3);
+  near(b.out[rows], 1);
+  tick(0, true);
+  near(b.out[11], 0);
+  near(b.out[rows], 0);
+  tick(0.15);
+  assert.ok(b.out[11] < 0 && b.out[11] > -0.3);
+  near(b.out[rows], 0);
+  tick(0.28);
+  near(b.out[11], 0);
+  near(b.out[rows], 0);
+  const again = body(list, 0.75);
+  step(again, 1.08, [], 0.01);
+  near(again.out[11], -0.3);
+  near(again.out[rows], 1);
+});
+
+test('the clearance check includes ancestors, short strokes, turns and the far endpoint', () => {
+  const list = [
+    motion({ does: 'turn' }),
+    motion({ does: 'travel', path: [[0, 0], [0, 10.1]], wait: 80 }),
+    motion({ does: 'pulse', seconds: 120, duration: 0.1, by: [0, 2, 0] }, 1),
+    motion({ does: 'blink', seconds: 120, duration: 0.05 }, 2),
+  ];
+  let reach = 0, stroke = 0, across = 0;
+  poses(list, (out) => {
+    const k = 3 * rows;
+    reach = Math.max(reach, out[k + 11]);
+    stroke = Math.max(stroke, out[k + 7]);
+    across = Math.max(across, Math.abs(out[k + 2]));
+    assert.equal(out[0], 0, 'An unrelated motion was not sampled');
+  }, [3]);
+  near(reach, 10.1);
+  near(stroke, 2);
+  near(across, 1);
+});
+
+test('front wheels steer about their own hubs, roll and straighten as the road changes', () => {
+  const wheelbase = 3.2, hub = [0.8, 0.4, 1.6];
+  const make = (way, angle = 0.5) => {
+    const parts = [
+      motion({ does: 'travel', speed: 4, look: 1.8, ...way }),
+      motion({ does: 'step', joint: 'steer', at: hub, wheelbase, angle }, 0),
+      motion({ does: 'step', joint: 'wheel', at: hub, axis: 'x' }, 1),
+    ];
+    stride(parts);
+    return body(parts);
+  };
+  const check = (b, expected, t, rest = false) => {
+    advance(b, { dt: t, trains: [], rest });
+    const yaw = (i) => Math.atan2(b.out[i * rows + 2], b.out[i * rows + 10]);
+    near(Math.sin(yaw(1) - yaw(0)), Math.sin(expected), 0.004);
+    for (const i of [1, 2]) at(b, i, hub).forEach((v, k) => near(v, at(b, 0, hub)[k], 0.00001));
+    if (!rest) assert.notEqual(b.out[2 * rows + 6], 0, 'A steered tyre still rolls');
+  };
+  const path = Array.from({ length: 360 }, (_, i) => {
+    const a = i * Math.PI / 180;
+    return [12 * Math.cos(a), 12 * Math.sin(a)];
+  });
+  const turn = Math.atan(wheelbase / 12);
+  const b = make({ path, closed: true });
+  check(b, -turn, 0.12);
+  check(b, -turn, 12);
+  check(b, 0, 0, true);
+  check(make({ path: path.reverse(), closed: true }), turn, 1.3);
+  check(make({ path, closed: true }, 0.12), 0.12, 1.3);
+  check(make({ path: [[0, 0], [0, 20]] }), 0, 2);
+  const loose = { does: 'step', joint: 'steer' };
+  assert.throws(() => motion(loose), /wheelbase/);
+  assert.throws(() => motion({ ...loose, wheelbase: -2 }), /wheelbase/);
+  assert.throws(() => stride([motion({ ...loose, wheelbase })]), /travel/);
+});
+
+test('a keyed step passes through the indicated poses, mirrors the other side and rests when stopped', () => {
+  const part = { does: 'step', joint: 'cycle', keys: [0, 1, 0, -1], stride: 2, by: [0, 0.1, 0] };
+  const b = body([motion(part), motion({ ...part, side: -1 })]);
+  const height = (walked, pace = 1, i = 0) => {
+    advance(b, { dt: 0, walked, pace, trains: [] });
+    return at(b, i, [0, 0, 0])[1];
+  };
+  near(height(0.5), 0.1);
+  near(height(0.5, 1, 1), -0.1);
+  near(height(2.5), 0.1);
+  near(height(0.5, 0), 0);
+  near(height(0.5, 0.5), 0.05);
+  near(height(0.001), -height(1.999));
+  assert.ok(height(0.01) > 0, 'Moving through the loop join');
+  let peak = -Infinity;
+  poses(b.motions, (out) => { peak = Math.max(peak, out[7]); });
+  near(peak, 0.1);
 });

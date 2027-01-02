@@ -3,6 +3,7 @@
 // always worked out here. Nothing in this file touches the page or the renderer.
 import type { Result, Design, Finding, Spot } from '../track/design.ts';
 import { separateLoops, stallsOf, unit } from '../track/network.ts';
+import { travelTag } from '../motion/motions.ts';
 import { turntable } from '../track/parts.ts';
 import { trackOf } from '../track/running.ts';
 import { drafted, makers } from '../catalog/sets.ts';
@@ -37,6 +38,7 @@ export interface LightWish {
   evening?: SkyWish;
 }
 export interface ViewWish {
+  follow?: string;
   id: string;
   name: string;
   look: Vec;
@@ -367,8 +369,7 @@ function shotsOf(draft: Draft, track: ReturnType<typeof trackOf>) {
     shots.push({
       id: wish.id,
       name: String(wish.name ?? wish.id),
-      target: lift(look),
-      from: lift(from),
+      ...(travelTag(wish.follow) ? { follow: wish.follow, target: look, from } : { target: lift(look), from: lift(from) }),
       fov: [angle, Math.min(75, angle * 1.35)],
       blur: clamp(wish.blur, 0, 1, 0.4),
     });

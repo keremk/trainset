@@ -110,6 +110,11 @@ pnpm build
 
 Add a layout name, `tables`, `clips` or `upright` to limit the work, for example `pnpm start-media bernina tables`.
 
+When a recording skips or repeats frames, use `pnpm start-media falkenried-1945 clips upright --frames`.
+This advances the railway by 1/30 second per picture and gives Chrome time to finish each frame. Check
+the reported opening position against `at` and `up` in [films.ts](../src/start/films.ts) so the train
+continues from the right spot when someone opens the layout. The extra capture time only affects production of the clips.
+
 Visitors who ask for less motion or less data keep the still. So does the offline file, which holds one view of each table to stay small.
 
 ## Adding a layout

@@ -5,10 +5,15 @@ import { loft } from './sculpt.ts';
 import { headPose, headSections } from './head.ts';
 
 // UV coordinates follow the circumference of the head. All the tiny
-// brushwork goes into three shared, mipmapped transfers, including the eyes.
+// brushwork goes into shared, mipmapped transfers, including the eyes.
 const transfers = new Map<string, T.MeshStandardMaterial>();
-function features(moustache: boolean, woman: boolean) {
-  const key = woman ? 'rouge' : moustache ? 'moustache' : 'shaven';
+export function portraitName(material: T.Material) {
+  for (const [name, portrait] of transfers) if (material === portrait) return name;
+}
+
+export function features(moustache: boolean, woman: boolean, focused = false) {
+  const key = woman ? 'rouge' : moustache ? 'moustache' : focused ? 'focused' : 'portrait';
+  focused = key === 'focused';
   const cached = transfers.get(key);
   if (cached) return cached;
   const map = texture(768, 336, (c) => {
@@ -50,8 +55,9 @@ function features(moustache: boolean, woman: boolean) {
     wash(0, 69, 27, 11, '#9e59455f');
     wash(0, 37, 22, 7, '#925d4748');
     wash(0, 48, 32, 8, '#b7554068');
-    line(woman ? '#a32622' : '#b86255', 5, -20, 48, 0, 43, 20, 48);
-    line('#51221be5', 1.55, -21, 49, 0, 46, 21, 49);
+    const corner = focused ? 44 : 48;
+    line(woman ? '#a32622' : '#b86255', 5, -20, corner, 0, 43, 20, corner);
+    line('#51221be5', 1.55, -21, corner + 1, 0, 46, 21, corner + 1);
     line('#fff0dd', 1.5, -8, 44, 0, 43, 8, 44);
     for (const side of [-1, 1]) {
       c.save();
@@ -90,14 +96,14 @@ function features(moustache: boolean, woman: boolean) {
           '#4729199c',
           woman ? 1 : 1.22,
           14 + i * 0.55,
-          121 + i * 0.69,
+          (focused ? 116 : 121) + i * 0.69,
           34,
-          129 + i * 0.44,
+          (focused ? 126 : 129) + i * 0.44,
           55 - i * 0.56,
           120 + i * 0.28,
         );
       }
-      line('#562d2067', 1.7, 15, 120, 34, 126, 56, 120);
+      line('#562d2067', 1.7, 15, focused ? 115 : 120, 34, 126, 56, 120);
       if (moustache) {
         for (let i = 0; i < 8; i++)
           line(i % 3 ? '#462a1a' : '#70442d', 3.3, 1, 62 - i, 14, 62 - i, 29 + i, 48 - i * 0.26);
@@ -108,6 +114,31 @@ function features(moustache: boolean, woman: boolean) {
   const result = new T.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.79 });
   transfers.set(key, result);
   return result;
+}
+
+// Keep the same chin, brows, nose and painted features on a smaller mesh for crowds.
+// The neck and hat belong to the costume, so a head can turn without turning the collar.
+const rows = [9, 12, 14, 17, 20, 22, 24, 27, 29, 31, 33, 35, 36];
+const portrait = rows.map((i) => headSections[i]);
+export function face(
+  b: Batch,
+  at: V,
+  { skin = 0xd79d76, hair = 0x4c382a, jaw = 0.06, nose = 1, moustache = false, woman = false, focused = false } = {},
+) {
+  const { shape } = headPose({ model: 'passenger', headYaw: 0, jaw, nose, skirt: woman });
+  b.stamp(at, 0, [1, 1, 1], () => {
+    loft(b, skin, portrait, 16, features(moustache, woman, focused), (p, a, i) => shape(p, a, rows[i]));
+    for (const s of [-1, 1])
+      b.stone(skin, [s * 0.082, 0.093, 0], [0.015, 0.031, 0.018], matte, [0.26, 0, -s * 0.1]);
+    loft(
+      b, hair,
+      [[0.048, 0.061, 0.064, 0, -0.02], [0.09, 0.089, 0.101, 0, -0.007],
+       [0.15, 0.091, 0.104], [0.184, 0.077, 0.09], [0.204, 0, 0]],
+      12, matte, (p, a, i) => {
+        if (i < 3) p.y += (0.157 - p.y) * smooth(-0.54, 0.4, Math.cos(a)) + 0.005 * Math.cos(a * 5);
+      },
+    );
+  });
 }
 
 const colourGold = 0xe5b25c;

@@ -646,6 +646,8 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
               name,
               look: place3,
               from: place3,
+              follow: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/).optional()
+                .describe('Follow the matching travel or walk tag. Both look and from become offsets in metres, with +z forward and +y up.'),
               angle: z.number().optional().describe('Field of view, 18 to 70 degrees'),
               blur: z.number().min(0).max(1).optional().describe('How strongly the lens blurs what is nearer or farther than look, 0.4 by default'),
             }),
@@ -837,7 +839,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
     {
       title: 'Build and check the scenery',
       description:
-        "Build the scenery in the owner's open Layout Yard page and report errors with file and line, placement problems, track clearance and how heavy it is to draw. The page must be open.",
+        "Build the scenery in the owner's open Layout Yard page and report errors with file and line, placement problems, track clearance, abrupt turns, camera subjects and how heavy it is to draw. The page must be open.",
       inputSchema: z.strictObject({ project }),
       annotations: read,
     },
@@ -857,7 +859,7 @@ export function register(server: McpServer, { env, rooms, site, address, agent }
     {
       title: 'Look at the layout',
       description:
-        "Get a picture of the layout from the owner's open Layout Yard page. Choose a view: table (whole layout), above, follow (behind the train), or the id of a view, place or turntable. Or place your own camera with from and look, in scene metres. Or name a model to see it alone, from the front and the back, or from your own camera with from and look in the model's metres. Add moments to get several pictures a few seconds apart on one sheet, and see whether what should move does.",
+        "Get a picture of the layout from the owner's open Layout Yard page. Choose a view: table (whole layout), above, follow (behind the train), or the id of a view (including one following a travel tag), place or turntable. Or place your own camera with from and look, in scene metres. Or name a model to see it alone, from the front and the back, or from your own camera with from and look in the model's metres. Add moments to get several pictures a few seconds apart on one sheet, and see whether what should move does.",
       inputSchema: z.strictObject({
         project,
         view: z.string().max(40).optional(),

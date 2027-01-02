@@ -19,7 +19,7 @@ export const films: Record<string, Film> = {
   bernina: { s: 70, speed: 12, opens: 2, at: 81.5, up: 82.7 },
   kyoto: { s: 55, speed: 20, opens: 2, at: 73.6, up: 76.1 },
   montana: { s: 466, speed: 20, opens: 2, at: 484.3, up: 487.1 },
-  'falkenried-1945': { s: 180, speed: 20, opens: 2, at: 198.6, up: 201.2 },
+  'falkenried-1945': { s: 67, speed: 20, opens: 1, at: 82.6, up: 82.6 },
 };
 // Where the train of a clip is after this many seconds, and how fast it goes
 export function filmed(id: string, seconds: number, usual: number, upright = false) {

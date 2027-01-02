@@ -115,6 +115,8 @@ export interface Light {
   dusk: Sky;
 }
 export interface Shot {
+  // When following a travel tag, target and eye are relative to the moving subject.
+  follow?: string;
   id: string;
   name: string;
   target: Vec;

@@ -128,7 +128,30 @@ export default function (kit) {
 ```
 
 ```js
+// shared/gull.js
+export function gull(kit, b, start) {
+  const { matte } = kit.finish, white = 0xf2eee6;
+  b.ball(white, [0, 0, 0], [0.087, 0.097, 0.274], matte);
+  b.ball(white, [0, 0.064, 0.229], [0.073, 0.078, 0.094], matte);
+  b.cyl(0xdb9239, [0, 0.052, 0.347], 0.026, 0.117, 'z', matte, 8, 0.007);
+  for (const s of [-1, 1]) {
+    b.stone(0x191c20, [0.059 * s, 0.078, 0.274], [0.012, 0.012, 0.012], matte);
+    b.ball(white, [s * 0.049, 0.018, -0.293], [0.061, 0.018, 0.143], matte, [0.1, -s * 0.21, 0]);
+    // The wing arches at the elbow, then sweeps back to dark tips.
+    const rings = [[0.052, 0.025, 0, 0.128], [0.29, 0.125, -0.028, 0.143], [0.46, 0.113, 0.035, 0.102],
+      [0.58, 0.08, 0.01, 0.084], [0.63, 0.071, -0.014, 0.073], [0.78, 0.025, -0.135, 0]];
+    const wing = kit.loft(rings.map(([x, y, z, r]) => [
+      [s*x, y, z+r], [s*x, y+r*0.21, z+r*0.24], [s*x, y-r*0.11, z-r], [s*x, y-r*0.075, z+r*0.24],
+    ]), (i) => i >= 4 ? 0x323640 : 0xb4bfcb);
+    b.move({ does: 'swing', at: [s*0.052, 0.025, 0], axis: 'z', angle: 0.37*s, seconds: 1.17, start },
+      () => b.add(wing, 0xffffff, [0, 0, 0], [1, 1, 1], matte));
+  }
+}
+```
+
+```js
 // landscape.js
+import { gull } from './shared/gull.js';
 export default function (kit) {
   const { x: W, z: D } = kit.table,
     { noise, smooth, mix, blend } = kit;
@@ -212,15 +235,15 @@ export default function (kit) {
   for (const p of posts) kit.lamp([p.x, kit.y(p.x, p.z) + 3.8, p.z]);
 
   // Someone walks along the quay, and gulls circle over the fjord.
-  kit.put('passenger', { walk: { path: quay, right: 0.9 }, speed: 1.1, start: 0.3, color: 0x6b4a3a });
+  kit.put('passenger', { walk: { path: quay, right: 0.9, tag: 'traveler' }, speed: 1.1, start: 0.3, color: 0x6b4a3a });
   const sky = kit.batch('Gulls'),
-    circle = Array.from({ length: 24 }, (_, i) => [-W * 0.3 + 24 * Math.cos((i * kit.TAU) / 24), 17 + 2 * Math.sin((i * kit.TAU) / 12), 15 * Math.sin((i * kit.TAU) / 24)]);
-  for (const start of [0, 0.06, 0.45, 0.62])
-    sky.move({ does: 'travel', path: circle, closed: true, speed: 7, lean: 0.8, start }, () => {
-      sky.ball(0xf4f4f0, [0, 0, 0], [0.12, 0.1, 0.36], kit.finish.satin);
-      for (const s of [-1, 1])
-        sky.move({ does: 'swing', at: [s * 0.08, 0.04, 0], axis: 'z', angle: 0.45 * s, seconds: 0.9, start }, () => sky.box(0xdfe2e4, [s * 0.6, 0.05, 0], [1.05, 0.03, 0.24], kit.finish.satin));
+    circle = Array.from({ length: 192 }, (_, i) => {
+      const a = i * kit.TAU / 192;
+      return [-W * 0.3 + 24 * Math.cos(a), 17 + 2 * Math.sin(2 * a), 15 * Math.sin(a)];
     });
+  for (const start of [0, 0.06, 0.45, 0.62])
+    sky.move({ does: 'travel', tag: start === 0 ? 'gull' : undefined, path: circle, closed: true,
+      speed: 7, tilt: true, lean: 0.8, start }, () => gull(kit, sky, start));
 
   // Birch and spruce up the slope, with clearings. Rocks on the shore. Grass everywhere.
   const wood = (x, z, { y, slope }) => slope < 0.85 && y > 0.6 && z < 18 && smooth(0.42, 0.62, noise(x * 0.06 + 3, z * 0.06));

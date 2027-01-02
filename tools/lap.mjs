@@ -12,7 +12,7 @@ export function stats(ms) {
 }
 
 // Measure motion in world metres using the same clock, train and map as the UI.
-export function measureLap(page, speed = 60) {
+export function measureLap(page, speed = 60, metres = length) {
   return page.evaluate(
     async ({ length, speed }) => {
       const dot = document.getElementById('dot0');
@@ -51,6 +51,6 @@ export function measureLap(page, speed = 60) {
         speed: slider.value,
       };
     },
-    { length, speed },
+    { length: metres, speed },
   );
 }

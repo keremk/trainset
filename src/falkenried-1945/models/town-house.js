@@ -1,6 +1,6 @@
 import { house } from '../shared/ruin.js';
 export const info = {
-  kind: 'building', type: 'home', name: 'Town house with a hit corner', about: 'Three floors, a boarded shop and white sheets at the windows', color: 0xcdb98e,
+  kind: 'building', footprint: [14.658, 13.12], type: 'home', name: 'Town house with a hit corner', about: 'Three floors, a boarded shop and white sheets at the windows', color: 0xcdb98e,
   paints: [{ name: 'Roof', color: 0x7d3f2a }, { name: 'Shutters', color: 0x4b5a48 }],
 };
 export default function (kit) {

@@ -196,7 +196,9 @@ The [rig](../src/motion/rig.ts) writes three matrix rows and a wave for each par
 [Life](../src/motion/life.ts) holds it together. It has a clock of its own, apart from the trains, so that scenery can rest while trains run, and go on while they are paused. It moves walkers, keeps smoke at the chimneys when a house is moved, and puts everything back to its resting pose in Build, where people pick things up.
 
 - A part that notices trains starts at its `reach` and lets go soon after the last car has passed. Someone who runs beside the train keeps its pace and strolls home afterwards, or turns round when the next one comes.
-- Bounds for culling and the clearance check cover every pose, with and without a train, and the whole way of whatever travels.
+- A path is sampled by distance. Heading and bank use a window on either side of the current position. Banking paths look further along the bend at higher speeds. A vehicle can turn around or back up at a stop. Its wheels and the U coordinate of a repeating tread texture use the same signed distance. The rig uses the spare wave row for the texture offset.
+- A tagged walker or travel can carry a camera. [Navigation](../src/render/navigation.ts) reads the actual pose from Life each frame, applies the horizontal bearing to the local target, and carries the current orbit and zoom with it. The horizon stays level through a bank. A missing subject falls back to the table when the view is selected.
+- Bounds for culling and the clearance check sample the way there and back, the peak of a pulse and poses with and without a train. For each mesh the sampler evaluates the moving parts that its vertices use and their ancestors.
 - Shadows of the scenery are captured once. Parts that move a little cast the shadow of their resting pose. Parts that leave their place cast none and get a soft disc on the ground instead.
 - [The level](../src/motion/level.ts) comes from Controls. Auto follows the steps that [the resolution](../src/render/resolution.ts) gives up, and the system's wish for reduced motion.
 

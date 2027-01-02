@@ -35,7 +35,7 @@ export const headSections: Section[] = [
   [0.232, 0, 0],
 ];
 
-export function headPose({ model, prop, headYaw, jaw, skirt: woman, nose }: Figure) {
+export function headPose({ model, prop, headYaw, jaw, skirt: woman, nose }: Pick<Figure, 'model' | 'prop' | 'headYaw' | 'jaw' | 'skirt' | 'nose'>) {
   const master = model === 'master',
     porter = model === 'porter';
   const position = new Vector3(0, 1.497, porter ? 0.054 : 0.039);

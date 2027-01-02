@@ -32,7 +32,8 @@ b.move({ does: 'pose', at: [0, 1.2, 0.5], axis: 'x', angle: -0.9, when: 'train' 
 | `bob` | up and down, or along `by`: boats, buoys | `by: [0, 0.06, 0]`, `seconds` (3) |
 | `wave` | cloth: a flag, washing, a sail | `at` where it is held, `along` away from there, `axis` the way it blows out, `angle` (0.32), `wave` length in metres (1.3), `seconds` |
 | `pose` | goes to another pose while the condition holds, and back after | `when`, `angle` and/or `by: [x, y, z]`, `seconds` for the change |
-| `blink` | on and off | `seconds`, `start: 0.5` for the other lamp of a pair |
+| `pulse` | a quick stroke, slower return, then rest | `angle` or `by`, `duration` for both strokes together, `seconds` between starts |
+| `blink` | on and off | `seconds` per cycle, optional `duration` in seconds while on (otherwise half the cycle), `start: 0.5` for the other lamp of a pair |
 | `travel` | goes along a path. See below | `path`, `speed` … |
 | `step` | legs, arms and wheels of what travels | `joint`, `side` … |
 
@@ -43,6 +44,23 @@ b.move({ does: 'pose', at: [0, 1.2, 0.5], axis: 'x', angle: -0.9, when: 'train' 
 - Draw a part in its resting pose. That is also how it stands without animation, in Build and in the shadows.
 - Cloth bends only where it has corners: use a `kit.T.PlaneGeometry(2, 1.2, 12, 6)` and not a box.
 - Shadows are drawn once. A part that turns far from its place, such as a barrier, leaves none. Decide otherwise with `shadow: true` or `false`.
+
+A stamping press and its indicator share a cycle. Give both the same `seconds` and `start`. The indicator
+lights for the first 0.12 s. The press finishes returning after 0.7 s and rests for the rest of the 4 s cycle.
+Keep each `duration` positive and no longer than the cycle. Wrap the whole moving assembly, including its handle and fasteners.
+
+```js
+const timing = { seconds: 4, start: 0.3 };
+b.move({ does: 'pulse', by: [0, -0.22, 0], duration: 0.7, ...timing }, () => {
+  b.box(0x474947, [0, 1.4, 0], [0.55, 0.29, 0.55], kit.finish.casting);
+});
+b.move({ does: 'blink', duration: 0.12, ...timing }, () => {
+  b.ball(0xffffff, [0.56, 1.6, 0], [0.08, 0.08, 0.08], kit.finish.warm);
+});
+```
+
+On a wagon, use `b.move` for clockwork such as a crane that works while the train stands still. Copies of the same
+wagon share this timing. Use `kit.moving` for the wheelsets and coupling rods that depend on the train's own distance.
 
 ## Things that go somewhere
 
@@ -65,6 +83,7 @@ Anything else travels with `does: 'travel'` in a batch of `landscape.js`. Draw i
 - `speed` in metres per second: a walker 1.2, a cyclist 4, a trotting horse 3.5, a boat 1.5, a gull 7.
 - `ends`: `'round'` for circles, `'back'` to turn round and return, `'again'` to vanish at the end and start anew, such as behind a hill.
 - `wait` seconds at the ends, `ease: true` to brake gently, `start` 0 to 1 along the path, `right` metres beside it.
+- `reverse: true` with `ends: 'back'` backs up on the return trip. A tractor can brake, stop, and reverse down its lane.
 - `tilt: true` follows slopes, `lean: 1` leans into curves, `face: false` keeps its direction, as for a cable car.
 - `when: 'train'` with `ends: 'back'` waits at the start, goes out when a train comes, and returns by itself. `pace: 'train'` adds: beside
   a slower train it stays level with it, so that `speed` is only the most it can do.
@@ -74,7 +93,51 @@ Inside it, `step` keeps feet and wheels on the ground, whatever the speed:
 - `joint: 'hip'`, `'knee'` and `'arm'` with `at` the joint and `side: 1` or `-1`. Put the knee inside its hip. The length of a step follows
   from the height of the hips and `angle` (0.44). An animal's front legs are two more hips with `start: 0.25`.
 - `joint: 'body'` rocks the rest a little, with `by` and `angle`. `stride` in metres makes a gallop.
-- `joint: 'wheel'` with `at` the hub, at the height of its radius. It turns with the distance.
+- `joint: 'wheel'` turns at the hub (`at`). Its radius defaults to the hub height. Set `stride` to the circumference in metres
+  if the wheel is off the ground. Keep the tyres and spokes together and leave the mudguard on the body.
+- `joint: 'steer'` points a front wheel into the bend. Inside a `travel` motion, wrap each front wheel in a steering joint
+  at the same hub. Set `wheelbase` to the distance in metres between axles. The part pivots around Y, up to `angle`
+  radians either way. Leave the rear wheels straight. Give a lorry room for a rolling turn, or have it reverse at a stop.
+- `joint: 'belt'` scrolls a repeating `map` along its first texture coordinate (U). Lay U along a loop of track.
+  Set `stride` to the distance in metres per texture repeat, at least 0.1. Use `side: -1` to flip the scrolling direction.
+  Belts and wheels stop with the vehicle and run backwards when it backs up.
+
+For a vehicle drawn facing +Z with 40 cm tyres measured from hub to rim, one front wheel could be
+
+```js
+const hub = [0.85, 0.4, 1.65];
+b.move({ does: 'step', joint: 'steer', at: hub, wheelbase: 3.2, angle: 0.5 }, () => {
+  b.move({ does: 'step', joint: 'wheel', at: hub, axis: 'x' }, drawWheel);
+});
+```
+
+For a custom stride use `joint: 'cycle'`. Supply 4 to 32 evenly spaced `keys` between -1 and 1, each a fraction of
+`angle` or `by`. The app interpolates through them and back to the first, so leave out a duplicate end key. Distance drives
+the cycle and the part returns to its neutral pose while stopped. For example, a runner's hips dip twice in a 2 m stride.
+
+```js
+b.move({ does: 'step', joint: 'cycle', stride: 2, by: [0, -0.07, 0], keys: [0, 0.6, 1, 0.5, 0, 0.6, 1, 0.5] }, drawRunner);
+```
+
+Nest the ankle under the knee and the knee under the hip. Give all three the same stride. Use `side: -1` on
+the opposite leg to shift it by half a stride. Check from the side that the heel lands, stays put and rolls onto the toe.
+The same method works for pedals and a rider's feet.
+
+## Smooth flight and tracking views
+
+Draw a generous, continuous bend. A list of points joins them by straight lines. For a fast aircraft, sample a closed curve
+at short intervals, including the heights. Leave out a repeated end point. For example, take 384 points on a 300 m circuit.
+Use `tilt: true` to climb and dive. `lean` banks into a turn. The heading and bank look ahead and behind by a distance in metres,
+which increases with speed for banking paths. Override that distance with `look` only if needed. A long look can cut across a tight turn.
+Give companions a common lap time, using each one's own path length divided by that time for its speed.
+
+Give one `travel` or `walk` a unique `tag`, such as `'gull'`. Use a lowercase letter first, then lowercase letters, digits or hyphens
+(up to 32 characters). Choose `follow: 'gull'` in one of the owner's views. Both `from` and `look` are now offsets from the moving
+subject. The camera turns with its heading and keeps the horizon level. The `colours` guide shows a complete view.
+
+Run `check_scenery` for sharp changes of heading, slope or bank. Review `look` with `{ view: 'patrol', moments: 6, seconds: 0.25 }`
+on a bend and at the loop join. Check the wings, horizon and distance between companions. For a vehicle, also check both ends
+of its lane, the feet of riders and the direction of wheel travel.
 
 ## Air
 
@@ -133,7 +196,7 @@ export default function (kit) {
   kit.barriers(lane);
   kit.put(mill);
   // On the near side of the track, so that nobody walks through the barriers
-  kit.put('walker', { walk: { path: kit.path([[line.x + 1, line.z - 15], [-W * 0.27, line.z - 19]], 2), right: 0.6 }, speed: 1.2 });
+  kit.put('walker', { walk: { tag: 'miller', path: kit.path([[line.x + 1, line.z - 15], [-W * 0.27, line.z - 19]], 2), right: 0.6 }, speed: 1.2 });
 
   const b = kit.batch('On the move'),
     { matte, satin } = kit.finish;
@@ -163,9 +226,12 @@ export default function (kit) {
     b.add(new kit.T.PlaneGeometry(2, 1.2, 14, 4), 0xb5322a, [fx + 1.05, y + 5.3, fz], [1, 1, 1], kit.material({ side: kit.T.DoubleSide })),
   );
   // Gulls in a wide circle
-  const round = (r, h) => Array.from({ length: 24 }, (_, i) => [r * Math.cos((i * kit.TAU) / 24), h + 2 * Math.sin((i * kit.TAU) / 12), r * 0.6 * Math.sin((i * kit.TAU) / 24)]);
+  const round = (r, h) => Array.from({ length: 192 }, (_, i) => {
+    const a = i * kit.TAU / 192;
+    return [r * Math.cos(a), h + 2 * Math.sin(2 * a), r * 0.6 * Math.sin(a)];
+  });
   for (const start of [0, 0.07, 0.5])
-    b.move({ does: 'travel', path: round(26 + start * 9, 19), closed: true, speed: 7, lean: 0.8, start }, () => {
+    b.move({ does: 'travel', tag: start === 0 ? 'gull' : undefined, path: round(26, 19), closed: true, speed: 7, tilt: true, lean: 0.8, start }, () => {
       b.ball(0xf4f4f0, [0, 0, 0], [0.12, 0.1, 0.36], satin);
       for (const s of [-1, 1])
         b.move({ does: 'swing', at: [s * 0.08, 0.04, 0], axis: 'z', angle: 0.45 * s, seconds: 0.9 }, () => b.box(0xdfe2e4, [s * 0.6, 0.05, 0], [1.05, 0.03, 0.24], satin));

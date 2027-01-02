@@ -154,6 +154,10 @@ export function connect(kept: Kept, project: OpenProject, errors: Set<string>, p
     }
     const { problems, notes, milliseconds, drawn: size } = outcome.pack.report;
     const wrong = [...problems, ...errors];
+    for (const { id, follow } of project.look.cameras.shots) {
+      if (follow && page.nav.travel?.(follow, new T.Vector3()) === undefined)
+        wrong.push(`The camera "${id}" has no moving subject "${follow}". Give a travel or walk this tag in landscape.js, or change the view's follow setting.`);
+    }
     return {
       ok: !wrong.length,
       notes: [

@@ -30,7 +30,8 @@ to fill in.
    `check_scenery` after each few files. Choose [sounds](references/sounds.md) for the trains and landscape.
    If the owner requests new recordings, Codex with the Sound plugin can generate and attach them. When that tool is
    unavailable, as it may be in Claude, explain the limit and finish with the built-in sounds. No other service is required.
-7. **Improve.** Read [look](references/look.md). Take pictures with `look`, name what is wrong, fix it, and repeat. The first version is never good enough.
+7. **Improve.** Read [look](references/look.md). Take pictures with `look`, name what is wrong, fix it, and repeat. Compare the train, a figure, a vehicle and a building at eye height with the built-in models. Check hands, faces, wheels, windows and roof edges.
+   Use named tracking views and several `moments` on turns and stops. Review warnings, build time, memory and drawing cost from `check_scenery` before and after the detail pass.
 8. **Hand over.** Tell the owner what you built, name two or three views to try, and mention that they can move and repaint things in
    Build, turn on sound in Play, see the parts list in Plan, and export the layout as a zip file from the menu under its name.
 

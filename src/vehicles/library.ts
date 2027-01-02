@@ -89,6 +89,10 @@ function shade(root: T.Group, length: number) {
 export class ModelLibrary {
   private kits = new Map<VehicleId, Kit>();
   readonly village: Settlement;
+  // Time-based motions on a running vehicle (crew, fans, etc.) are shared
+  // by its copies. The display model stays at rest and the axles, rods
+  // and bogies still have their own transforms for each train.
+  enlivenVehicle?: (runner: T.Group) => void;
   get sites() {
     return this.village.sites;
   }
@@ -109,6 +113,7 @@ export class ModelLibrary {
       else if (isEngine(id)) rigs = [rig(runner, id)];
       else wagon(runner, id);
       const sample = runner.clone();
+      if (guest) this.enlivenVehicle?.(runner);
       shade(runner, car.length);
       kit = { sample, runner, rigs };
       this.kits.set(id, kit);

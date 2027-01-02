@@ -1,5 +1,5 @@
 import { house, flames } from '../shared/ruin.js';
-export const info = { kind: 'building', type: 'home', name: 'Burnt-out house', about: 'Only walls and charred beams are left, and it still burns', color: 0xb7a98c };
+export const info = { kind: 'building', footprint: [13.794, 14.128], type: 'home', name: 'Burnt-out house', about: 'Only walls and charred beams are left, and it still burns', color: 0xb7a98c };
 export default function (kit) {
   const b = kit.batch('Burnt house');
   house(kit, b, {

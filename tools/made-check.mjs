@@ -79,11 +79,13 @@ const cases = {
     assert.ok(report.drawn.calls < 900, 'Draw calls: ' + report.drawn.calls);
   }],
   // The starters that were designed with the tools, with the search for faults that visitors skip
-  ...Object.fromEntries(Object.values(starters).filter(({ scene }) => scene.kind === 'made').map((layout) => [layout.title, [{ plan: layout.track, places: layout.scene.places }, read('src/' + layout.id), ({ report, models, black }) => {
+  ...Object.fromEntries(Object.values(starters).filter(({ scene }) => scene.kind === 'made').map((layout) => [layout.title, [{ plan: layout.track, places: layout.scene.places }, read('src/' + layout.id), ({ report, models, black, tags }) => {
     assert.deepEqual(report.problems, []);
     assert.deepEqual(black, [], 'Triangles with a corner without a normal');
     for (const id of [layout, ...(layout.others ?? [])].flatMap((train) => train.service ?? []))
       if (id.startsWith(layout.id + '/')) assert.ok(models.includes(id.slice(layout.id.length + 1)), id);
+    for (const { id, follow } of layout.look.cameras.shots)
+      if (follow) assert.ok(tags.includes(follow), `${layout.title} camera ${id} lost its subject ${follow}`);
     assert.ok(report.drawn.calls < 750, 'Draw calls: ' + report.drawn.calls);
   }]])),
   'the roundhouse of the kit guide': [yard, depotOf(shed), ({ report, black }) => {
@@ -114,8 +116,17 @@ const cases = {
   'the example of the motion guide': [small, examples, ({ report, models, placed }) => {
     assert.deepEqual(report.problems, []);
     assert.deepEqual(models.sort(), ['mill', 'walker']);
+    assert.match(report.notes.join(), /Camera subjects .*gull/);
+    assert.match(report.notes.join(), /Camera subjects .*miller/);
+    assert.doesNotMatch(report.notes.join(), /Sharp /);
     assert.equal(placed, 2);
   }],
+  'a camera tag must be unique': [small, moving(`
+    for (const h of [15, 20]) b.move({ does: 'travel', tag: 'bird', path: [[0, h, 0], [8, h, 9]] },
+      () => b.box(0xdddddd, [0, 0, 0], [0.2, 0.1, 0.3]));`), ({ report }) => {
+    assert.match(report.problems.join(), /More than one path has tag "bird"/);
+  }],
+  'a pulse that never rests': [small, moving("b.move({ does: 'pulse', angle: 0.3, duration: 2, seconds: 1 }, () => {});"), /duration must be positive.*landscape\.js \| 4/s],
   'a motion that is not known': [small, moving("b.move({ does: 'spin' }, () => {});"), /"does" is spin\. Use one of: turn.*landscape\.js \| 4/s],
   'a pose without a condition': [small, moving("b.move({ does: 'pose', angle: 1 }, () => {});"), /needs when: "train".*landscape\.js \| 4/s],
   'a walk across the track': [small, moving("const n = kit.track.near(0, kit.table.z);\nkit.put('passenger', { walk: kit.path([[n.x, n.z + 6], [n.x, n.z - 6]], 2) });"), ({ report }) => {
@@ -177,7 +188,8 @@ try {
               return found ? [name + ': ' + found] : [];
             }),
           );
-          return { report, black, models: Object.keys(models), placed: placed.length };
+          const tags = [...scene.rigs.flat().map((m) => m.travel?.tag), ...placed.map((o) => o.walk?.tag)].filter(Boolean);
+          return { report, black, models: Object.keys(models), placed: placed.length, tags };
         },
         // Two minutes is long to wait for a loop that never ends.
         { ...order, files, limit: name === 'an endless loop' ? 10_000 : undefined },
@@ -241,7 +253,8 @@ try {
       }
       return sum;
     };
-    const engine = unpack(pack.models.engine.body, live, budget).root,
+    const scene = unpack(pack.scene, live, budget).root,
+      engine = unpack(pack.models.engine.body, live, budget).root,
       move = driven(engine),
       part = (does) => engine.children.find((o) => o.userData.moving?.does === does);
     const gaps = [];
@@ -258,7 +271,11 @@ try {
     }
     move(0.1);
     return {
-      colors: ['One', 'Few'].map((name) => [...find(pack.scene, name)[0].shape.color.array.slice(0, 3)].map((v) => Math.round(v * 100) / 100)),
+      // Read the same linear colors the shader sees, including normalized attributes.
+      colors: ['One', 'Few'].map((name) => {
+        const color = scene.getObjectByName(name).geometry.getAttribute('color');
+        return [color.getX(0), color.getY(0), color.getZ(0)].map((v) => Math.round(v * 100) / 100);
+      }),
       copies: find(pack.scene, 'Few').map((m) => m.copies?.count),
       stamps: ['Plain stamp', 'Large stamp'].map((name) => span(find(pack.scene, name)[0])),
       outside: ['Left loft', 'Right loft'].map((name) => volume(find(pack.scene, name)[0]) > 0),
@@ -318,11 +335,13 @@ export default function (kit) {
         return 'refused';
       }
     };
-    const paints = pack.scene.geometries.map(({ attributes: { color } }) => {
-      const at = (channel) => !!color && color.array.some((v, i) => i % 3 === channel && v === 1);
-      return at(0) && !at(1) && at(2);
-    });
-    if (!paints.includes(true)) throw Error('A loft lost the colors of its corners.');
+    const cone = unpack(pack.scene, live, new Budget()).root.getObjectByName('Cone');
+    const color = cone.geometry.getAttribute('color');
+    const at = (channel) => {
+      for (let i = 0; i < color.count; i++) if (color.getComponent(i, channel) === 1) return true;
+      return false;
+    };
+    if (!at(0) || at(1) || !at(2)) throw Error('A loft lost the colors of its corners.');
     return {
       untouched: attempt(),
       'a position that is no number': attempt((w) => (w.geometries[0].attributes.position.array[1] = NaN)),
@@ -356,6 +375,11 @@ export default function (kit) {
       'a motion by another name': attempt((_, m) => (m[0].does = 'constructor')),
       'a hinge that is no number': attempt((_, m) => (m[0].at = [0, NaN, 0])),
       'a part inside itself': attempt((_, m) => (m[0].inside = 0)),
+      'a camera tag with spaces': attempt((_, m) => (m.find((o) => o.travel).travel.tag = 'not a tag')),
+      'a heading without a distance': attempt((_, m) => (m.find((o) => o.travel).travel.look = NaN)),
+      'an invalid pose in a step cycle': attempt((_, m) => Object.assign(m[0], { does: 'step', joint: 'cycle', keys: [0, 1, NaN, -1] })),
+      'a steering joint outside a vehicle path': attempt((_, m) => Object.assign(m[0], { does: 'step', joint: 'steer', stride: 3 })),
+      'a pulse longer than its period': attempt((_, m) => Object.assign(m[0], { does: 'pulse', duration: 2, seconds: 1 })),
       'a way without an end': attempt((_, m) => (m.find((o) => o.travel).travel.length = Infinity)),
       'smoke that is nowhere': attempt((w) => (w.drifts[0].points[1] = NaN)),
       'a part on a truck that is not there': attempt((w) => JSON.stringify(w, (k, v) => (v && typeof v === 'object' && 'geometry' in v ? ((v.truck = 2), v) : v))),

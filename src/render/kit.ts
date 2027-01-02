@@ -136,7 +136,7 @@ export class Batch {
       own.at = point(wish.at ?? [0, 0, 0]);
       if (wish.by || wish.does === 'bob') own.by = way(wish.by ?? [0, 0.06, 0]);
       if (wish.does === 'wave') own.along = way(wish.along ?? [1, 0, 0]);
-      const about = wish.axis ?? (wish.does === 'turn' || wish.does === 'sway' || wish.does === 'wave' ? 'z' : 'x');
+      const about = wish.axis ?? (wish.joint === 'steer' ? 'y' : wish.does === 'turn' || wish.does === 'sway' || wish.does === 'wave' ? 'z' : 'x');
       own.axis = way(typeof about === 'string' ? { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[about] : about);
       if (wish.spot?.length === 2) {
         const [x, , z] = point([wish.spot[0], 0, wish.spot[1]])!;

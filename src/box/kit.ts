@@ -5,6 +5,8 @@ import { Batch, PI, TAU, clamp, lettering, random, smooth, texture, type V } fro
 import { seasonKinds, tagged, type SeasonKind } from '../render/season-kinds.ts';
 import { granules, masonry, pebbles, timber } from '../world/materials.ts';
 import { person } from '../world/figures.ts';
+import { face } from '../world/faces.ts';
+import { loft as sections } from '../world/sculpt.ts';
 import type { Figure } from '../railway/figures.ts';
 import { builtIn, catalog, isScenery, type ModelId } from '../railway/catalog.ts';
 import { slots } from '../catalog/info.ts';
@@ -12,6 +14,7 @@ import { partsFor } from '../railway/finish.ts';
 import { original } from '../railway/layout.ts';
 import { dimensions } from '../world/plots.ts';
 import { collector } from '../vehicles/swiss-gear.ts';
+import { turned, rivets, roof, roofEnd, windowPanel } from '../vehicles/parts.ts';
 import { finishes } from './finishes.ts';
 import { hull } from '../vehicles/swiss.ts';
 import { dress, night, time, type Dress } from './dress.ts';
@@ -41,6 +44,7 @@ import type { Place, Table, TrackView } from './track.ts';
 import { linings } from '../track/pit.ts';
 import { falling, flakes, pieces, smoke, type Drift } from '../motion/drift.ts';
 import type * as Air from '../motion/drift.ts';
+import { checkPaths } from './paths.ts';
 import { along, nowhere, stride, travel, type Motion, type MotionWish, type TravelWish } from '../motion/motions.ts';
 import { finite, moves, type Moving, type Deck, type Lamp, type ModelInfo, type PlacedModel, type TrackStyle, type Truck, type Trunk } from './wire.ts';
 
@@ -172,6 +176,13 @@ export class Kit {
   readonly time = time;
   readonly night = night;
   readonly loft = loft;
+  readonly face = face;
+  readonly sections = sections;
+  readonly turned = turned;
+  readonly rivets = rivets;
+  readonly coachRoof = roof;
+  readonly roofEnd = roofEnd;
+  readonly windowPanel = windowPanel;
   readonly hull = hull;
   readonly wall = wall;
   readonly window = pane;
@@ -464,7 +475,7 @@ export class LandscapeKit extends Kit {
   }
   private lift?: { roads: number; at: (x: number, z: number) => number };
   // Where somebody's feet are: people stand on top of a road.
-  private foot = (x: number, z: number) => {
+  readonly foot = (x: number, z: number) => {
     if (this.under(x, z)) return this.y(x, z);
     if (this.lift?.roads !== this.paths.length) this.lift = { roads: this.paths.length, at: paving(this.roads) };
     return this.y(x, z) + this.lift!.at(x, z);
@@ -676,6 +687,7 @@ export class LandscapeKit extends Kit {
       b = this.sheet(motions, () => 0);
     draw(b);
     stride(motions);
+    if (motions.some((m) => m.travel?.tag)) this.notes.add('A camera cannot follow one of many copies in kit.repeat. Tag a single travel in landscape.js.');
     const parts = b.build(new T.Group(), name).children as T.Mesh[];
     const place = new T.Object3D();
     // A few copies are cheaper to draw in one go, wherever they stand.
@@ -909,6 +921,10 @@ export class LandscapeKit extends Kit {
     if (this.made) this.hidden();
     const problems: string[] = [];
     const at = (x: number, z: number) => 'x ' + round(x) + ', z ' + round(z);
+    checkPaths([
+      ...this.motions.flatMap((m) => (m.travel ? [m.travel] : [])),
+      ...this.placed.flatMap((o) => (o.walk ? [o.walk] : [])),
+    ], this.notes, problems);
     for (const o of this.taken) if (o.way) problems.push(...this.walked(o, o.way.path));
     for (const o of this.taken) {
       const { person } = o,

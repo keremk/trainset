@@ -39,6 +39,7 @@ async function good(name, args) {
 const guide = (name) => readFile('plugin/skills/layout-yard/references/' + name + '.md', 'utf8');
 const design = JSON.parse(/Station loop:\s+```json\n([\s\S]*?)```/.exec(await guide('track'))[1]);
 const depot = JSON.parse(/An engine depot[^\n]*\n+```json\n([\s\S]*?)```/.exec(await guide('track'))[1]);
+const patrol = JSON.parse(/\`\`\`json\n(\{ "id": "patrol".*\})/.exec(await guide('colours'))[1]);
 const shed = /```js\n(const stalls = kit\.roundhouse[\s\S]*?)```/.exec(await guide('kit'))[1];
 const files = [...(await guide('scenery')).matchAll(/```js\n\/\/ (\S+\.js)\n([\s\S]*?)```/g)].map(([, file, code]) => ({ file, code }));
 assert.ok(files.some((f) => f.file === 'landscape.js') && files.length >= 3);
@@ -154,7 +155,7 @@ try {
   // A name that the app doesn't know is not left out in silence.
   const odd = await good('update_project', { project, train: ['engine', 'tanker', 'made/railcar'], others: [{ track: 'main' }] });
   for (const said of [/no vehicle \\"tanker/, /models\/railcar\.js/, /main\\" is neither a separate loop/]) assert.match(odd.text, said);
-  const set = await good('update_project', { project, others: [], train: ['engine', 'coach', 'coach'], ambience: 'alpine', era: 'Around 1960', place: 'Norway' });
+  const set = await good('update_project', { project, others: [], train: ['engine', 'coach', 'coach'], ambience: 'alpine', era: 'Around 1960', place: 'Norway', views: [patrol, { id: 'walk', name: 'Quayside', follow: 'traveler', from: [-2.4, 1.75, 2.4], look: [0, 1, 0] }] });
   assert.doesNotMatch(set.text, /problems/);
   const write = (more) => ({ project, about: 'Adds a part of the fjord', ...more });
   assert.match((await tool('write_scenery', write(files[0]))).text, /start_scenery/);
@@ -181,7 +182,11 @@ try {
   const checked = JSON.parse((await good('check_scenery', { project })).text);
   assert.ok(checked.ok, JSON.stringify(checked));
   assert.ok(!checked.problems?.length, JSON.stringify(checked.problems));
-  for (const [name, wish] of Object.entries({ table: { view: 'table' }, evening: { view: 'station', evening: true }, parked: { view: 'layout', train: 'station' }, model: { model: 'boathouse' }, film: { view: 'station', moments: 4, seconds: 2 }, crossing: { from: [0, 14, 58], look: [0, 2, 26], train: 'here', moments: 6, seconds: 1.5 }, alone: { model: 'boathouse', moments: 4 } })) {
+  assert.match(checked.notes.join(), /Camera subjects .*gull/);
+  assert.match(checked.notes.join(), /Camera subjects .*traveler/);
+  for (const [name, wish] of Object.entries({
+    patrol: { view: patrol.id, moments: 6, seconds: 0.25 }, walk: { view: 'walk', moments: 4, seconds: 1 },
+    table: { view: 'table' }, evening: { view: 'station', evening: true }, parked: { view: 'layout', train: 'station' }, model: { model: 'boathouse' }, film: { view: 'station', moments: 4, seconds: 2 }, crossing: { from: [0, 14, 58], look: [0, 2, 26], train: 'here', moments: 6, seconds: 1.5 }, alone: { model: 'boathouse', moments: 4 } })) {
     const { image } = await good('look', { project, ...wish });
     const picture = Buffer.from(image.data, 'base64');
     assert.ok(picture.length > 15_000, name + ' is an empty picture');

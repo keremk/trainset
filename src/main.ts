@@ -92,6 +92,7 @@ function countryside(scene: T.Scene) {
     ways = new Walks(walks, plots);
   for (const { base, group } of library.sites) life.figure(group, walks.get(base.id));
   library.village.enliven = (group) => life.figure(group);
+  library.enlivenVehicle = (runner) => life.adopt(runner);
   const tints = new Map(flock.map(({ base, tint }) => [base.id, tint]));
   const scenery = library.sites.map(({ base }) => ({ ...base, color: tints.get(base.id) ?? base.color }));
   const update = foliage(scene, ground, woodland),
@@ -283,6 +284,7 @@ async function start(shell: Shell, kept?: Kept, recovery?: Recovery): Promise<Sc
     look.cameras,
     { bounds: region.bounds, height: region.height, angle: 'angle' in region ? region.angle : undefined },
   );
+  nav.travel = (tag, origin) => life.follow(tag, origin);
   const camera = nav.camera;
   let selected = 0;
   // Whether nothing moves, so the picture can be refined and then stay as it is. The scenery goes
@@ -806,8 +808,10 @@ async function start(shell: Shell, kept?: Kept, recovery?: Recovery): Promise<Sc
     pace = 1;
   const frame = (now: number) => {
     if (resting) return;
-    const dt = last === 0 ? 0 : Math.min(0.1, (now - last) / 1000);
-    last = now;
+    // The first draw uses performance.now(). The browser's first animation
+    // timestamp can refer to an earlier point in that same refresh.
+    const dt = last === 0 ? 0 : Math.max(0, Math.min(0.1, (now - last) / 1000));
+    last = Math.max(last, now);
     // A bridge gets to its track even while all the trains stand still.
     const swings = !play.active && everything.still && traffic.turn(dt),
       quiet = still() && !swings;

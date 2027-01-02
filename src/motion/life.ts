@@ -4,7 +4,7 @@ import { shadow } from '../render/kit.ts';
 import { drawnElsewhere, pieces } from '../render/copies.ts';
 import { most, trains, wind } from './air.ts';
 import { drift, vent, type Air, type Drift, type Vent } from './drift.ts';
-import { along, type Motion, type Step, type Travel } from './motions.ts';
+import { along, nowhere, rows, type Motion, type Step, type Travel } from './motions.ts';
 import { Rig, swept, type Block } from './rig.ts';
 
 export interface Car {
@@ -24,12 +24,13 @@ export interface Walker {
   block?: Block;
   home: { x: number; y: number; z: number; yaw: number; pitch?: number };
 }
-const step: Step = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, size: 1, walked: 0, pace: 0 };
+const step: Step = { ...nowhere };
 
 export class Life {
   readonly rig = new Rig();
   private airs: Air[] = [];
   private walkers: Walker[] = [];
+  private subjects = new Map<string, { block: Block; offset: number } | Walker>();
   private blobs?: T.InstancedMesh;
   private copies: { source: T.MeshStandardMaterial; copy: T.MeshStandardMaterial }[] = [];
   // 0: the scenery stands still. 1: all of it moves.
@@ -67,6 +68,9 @@ export class Life {
           for (const m of places) bounds.expandByPoint(new T.Vector3().setFromMatrixPosition(m));
           block.center = copies ? bounds.getCenter(new T.Vector3()) : new T.Vector3();
           block.radius = copies ? bounds.getSize(new T.Vector3()).length() / 2 + 5 : 1e6;
+          if (!copies) motions.forEach(({ travel }, index) => {
+            if (travel?.tag) this.subjects.set(travel.tag, { block, offset: index * rows });
+          });
         }
         blocks.set(key, block);
       }
@@ -122,6 +126,7 @@ export class Life {
         if (o instanceof T.Mesh) o.castShadow = false;
       });
     this.walkers.push(walker);
+    if (travel?.tag) this.subjects.set(travel.tag, walker);
     return walker;
   }
   dispose() {
@@ -141,11 +146,31 @@ export class Life {
     if (!walker) return;
     walker.home = home;
     if (walker.travel === travel) return;
+    if (walker.travel?.tag) this.subjects.delete(walker.travel.tag);
+    if (travel?.tag) this.subjects.set(travel.tag, walker);
     walker.travel = travel;
     walker.metres = (travel?.start ?? 0) * (travel?.length ?? 0);
     if (walker.block) walker.block.walker = travel ? { walked: 0, pace: 0 } : undefined;
     const piece = pieces.get(group);
     if (piece) piece.casts = !travel;
+  }
+  // Read the very pose used for drawing this frame, including pauses
+  // and reversals. Follow the forward axis, keeping the horizon level.
+  follow(tag: string, origin: T.Vector3) {
+    const subject = this.subjects.get(tag);
+    if (!subject) return;
+    if ('group' in subject) {
+      if (!subject.group.parent) return;
+      origin.copy(subject.group.position);
+      return subject.group.rotation.y;
+    }
+    const { block, offset: i } = subject,
+      { out } = block.bodies[0],
+      place = block.places[0],
+      w = place.elements;
+    origin.set(out[i + 3], out[i + 7], out[i + 11]).applyMatrix4(place);
+    const x = out[i + 2], y = out[i + 6], z = out[i + 10];
+    return Math.atan2(w[0] * x + w[4] * y + w[8] * z, w[2] * x + w[6] * y + w[10] * z);
   }
   private airy = '';
   // Smoke comes from the chimneys, wherever the buildings stand now.

@@ -22,6 +22,7 @@ export function depot(kit) {
     tracks: [4, 5, 6, 7, 8], roof: 'ridge', roofSkin: tar, roofColor: 0x4b4744, walls: 0x7d4a37, wallSkin: S.brick,
     base: 0x7d776c, trim: 0x8b8579, doorColor: 0x3c4a3e, frames: 0xb9b19c, floor: 0x5d574f, roofless: [BOMBED],
   });
+  rafters(kit, table, stalls);
   bombed(kit, table, stalls.find((s) => s.number === BOMBED), S, tar);
   yard(kit, table, S);
   const end = stalls[stalls.length - 1];
@@ -91,15 +92,34 @@ function yard(kit, table, S) {
       b.ball(0x171718, [x, 0.35, 0], [2.05, h, 1.75], matte);
       for (let i = 0; i < 120; i++) {
         const u = r() * 2 - 1, v = r() * 2 - 1, up = h * Math.sqrt(Math.max(0, 1 - u * u * 0.85 - v * v * 0.85));
-        b.ball(i % 3 ? 0x1a1a1b : 0x29292b, [x + u * 1.95, 0.38 + up, v * 1.65], [0.14 + r() * 0.13, 0.12, 0.17], matte, [r() * 6, r() * 6, 0]);
+        b.stone(i % 3 ? 0x1a1a1b : 0x29292b, [x + u * 1.95, 0.38 + up, v * 1.65], [0.14 + r() * 0.13, 0.12, 0.17], matte, [r() * 6, r() * 6, 0]);
       }
     }
     b.cyl(0x4a4f4c, [8.6, 0.35, 0], 0.75, 0.7, 'y', blackIron, 18, 0.6);
     b.cyl(0x4a4f4c, [8.6, 2.9, 0], 0.16, 4.6, 'y', blackIron, 12);
-    b.rod(0x4a4f4c, [8.6, 2.6, 0], [5.2, 6.1, 0.1], 0.11, blackIron, 8);
-    b.rod(0x2b2b2b, [8.6, 5.2, 0], [5.2, 6.1, 0.1], 0.03, blackIron, 5);
-    b.rod(0x2b2b2b, [5.2, 6.1, 0.1], [5.2, 3.9, 0.1], 0.025, blackIron, 5);
-    b.cyl(0x3a332c, [5.2, 3.5, 0.1], 0.45, 0.8, 'y', satin, 14, 0.36);
+    b.cyl(0x292d2e, [8.6, 1.48, 0], 0.25, 0.218, 'y', blackIron, 12);
+    b.move({ does: 'swing', axis: 'y', at: [8.6, 0, 0], angle: 0.53, seconds: 21, start: 0.11 }, () => {
+      for (const s of [-1, 1]) {
+        b.rod(0x52554c, [8.6, 2.28, 0.22 * s], [5.2, 6.1, 0.13 * s], 0.1, blackIron, 5);
+        b.rod(0x2b2b2b, [8.6, 5.2, 0], [5.2, 6.1, 0.13 * s], 0.03, blackIron, 5);
+        b.cyl(0x6a612f, [5.2, 6.1, 0.084 * s], 0.173, 0.043, 'z', blackIron, 10);
+        b.cyl(0x4a4f4c, [8.6, 1.83, 0.257 * s], 0.313, 0.075, 'z', blackIron, 12);
+      }
+      b.rod(0x383430, [8.6, 1.83, 0], [5.32, 6.19, 0], 0.02, blackIron, 5);
+      b.cyl(0x292926, [8.6, 1.83, 0], 0.214, 0.43, 'z', blackIron, 12);
+      b.move({ does: 'swing', axis: 'z', at: [5.064, 6.1, 0], seconds: 3.6, angle: 0.059 }, () => {
+        b.rod(0x262724, [5.064, 6.1, 0], [5.064, 4.12, 0], 0.023, blackIron, 5);
+        for (const s of [-1, 1])
+          b.rod(0x3c3932, [5.064, 4.24, 0], [5.064, 3.71, 0.47 * s], 0.042, blackIron, 5);
+        kit.turned(b, 0x56493a, [5.064, 3, 0], [[0, 0], [0, 0.395], [0.12, 0.405], [0.16, 0.433],
+          [0.194, 0.407], [0.712, 0.46], [0.75, 0.49], [0.831, 0.49], [0.831, 0.416], [0.696, 0.41], [0.694, 0]], 'y', blackIron, 12);
+        for (let i = 0; i < 15; i++) {
+          const a = i * 2.4, radius = Math.sqrt(i / 15) * 0.35;
+          b.stone(0x262526, [5.064 + Math.cos(a) * radius, 3.86 - radius * 0.24, Math.sin(a) * radius],
+            [0.108, 0.12, 0.138], blackIron, [0.24, a, 0.53]);
+        }
+      });
+    });
   });
   // Ash heap, wheel sets and drums
   on(136, 19.5, () => {
@@ -119,4 +139,85 @@ function yard(kit, table, S) {
   // Sandbags towards the road
   const y = kit.y(table.x + 13, table.z + 14.5);
   b.stamp([0, y, 0], 0, () => sandbags(kit, b, [[table.x + 9, table.z + 17.6], [table.x + 12, table.z + 16.6], [table.x + 14.6, table.z + 14.4]], 4, 7));
+}
+
+// The reservoir is boarded over, held by iron straps and carried on
+// corbels. A level indicator runs down the side facing the railway.
+export function waterTower(kit, b, S) {
+  const { blackIron: iron, satin, boards } = kit.finish;
+  const dark = 0x343838, trim = 0x9d8e73;
+  // Unwrap the bricks around the tower to keep their courses even.
+  const drum = new kit.T.CylinderGeometry(1.8, 2.1, 6, 32, 1, true);
+  const { uv } = drum.attributes;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i) * 9);
+  b.add(drum, 0xd3815f, [0, 3, 0], ONE, kit.finish.brick);
+  kit.turned(b, 0x8b8579, O, [[-0.42, 2.26], [0.17, 2.26], [0.2, 2.18], [0.86, 2.18],
+    [0.91, 2.2], [1.01, 2.08]], 'y', S.stone, 24);
+  for (const a of [0, PI / 2, PI, -PI / 2]) b.stamp(O, a, () => {
+    kit.window(b, [0, 3.4, 1.96], [0.7, 1.4], { panes: [2, 3], frame: trim });
+    b.box(trim, [0, 2.67, 1.98], [0.97, 0.1, 0.29], S.stone);
+    b.box(trim, [0, 4.12, 1.88], [0.93, 0.15, 0.32], S.stone);
+  });
+  kit.turned(b, trim, O, [[4.83, 1.854], [4.89, 1.946], [5.08, 1.946], [5.18, 1.865],
+    [5.72, 2.29], [5.83, 2.33]], 'y', S.stone, 24);
+  b.cyl(dark, [0, 5.94, 0], 2.77, 0.25, 'y', iron, 28);
+  b.cyl(0x342d25, [0, 7.6, 0], 2.686, 3.2, 'y', boards, 48);
+  for (let i = 0; i < 48; i++) b.stamp(O, i * PI / 24, () => {
+    b.box([0x665342, 0x5c4b35, 0x755b43, 0x69543a, 0x59402b][i % 5], [0, 7.61, 2.67], [0.346, 3.2, 0.085], S.wood);
+    if (i % 4) return;
+    b.rod(0x624b33, [0, 4.9, 1.85], [0, 5.82, 2.64], 0.147, boards, 5);
+    b.rod(dark, [0, 9.18, 2.96], [0, 10.64, 0.22], 0.043, iron, 4);
+  });
+  for (const h of [6.16, 6.56, 7.32, 8.29, 9.06]) {
+    b.cyl(dark, [0, h, 0], 2.747, 0.085, 'y', iron, 48);
+    for (const s of [-1, 1]) b.box(0x787462, [s * 2.74, h, 0], [0.073, 0.135, 0.265], satin);
+  }
+  kit.turned(b, 0x454947, O, [[9.13, 2.73], [9.13, 3.02], [9.23, 3.02], [10.64, 0.22],
+    [10.69, 0.27], [10.78, 0.21], [10.8, 0]], 'y', iron, 24);
+  b.cyl(dark, [0, 11.28, 0], 0.044, 1.04, 'y', iron, 7);
+  b.stone(0xab8843, [0, 10.98, 0], [0.129, 0.138, 0.129], satin);
+  b.box(0xcabf9d, [0, 7.63, -2.76], [0.294, 2.82, 0.048], satin);
+  for (let i = 0; i < 21; i++)
+    b.box(i % 5 ? dark : 0x8f392b, [0.031, 6.32 + i * 0.13, -2.79], [i % 5 ? 0.106 : 0.215, 0.038, 0.02], satin);
+  b.box(0xaf4230, [0.195, 8.21, -2.814], [0.39, 0.127, 0.031], satin);
+  b.rod(dark, [0.34, 8.21, -2.8], [0.34, 9.21, -2.8], 0.015, iron, 4);
+  b.stamp(O, -0.75, () => {
+    b.box(0x302b23, [0, 1.1, 2.04], [1.21, 2.2, 0.187], boards);
+    for (let i = -3; i <= 3; i++) b.box(0x575442, [i * 0.145, 1.02, 2.14], [0.137, 2.02, 0.024], boards);
+    for (const h of [0.44, 1.74]) b.box(dark, [0, h, 2.158], [1.1, 0.112, 0.042], iron);
+  });
+  // Suspended water spout.
+  b.rod(dark, [0, 6.2, -2], [0, 5, -4.6], 0.12, iron, 10);
+  b.rod(dark, [0, 5.05, -4.6], [0, 4.34, -4.6], 0.134, iron, 10);
+  for (const h of [4.4, 4.94]) b.cyl(0x645e4d, [0, h, -4.6], 0.173, 0.097, 'y', satin, 10);
+  b.rod(dark, [0, 5, -4.6], [0, 8, -2.6], 0.028, iron, 5);
+}
+
+// Tie beams, roof seams and the iron shoes that carry the smoke ducts.
+function rafters(kit, table, stalls) {
+  const b = kit.batch('Shed ironwork'), { blackIron: iron, matte } = kit.finish;
+  for (const { number, turn, front, back, roof } of stalls) b.stamp([table.x, table.y, table.z], turn, () => {
+    const rusty = 0x533e2c, edge = 0x3b4141;
+    const span = (x) => x * Math.tan(PI / 30);
+    const crest = front + (back - front) * 0.4;
+    b.box(edge, [front - 0.75, roof(front - 0.7) - 0.11, 0], [0.13, 0.236, 2 * span(front - 0.7)], iron);
+    if (number === BOMBED) return;
+    for (const x of [front + 2.27, crest, back - 4.24]) {
+      const h = roof(x) - 0.39, w = span(x) - 0.16;
+      b.box(rusty, [x, h - 0.68, 0], [0.146, 0.14, 2 * w], iron);
+      for (const side of [-1, 1]) {
+        b.rod(edge, [x, h - 0.69, 0], [x, h, side * w], 0.056, iron, 5);
+        b.rod(edge, [x, h - 0.69, side * w], [x, h, side * w / 2], 0.052, iron, 5);
+      }
+    }
+    const duct = front + (back - front) * 0.24, high = roof(duct);
+    for (const h of [0.49, 1.21, 1.94])
+      b.cyl(0x68675f, [duct, high + h, 0], 0.382 - h * 0.03, 0.086, 'y', iron, 13);
+    for (const s of [-1, 1]) {
+      b.rod(edge, [duct, high + 1.69, 0], [duct + 0.8, roof(duct + 0.8), s * 1.1], 0.038, iron, 5);
+      for (const [x0, x1] of [[front - 0.7, crest], [crest, back + 0.7]])
+        b.rod(0x302d28, [x0, roof(x0) + 0.035, span(x0) * s], [x1, roof(x1) + 0.035, span(x1) * s], 0.056, matte, 5);
+    }
+    b.box(edge, [crest, roof(crest) + 0.053, 0], [0.48, 0.096, span(crest) * 2], iron);
+  });
 }

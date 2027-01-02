@@ -197,6 +197,7 @@ export function windowPanel(
   h: number,
   color: number,
   open = -1,
+  trim = 0xc09760,
 ) {
   const turn: V = [0, angle, 0];
   const plate = rectangle(new T.Shape(), 0, 0, width, level, 0.029);
@@ -216,7 +217,7 @@ export function windowPanel(
     const dx = Math.cos(angle) * x,
       dz = -Math.sin(angle) * x;
     const pos: V = [at[0] + dx, at[1], at[2] + dz];
-    b.add(moulding, 0xc09760, pos, [1, 1, 1], bright, turn);
+    b.add(moulding, trim, pos, [1, 1, 1], bright, turn);
     if (i !== open) b.add(pane, 0xffffff, pos, [1, 1, 1], glazing, turn);
   }
   b.add(new T.ExtrudeGeometry(plate, { ...options, depth: 0.036 }), color, at, [1, 1, 1], paint, turn);

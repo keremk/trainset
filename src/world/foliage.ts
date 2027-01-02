@@ -180,6 +180,7 @@ export function plantGroves(
   scene: T.Scene,
   plants: { trees: Plant[]; bushes: Plant[] },
   winter = false,
+  patch = { trees: 47, bushes: 23 },
 ) {
   const chunks: {
     plants: Plant[];
@@ -206,7 +207,7 @@ export function plantGroves(
     const groups = new Map<number, Plant[]>();
     for (const plant of kind >= 5 ? plants.bushes : plants.trees) {
       if (plant.kind !== kind) continue;
-      const key = cell(plant.x, plant.z, kind < 5 ? 47 : 23);
+      const key = cell(plant.x, plant.z, kind < 5 ? patch.trees : patch.bushes);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key)!.push(plant);
     }

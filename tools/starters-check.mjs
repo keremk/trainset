@@ -56,10 +56,11 @@ const parts = (id, layout = starters[id]) => ({
     assert.equal(await p.textContent('#carname'), expected[id].engine);
     await moving(p);
     const names = await p.locator('[data-cam]').allTextContents();
-    for (const { name } of layout.look.cameras.shots) {
+    for (const { name, id, follow } of layout.look.cameras.shots) {
       assert.ok(names.some((n) => n.trim() === name), 'No camera for ' + name);
       await p.locator('[data-cam]', { hasText: name }).first().click();
       await p.waitForTimeout(300);
+      if (follow) assert.equal(await p.getAttribute(`[data-cam="${id}"]`, 'aria-pressed'), 'true', 'Missing camera subject ' + follow);
     }
     await shot(p, id + '-ride');
   },
